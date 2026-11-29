@@ -21,6 +21,23 @@ class ClaudeError(RuntimeError):
     pass
 
 
+def _too_large_known(key):
+    """A schema the API refused before, in any process (the scheduler starts a new one every run): 30 days."""
+    from django.core.cache import cache
+    try:
+        return bool(cache.get(f'claude:too-large:{key}'))
+    except Exception:
+        return False
+
+
+def _remember_too_large(key):
+    from django.core.cache import cache
+    try:
+        cache.set(f'claude:too-large:{key}', 1, 30 * 86400)
+    except Exception:
+        pass
+
+
 def available():
     return bool(getattr(settings, 'ANTHROPIC_API_KEY', ''))
 
@@ -162,7 +179,7 @@ def structured(*, system, content, schema, model=None, effort='low', max_tokens=
         return response
 
     try:
-        if key in _TOO_LARGE:
+        if key in _TOO_LARGE or _too_large_known(key):
             response = run(with_tool)
         else:
             try:
@@ -171,8 +188,9 @@ def structured(*, system, content, schema, model=None, effort='low', max_tokens=
                 text = str(getattr(exc, 'message', exc)).lower()
                 if not any(w in text for w in ('schema', 'grammar', 'output_config', 'format')):
                     raise
-                logger.warning('Structured output refused (%s): answering through a submit tool instead', text[:120])
+                logger.info('Structured output refused (%s): answering through a submit tool from now on', text[:120])
                 _TOO_LARGE.add(key)
+                _remember_too_large(key)
                 response = run(with_tool)
     except anthropic.APIError as exc:
         logger.warning('Claude call failed: %s (request %s)', exc.__class__.__name__, getattr(exc, 'request_id', ''))

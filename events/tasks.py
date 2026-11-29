@@ -8,7 +8,12 @@ def find_place_image(location_id):
     from events import place_images
     from events.models import Location
     location = Location.objects.select_related('event').filter(pk=location_id).first()
-    return place_images.find_for(location) if location is not None else 'gone'
+    if location is None:
+        return 'gone'
+    try:
+        return place_images.find_for(location)
+    except Location.NotUpdated:  # the location was deleted while its photo was looked up
+        return 'gone'
 
 
 @task
