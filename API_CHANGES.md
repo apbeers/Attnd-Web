@@ -75,6 +75,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started · — not needed. "dev"
 | API-027 | Screens catalogue 2 (`X-Attnd-Sections: 2`): `my_schedule`, banners as sections (`status`, `update_banner`), new screens `schedule_tab`, `places_tab`, `updates_tab`, `onboarding`, section fields `ids` / `text` / `image`; `ask_about` out of the defaults; bundle `live_activity` (follows, buttons, urgent, stale text) | additive (new header value, new keys, new object) | 🚧 built · ⬜ prod | ✅ dev (Nov 21, 2026: the four catalogue 2 screens, section ids / text / image, `update_banner`, `live_activity` follows / buttons / stale text; 800c978, TestFlight 2.0.171) · ⬜ prod | ✅ dev (a04e8c0: `live_activity`; a4e3429: `my_schedule`, header 2; f7667a7: the four catalogue 2 screens, `update_banner` on Home, `status` draws nothing) · ⬜ prod |
 | API-026 | Faster live updates: the first change pushed at once (later ones grouped), `jitter_ms` in `content_updated` scaled to the event's size; organizer preview phones (`preview_token` on `join/`, `GET events/<id>/changes/` long-poll, `preview` in the join answer); `bundle/` records the version a device fetched | additive (new optional request field, new response and push keys, new endpoint) | 🚧 built · ⬜ prod | ✅ dev (Nov 21, 2026: `preview_token` from links and QR codes, `changes/` long-poll in the foreground, `jitter_ms`; 800c978, 641a8bf, TestFlight 2.0.171) · ⬜ prod | ✅ dev (Nov 22, 2026: `preview_token` from join links and QR codes, `changes/` long-poll while resumed, "Instant updates on" pill, `jitter_ms`; 0e82d05) · ⬜ prod |
 | API-031 | Live Google Places photos for places without a free one: `locations[].image_url` may be our `/img/places/<id>/` redirect (fetched per view, never stored), `image_credit` `"Photo: Google Maps"`, new `locations[].image_attribution_url` (the authors' names, JSON) | additive (new optional key; a new kind of image URL) | 🚧 built · ⬜ prod | ⬜ | ✅ dev (a4e3429: photo credit + live attribution, memory only) |
+| API-032 | Logging v2: record format v2 (`diagnostics/log_catalogue.json`), production apps upload errors anonymously (`reason: "error"`, `anon_id`, breadcrumbs) | additive (v1 still accepted) | 🚧 | ⬜ | ⬜ |
 | API-030 | Artist links: `schedule[].context.performers[].apple_music_url` (optional, `https://music.apple.com/…`; confident matches from the Apple Music catalog, or set by the organizer); console "Find music links" | additive (new optional key) | 🚧 built · ⬜ prod (needs `APPLE_MUSIC_*` on attnd-web) | ✅ dev (TestFlight 2.0.180: "Listen on Apple Music", https://music.apple.com links only) · ⬜ prod | ✅ dev (a4e3429: "Listen on Apple Music", `ACTION_VIEW`) |
 | API-025 | Free limit: an unpaid event takes 20 different devices on `join/`; a new device beyond it gets `409 {error: "event_full_free", message, limit}` (rejoin always works; paid, DEMO, App Review sample and showcase events exempt) | additive (new error answer on an existing endpoint, for unpaid events only) | 🚧 built · ⬜ prod | ⬜ | ✅ dev (036e359; the server's message on `409 event_full_free`, `JoinErrors`) |
 | API-003 | Update check: `/api/app-status/`, update screen, 410 for retired versions | additive | ✅ dev · ✅ prod (Nov 15, 2026) | ✅ dev · ⬜ prod | ✅ dev · ⬜ prod |
@@ -84,6 +85,16 @@ API-012 is reserved (Android FCM → Firebase Installation ID registration, `ROA
 ## Log
 
 Newest first. Each entry says what changed and what each app must do.
+
+### API-032: Logging v2 (one catalogue, anonymous production error upload)
+
+Owner, Nov 29, 2026. Spec: `docs/logging.md`; catalogue: `diagnostics/log_catalogue.json` (generates `LOG_EVENTS.md`
+and the apps' event enums with `scripts/logging/gen.py`).
+- **Server**: accepts record v2 and the v2 upload body on `POST diagnostics/logs/` (`v: 2`, `source`, `env`,
+  `reason` `dev`/`debug_mode`/`error`, `anon_id`, `session_id`); `error` uploads need no debug code. v1 unchanged.
+- **iOS / Android**: adopt the generated `LogEvent` catalogue and the v2 envelope (`source`, `env`, `session_id`,
+  `anon_id` (monthly random), `screen`, `req_id` from context); production uploads each warning-or-higher record with
+  the 50 lines before it (`crumb: true`), at most 20 a hour; `caught` defaults to error level; no silent catches.
 
 ### API-031: Live Google Places photos (fallback)
 **Why:** many places have no photo on the event's pages, their website or Wikimedia; Google Places usually has one.

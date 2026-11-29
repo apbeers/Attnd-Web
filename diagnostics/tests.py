@@ -722,18 +722,35 @@ class PerformanceUsageTests(TestCase):
 # ---------------------------------------------------------------------------
 
 class EventCatalogueTests(SimpleTestCase):
-    def test_log_events_md_is_well_formed(self):
-        text = (Path(settings.BASE_DIR) / 'LOG_EVENTS.md').read_text()
-        rows = re.findall(r'^\| `([a-z0-9_.]+)` \| `([a-z]+)` \|', text, re.M)
-        self.assertGreater(len(rows), 60)
-        names = [name for name, _ in rows]
-        self.assertEqual(len(names), len(set(names)), 'duplicate event names')
-        for name, cat in rows:
+    """diagnostics/log_catalogue.json is the one logging contract (record v2); LOG_EVENTS.md and the apps' code are
+    generated from it (scripts/logging/gen.py)."""
+
+    def catalogue(self):
+        import json
+        return json.loads((Path(settings.BASE_DIR) / 'diagnostics' / 'log_catalogue.json').read_text())
+
+    def test_catalogue_is_well_formed(self):
+        c = self.catalogue()
+        self.assertEqual(c['version'], 2)
+        self.assertGreater(len(c['events']), 100)
+        for name, e in c['events'].items():
             self.assertRegex(name, records.EVENT_RE, name)
-            self.assertIn(cat, (*APP_CATEGORIES, 'server'), name)
+            self.assertIn(e['category'], c['categories'], name)
+            self.assertIn(e['level'], c['levels'], name)
+            self.assertTrue(set(e['sources']) <= set(c['sources']), name)
+            self.assertEqual(len(e['required'] + e['optional']), len(set(e['required'] + e['optional'])), name)
+            for field in e['required'] + e['optional']:
+                self.assertRegex(field, r'^[a-z][a-z0-9_]*$', name)
+        keys = [f['key'] for f in c['envelope']]
+        self.assertEqual(len(keys), len(set(keys)))
         for required in ('lifecycle.launch', 'net.request.started', 'net.request.finished', 'net.request.failed',
-                         'push.received', 'push.handled', 'background.refresh.started', 'background.refresh.finished',
-                         'live.start', 'live.update', 'live.end', 'live.token', 'location.permission', 'planner.run',
-                         'assistant.request', 'storage.bundle.saved', 'perf.signpost', 'ui.screen', 'error.caught',
-                         'server.request'):
-            self.assertIn(required, names)
+                         'push.received', 'push.handled', 'live.start', 'planner.run', 'ui.screen', 'error.caught',
+                         'server.request', 'server.exception', 'task.run', 'ext.call', 'browser.error'):
+            self.assertIn(required, c['events'])
+
+    def test_generated_files_are_current(self):
+        import subprocess
+        import sys
+        done = subprocess.run([sys.executable, str(Path(settings.BASE_DIR) / 'scripts' / 'logging' / 'gen.py'), '--check'],
+                              capture_output=True, text=True)
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)

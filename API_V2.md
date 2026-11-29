@@ -241,6 +241,14 @@ session is keyed by its random **debug code**, and reports carry no identifier a
 install, made once and kept. The code is shown to the user (with Copy) and is the only thing that names the session.
 
 ### `POST diagnostics/logs/`
+**Record format v2 (API-032)**: the catalogue is `diagnostics/log_catalogue.json` (`LOG_EVENTS.md` is generated from
+it) and `docs/logging.md` §4 is the v2 upload: body `"v": 2` with `source`, `env`, `reason` (`dev` / `debug_mode` /
+**`error`**), `anon_id` (a random code that changes monthly; required for `error`), `session_id`; `reason: "error"` is
+production's automatic error report (one warning-or-higher record plus up to 50 earlier ones marked `"crumb": true`,
+no debug code, ≤ 20 per `anon_id` per hour). Records may carry `source`, `env`, `session_id`, `anon_id`, `screen`,
+`req_id`, `crumb` and `error {type, code, domain, where, stack, fingerprint}`; unknown events or missing fields are kept
+and flagged, not dropped. The v1 body below is still accepted.
+
 Upload a batch of log records of a debug session. Same auth as the rest of v2. Only dev builds (always, `reason:
 "dev"`) and production builds during debug mode (`reason: "debug_mode"`, including the 5-minute pre-roll from the ring
 buffer) upload; production never uploads otherwise.
