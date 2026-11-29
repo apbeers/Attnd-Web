@@ -114,7 +114,8 @@ def checkout_url(invoice, success_url, cancel_url):
         metadata={'invoice': invoice.number, 'event_id': str(invoice.event_id)},
         line_items=[{'quantity': 1, 'price_data': {
             'currency': 'usd', 'unit_amount': int(round(invoice.amount_usd * 100)),
-            'product_data': {'name': invoice.description[:250]}}}])
+            # Managed Payments (on by default) needs a product tax code: Attnd is business-use SaaS.
+            'product_data': {'name': invoice.description[:250], 'tax_code': settings.STRIPE_TAX_CODE}}}])
     invoice.stripe_session = session.id
     invoice.save(update_fields=['stripe_session'])
     return session.url

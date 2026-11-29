@@ -766,3 +766,5 @@ ANDROID_SIGNING_CERT_SHA256 = os.getenv('ANDROID_SIGNING_CERT_SHA256', '') or os
 # Billing (batch 7): Stripe Checkout + Customer Portal + webhooks, off until both are set (platform_admin/billing.py).
 STRIPE_SECRET_KEY = os.getenv('STRIPE_SECRET_KEY', '')
 STRIPE_WEBHOOK_SECRET = os.getenv('STRIPE_WEBHOOK_SECRET', '')
+# Product tax code for Checkout (Stripe Managed Payments / Tax): Software as a service, business use.
+STRIPE_TAX_CODE = os.getenv('STRIPE_TAX_CODE', 'txcd_10103001')
