@@ -292,7 +292,7 @@ layer = "apps"
 tags = ["pay"]
 description = "Plans, prices, overrides, upgrade requests, billing (invoices, Stripe), the Platform page's sub-tabs."
 code = ["platform_admin/"]
-env = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET"]
+env = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_TAX_CODE"]
 edges = [{ to = "stripe", label = "Checkout, Portal, webhook", protocol = "SDK / HTTPS", auth = "secret key + signature" }]
 
 # --- data ----------------------------------------------------------------------------------------------------------
