@@ -52,7 +52,16 @@ def pay_now(request, event):
             return JsonResponse({'error': text, 'saved': False}, status=409)
         messages.info(request, text)
         return redirect('console:event_billing', event_id=event.pk)
-    invoice = billing.open_invoice(event, kind) or billing.issue(event, kind, request.user)
+    billing.reconcile(event)  # a payment Stripe already took is recorded first, never paid twice
+    event.refresh_from_db()
+    invoice = billing.open_invoice(event, kind)
+    if invoice is None and plans.plan_of(event) in ((plans.STUDIO,) if kind == plans.STUDIO else (plans.STANDARD, plans.STUDIO)):
+        text = 'Already paid, thank you.'
+        if wants_json:
+            return JsonResponse({'error': text, 'saved': False}, status=409)
+        messages.success(request, text)
+        return redirect('console:event_billing', event_id=event.pk)
+    invoice = invoice or billing.issue(event, kind, request.user)
     back = request.build_absolute_uri(reverse('console:event_billing', args=[event.pk]))
     try:
         url = billing.checkout_url(invoice, success_url=back + '?paid=1', cancel_url=back)

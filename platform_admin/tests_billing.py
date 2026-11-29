@@ -137,7 +137,48 @@ class BillingTests(TestCase):
         # Back from Checkout (?paid=1) Billing asks Stripe itself.
         session = mock.Mock()
         session.to_dict.return_value = {'id': 'cs_mine', 'metadata': {'invoice': invoice.number}, 'payment_status': 'paid'}
-        with mock.patch('stripe.checkout.Session.retrieve', return_value=session):
+        listed = mock.Mock()
+        listed.to_dict.return_value = {'data': []}
+        with mock.patch('stripe.checkout.Session.retrieve', return_value=session), \
+                mock.patch('stripe.checkout.Session.list', return_value=listed):
             self.client.get(reverse('console:event_billing', args=[self.event.pk]) + '?paid=1', secure=True)
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, 'paid')
+
+    @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x', SITE_URL='https://dev.attnd.app')
+    def test_a_paid_earlier_checkout_is_found_and_pay_now_never_charges_twice(self):
+        invoice = billing.issue(self.event, 'standard', self.owner)
+        invoice.stripe_session = 'cs_newer'  # a second Pay now replaced the first, paid session
+        invoice.save()
+        listed = mock.Mock()
+        listed.to_dict.return_value = {'data': [{'id': 'cs_first', 'payment_status': 'paid',
+                                                 'metadata': {'invoice': invoice.number, 'server': 'dev.attnd.app'}}]}
+        with mock.patch('stripe.checkout.Session.list', return_value=listed), \
+                mock.patch('stripe.checkout.Session.create') as create:
+            response = self.client.post(reverse('console:event_pay', args=[self.event.pk]), {'plan': 'standard'},
+                                        secure=True, HTTP_ACCEPT='application/json')
+        create.assert_not_called()
+        self.assertEqual(response.status_code, 409)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, 'paid')
+
+    @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x', SITE_URL='https://dev.attnd.app')
+    def test_a_stripe_payment_emails_the_owner_every_reference(self):
+        invoice = billing.issue(self.event, 'standard', self.owner)
+        intent = mock.Mock()
+        intent.to_dict.return_value = {'id': 'pi_123', 'latest_charge': {
+            'id': 'ch_456', 'payment_method_details': {'type': 'card', 'card': {'brand': 'visa', 'last4': '4242'}}}}
+        session = {'id': 'cs_9', 'payment_status': 'paid', 'amount_total': 31395, 'payment_intent': 'pi_123',
+                   'total_details': {'amount_tax': 1495}, 'metadata': {'invoice': invoice.number, 'server': 'dev.attnd.app'}}
+        with mock.patch('stripe.PaymentIntent.retrieve', return_value=intent):
+            billing.complete_session(session)
+            billing.complete_session(session)  # a retried webhook: one email only
+        invoice.refresh_from_db()
+        self.assertEqual((invoice.status, str(invoice.total_paid_usd), str(invoice.tax_usd), invoice.paid_method),
+                         ('paid', '313.95', '14.95', 'Visa •••• 4242'))
+        sent = [m for m in mail.outbox if 'Payment received' in m.subject]
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0].to, ['own@example.com'])
+        for text in ('pi_123', 'ch_456', 'cs_9', '313.95', '14.95', invoice.number, 'Visa'):
+            self.assertIn(text, sent[0].body)
+        self.assertEqual(sent[0].attachments[0][2], 'application/pdf')

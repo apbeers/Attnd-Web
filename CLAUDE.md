@@ -1074,7 +1074,11 @@ hosts the site.
   yet" and the upgrade requests as before. With them, every upgrade (Billing's Pay now / Upgrade to Studio, the Website tab's Upgrade
   to publish, Remove the limit) is a `pay_invoice` → Checkout, no request email; chat cards get JSON `{open}` and
   go to Stripe. Line items carry `STRIPE_TAX_CODE` (default `txcd_10103001`, SaaS business use): Stripe **Managed
-  Payments** is on (owner, Nov 29, 2026: Stripe handles sales tax) and refuses items without one. Dev and production
+  Payments** is on (owner, Nov 29, 2026: Stripe handles sales tax) and refuses items without one. A completed Stripe payment stores what was charged (`tax_usd`, `total_paid_usd`, `paid_method`,
+  `stripe_payment_intent`, `stripe_charge`) and emails the owner (and `billed_to`) **Payment received** with every
+  reference and the receipt PDF (once, also on a retried webhook). Sessions carry `metadata.server` (this host): a
+  payment matches its invoice by number + server, and Pay now / Billing's `?paid=1` ask Stripe first
+  (`billing.reconcile`), so an invoice is never charged twice. Dev and production
   both use the **sandbox** keys for now (two webhook destinations, `checkout.session.completed` only). Every payment lands in `billing.mark_paid` (a `PaymentRecord`, the plan
   applied, the invoice paid; idempotent): Stripe, approved upgrade requests and the Platform's **Record a payment**
   (`record_payment`, always asks). Tests: `platform_admin/tests_billing.py`.

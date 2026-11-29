@@ -12,6 +12,7 @@ stay off until the STRIPE_* keys exist ("Payments aren't set up yet").
 """
 
 import csv
+from decimal import Decimal
 import io
 import logging
 
@@ -105,6 +106,13 @@ def record_manual(event, kind, amount, user, note=''):
 # Stripe (off until the keys exist)
 # ---------------------------------------------------------------------------
 
+def _server():
+    """This server's host (dev.attnd.app / attnd.app): sessions carry it, since dev and production may share a Stripe
+    account and both number invoices ATT-2026-0001…."""
+    from urllib.parse import urlparse
+    return urlparse(settings.SITE_URL).netloc
+
+
 def reconcile(event):
     """Back from Checkout (?paid=1): ask Stripe about the event's open invoices, so a late or failed webhook never
     leaves a paid invoice on Due. Errors are logged, never shown."""
@@ -114,8 +122,20 @@ def reconcile(event):
     stripe = _stripe()
     for invoice in Invoice.objects.filter(event=event, status=Invoice.OPEN).exclude(stripe_session=''):
         try:
-            session = stripe.checkout.Session.retrieve(invoice.stripe_session)
-            complete_session(session.to_dict() if hasattr(session, 'to_dict') else session)
+            # Every checkout made for this invoice (a newer Pay now replaces stripe_session), newest first.
+            found = stripe.checkout.Session.list(limit=20, status='complete')
+            found = found.to_dict() if hasattr(found, 'to_dict') else found
+            sessions = [s for s in found.get('data', [])
+                        if (s.get('metadata') or {}).get('invoice') == invoice.number
+                        and ((s.get('metadata') or {}).get('server') == _server() or s.get('id') == invoice.stripe_session)]
+            if not sessions:
+                one = stripe.checkout.Session.retrieve(invoice.stripe_session)
+                sessions = [one.to_dict() if hasattr(one, 'to_dict') else one]
+            for session in sessions:
+                complete_session(session)
+                invoice.refresh_from_db()
+                if invoice.status == Invoice.PAID:
+                    break
         except Exception:
             logger.exception('Stripe reconcile failed for %s', invoice.number)
 
@@ -125,7 +145,7 @@ def checkout_url(invoice, success_url, cancel_url):
     session = stripe.checkout.Session.create(
         mode='payment', client_reference_id=invoice.number, customer_creation='always',
         customer_email=invoice.billed_to or None, success_url=success_url, cancel_url=cancel_url,
-        metadata={'invoice': invoice.number, 'event_id': str(invoice.event_id)},
+        metadata={'invoice': invoice.number, 'event_id': str(invoice.event_id), 'server': _server()},
         line_items=[{'quantity': 1, 'price_data': {
             'currency': 'usd', 'unit_amount': int(round(invoice.amount_usd * 100)),
             # Managed Payments (on by default) needs a product tax code: Attnd is business-use SaaS.
@@ -163,17 +183,85 @@ def complete_session(session):
     number = (session.get('metadata') or {}).get('invoice') or session.get('client_reference_id')
     # The session id must be the one this server made: dev and production may share a Stripe account (the sandbox)
     # and both number invoices ATT-2026-0001…, so the number alone could pay the other server's invoice.
-    invoice = Invoice.objects.filter(number=number, stripe_session=session.get('id') or '-').first()
+    meta = session.get('metadata') or {}
+    invoice = Invoice.objects.filter(number=number).first()
+    if invoice is not None and invoice.stripe_session != session.get('id') and meta.get('server') != _server():
+        invoice = None  # another server's invoice with the same number
     if invoice is None:
         logger.info('Stripe checkout %s for an invoice this server did not start (%s)', session.get('id'), number)
         return True
     if session.get('payment_status') not in ('paid', 'no_payment_required'):
         return True
-    if session.get('customer') and not invoice.stripe_customer:
-        invoice.stripe_customer = session['customer']
-        invoice.save(update_fields=['stripe_customer'])
-    mark_paid(invoice, Invoice.STRIPE, None, note=f'Stripe {session.get("id", "")}'[:200])
+    was_open = invoice.status == Invoice.OPEN
+    _record_stripe_details(invoice, session)
+    invoice = mark_paid(invoice, Invoice.STRIPE, None, note=f'Stripe {session.get("id", "")}'[:200])
+    if was_open and invoice.status == Invoice.PAID:
+        try:
+            send_payment_confirmation(invoice)
+        except Exception:
+            logger.exception('Payment confirmation email failed for %s', invoice.number)
     return True
+
+
+def _cents(value):
+    return (Decimal(value) / 100).quantize(Decimal('0.01')) if value is not None else None
+
+
+def _record_stripe_details(invoice, session):
+    """The amounts and references of the payment, from the session and (best effort) its PaymentIntent's charge."""
+    invoice.stripe_session = session.get('id') or invoice.stripe_session
+    invoice.stripe_customer = invoice.stripe_customer or session.get('customer') or ''
+    invoice.total_paid_usd = _cents(session.get('amount_total'))
+    invoice.tax_usd = _cents((session.get('total_details') or {}).get('amount_tax'))
+    pi = session.get('payment_intent')
+    invoice.stripe_payment_intent = (pi.get('id') if isinstance(pi, dict) else pi) or ''
+    if invoice.stripe_payment_intent:
+        try:
+            intent = _stripe().PaymentIntent.retrieve(invoice.stripe_payment_intent, expand=['latest_charge'])
+            intent = intent.to_dict() if hasattr(intent, 'to_dict') else intent
+            charge = intent.get('latest_charge') or {}
+            if isinstance(charge, dict):
+                invoice.stripe_charge = charge.get('id') or ''
+                details = charge.get('payment_method_details') or {}
+                kind = details.get('type') or ''
+                card = details.get('card') or {}
+                if kind == 'card' and card:
+                    wallet = (card.get('wallet') or {}).get('type')
+                    label = f'{(card.get("brand") or "card").title()} •••• {card.get("last4", "")}'
+                    invoice.paid_method = f'{label} ({wallet.replace("_", " ").title()})' if wallet else label
+                else:
+                    invoice.paid_method = {'cashapp': 'Cash App Pay', 'link': 'Link'}.get(kind, kind.replace('_', ' ').title())
+        except Exception:
+            logger.exception('Stripe charge details unavailable for %s', invoice.number)
+    invoice.save(update_fields=['stripe_session', 'stripe_customer', 'total_paid_usd', 'tax_usd',
+                                'stripe_payment_intent', 'stripe_charge', 'paid_method'])
+
+
+def send_payment_confirmation(invoice):
+    """After a Stripe payment: the owner (and whoever it was billed to) gets the receipt with every reference."""
+    from console import mail
+    event = invoice.event
+    to = {e.lower(): e for e in (getattr(event.user, 'email', ''), invoice.billed_to) if e}
+    if not to:
+        return
+    paid = timezone.localtime(invoice.paid_at).strftime('%B %-d, %Y at %-I:%M %p %Z') if invoice.paid_at else ''
+    details = [('Invoice', invoice.number), ('Event', f'{event.name} ({event.event_code})'),
+               ('Plan', invoice.get_plan_display()), ('Subtotal', f'${invoice.amount_usd:,.2f} USD')]
+    if invoice.tax_usd is not None:
+        details.append(('Sales tax', f'${invoice.tax_usd:,.2f} USD'))
+    details += [('Total charged', f'${(invoice.total_paid_usd or invoice.amount_usd):,.2f} USD'), ('Paid', paid)]
+    if invoice.paid_method:
+        details.append(('Payment method', invoice.paid_method))
+    for label, value in (('Payment ID', invoice.stripe_payment_intent), ('Charge ID', invoice.stripe_charge),
+                         ('Checkout session', invoice.stripe_session)):
+        if value:
+            details.append((label, value))
+    mail.send('receipt', list(to.values()), f'Payment received · {invoice.number} · {event.name}',
+              heading=f'Payment received, thank you',
+              paragraphs=[f'{settings.LEGAL_NAME} received your payment for {invoice.description}.'],
+              details=details,
+              after=['The receipt PDF is attached. Keep the payment ID for your records; quote it if you contact us.'],
+              attachments=[(f'{invoice.number}.pdf', pdf(invoice), 'application/pdf')])
 
 
 # ---------------------------------------------------------------------------
@@ -199,6 +287,11 @@ def pdf(invoice):
         (11, f'Billed to: {invoice.billed_to or "the event owner"}', False), (11, '', False),
         (12, invoice.description, False),
         (12, f'Amount: ${invoice.amount_usd:,.2f} USD', True),
+        *([(11, f'Sales tax: ${invoice.tax_usd:,.2f} USD', False)] if invoice.tax_usd is not None else []),
+        *([(12, f'Total charged: ${invoice.total_paid_usd:,.2f} USD', True)] if invoice.total_paid_usd is not None else []),
+        *([(10, f'Payment method: {invoice.paid_method}', False)] if invoice.paid_method else []),
+        *([(10, f'Payment ID: {invoice.stripe_payment_intent}', False)] if invoice.stripe_payment_intent else []),
+        *([(10, f'Charge ID: {invoice.stripe_charge}', False)] if invoice.stripe_charge else []),
         (11, '', False),
         (12, (f'Paid {timezone.localtime(invoice.paid_at).strftime("%B %-d, %Y")} - {invoice.get_method_display()}'
               if paid else ('Void' if invoice.status == invoice.VOID else 'Due on receipt')), False),
@@ -250,12 +343,16 @@ def csv_export(invoices):
     from prospects.views import csv_safe
     out = io.StringIO()
     writer = csv.writer(out)
-    writer.writerow(['number', 'issued', 'description', 'amount_usd', 'status', 'paid_at', 'method', 'billed_to'])
+    writer.writerow(['number', 'issued', 'description', 'amount_usd', 'tax_usd', 'total_paid_usd', 'status', 'paid_at',
+                     'method', 'payment_method', 'stripe_payment_id', 'stripe_charge_id', 'billed_to'])
     for inv in invoices:
         writer.writerow([csv_safe(v) for v in (inv.number, inv.issued_at.date().isoformat(), inv.description,
-                                               f'{inv.amount_usd:.2f}', inv.get_status_display(),
+                                               f'{inv.amount_usd:.2f}', f'{inv.tax_usd:.2f}' if inv.tax_usd is not None else '',
+                                               f'{inv.total_paid_usd:.2f}' if inv.total_paid_usd is not None else '',
+                                               inv.get_status_display(),
                                                inv.paid_at.date().isoformat() if inv.paid_at else '',
-                                               inv.get_method_display() if inv.paid_at else '', inv.billed_to)])
+                                               inv.get_method_display() if inv.paid_at else '', inv.paid_method,
+                                               inv.stripe_payment_intent, inv.stripe_charge, inv.billed_to)])
     return out.getvalue()
 
 

@@ -37,7 +37,9 @@ def event_billing(user, event_id=None, event=None):
     with timezone.override(_tz(event)):
         for inv in event.invoices.all()[:50]:
             invoices.append({'number': inv.number, 'date': fmt(inv.issued_at, 'M j, Y'), 'description': inv.description,
-                             'amount': f'{inv.amount_usd:,.2f}', 'status': inv.status,
+                             'amount': f'{(inv.total_paid_usd or inv.amount_usd):,.2f}', 'status': inv.status,
+                             'tax': f'{inv.tax_usd:,.2f}' if inv.tax_usd else '', 'paid_method': inv.paid_method,
+                             'payment_id': inv.stripe_payment_intent,
                              'pdf': reverse('console:event_invoice_pdf', args=[event.pk, inv.number])})
     receipt = None
     if invoices:

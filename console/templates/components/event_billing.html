@@ -7,7 +7,7 @@
     <thead><tr><th>Invoice</th><th>Date</th><th>For</th><th>Amount</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
     <tbody>{% for i in d.invoices %}<tr>
       <td class="mono">{{ i.number }}</td><td class="nowrap small">{{ i.date }}</td><td class="small">{{ i.description }}</td>
-      <td>${{ i.amount }}</td><td>{% if i.status == 'paid' %}<span class="badge badge--success">Paid</span>{% elif i.status == 'void' %}<span class="badge badge--neutral">Void</span>{% else %}<span class="badge badge--warning">Due</span>{% endif %}</td>
+      <td>${{ i.amount }}{% if i.tax %}<br><span class="small muted">incl. ${{ i.tax }} tax</span>{% endif %}</td><td>{% if i.status == 'paid' %}<span class="badge badge--success">Paid</span>{% if i.paid_method %}<br><span class="small muted">{{ i.paid_method }}</span>{% endif %}{% if i.payment_id %}<br><span class="small muted mono">{{ i.payment_id }}</span>{% endif %}{% elif i.status == 'void' %}<span class="badge badge--neutral">Void</span>{% else %}<span class="badge badge--warning">Due</span>{% endif %}</td>
       <td><a class="button button--ghost button--small" href="{{ i.pdf }}" target="_blank" rel="noopener">{% icon "download" %} PDF</a></td></tr>{% endfor %}</tbody></table></div>
   {% if d.receipt_form %}<details class="small"><summary>Send a receipt to someone</summary>{% include 'components/_form.html' with form=d.receipt_form %}</details>{% endif %}
   <p class="small"><a href="{{ d.csv }}">{% icon "download" %} Export all invoices (CSV)</a></p>
