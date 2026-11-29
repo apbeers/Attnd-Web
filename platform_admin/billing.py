@@ -105,6 +105,21 @@ def record_manual(event, kind, amount, user, note=''):
 # Stripe (off until the keys exist)
 # ---------------------------------------------------------------------------
 
+def reconcile(event):
+    """Back from Checkout (?paid=1): ask Stripe about the event's open invoices, so a late or failed webhook never
+    leaves a paid invoice on Due. Errors are logged, never shown."""
+    from platform_admin.models import Invoice
+    if not stripe_enabled():
+        return
+    stripe = _stripe()
+    for invoice in Invoice.objects.filter(event=event, status=Invoice.OPEN).exclude(stripe_session=''):
+        try:
+            session = stripe.checkout.Session.retrieve(invoice.stripe_session)
+            complete_session(session.to_dict() if hasattr(session, 'to_dict') else session)
+        except Exception:
+            logger.exception('Stripe reconcile failed for %s', invoice.number)
+
+
 def checkout_url(invoice, success_url, cancel_url):
     stripe = _stripe()
     session = stripe.checkout.Session.create(
@@ -129,19 +144,28 @@ def portal_url(invoice, return_url):
 
 def handle_webhook(payload, signature):
     """True when handled (or ignored); raises ValueError on a bad signature."""
-    from platform_admin.models import Invoice
     stripe = _stripe()
     try:
         event = stripe.Webhook.construct_event(payload, signature, settings.STRIPE_WEBHOOK_SECRET)
     except Exception as exc:  # stripe.SignatureVerificationError, ValueError
         raise ValueError('bad signature') from exc
+    # Newer stripe-python objects aren't dicts (no .get): read the event as plain data.
+    if hasattr(event, 'to_dict'):
+        event = event.to_dict()
     if event['type'] != 'checkout.session.completed':
         return True
-    session = event['data']['object']
+    return complete_session(event['data']['object'])
+
+
+def complete_session(session):
+    """A finished Checkout Session (the webhook, or Billing checking Stripe on the way back): mark its invoice paid."""
+    from platform_admin.models import Invoice
     number = (session.get('metadata') or {}).get('invoice') or session.get('client_reference_id')
-    invoice = Invoice.objects.filter(number=number).first()
+    # The session id must be the one this server made: dev and production may share a Stripe account (the sandbox)
+    # and both number invoices ATT-2026-0001…, so the number alone could pay the other server's invoice.
+    invoice = Invoice.objects.filter(number=number, stripe_session=session.get('id') or '-').first()
     if invoice is None:
-        logger.warning('Stripe checkout for an unknown invoice %s', number)
+        logger.info('Stripe checkout %s for an invoice this server did not start (%s)', session.get('id'), number)
         return True
     if session.get('payment_status') not in ('paid', 'no_payment_required'):
         return True

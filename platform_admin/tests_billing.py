@@ -121,3 +121,23 @@ class BillingTests(TestCase):
             response = self.client.post(reverse('console:event_pay', args=[self.event.pk]), {'plan': 'studio'},
                                         secure=True, HTTP_X_ATTND_COMPONENT='event_billing')
         self.assertEqual(response.json()['open'], session.url)
+
+    @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x')
+    def test_webhook_needs_this_servers_session_and_reads_stripe_objects(self):
+        invoice = billing.issue(self.event, 'standard', self.owner)
+        invoice.stripe_session = 'cs_mine'
+        invoice.save()
+        other = mock.Mock()  # a stripe object (not a dict), for another server's session with the same number
+        other.to_dict.return_value = {'type': 'checkout.session.completed', 'data': {'object': {
+            'id': 'cs_other', 'metadata': {'invoice': invoice.number}, 'payment_status': 'paid'}}}
+        with mock.patch('stripe.Webhook.construct_event', return_value=other):
+            self.client.post(reverse('console:stripe_webhook'), data=b'{}', content_type='application/json', secure=True)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, 'open')
+        # Back from Checkout (?paid=1) Billing asks Stripe itself.
+        session = mock.Mock()
+        session.to_dict.return_value = {'id': 'cs_mine', 'metadata': {'invoice': invoice.number}, 'payment_status': 'paid'}
+        with mock.patch('stripe.checkout.Session.retrieve', return_value=session):
+            self.client.get(reverse('console:event_billing', args=[self.event.pk]) + '?paid=1', secure=True)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, 'paid')

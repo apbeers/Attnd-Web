@@ -15,7 +15,7 @@ KINDS = {
     'event_tile': 'Events', 'event_overview': 'Overview', 'event_readiness': 'Overview', 'event_lifecycle': 'Overview', 'sharing_kit': 'Overview',
     'event_exports': 'Overview', 'event_rollover': 'Overview', 'changeset_review': 'Review', 'location_row': 'Locations',
     'schedule_item_row': 'Schedule', 'notification_form': 'Notifications', 'notification_row': 'Notifications',
-    'event_team': 'Team', 'event_metrics': 'Metrics', 'usage_answer': 'Metrics', 'website_analytics': 'Metrics', 'app_layout': 'Settings', 'website_watching': 'Settings',
+    'event_team': 'Team', 'event_billing': 'Billing', 'event_metrics': 'Metrics', 'usage_answer': 'Metrics', 'website_analytics': 'Metrics', 'app_layout': 'Settings', 'website_watching': 'Settings',
     'event_context_form': 'Settings', 'event_flyer': 'Settings', 'object_history': 'History', 'event_theme': 'Overview',
     # Every admin tool is one Platform tab (owner, Nov 22, 2026: organizers and staff see the same tabs but this one).
     'event_versions': 'History', 'prospect_run_row': 'Platform', 'prospect_row': 'Platform',
@@ -24,12 +24,12 @@ KINDS = {
 }
 # Tab counts that wait for the person's action are drawn as a filled alert badge (.tab-count--alert); others muted.
 ALERT_COUNTS = {'Review'}
-ORDER = ['Events', 'Overview', 'Review', 'Locations', 'Schedule', 'Notifications', 'Team', 'Metrics', 'Settings',
+ORDER = ['Events', 'Overview', 'Review', 'Locations', 'Schedule', 'Notifications', 'Team', 'Billing', 'Metrics', 'Settings',
          'Website', 'History', 'Platform']
 # The Website tab (Attnd Studio inside Ask Attnd): only for people with Studio access.
 WEBSITE_SECTIONS = ['website_overview', 'website_versions', 'website_forms', 'website_assets']
 EVENT_SECTIONS = ['event_overview', 'event_readiness', 'event_lifecycle', 'sharing_kit', 'event_exports', 'event_rollover',
-                  'changeset_review', 'location_row', 'schedule_item_row', 'notification_form', 'notification_row', 'event_team',
+                  'changeset_review', 'location_row', 'schedule_item_row', 'notification_form', 'notification_row', 'event_team', 'event_billing',
                   'event_metrics', 'usage_answer', 'website_analytics', 'app_layout', 'website_watching', 'event_context_form', 'event_flyer',
                   'object_history', 'event_versions']
 EMPTY = {'location_row': 'No locations yet. Add stages, booths, food, anywhere attendees go.',
@@ -93,6 +93,8 @@ def build(request, event=None):
         section = _section(request, name, parent)
         if name == 'changeset_review' and not section['items']:
             return  # the Review tab only while something waits
+        if name == 'event_billing' and not section['items']:
+            return  # Billing: the owner and event admins only
         tabs.setdefault(KINDS[name], []).append(section)
 
     add('event_tile', {})
@@ -134,6 +136,7 @@ ROUTES = [
     (r'^/console/events/(?P<event_id>\d+)/notifications/$', 'notification_row', 'Notifications'),
     (r'^/console/events/(?P<event_id>\d+)/team/$', 'event_team', 'Team'),
     (r'^/console/events/(?P<event_id>\d+)/usage/$', 'event_metrics', 'Metrics'),
+    (r'^/console/events/(?P<event_id>\d+)/billing/$', 'event_billing', 'Billing'),
     (r'^/console/events/(?P<event_id>\d+)/display/$', 'app_layout', 'Settings'),
     (r'^/console/events/(?P<event_id>\d+)/theme/$', 'event_theme_editor', None),
     (r'^/console/events/(?P<event_id>\d+)/changes/$', 'changeset_review', 'Review'),

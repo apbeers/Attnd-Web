@@ -33,6 +33,8 @@ def _invoice(event, number):
 @event_view(perm=MANAGE)
 def event_billing(request, event):
     from console.views_events import _ctx
+    if request.GET.get('paid'):  # back from Stripe Checkout: don't wait for the webhook
+        billing.reconcile(event)
     return render(request, 'console/event_billing.html', _ctx(event, 'billing'))
 
 
