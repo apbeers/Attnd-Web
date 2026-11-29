@@ -87,15 +87,24 @@
       }
       return response;
     }, error => {
-      if (sameOrigin && !(error && error.name === 'AbortError')) {
-        push('browser.fetch_failed', `no answer from ${template(target)}`, {
-          path: template(target), status: 0, ms: Math.round(performance.now() - started) });
+      // A request the browser cancels because the page is going away fails like a network error (not an
+      // AbortError): wait a moment and report only when the page is still here and the device is online.
+      const ms = Math.round(performance.now() - started);
+      if (sameOrigin && !(error && error.name === 'AbortError') && !leaving) {
+        setTimeout(() => {
+          if (leaving || navigator.onLine === false) return;
+          push('browser.fetch_failed', `no answer from ${template(target)}`, { path: template(target), status: 0, ms });
+        }, 1000);
       }
       throw error;
     });
   };
 
-  window.addEventListener('pagehide', flush);
+  let leaving = false;
+  window.addEventListener('beforeunload', () => { leaving = true; });
+  window.addEventListener('pageshow', () => { leaving = false; });
+
+  window.addEventListener('pagehide', () => { leaving = true; flush(); });
   document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flush(); });
 
   function byHand(level) {
