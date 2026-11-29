@@ -16,6 +16,8 @@ from decimal import Decimal
 import io
 import logging
 
+from diagnostics import log
+
 from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
@@ -123,13 +125,15 @@ def reconcile(event):
     for invoice in Invoice.objects.filter(event=event, status=Invoice.OPEN).exclude(stripe_session=''):
         try:
             # Every checkout made for this invoice (a newer Pay now replaces stripe_session), newest first.
-            found = stripe.checkout.Session.list(limit=20, status='complete')
+            with log.span('stripe', 'checkout.session.list'):
+                found = stripe.checkout.Session.list(limit=20, status='complete')
             found = found.to_dict() if hasattr(found, 'to_dict') else found
             sessions = [s for s in found.get('data', [])
                         if (s.get('metadata') or {}).get('invoice') == invoice.number
                         and ((s.get('metadata') or {}).get('server') == _server() or s.get('id') == invoice.stripe_session)]
             if not sessions:
-                one = stripe.checkout.Session.retrieve(invoice.stripe_session)
+                with log.span('stripe', 'checkout.session.retrieve', ref=invoice.stripe_session):
+                    one = stripe.checkout.Session.retrieve(invoice.stripe_session)
                 sessions = [one.to_dict() if hasattr(one, 'to_dict') else one]
             for session in sessions:
                 complete_session(session)
@@ -142,7 +146,16 @@ def reconcile(event):
 
 def checkout_url(invoice, success_url, cancel_url):
     stripe = _stripe()
-    session = stripe.checkout.Session.create(
+    with log.span('stripe', 'checkout.session.create') as span:
+        session = _create_session(stripe, invoice, success_url, cancel_url)
+        span['ref'] = str(getattr(session, 'id', '') or '')
+    invoice.stripe_session = session.id
+    invoice.save(update_fields=['stripe_session'])
+    return session.url
+
+
+def _create_session(stripe, invoice, success_url, cancel_url):
+    return stripe.checkout.Session.create(
         mode='payment', client_reference_id=invoice.number, customer_creation='always',
         customer_email=invoice.billed_to or None, success_url=success_url, cancel_url=cancel_url,
         metadata={'invoice': invoice.number, 'event_id': str(invoice.event_id), 'server': _server()},
@@ -150,16 +163,14 @@ def checkout_url(invoice, success_url, cancel_url):
             'currency': 'usd', 'unit_amount': int(round(invoice.amount_usd * 100)),
             # Managed Payments (on by default) needs a product tax code: Attnd is business-use SaaS.
             'product_data': {'name': invoice.description[:250], 'tax_code': settings.STRIPE_TAX_CODE}}}])
-    invoice.stripe_session = session.id
-    invoice.save(update_fields=['stripe_session'])
-    return session.url
 
 
 def portal_url(invoice, return_url):
     if not invoice.stripe_customer:
         return ''
     stripe = _stripe()
-    return stripe.billing_portal.Session.create(customer=invoice.stripe_customer, return_url=return_url).url
+    with log.span('stripe', 'billing_portal.session.create'):
+        return stripe.billing_portal.Session.create(customer=invoice.stripe_customer, return_url=return_url).url
 
 
 def handle_webhook(payload, signature):

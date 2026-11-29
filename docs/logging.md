@@ -142,6 +142,49 @@ Search with filters; Errors (groups, status new / known / fixed); Slow (routes);
 server lines, app lines around it, the session's neighbours); an event timeline; **Copy for Claude** on every page
 (a compact text block with the ids and the lines).
 
+## 7b. The server's implementation (attnd-web, Nov 29, 2026)
+
+| Piece | Where |
+|-------|-------|
+| Context (`contextvars`): process facts + the current scope (req_id, router_id, user_id, event_id, screen, diag, task) | `diagnostics/context.py` |
+| The facade: `log.debug/info/notice/warning/error/fault(event, msg, error=None, **f)`, `log.caught(exc, cat, where=, level=)`, `log.span(kind, op)`, `log.task_run(name, key)` | `diagnostics/log.py` |
+| Capture: queue → background writer (~2 s, flushed at exit), `CaptureHandler` on the root logger (and `scrape`, `attnd.csp`, `attnd.agent`, `django.request`) at WARNING | `diagnostics/capture.py` |
+| Request log + RequestLog, database time, `db.slow` | `diagnostics/middleware.py` (`RequestLogMiddleware` first, `UserContextMiddleware` after auth), `diagnostics/db_watch.py` |
+| Fingerprints, groups, alerts | `diagnostics/errors.py`, `attnd/recipients.py` |
+| v2 uploads, crash reports → fault records | `diagnostics/ingest.py`, `records.clean_entry_v2` |
+| Purge + cap | `diagnostics/purge.py` |
+| Reading | `diagnostics/query.py`, `manage.py logs` |
+
+- `settings.DIAGNOSTICS_CAPTURE`: `thread` (default), `sync` (written at once), `off` (nothing stored; the default in
+  tests, so query counts don't change; the logging tests turn on `sync`).
+- **What a server record is stored with**: info and above always; debug / trace records (e.g. every `ext.call`) and
+  spans wait in their request's or task's buffer: stored with a kept request (and the `server.request` line), with
+  every task run (spans) and a failed task (its debug lines); outside any scope spans are stored, debug lines dropped.
+  Over the cap only error and fault records are stored.
+- **Tasks** (`TaskRun.name` · context `task`): `scheduler:<step>` (every step of `run_scheduled_tasks`), `ingest` ·
+  `ingest:<job>`, `agent:run` / `agent:resume` · `agent:<run>`, `studio:run` · `studio:<run>`, `task:<function>` ·
+  `task:<id>` (django.tasks queue).
+- **Spans** (`Span.kind`): `anthropic` (attnd/claude.py `traced`: every Claude call incl. Ask Attnd and Studio,
+  tokens, cost, request id), `openai` (Studio's Responses API and images), `stripe`, `google`, `apns` / `fcm` (one span
+  per send with delivered / failed counts), `mailgun` (SMTP send), `sql` (slow queries). Cloudinary is not
+  instrumented yet (uploads go through the storage backend).
+- **router_id**: the X-Request-Id the router delivered, stored when it differs from the req_id the server used (a value
+  that isn't a valid request id gets a new one). Every response but static files carries `X-Request-Id`.
+- **process facts**: `app` = HEROKU_SLUG_COMMIT (short), `build` = HEROKU_RELEASE_VERSION; both need Heroku's
+  `runtime-dyno-metadata` lab on the app. `release` (what reopening compares) = build, else the sha.
+- **Columns vs the record**: `LogRecord.name` = `event` (`event` would read like the event FK), `fields` = `f`,
+  `session_key` = `session_id` (`session_id` is the debug session's FK column), `app_version` = `app`.
+- **Retention below warning** keeps the debug session's reason: dev builds 7 days, everything else 14. Spans 30 days,
+  ok / skipped task runs 14, error groups 90 days after last seen. Cap tiers (lowest value first): debug / info lines →
+  sampled and debug-session requests → spans → ok tasks → warnings → slow requests → errors → error requests → failed
+  tasks → crash reports.
+- **Crash reports**: kinds `crash`, `anr`, `hang` become `lifecycle.crash` / `lifecycle.anr` / `lifecycle.hang` fault
+  records (in the catalogue); other report kinds (exit, low_memory, metrics…) stay reports only. Android frames of
+  `com.arcu.attnd` and iOS frames of the `Attnd` binary count as own code.
+- **Redaction**: `has_*` keys (catalogue `redaction.flag_prefixes`) are kept only when their value is true / false.
+- **Not built yet**: the browser's `POST /console/log/` endpoint and `attndLog` (comes with the UI explorer), the
+  Platform → Logs UI and the MCP tools (they will call `diagnostics/query.py`).
+
 ## 8. Privacy (what the policy says)
 
 - Mobile apps: anonymous; error reports with what the app did just before (screen, event, timings), a random code

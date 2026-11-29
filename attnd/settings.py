@@ -79,7 +79,8 @@ MIDDLEWARE = [
     'attnd.middleware.WwwRedirectMiddleware',
     # Attnd Studio's hosted sites (SITES_HOST): only site routes there, no cookies, the sites' own CSP.
     'studio.middleware.SitesHostMiddleware',
-    # First, so it times the whole request: one JSON line per /api/ request + X-Request-Id (API-013).
+    # First, so it times the whole request: the log context (req_id…), one JSON line per /api/ request, X-Request-Id,
+    # database time and the kept requests (RequestLog; docs/logging.md §5).
     'diagnostics.middleware.RequestLogMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
@@ -91,6 +92,8 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
+    # The signed-in user's id in the log context (diagnostics.context; docs/logging.md), never the email.
+    'diagnostics.middleware.UserContextMiddleware',
     # AI credit (credit/): every AI call while answering a request is attributed to its person (or visitor).
     'credit.middleware.SpendContextMiddleware',
     # Organizers' 14-day sliding sign-in (7 days idle); staff keep until-midnight (console/session_expiry.py).
@@ -258,6 +261,7 @@ RATE_LIMITS = {
     'csp_report_ip': _rate('csp_report_ip', '60/60'),  # CSP violation reports logged per IP, 1 min
     'diagnostics_ip': _rate('diagnostics_ip', '600/600'),  # debug log uploads per IP, 10 min (API-013)
     'diagnostics_reports_ip': _rate('diagnostics_reports_ip', '60/3600'),  # crash/hang report uploads per IP
+    'diagnostics_anon': _rate('diagnostics_anon', '20/3600'),  # production error uploads per anon_id (API-032)
     'studio_form_ip': _rate('studio_form_ip', '10/600'),       # Studio site form posts per IP per site, 10 min
     'studio_form_site': _rate('studio_form_site', '300/3600'),  # Studio site form posts per site, 1 hour
     'studio_report_ip': _rate('studio_report_ip', '5/3600'),    # "Report this site" per IP, 1 hour
@@ -336,7 +340,14 @@ CI_API_KEYS = [k.strip() for k in os.getenv('CI_API_KEYS', '').split(',') if k.s
 # Diagnostics (API-013, diagnostics/): debug log sessions, crash reports, R8 mappings, endpoint timings.
 # The tables together stay under DIAGNOSTICS_MAX_MB (Heroku essential-0 Postgres has 1 GB in all); log entries
 # are kept 7 days from dev builds and 14 days from production debug mode (purged by run_scheduled_tasks).
-DIAGNOSTICS_MAX_BYTES = int(os.getenv('DIAGNOSTICS_MAX_MB', '250')) * 1024 * 1024
+DIAGNOSTICS_MAX_BYTES = int(os.getenv('DIAGNOSTICS_MAX_MB', '300')) * 1024 * 1024
+# Server capture (docs/logging.md, diagnostics/capture.py): 'thread' = a background writer every ~2 s, 'sync' = at
+# once (tests that check it), 'off' = nothing stored (the default in tests, so query counts don't change).
+DIAGNOSTICS_CAPTURE = os.getenv('DIAGNOSTICS_CAPTURE', 'off' if TESTING else 'thread')
+DIAGNOSTICS_REQUEST_SAMPLE = float(os.getenv('DIAGNOSTICS_REQUEST_SAMPLE', '0.02'))  # share of ordinary requests kept
+# Kept days per level (docs/logging.md §5): error+ 90, warning 30; below warning DIAGNOSTICS_RETENTION_DAYS by reason.
+DIAGNOSTICS_LEVEL_DAYS = {'error': 90, 'warning': 30}
+DIAGNOSTICS_PURGE_BATCH = 5000  # rows per table per purge run
 DIAGNOSTICS_RETENTION_DAYS = {'dev': int(os.getenv('DIAGNOSTICS_DEV_DAYS', '7')),
                               'debug_mode': int(os.getenv('DIAGNOSTICS_DEBUG_DAYS', '14'))}
 DIAGNOSTICS_SESSION_WINDOW = 600  # seconds
@@ -657,9 +668,14 @@ LOGGING = {
             "class": "logging.StreamHandler",
             "formatter": "message",
         },
+        # Every line at warning or above → a stored server record (diagnostics.capture; docs/logging.md).
+        "capture": {
+            "class": "diagnostics.capture.CaptureHandler",
+            "level": "WARNING",
+        },
     },
     "root": {
-        "handlers": ["console"],
+        "handlers": ["console", "capture"],
         "level": "INFO",
     },
     "loggers": {
@@ -670,18 +686,18 @@ LOGGING = {
             "propagate": False,
         },
         "attnd.csp": {
-            "handlers": ["console"],
+            "handlers": ["console", "capture"],
             "level": "WARNING",
             "propagate": False,
         },
         "scrape": {
-            "handlers": ["console"],
+            "handlers": ["console", "capture"],
             "level": "DEBUG",
             "propagate": False,
         },
         # Ask Attnd: one JSON line per internal request (run, step, method, path, status) and run failures.
         "attnd.agent": {
-            "handlers": ["request"],
+            "handlers": ["request", "capture"],
             "level": "INFO",
             "propagate": False,
         },
@@ -690,7 +706,7 @@ LOGGING = {
 if TESTING:
     # Many tests deliberately get 4xx answers (404, 401, 429...), which django.request logs as warnings.
     # Only its errors (5xx, unhandled exceptions) stay visible in test output.
-    LOGGING["loggers"]["django.request"] = {"handlers": ["console"], "level": "ERROR", "propagate": False}
+    LOGGING["loggers"]["django.request"] = {"handlers": ["console", "capture"], "level": "ERROR", "propagate": False}
     LOGGING["loggers"]["attnd.request"]["level"] = "WARNING"  # one line per API call would flood the output
     LOGGING["loggers"]["attnd.agent"]["level"] = "WARNING"
 

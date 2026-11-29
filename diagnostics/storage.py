@@ -1,4 +1,4 @@
-"""How much room diagnostics take (the 250 MB cap, API-013).
+"""How much room diagnostics take (the 300 MB cap, docs/logging.md §5).
 
 `used_bytes()` asks Postgres for the allocated size of the diagnostics tables with their indexes and TOAST
 (`pg_total_relation_size`, a catalogue lookup: cheap) and caches it for a minute, so uploads can check it on
@@ -11,7 +11,10 @@ from django.core.cache import caches
 cache = caches['local']  # per process, 60 s: no database round trip
 from django.db import connection
 
-TABLES = ('diagnostics_diagnosticentry', 'diagnostics_diagnosticsession', 'diagnostics_diagnosticreport')
+# Every diagnostics table but the R8 mappings (kept by count, DIAGNOSTICS_MAX_SYMBOL_FILES).
+TABLES = ('diagnostics_logrecord', 'diagnostics_diagnosticsession', 'diagnostics_diagnosticreport',
+          'diagnostics_requestlog', 'diagnostics_span', 'diagnostics_taskrun', 'diagnostics_errorgroup',
+          'diagnostics_endpointtiming')
 CACHE_KEY = 'diagnostics:used-bytes'
 
 

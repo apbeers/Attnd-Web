@@ -9,6 +9,7 @@ Invalid records are dropped one by one (counted in `rejected`); a bad batch neve
 """
 import hashlib
 import json
+import re
 import zlib
 from datetime import timedelta
 
@@ -17,8 +18,9 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
-from diagnostics import records, storage
-from diagnostics.models import LEVEL_ERROR, REASON_DEV, REASONS, DiagnosticEntry, DiagnosticReport, DiagnosticSession
+from diagnostics import errors, records, storage
+from diagnostics.models import (LEVEL_ERROR, LEVEL_WARNING, REASON_DEV, REASON_ERROR, REASONS, DiagnosticReport,
+                                DiagnosticSession, LogRecord)
 
 MAX_BODY_BYTES = 256 * 1024
 MAX_DECOMPRESSED_BYTES = 2 * 1024 * 1024
@@ -83,8 +85,11 @@ def _check_room():
 
 
 def ingest_logs(body, *, save=True, now=None):
-    """Validate and store one log batch. Returns (accepted, rejected). Raises Refused."""
+    """Validate and store one log batch (v1, or v2 when the body says "v": 2). Returns (accepted, rejected).
+    Raises Refused."""
     now = now or timezone.now()
+    if body.get('v') == 2:
+        return ingest_logs_v2(body, save=save, now=now)
     code = records.clean_code(body.get('session'))
     if not code:
         raise Refused(400, 'session must be a debug code like "D-7K3QX"')
@@ -94,17 +99,14 @@ def ingest_logs(body, *, save=True, now=None):
     reason = body.get('reason')
     if reason not in REASONS:
         raise Refused(400, 'reason must be "dev" or "debug_mode"')
-    entries = body.get('entries')
-    if not isinstance(entries, list):
-        raise Refused(400, 'entries must be a list')
-    if len(entries) > MAX_ENTRIES:
-        raise Refused(413, f'At most {MAX_ENTRIES} entries per request')
+    entries = _entries(body)
 
     oldest = settings.DIAGNOSTICS_RETENTION_DAYS.get(reason, 14)
     cleaned = []
     for entry in entries:
         row = records.clean_entry(entry, code, now=now, oldest_days=oldest, allow_text=reason == REASON_DEV)
         if row is not None:
+            row.update(source=platform, diag=code, env='dev' if reason == REASON_DEV else 'prod')
             cleaned.append(row)
     rejected = len(entries) - len(cleaned)
     if not save:
@@ -112,7 +114,20 @@ def ingest_logs(body, *, save=True, now=None):
     _check_room()
     if not cleaned:
         return 0, rejected
+    return _store_session(code, platform, reason, body, cleaned, now), rejected
 
+
+def _entries(body, limit=MAX_ENTRIES):
+    entries = body.get('entries')
+    if not isinstance(entries, list):
+        raise Refused(400, 'entries must be a list')
+    if len(entries) > limit:
+        raise Refused(413, f'At most {limit} entries per request')
+    return entries
+
+
+def _store_session(code, platform, reason, body, cleaned, now):
+    """Store cleaned rows in their debug session (made on the first upload), with the per-session cap."""
     window = timedelta(seconds=settings.DIAGNOSTICS_SESSION_WINDOW)
     limit = settings.DIAGNOSTICS_SESSION_MAX_ENTRIES
     with transaction.atomic():
@@ -131,12 +146,8 @@ def ingest_logs(body, *, save=True, now=None):
             value = _text(body.get(key), limit_)
             if value:
                 setattr(session, 'app_version' if key == 'app' else key, value)
-        objs = []
-        for row in cleaned:
-            size = row.pop('_bytes')
-            session.bytes += size
-            objs.append(DiagnosticEntry(session=session, received_at=now, **row))
-        DiagnosticEntry.objects.bulk_create(objs, batch_size=500)
+        objs, alerts = _rows(cleaned, now, session=session, defaults=body)
+        session.bytes += sum(o._bytes for o in objs)
         stamps = [o.ts for o in objs]
         session.first_ts = min([session.first_ts, *stamps] if session.first_ts else stamps)
         session.last_ts = max([session.last_ts, *stamps] if session.last_ts else stamps)
@@ -147,6 +158,94 @@ def ingest_logs(body, *, save=True, now=None):
             session.event_id = latest_event
         session.last_entry_at = now
         session.save()
+    errors.send_alerts(alerts)
+    return len(objs)
+
+
+def _rows(cleaned, now, session=None, defaults=None):
+    """LogRecords for cleaned rows (bulk created), errors counted into their groups. Returns (rows, alerts)."""
+    defaults = defaults or {}
+    objs, alerts = [], []
+    for row in cleaned:
+        size = row.pop('_bytes')
+        for key, field, limit in (('app', 'app_version', 40), ('build', 'build', 32), ('os', 'os', 48),
+                                  ('model', 'model', 48)):
+            if not row.get(field):
+                row[field] = _text(defaults.get(key), limit)
+        row.setdefault('release', row.get('build') or row.get('app_version') or '')
+        group = None
+        if row['level'] >= LEVEL_ERROR and not row.get('crumb'):
+            group, reason = errors.assign({
+                'source': row.get('source', ''), 'event': row['name'], 'error': row.get('error'), 'f': row['fields'],
+                'env': row.get('env', ''), 'msg': row['msg'], 'release': row['release'], '_ts': row['ts']}, now)
+            if reason:
+                alerts.append((group, reason))
+        obj = LogRecord(session=session, received_at=now, group=group, **row)
+        obj._bytes = size
+        objs.append(obj)
+    LogRecord.objects.bulk_create(objs, batch_size=500)
+    return objs, alerts
+
+
+ERROR_UPLOAD_MAX = 51  # one warning-or-higher record + up to 50 crumbs before it
+HEX_ID = re.compile(r'^[0-9a-f]{8,32}$')
+
+
+def _hex_id(value, length=None):
+    if not isinstance(value, str):
+        return ''
+    value = value.strip().lower()
+    if not HEX_ID.match(value) or (length and len(value) != length):
+        return ''
+    return value
+
+
+def ingest_logs_v2(body, *, save=True, now=None):
+    """A v2 upload (docs/logging.md §4, API-032): reason dev / debug_mode (a debug code in `session`) or error
+    (anonymous: `anon_id`, no debug code, one warning-or-higher record + ≤ 50 crumbs)."""
+    now = now or timezone.now()
+    platform = body.get('source') or body.get('platform')
+    if platform not in PLATFORMS:
+        raise Refused(400, 'source must be "ios" or "android"')
+    reason = body.get('reason')
+    if reason not in (*REASONS, REASON_ERROR):
+        raise Refused(400, 'reason must be "error", "dev" or "debug_mode"')
+    env = body.get('env') if body.get('env') in ('prod', 'dev') else ('dev' if reason == REASON_DEV else 'prod')
+    anon_id = _hex_id(body.get('anon_id'), 16)
+    session_id = _hex_id(body.get('session_id'))
+    code = ''
+    if reason == REASON_ERROR:
+        if not anon_id:
+            raise Refused(400, 'anon_id (16 hex) is required for reason "error"')
+        entries = _entries(body, ERROR_UPLOAD_MAX)
+    else:
+        code = records.clean_code(body.get('session'))
+        if not code:
+            raise Refused(400, 'session must be a debug code like "D-7K3QX"')
+        entries = _entries(body)
+    oldest = 30 if reason == REASON_ERROR else settings.DIAGNOSTICS_RETENTION_DAYS.get(reason, 14)
+    cleaned = []
+    for entry in entries:
+        row = records.clean_entry_v2(entry, code, now=now, oldest_days=oldest, allow_text=reason == REASON_DEV)
+        if row is None:
+            continue
+        row.update(source=platform, env=env, diag=code, anon_id=anon_id)
+        if not row.get('session_key'):
+            row['session_key'] = session_id
+        cleaned.append(row)
+    rejected = len(entries) - len(cleaned)
+    if reason == REASON_ERROR and cleaned and not any(r['level'] >= LEVEL_WARNING and not r['crumb'] for r in cleaned):
+        raise Refused(400, 'an error upload needs one record at warning or above that is not a crumb')
+    if not save:
+        return len(cleaned), rejected
+    _check_room()
+    if not cleaned:
+        return 0, rejected
+    if code:
+        return _store_session(code, platform, reason, body, cleaned, now), rejected
+    with transaction.atomic():
+        objs, alerts = _rows(cleaned, now, defaults=body)
+    errors.send_alerts(alerts)
     return len(objs), rejected
 
 
@@ -220,5 +319,51 @@ def ingest_reports(body, *, save=True, now=None):
         return len(cleaned), rejected
     _check_room()
     DiagnosticReport.objects.bulk_create(cleaned)
+    env = body.get('env') if body.get('env') in ('prod', 'dev') else ''
+    try:
+        with transaction.atomic():
+            objs, alerts = _rows([fault_row(r, env, now) for r in cleaned if r.kind in FAULT_EVENTS], now)
+        errors.send_alerts(alerts)
+    except Exception:  # the report itself is stored; its record is a convenience
+        errors.logger.exception('Could not store the fault records of %d reports', len(cleaned))
     return len(cleaned), rejected
+
+
+FAULT_EVENTS = {'crash': 'lifecycle.crash', 'anr': 'lifecycle.anr', 'hang': 'lifecycle.hang'}
+OWN_FRAME = re.compile(r'com\.arcu\.attnd|\bAttnd\b')
+
+
+def report_frames(report):
+    """The report's top frames for its fault record: Android stack lines, or iOS binary + offset (≤ 40)."""
+    frames = []
+    if report.stack:
+        for line in report.stack.splitlines():
+            line = line.strip()
+            if line.startswith('at '):
+                frames.append({'func': line[3:].split('(', 1)[0][:200], 'file': re.sub(r':\d+$', '', line.split('(', 1)[-1].rstrip(')'))[:120],
+                               'own': bool(OWN_FRAME.search(line))})
+            if len(frames) >= 40:
+                break
+    elif isinstance(report.payload, dict):
+        from diagnostics.symbolicate import frames_of
+        for f in frames_of(report.payload)[:40]:
+            frames.append({'file': str(f.get('binary', ''))[:120], 'func': str(f.get('offset', ''))[:40],
+                           'own': bool(OWN_FRAME.search(str(f.get('binary', ''))))})
+    return frames
+
+
+def fault_row(report, env, now):
+    """A crash / ANR / hang report as a fault record (docs/logging.md §4), grouped like any error."""
+    exc_type, _, message = report.summary.partition(':')
+    error = {'type': (exc_type.strip() or report.kind)[:200], 'domain': report.kind, 'where': '',
+             'message': records.first_line(message or report.reason), 'stack': report_frames(report)}
+    own = next((f for f in error['stack'] if f.get('own')), None)
+    if own:
+        error['where'] = f"{own['file']}:{own['func']}"[:200]
+    fields = {'kind': report.kind, 'report_id': report.pk, **({'reason': report.reason[:200]} if report.reason else {})}
+    return {'ts': report.occurred_at or now, 'level': len(records.LEVELS) - 1, 'cat': 'lifecycle',
+            'name': FAULT_EVENTS[report.kind], 'msg': records.first_line(report.summary or report.kind), 'fields': fields,
+            'error': error, 'source': report.platform, 'env': env, 'app_version': report.app_version[:40],
+            'build': report.build, 'os': report.os, 'model': report.model, 'diag': report.diag,
+            'release': report.build or report.app_version, '_bytes': 400}
 

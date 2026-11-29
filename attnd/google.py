@@ -111,8 +111,12 @@ def _request(api, method, url, **kwargs):
         _count(api, 'quota')
         return None
     _count(api, 'calls')
+    from diagnostics import log
     try:
-        resp = httpx.request(method, url, timeout=TIMEOUT, **kwargs)
+        with log.span('google', api) as span:
+            resp = httpx.request(method, url, timeout=TIMEOUT, **kwargs)
+            span['status'] = str(resp.status_code)
+            span['ok'] = resp.status_code < 400
     except Exception as exc:
         _count(api, 'errors')
         logger.warning('Google %s failed: %s', api, exc.__class__.__name__)

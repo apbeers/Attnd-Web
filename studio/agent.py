@@ -393,6 +393,20 @@ def claim(run_id):
 
 
 def execute(run_id):
+    """One Studio AI run (a task run `studio:run`, task context studio:<id>; docs/logging.md)."""
+    from diagnostics import log
+    with log.task_run('studio:run', f'studio:{run_id}') as task:
+        run = _execute(run_id)
+        if run is None:
+            task.skip('not queued')
+        else:
+            run.refresh_from_db(fields=['status'])
+            if run.status == StudioRun.FAILED:
+                task.fail('failed')
+        return run
+
+
+def _execute(run_id):
     run = claim(run_id)
     if run is None:
         return None

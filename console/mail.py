@@ -75,6 +75,7 @@ KINDS = {
     'claim_request': ('Event claim (to the Attnd team)', INTERNAL),
     'contact': ('Help request (to the Attnd team)', INTERNAL),
     'platform_alert': ('Platform alert (to the Attnd team)', INTERNAL),
+    'error_alert': ('Error alert: new, reopened or spiking errors (to the Attnd team)', INTERNAL),
 }
 OPTIONAL_KINDS = {k: label for k, (label, cat) in KINDS.items() if cat == OPTIONAL}
 UNSUBSCRIBE_SALT = 'attnd.email.unsubscribe'
@@ -120,6 +121,14 @@ def set_wanted(user, kind, on):
     notify[kind] = bool(on)
     pref.notify = notify
     pref.save(update_fields=['notify', 'updated_at'])
+
+
+class _nothing:
+    def __enter__(self):
+        return {}
+
+    def __exit__(self, *exc):
+        return False
 
 
 def _address(value):
@@ -170,6 +179,9 @@ def send(kind, to, subject, *, heading=None, paragraphs=(), code=None, details=(
     blocked = [a for a in to if allow_list and not allowed(a, allow_list)]
     for address in blocked:
         _log(kind, address, subject, 'blocked')
+    if blocked:
+        from diagnostics import log
+        log.info('mail.sent', f'{kind} email blocked (allow list)', kind=kind, status='blocked', recipients=len(blocked))
     to = [a for a in to if a not in blocked]
     status = 'sent' if email_enabled() else 'logged'
     domain = _address(from_email or settings.DEFAULT_FROM_EMAIL).rsplit('@', 1)[-1] or 'attnd.app'
@@ -189,17 +201,21 @@ def send(kind, to, subject, *, heading=None, paragraphs=(), code=None, details=(
         message.attach_alternative(html, 'text/html')
         for name, content, mimetype in attachments:
             message.attach(name, content, mimetype)
+        from diagnostics import log
         try:
-            message.send(fail_silently=False)
+            with log.span('mailgun', 'smtp.send', kind=kind) if email_enabled() else _nothing():
+                message.send(fail_silently=False)
         except Exception as error:
             for address in recipients:
                 _log(kind, address, subject, 'failed', message_id, type(error).__name__, user)
+            log.warning('mail.sent', f'{kind} email failed', kind=kind, status='failed', recipients=len(recipients))
             if not fail_silently:
                 raise
             logger.exception('Email (%s) failed', kind)
             return 0
         for address in recipients:
             _log(kind, address, subject, status, message_id, '', user)
+        log.info('mail.sent', f'{kind} email {status}', kind=kind, status=status, recipients=len(recipients))
         return len(recipients)
 
     if not is_optional(kind):
@@ -215,4 +231,5 @@ def send(kind, to, subject, *, heading=None, paragraphs=(), code=None, details=(
 
 
 def admin_emails():
-    return [a[1] if isinstance(a, (list, tuple)) else a for a in getattr(settings, 'ADMINS', [])]
+    from attnd.recipients import admin_emails as emails
+    return emails()

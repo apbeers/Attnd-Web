@@ -18,7 +18,7 @@ from django.utils import timezone
 from console.testing import TwoFactorClient
 from diagnostics import records, retrace, storage, symbolicate, timing
 from diagnostics.middleware import path_template
-from diagnostics.models import (APP_CATEGORIES, LEVELS, DiagnosticEntry, DiagnosticReport, DiagnosticSession,
+from diagnostics.models import (APP_CATEGORIES, LEVELS, LogRecord, DiagnosticReport, DiagnosticSession,
                                 EndpointTiming, SymbolFile)
 from diagnostics.purge import purge
 from events.models import Event, UsageCount
@@ -109,7 +109,7 @@ class LogUploadTests(UploadTestCase):
         self.assertEqual(self.logs(None, raw=bomb, gz=True).status_code, 413)  # > 2 MB once decompressed
         self.assertEqual(self.client.post('/api/v2/diagnostics/logs/', '{}', content_type='application/json',
                                           secure=True).status_code, 401)
-        self.assertFalse(DiagnosticEntry.objects.exists())
+        self.assertFalse(LogRecord.objects.exists())
 
     def test_ci_key_gets_the_same_answer_and_nothing_is_stored(self):
         resp = self.logs(batch([record(), record(v=9)]), key=CI_KEY)
@@ -122,17 +122,17 @@ class LogUploadTests(UploadTestCase):
                   'device_id': 'u-1', 'query': 'tacos near me', 'query_len': 13, 'lat': 32.75123, 'lng': -97.3333,
                   'nested': {'api_key': 'k', 'ok': 1}, 'context': 'kept'}
         self.logs(batch([record(f=fields)]))
-        stored = DiagnosticEntry.objects.get().fields
+        stored = LogRecord.objects.get().fields
         self.assertEqual(stored, {'path': '/api/v2/events/{id}/lookup/', 'url': 'https://x/y', 'query_len': 13,
                                   'lat': 32.75, 'lng': -97.33, 'nested': {'ok': 1}, 'context': 'kept'})
 
     def test_dev_builds_may_log_typed_text(self):
         self.logs(batch([record(f={'query': 'tacos', 'token': 'x'})], reason='dev'))
-        self.assertEqual(DiagnosticEntry.objects.get().fields, {'query': 'tacos'})
+        self.assertEqual(LogRecord.objects.get().fields, {'query': 'tacos'})
 
     def test_oversized_fields_and_message_are_cut(self):
         self.logs(batch([record(msg='m' * 5000, f={f'k{i}': 'v' * 400 for i in range(40)})]))
-        entry = DiagnosticEntry.objects.get()
+        entry = LogRecord.objects.get()
         self.assertEqual(len(entry.msg), records.MAX_MSG)
         self.assertEqual(entry.fields, {'_truncated': True})
 
@@ -155,7 +155,7 @@ class CapTests(UploadTestCase):
         # the window moves on after 10 minutes
         DiagnosticSession.objects.update(window_start=timezone.now() - timedelta(seconds=601))
         self.assertEqual(self.logs(batch([record()])).status_code, 200)
-        self.assertEqual(DiagnosticEntry.objects.count(), 4)
+        self.assertEqual(LogRecord.objects.count(), 4)
 
     def test_full_storage_answers_429_for_an_hour(self):
         with patch('diagnostics.storage.used_bytes', return_value=settings.DIAGNOSTICS_MAX_BYTES):
@@ -163,7 +163,7 @@ class CapTests(UploadTestCase):
             self.assertEqual((resp.status_code, resp['Retry-After']), (429, '3600'))
             reports = self.post('/api/v2/diagnostics/reports/', {'platform': 'ios', 'reports': [{'kind': 'crash'}]})
             self.assertEqual(reports.status_code, 429)
-        self.assertFalse(DiagnosticEntry.objects.exists())
+        self.assertFalse(LogRecord.objects.exists())
 
     def test_size_check_is_cheap_and_cached(self):
         self.logs(batch())
@@ -228,8 +228,8 @@ def make_session(code, reason, received_days_ago, entries=2, size=1000):
     received = timezone.now() - timedelta(days=received_days_ago)
     session = DiagnosticSession.objects.create(code=code, reason=reason, platform='ios', last_entry_at=received,
                                                entry_count=entries, bytes=size)
-    DiagnosticEntry.objects.bulk_create([
-        DiagnosticEntry(session=session, received_at=received, ts=received, level=2, cat='ui', name='ui.screen')
+    LogRecord.objects.bulk_create([
+        LogRecord(session=session, received_at=received, ts=received, level=2, cat='ui', name='ui.screen')
         for _ in range(entries)])
     return session
 
@@ -247,7 +247,7 @@ class PurgeTests(TestCase):
     def test_a_dev_install_keeps_its_session_but_loses_old_entries(self):
         session = make_session('D-AAAA1', 'dev', 9)
         now = timezone.now()
-        DiagnosticEntry.objects.create(session=session, received_at=now, ts=now, level=2, cat='ui', name='ui.screen')
+        LogRecord.objects.create(session=session, received_at=now, ts=now, level=2, cat='ui', name='ui.screen')
         DiagnosticSession.objects.filter(pk=session.pk).update(last_entry_at=now)
         purge()
         self.assertEqual(session.entries.count(), 1)
@@ -265,21 +265,28 @@ class PurgeTests(TestCase):
         self.assertEqual(DiagnosticReport.objects.count(), 1)
         self.assertEqual(SymbolFile.objects.count(), 2)
 
-    def test_size_cap_deletes_the_oldest_sessions_first(self):
+    def test_size_cap_deletes_the_lowest_value_oldest_rows_first(self):
         for i, days in enumerate((5, 4, 3, 2, 1)):
-            make_session(f'D-BBBB{i}', 'debug_mode', days, size=100)
+            make_session(f'D-BBBB{i}', 'debug_mode', days, size=100)  # 10 info lines
+        session = DiagnosticSession.objects.get(code='D-BBBB0')
+        old = timezone.now() - timedelta(days=6)
+        LogRecord.objects.create(session=session, received_at=old, ts=old, level=LEVELS.index('error'), cat='ui',
+                                 name='error.caught')
         cap = settings.DIAGNOSTICS_MAX_BYTES
-        # 500 recorded bytes take 110 % of the cap on disk: each session ≈ 22 %; to get under 80 %: delete 2.
+        # 11 rows take 110 % of the cap: each ≈ 10 %; to get under 80 %: delete 3, the oldest info lines (never the
+        # older error first).
         with patch('diagnostics.storage.used_bytes', return_value=int(cap * 1.1)):
             result = purge()
-        self.assertEqual(result['capped_sessions'], 2)
-        self.assertEqual(sorted(DiagnosticSession.objects.values_list('code', flat=True)),
-                         ['D-BBBB2', 'D-BBBB3', 'D-BBBB4'])
+        self.assertEqual(result['capped_rows'], 3)
+        self.assertTrue(LogRecord.objects.filter(level=LEVELS.index('error')).exists())
+        self.assertEqual(LogRecord.objects.filter(level=2).count(), 7)
+        self.assertEqual(list(session.entries.values_list('name', flat=True)), ['error.caught'])  # its 2 oldest went
+        self.assertEqual(DiagnosticSession.objects.get(code='D-BBBB1').entries.count(), 1)
         self.assertFalse(result['vacuumed'])  # never inside a transaction
 
     def test_under_the_cap_nothing_else_is_deleted(self):
         make_session('D-CCCC1', 'debug_mode', 1)
-        self.assertEqual(purge()['capped_sessions'], 0)
+        self.assertEqual(purge()['capped_rows'], 0)
         self.assertTrue(DiagnosticSession.objects.exists())
 
     def test_run_scheduled_tasks_purges(self):
@@ -398,7 +405,9 @@ class RequestLogTests(TestCase):
         self.assertEqual(resp['X-Request-Id'], 'app-req-12345678')
         made = self.get('/api/v2/events/lookup/?q=FAIR', HTTP_X_REQUEST_ID='bad id <script>')['X-Request-Id']
         self.assertRegex(made, r'^[0-9a-f]{16}$')
-        self.assertNotIn('X-Request-Id', self.client.get('/', secure=True))
+        # Every page gets one now (the console's script reads it for browser.* records; docs/logging.md §3).
+        self.assertRegex(self.client.get('/', secure=True)['X-Request-Id'], r'^[0-9a-f]{16}$')
+        self.assertNotIn('X-Request-Id', self.client.get('/robots.txt', secure=True))
 
     def test_one_json_line_with_the_path_template_never_the_query(self):
         with self.assertLogs('attnd.request', 'INFO') as logs:
@@ -415,21 +424,21 @@ class RequestLogTests(TestCase):
     def test_debug_session_gets_the_server_line(self):
         self.get(f'/api/v2/events/{self.event.id}/bundle/', HTTP_X_REQUEST_ID='req-abcdefgh',
                  HTTP_X_DIAG_SESSION=CODE)
-        entry = DiagnosticEntry.objects.get()
+        entry = LogRecord.objects.get()
         self.assertEqual((entry.source, entry.cat, entry.name, entry.req_id, entry.session.code),
                          ('server', 'server', 'server.request', 'req-abcdefgh', CODE))
         self.assertEqual(entry.fields['status'], 200)
         self.assertEqual(entry.fields['path'], '/api/v2/events/{id}/bundle/')
         # a 404 is a warning line
         self.get('/api/v2/events/999999/bundle/', HTTP_X_DIAG_SESSION=CODE)
-        self.assertEqual(DiagnosticEntry.objects.order_by('-id').first().level, LEVELS.index('warning'))
+        self.assertEqual(LogRecord.objects.order_by('-id').first().level, LEVELS.index('warning'))
 
     def test_no_server_line_without_auth_for_ci_keys_or_for_uploads(self):
         self.client.get('/api/v2/events/lookup/?q=FAIR', secure=True, HTTP_X_DIAG_SESSION=CODE)  # 401
         self.get('/api/v2/events/lookup/?q=FAIR', key=CI_KEY, HTTP_X_DIAG_SESSION=CODE)
         self.client.post('/api/v2/diagnostics/logs/', json.dumps(batch()), content_type='application/json',
                          secure=True, HTTP_X_DIAG_SESSION=CODE, **AUTH)
-        self.assertFalse(DiagnosticEntry.objects.filter(source='server').exists())
+        self.assertFalse(LogRecord.objects.filter(source='server').exists())
 
     def test_path_templates(self):
         factory = RequestFactory()

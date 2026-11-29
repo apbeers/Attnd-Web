@@ -215,9 +215,9 @@ id = "diagnostics"
 label = "diagnostics"
 layer = "apps"
 tags = ["data"]
-description = "App debug logs, crash reports, R8 retrace, iOS symbolication, endpoint timings."
+description = "Unified logging (record v2, docs/logging.md): server, app and browser records, kept requests, spans, task runs, error groups and alerts; crash reports, R8 retrace, iOS symbolication, endpoint timings."
 code = ["diagnostics/"]
-env = ["DIAGNOSTICS_MAX_MB", "DIAGNOSTICS_DEV_DAYS", "DIAGNOSTICS_DEBUG_DAYS", "DIAGNOSTICS_SESSION_MAX_ENTRIES",
+env = ["DIAGNOSTICS_CAPTURE", "DIAGNOSTICS_REQUEST_SAMPLE", "HEROKU_SLUG_COMMIT", "HEROKU_RELEASE_VERSION", "DIAGNOSTICS_MAX_MB", "DIAGNOSTICS_DEV_DAYS", "DIAGNOSTICS_DEBUG_DAYS", "DIAGNOSTICS_SESSION_MAX_ENTRIES",
        "DIAGNOSTICS_MAX_SYMBOL_FILES", "GITHUB_SYMBOLICATE_TOKEN", "GITHUB_SYMBOLICATE_REPO", "GITHUB_SYMBOLICATE_REF"]
 edges = [{ to = "github_actions", label = "symbolicate.yml dispatch", protocol = "HTTPS", auth = "fine-grained token" }]
 

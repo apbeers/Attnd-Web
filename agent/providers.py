@@ -273,7 +273,8 @@ class ClaudeProvider:
                     tool_choice={'type': 'auto', 'disable_parallel_tool_use': True},
                     output_config={'effort': self.effort})
         try:
-            return self.client().messages.create(**body)
+            from attnd.claude import traced
+            return traced('agent.messages.create', self.model, lambda: self.client().messages.create(**body))
         except anthropic.BadRequestError as exc:
             text = str(exc).lower()
             if 'strict' in text and self.model not in _strict_refused:  # schema too complex for strict mode

@@ -87,12 +87,34 @@ def document_block(data, media_type='application/pdf', name=''):
     return block
 
 
+def traced(op, model, call):
+    """Run one Anthropic call as an `anthropic` span + ext.call record (docs/logging.md): ms, tokens, cost, request id."""
+    from diagnostics import log
+    with log.span('anthropic', op, model=model) as s:
+        response = call()
+        try:
+            usage = getattr(response, 'usage', None)
+            tokens_in = (getattr(usage, 'input_tokens', 0) or 0) + (getattr(usage, 'cache_read_input_tokens', 0) or 0)
+            tokens_out = getattr(usage, 'output_tokens', 0) or 0
+            if isinstance(tokens_in, int) and isinstance(tokens_out, int):
+                s['tokens_in'], s['tokens_out'] = tokens_in, tokens_out
+                s['cost_usd'] = float(cost_of(model, usage))
+            ref, stop = _request_id(response), getattr(response, 'stop_reason', '')
+            s['ref'] = ref if isinstance(ref, str) else ''
+            s['status'] = stop if isinstance(stop, str) and stop else 'ok'
+        except Exception:
+            pass
+    return response
+
+
 def _create(api, kwargs):
     """messages.create, streamed for long answers (the SDK wants streaming when max_tokens is large)."""
-    if kwargs.get('max_tokens', 0) > 16000:
-        with api.messages.stream(**kwargs) as stream:
-            return stream.get_final_message()
-    return api.messages.create(**kwargs)
+    def call():
+        if kwargs.get('max_tokens', 0) > 16000:
+            with api.messages.stream(**kwargs) as stream:
+                return stream.get_final_message()
+        return api.messages.create(**kwargs)
+    return traced('messages.create', kwargs.get('model', ''), call)
 
 
 # Schemas the API refused as structured output in this process (too large a grammar): go straight to the tool.
@@ -228,7 +250,7 @@ def message(*, system, messages, model=None, effort='low', max_tokens=4096, tool
     if tools:
         kwargs['tools'] = tools
     try:
-        response = api.messages.create(**kwargs)
+        response = traced('messages.create', model, lambda: api.messages.create(**kwargs))
     except anthropic.APIError as exc:
         raise ClaudeError(f'Claude: {exc.__class__.__name__}: {getattr(exc, "message", exc)}'[:300]) from exc
     cost = cost_of(model, response.usage)

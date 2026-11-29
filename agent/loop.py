@@ -164,6 +164,29 @@ def _check_not_stopped(run):
 # ---------------------------------------------------------------------------
 
 def execute(run_id):
+    """Run a new request (a task run `agent:run`, task context agent:<id>; docs/logging.md)."""
+    return _traced(run_id, _execute, 'agent:run')
+
+
+def resume_run(run_id):
+    """Continue a paused run after a confirmation, a cancel or a reply (the endpoint set it running)."""
+    return _traced(run_id, _resume_run, 'agent:resume')
+
+
+def _traced(run_id, fn, name):
+    from diagnostics import log
+    with log.task_run(name, f'agent:{run_id}') as task:
+        run = fn(run_id)
+        if run is None:
+            task.skip('not running')
+        else:
+            task.event_id, task.user_id = run.event_id, run.user_id
+            if run.status == AgentRun.FAILED:
+                task.fail((run.error or '')[:300])
+        return run
+
+
+def _execute(run_id):
     run = AgentRun.objects.select_related('user').filter(pk=run_id, status=AgentRun.RUNNING).first()
     if run is None or run.state.get('messages'):
         return None
@@ -185,8 +208,7 @@ def execute(run_id):
     return run
 
 
-def resume_run(run_id):
-    """Continue a paused run after a confirmation, a cancel or a reply (the endpoint set it running)."""
+def _resume_run(run_id):
     run = AgentRun.objects.select_related('user').filter(pk=run_id, status=AgentRun.RUNNING).first()
     if run is None or not run.state.get('pending_call'):
         return None

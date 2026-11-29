@@ -6,6 +6,7 @@ from statistics import median
 from diagnostics.models import LEVEL_ERROR, LEVELS
 
 MAX_SCAN = 20000
+APP = ('ios', 'android', 'app')  # the panel's script calls every app line "app"
 
 
 def _ms(fields):
@@ -95,17 +96,18 @@ def timeline(session, limit=MAX_SCAN):
 
     app_keys = {}
     for row in rows:
-        if row['source'] == 'app' and row['req_id'] and row['name'].startswith('net.request.'):
+        if row['source'] in APP and row['req_id'] and row['name'].startswith('net.request.'):
             app_keys[row['req_id']] = own_key(row)  # the last of started/finished/failed
     out = []
     for row in rows:
         t = row['ts'].timestamp() * 1000
         key = own_key(row)
-        if row['source'] != 'app' and row['req_id'] in app_keys:
+        if row['source'] not in APP and row['req_id'] in app_keys:
             key = (*app_keys[row['req_id']][:3], 1)  # right after the app's line for the same request
         out.append({'id': row['id'], 't': round(t), 'k': key[0], 'l': row['level'], 'c': row['cat'], 'e': row['name'],
                     'm': row['msg'], 'f': row['fields'] if isinstance(row['fields'], dict) else {},
-                    's': row['state'], 'n': row['net'], 'r': row['req_id'], 'src': row['source'],
+                    's': row['state'], 'n': row['net'], 'r': row['req_id'],
+                    'src': 'app' if row['source'] in APP else row['source'],
                     'ev': row['event_id'], 'seq': row['seq'], '_key': key})
     out.sort(key=lambda r: r['_key'])
     for row in out:

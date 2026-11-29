@@ -1,4 +1,5 @@
-"""Diagnostics (API-013): app log sessions, crash/hang reports, Android symbol files, endpoint timings.
+"""Diagnostics (API-013, record v2: docs/logging.md): log records from every source, kept requests, spans, task runs,
+error groups, app log sessions, crash/hang reports, Android symbol files, endpoint timings.
 
 Everything here is operator data for staff, never shown to organizers, and kept small (see purge.py):
 log sessions are deleted after 7 days (dev builds) / 14 days (production debug mode), reports after
@@ -9,15 +10,20 @@ from django.contrib.postgres.indexes import BrinIndex, GinIndex, OpClass
 from django.db import models
 from django.db.models.functions import Upper
 
+from events.models import json_is
+
 LEVELS = ('trace', 'debug', 'info', 'notice', 'warning', 'error', 'fault')
 LEVEL_ERROR = LEVELS.index('error')
 LEVEL_WARNING = LEVELS.index('warning')
 # Categories the apps may send. "server" is only written by the server (its request lines).
 APP_CATEGORIES = ('net', 'push', 'background', 'live', 'location', 'map', 'planner', 'assistant', 'search',
                   'storage', 'ui', 'perf', 'auth', 'lifecycle', 'logging', 'tickets')
+# Categories only the server writes (record v2, log_catalogue.json).
+SERVER_CATEGORIES = ('server', 'task', 'ext', 'db', 'mail')
 SERVER_CATEGORY = 'server'
 REASON_DEV = 'dev'
 REASON_DEBUG = 'debug_mode'
+REASON_ERROR = 'error'  # v2: a production error upload (anonymous, no debug code)
 REASONS = (REASON_DEV, REASON_DEBUG)
 
 
@@ -53,28 +59,88 @@ class DiagnosticSession(models.Model):
         return self.error_count > 0
 
 
-class DiagnosticEntry(models.Model):
-    """One log record (LOG_EVENTS.md, record format v1), from the app or (source "server") from the server."""
-    SOURCE_APP = 'app'
-    SOURCE_SERVER = 'server'
+class ErrorGroup(models.Model):
+    """One distinct error (docs/logging.md §5): every error / fault record with the same fingerprint, from any source.
+
+    Fingerprint = source + error type + the top 3 frames of our own code (no line numbers); without a stack, source +
+    event + error.domain + error.code (diagnostics.errors.fingerprint). `fixed` groups that occur again on a newer
+    release reopen as `new` and alert (diagnostics.errors)."""
+    NEW, KNOWN, FIXED = 'new', 'known', 'fixed'
+    STATUSES = ((NEW, 'New'), (KNOWN, 'Known'), (FIXED, 'Fixed'))
+
+    fingerprint = models.CharField(max_length=40, unique=True)
+    source = models.CharField(max_length=8)
+    env = models.CharField(max_length=4, blank=True)
+    event = models.CharField(max_length=64)  # the record's event name of the first occurrence
+    error_type = models.CharField(max_length=200, blank=True)
+    title = models.CharField(max_length=300, blank=True)  # type: first line of the message (redacted)
+    where = models.CharField(max_length=200, blank=True)  # the top frame of our own code
+    status = models.CharField(max_length=8, choices=STATUSES, default=NEW)
+    first_seen = models.DateTimeField()
+    last_seen = models.DateTimeField()
+    count = models.PositiveIntegerField(default=0)
+    first_release = models.CharField(max_length=40, blank=True)
+    last_release = models.CharField(max_length=40, blank=True)
+    fixed_release = models.CharField(max_length=40, blank=True)  # the release it was marked fixed in
+    fixed_at = models.DateTimeField(null=True, blank=True)
+    # Spike detection: occurrences in the current clock hour.
+    hour_start = models.DateTimeField(null=True, blank=True)
+    hour_count = models.PositiveIntegerField(default=0)
+    alerted_at = models.DateTimeField(null=True, blank=True)  # at most one alert per group per 6 h
+    last_record = models.BigIntegerField(null=True, blank=True)  # the newest LogRecord id (no FK: purged first)
+
+    class Meta:
+        ordering = ['-last_seen']
+        indexes = [models.Index(fields=['-last_seen'], name='diag_group_last_seen'),
+                   models.Index(fields=['status', '-last_seen'], name='diag_group_status')]
+        permissions = [('receive_alerts', 'Get emails about new, reopened and spiking errors')]
+
+    def __str__(self):
+        return f'{self.source}: {self.title or self.event}'
+
+
+class LogRecord(models.Model):
+    """One stored log line (record format v2, docs/logging.md §2), from any source: the apps' uploads (ios, android),
+    the server itself (server) and the console in the browser (browser). Was DiagnosticEntry (record v1)."""
+    SOURCE_IOS, SOURCE_ANDROID, SOURCE_SERVER, SOURCE_BROWSER = 'ios', 'android', 'server', 'browser'
+    SOURCES = (SOURCE_IOS, SOURCE_ANDROID, SOURCE_SERVER, SOURCE_BROWSER)
+    APP_SOURCES = (SOURCE_IOS, SOURCE_ANDROID)
 
     id = models.BigAutoField(primary_key=True)
-    session = models.ForeignKey(DiagnosticSession, on_delete=models.CASCADE, related_name='entries', db_index=False)  # db_review §4
+    # The debug session (D-XXXXX) the line was uploaded in; none for production error uploads and server lines.
+    session = models.ForeignKey(DiagnosticSession, on_delete=models.CASCADE, related_name='entries', db_index=False,
+                                null=True, blank=True)  # db_review §4: the (session, ts) index covers it
     received_at = models.DateTimeField()
     ts = models.DateTimeField()
     mono_ms = models.BigIntegerField(null=True, blank=True)
     seq = models.BigIntegerField(null=True, blank=True)
     level = models.PositiveSmallIntegerField()
     cat = models.CharField(max_length=16)
-    name = models.CharField(max_length=64)  # the record's "event" (dotted name)
+    name = models.CharField(max_length=64)  # the record's "event" (dotted name; "event" would clash with event_id)
     msg = models.TextField(blank=True)
-    fields = models.JSONField(default=dict, blank=True)
+    fields = models.JSONField(default=dict, blank=True)  # the record's "f"
+    error = models.JSONField(null=True, blank=True)  # {type, code, domain, where, message, stack[], fingerprint}
     state = models.CharField(max_length=4, blank=True)
     net = models.CharField(max_length=8, blank=True)
     event_id = models.IntegerField(null=True, blank=True)
-    app_version = models.CharField(max_length=32, blank=True)
+    app_version = models.CharField(max_length=40, blank=True)  # the record's "app" (version / server git sha)
+    build = models.CharField(max_length=32, blank=True)
+    os = models.CharField(max_length=48, blank=True)
+    model = models.CharField(max_length=48, blank=True)
     req_id = models.CharField(max_length=64, blank=True)
-    source = models.CharField(max_length=8, default=SOURCE_APP)
+    source = models.CharField(max_length=8, default=SOURCE_SERVER)
+    env = models.CharField(max_length=4, blank=True)  # prod / dev
+    # The record's "session_id" (random per app launch / browser tab); `session_id` is the debug session's FK column.
+    session_key = models.CharField(max_length=32, blank=True)
+    anon_id = models.CharField(max_length=16, blank=True)  # apps: random, changes monthly; never the device id
+    user_id = models.IntegerField(null=True, blank=True)  # server / browser: the signed-in console user (no FK)
+    diag = models.CharField(max_length=8, blank=True)
+    screen = models.CharField(max_length=80, blank=True)
+    task = models.CharField(max_length=80, blank=True)
+    crumb = models.BooleanField(default=False)  # sent only as context before an error
+    flags = models.JSONField(default=list, blank=True)  # catalogue problems: unknown_event, missing:<field>
+    group = models.ForeignKey(ErrorGroup, on_delete=models.SET_NULL, null=True, blank=True, related_name='records')
+    release = models.CharField(max_length=40, blank=True)  # build (apps) / Heroku release (server)
 
     class Meta:
         indexes = [
@@ -84,8 +150,113 @@ class DiagnosticEntry(models.Model):
             models.Index(fields=['name'], name='diag_entry_name'),
             # Text search on msg (icontains) across sessions; pg_trgm is created by migration 0001.
             GinIndex(OpClass(Upper('msg'), name='gin_trgm_ops'), name='diag_entry_msg_trgm'),
-            # Append-only time column: a BRIN index is a few pages and makes the retention purge cheap.
+            # Append-only time columns: BRIN indexes are a few pages and make time ranges and the purge cheap.
             BrinIndex(fields=['received_at'], name='diag_entry_received_brin'),
+            BrinIndex(fields=['ts'], name='diag_log_ts_brin'),
+            models.Index(fields=['source', 'level'], name='diag_log_source_level'),
+            models.Index(fields=['env'], name='diag_log_env'),
+            # Sparse columns: partial indexes (only the rows that have a value).
+            *(models.Index(fields=[f], name=f'diag_log_{f}', condition=~models.Q(**{f: ''}))
+              for f in ('req_id', 'session_key', 'anon_id', 'diag', 'task', 'release')),
+            *(models.Index(fields=[f], name=f'diag_log_{f}', condition=models.Q(**{f'{f}__isnull': False}))
+              for f in ('event_id', 'user_id')),
+        ]
+        constraints = [json_is('fields', 'object'), json_is('flags', 'array')]
+
+
+class RequestLog(models.Model):
+    """A kept request (API + console, docs/logging.md §5): errors, slow ones, a 2 % sample and debug sessions.
+    Everything else only updates EndpointTiming."""
+    KEEP_ERROR, KEEP_SLOW, KEEP_SAMPLED, KEEP_DIAG = 'error', 'slow', 'sampled', 'diag'
+
+    id = models.BigAutoField(primary_key=True)
+    req_id = models.CharField(max_length=64, unique=True)
+    router_id = models.CharField(max_length=64, blank=True)  # the X-Request-Id Heroku's router delivered
+    ts = models.DateTimeField()
+    method = models.CharField(max_length=8)
+    route = models.CharField(max_length=160)  # the path template, never the real URL or its query string
+    screen = models.CharField(max_length=80, blank=True)  # the URL name
+    status = models.PositiveSmallIntegerField()
+    ms = models.PositiveIntegerField()
+    db_ms = models.PositiveIntegerField(default=0)
+    db_queries = models.PositiveIntegerField(default=0)
+    ext_ms = models.PositiveIntegerField(default=0)
+    bytes = models.PositiveIntegerField(null=True, blank=True)
+    event_id = models.IntegerField(null=True, blank=True)
+    user_id = models.IntegerField(null=True, blank=True)
+    platform = models.CharField(max_length=12, blank=True)
+    app_version = models.CharField(max_length=32, blank=True)
+    diag = models.CharField(max_length=8, blank=True)
+    keep = models.CharField(max_length=8)
+    release = models.CharField(max_length=40, blank=True)
+    env = models.CharField(max_length=4, blank=True)
+
+    class Meta:
+        indexes = [
+            BrinIndex(fields=['ts'], name='diag_req_ts_brin'),
+            models.Index(fields=['route', 'ts'], name='diag_req_route_ts'),
+            models.Index(fields=['status'], name='diag_req_status'),
+            models.Index(fields=['keep', 'ts'], name='diag_req_keep_ts'),
+            models.Index(fields=['event_id'], name='diag_req_event', condition=models.Q(event_id__isnull=False)),
+            models.Index(fields=['user_id'], name='diag_req_user', condition=models.Q(user_id__isnull=False)),
+            models.Index(fields=['router_id'], name='diag_req_router', condition=~models.Q(router_id='')),
+        ]
+
+
+class Span(models.Model):
+    """A timed step inside a request or a task: a call to an outside service, or a slow SQL query."""
+    KINDS = ('anthropic', 'openai', 'stripe', 'google', 'mailgun', 'apns', 'fcm', 'cloudinary', 'sql', 'http')
+
+    id = models.BigAutoField(primary_key=True)
+    req_id = models.CharField(max_length=64, blank=True)
+    task = models.CharField(max_length=80, blank=True)
+    task_run = models.BigIntegerField(null=True, blank=True)  # TaskRun id (no FK: written in the same batch)
+    ts = models.DateTimeField()  # when it started
+    kind = models.CharField(max_length=12)
+    op = models.CharField(max_length=120)
+    ms = models.PositiveIntegerField()
+    status = models.CharField(max_length=24, blank=True)
+    ok = models.BooleanField(default=True)
+    cost_usd = models.DecimalField(max_digits=10, decimal_places=6, null=True, blank=True)
+    detail = models.JSONField(default=dict, blank=True)  # model, tokens, ref (the service's own id), sql template
+
+    class Meta:
+        indexes = [
+            BrinIndex(fields=['ts'], name='diag_span_ts_brin'),
+            models.Index(fields=['req_id'], name='diag_span_req', condition=~models.Q(req_id='')),
+            models.Index(fields=['task_run'], name='diag_span_task_run', condition=models.Q(task_run__isnull=False)),
+            models.Index(fields=['kind', 'ts'], name='diag_span_kind_ts'),
+        ]
+        constraints = [json_is('detail', 'object')]
+
+
+class TaskRun(models.Model):
+    """A background task, scheduler step, AI job, Studio run, Ask Attnd run or website check (docs/logging.md §5)."""
+    OK, FAILED, SKIPPED = 'ok', 'failed', 'skipped'
+
+    id = models.BigAutoField(primary_key=True)
+    name = models.CharField(max_length=80)  # e.g. scheduler:watch, ingest:create, agent:run, studio:run, task:<path>
+    key = models.CharField(max_length=80, blank=True)  # the context value, e.g. agent:123
+    ts = models.DateTimeField()  # when it started
+    outcome = models.CharField(max_length=8)
+    ms = models.PositiveIntegerField()
+    trigger = models.CharField(max_length=24, blank=True)
+    attempt = models.PositiveSmallIntegerField(null=True, blank=True)
+    event_id = models.IntegerField(null=True, blank=True)
+    user_id = models.IntegerField(null=True, blank=True)
+    detail = models.CharField(max_length=300, blank=True)
+    db_ms = models.PositiveIntegerField(default=0)
+    db_queries = models.PositiveIntegerField(default=0)
+    group = models.ForeignKey(ErrorGroup, on_delete=models.SET_NULL, null=True, blank=True, related_name='task_runs')
+    release = models.CharField(max_length=40, blank=True)
+
+    class Meta:
+        indexes = [
+            BrinIndex(fields=['ts'], name='diag_task_ts_brin'),
+            models.Index(fields=['name', 'ts'], name='diag_task_name_ts'),
+            models.Index(fields=['outcome', 'ts'], name='diag_task_outcome_ts'),
+            models.Index(fields=['event_id'], name='diag_task_event', condition=models.Q(event_id__isnull=False)),
+            models.Index(fields=['key'], name='diag_task_key', condition=~models.Q(key='')),
         ]
 
 

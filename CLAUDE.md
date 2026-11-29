@@ -421,6 +421,18 @@ brand/          # app-icon-1024.png: the source of every website icon (scripts/m
 
 App logs, crash reports and server timings for staff; nothing organizer-facing. The shared record format and every
 event name the apps may log are in **`LOG_EVENTS.md`** (add a row there before an app logs a new name).
+- **Unified logging, record v2** (Nov 29, 2026; the spec and the server's implementation: **`docs/logging.md`**, the
+  contract `diagnostics/log_catalogue.json`): one `LogRecord` table for every source (server, ios, android, browser;
+  was `DiagnosticEntry`), plus `RequestLog` (kept requests: errors, ≥ 1 s, 2 % sampled, debug sessions), `Span`
+  (Anthropic, OpenAI, Stripe, Google, APNs, FCM, Mailgun, slow SQL), `TaskRun` (scheduler steps, AI jobs, Ask Attnd
+  and Studio runs, django.tasks) and `ErrorGroup` (fingerprints, new / known / fixed, alerts to
+  `diagnostics.receive_alerts`). Server code logs with `from diagnostics import log; log.error('event.name', 'msg',
+  field=…)` / `log.caught(exc, 'cat', where=…)` / `log.span(kind, op)` / `log.task_run(name)`; every Python warning or
+  above is captured too (`diagnostics.capture`, a background writer; `DIAGNOSTICS_CAPTURE=off` in tests, the logging
+  tests use `sync`). Query with **`manage.py logs search|request|errors|error|slow|event|session|diag|tasks|stats|purge`**
+  (`--json`), all on `diagnostics/query.py`. Internal emails go to a permission (`attnd.recipients.with_perm`, the
+  Platform admins role; `ADMIN_EMAILS` only when nobody has it). Purge + the 300 MB cap run in `run_scheduled_tasks`.
+  Tests: `diagnostics/tests_logging.py`.
 - **Uploads** (`diagnostics/api.py`, `ingest.py`, `records.py`): `POST /api/v2/diagnostics/logs/` (a debug session's
   gzip JSON batch: ≤ 500 entries, ≤ 256 KB sent / 2 MB decompressed; each record validated on its own and scrubbed
   again server-side) and `POST /api/v2/diagnostics/reports/` (anonymous crash/hang/ANR/exit reports). A session is
