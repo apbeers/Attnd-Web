@@ -1,0 +1,28 @@
+{% extends 'console/base.html' %}
+{% block title %}Request {{ req_id|truncatechars:14 }} · Logs{% endblock %}
+{% block content %}
+{% include 'diagnostics/_nav.html' %}
+<div class="stack">
+<div class="cluster">
+  <h1 class="title-3 grow">Request <span class="mono">{{ req_id }}</span></h1>
+  {% if previous %}<a class="button button--small button--outline" href="{% url 'diagnostics:log_request' previous %}">← Previous in session</a>{% endif %}
+  {% if next %}<a class="button button--small button--outline" href="{% url 'diagnostics:log_request' next %}">Next in session →</a>{% endif %}
+  {% include 'diagnostics/logs/_copy.html' %}
+</div>
+{% if req %}<div class="panel"><dl class="grid grid--4 log-facts">
+  <div><dt class="eyebrow">Request</dt><dd class="mono small">{{ req.method }} {{ req.route }}</dd></div>
+  <div><dt class="eyebrow">Status</dt><dd><span class="badge badge--{% if req.status >= 500 %}danger{% elif req.status >= 400 %}warning{% else %}success{% endif %}">{{ req.status }}</span> <span class="small muted">kept: {{ req.keep }}</span></dd></div>
+  <div><dt class="eyebrow">Time</dt><dd>{{ req.ms }} ms <span class="small muted">db {{ req.db_ms }} ms / {{ req.db_queries }} queries · outside {{ req.ext_ms }} ms</span></dd></div>
+  <div><dt class="eyebrow">When (UTC)</dt><dd class="small">{{ req.ts }}</dd></div>
+  <div><dt class="eyebrow">Screen</dt><dd class="mono small">{{ req.screen|default:"–" }}</dd></div>
+  <div><dt class="eyebrow">Event</dt><dd>{% if req.event_id %}<a href="{% url 'diagnostics:log_event' %}?event={{ req.event_id }}&amp;around={{ req.ts|urlencode }}">{% if event_info %}{{ event_info.0 }}{% else %}#{{ req.event_id }}{% endif %}</a>{% else %}–{% endif %}</dd></div>
+  <div><dt class="eyebrow">Caller</dt><dd class="small">{{ req.platform|default:"–" }} {{ req.app_version }}{% if req.user_id %} · account #{{ req.user_id }}{% endif %}</dd></div>
+  <div><dt class="eyebrow">Release</dt><dd class="mono small">{{ req.release|default:"–" }}{% if req.router_id %} · router {{ req.router_id|truncatechars:14 }}{% endif %}</dd></div>
+</dl></div>{% else %}<p class="muted">The server didn't keep this request (only errors, slow, sampled and debug-session requests are kept); its lines are below.</p>{% endif %}
+<section class="panel"><h2 class="title-4">Spans</h2>{% include 'diagnostics/logs/_waterfall.html' %}</section>
+<section class="panel panel--flush"><h2 class="title-4 log-count">Server lines</h2>
+  {% include 'diagnostics/logs/_records.html' with rows=server empty="No server lines for this request." %}</section>
+<section class="panel panel--flush"><h2 class="title-4 log-count">App lines around it</h2>
+  {% include 'diagnostics/logs/_records.html' with rows=app empty="No app lines (same request id or the same app session ±2 minutes)." %}</section>
+</div>
+{% endblock %}

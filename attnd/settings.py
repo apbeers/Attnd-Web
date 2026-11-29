@@ -279,6 +279,7 @@ RATE_LIMITS = {
     'claim_user': _rate('claim_user', '5/86400'),  # "Claim this event" requests per person, a day
     'mcp_token_ip': _rate('mcp_token_ip', '60/600'),  # OAuth token requests per IP, 10 minutes
     'mcp_calls_user': _rate('mcp_calls_user', '600/600'),  # MCP tool calls per person, 10 minutes
+    'browser_log_user': _rate('browser_log_user', '60/600'),  # console log batches (POST /console/log/) per person
     'agent_contact_user': _rate('agent_contact_user', '3/3600'),  # "Talk to a person" messages per person, an hour  # Ask Attnd requests started per person, 10 minutes
 }
 # Heroku's router appends the connecting IP to X-Forwarded-For; the last entry is the one to trust.

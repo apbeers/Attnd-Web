@@ -58,6 +58,7 @@ PLATFORM_ADMIN_GROUP = 'Platform admins'
 STAFF = frozenset({
     'prospects.view_prospect', 'prospects.change_prospect',  # the sales pipeline, claims, test events
     'diagnostics.view_diagnosticsession', 'diagnostics.delete_diagnosticsession',  # app logs, reports, symbols
+    'diagnostics.change_errorgroup',  # Platform → Logs: mark an error group known / fixed
     'credit.view_aispend', 'credit.change_ailimits',  # AI spend, limits, per-person overrides
     'studio.view_sitereport', 'studio.change_sitereport',  # Studio abuse reports, take down / restore
     'studio.review_site',  # approve / reject sites the pre-publish content scan held

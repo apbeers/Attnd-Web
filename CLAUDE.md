@@ -432,7 +432,13 @@ event name the apps may log are in **`LOG_EVENTS.md`** (add a row there before a
   tests use `sync`). Query with **`manage.py logs search|request|errors|error|slow|event|session|diag|tasks|stats|purge`**
   (`--json`), all on `diagnostics/query.py`. Internal emails go to a permission (`attnd.recipients.with_perm`, the
   Platform admins role; `ADMIN_EMAILS` only when nobody has it). Purge + the 300 MB cap run in `run_scheduled_tasks`.
-  Tests: `diagnostics/tests_logging.py`.
+  Tests: `diagnostics/tests_logging.py`. **Reading** (docs/logging.md §7, all on `query.py`): Platform → **Logs**
+  (`diagnostics/views_logs.py`, `/console/diagnostics/logs/`: search, errors (mark known / fixed:
+  `set_error_group_status`, `diagnostics.change_errorgroup`), slow, request (spans waterfall), event timeline,
+  sessions, tasks; **Copy for Claude** on every page), the staff MCP tools `search_logs`, `get_request`,
+  `list_error_groups`, `get_error_group`, `slow_endpoints`, `event_timeline`, `log_stats` (`mcp_server/logs_tools.py`)
+  and the browser's own capture (`console/static/console/log.js` → `POST /console/log/`, signed in, rate limited,
+  `browser.*` events only). Tests: `diagnostics/tests_logs_ui.py`.
 - **Uploads** (`diagnostics/api.py`, `ingest.py`, `records.py`): `POST /api/v2/diagnostics/logs/` (a debug session's
   gzip JSON batch: ≤ 500 entries, ≤ 256 KB sent / 2 MB decompressed; each record validated on its own and scrubbed
   again server-side) and `POST /api/v2/diagnostics/reports/` (anonymous crash/hang/ANR/exit reports). A session is

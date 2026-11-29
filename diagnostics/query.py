@@ -11,6 +11,8 @@ so they never disagree. Every function returns plain JSON-able dicts / lists (da
     session(session_id)                   an app launch (session_id) or a debug session (D-XXXXX)
     diag(code)                            a debug session's records plus the server's lines for it
     tasks(filters)                        task runs, newest first
+    task_run(run_id)                      one task run: its spans and the lines it logged
+    group_events(group_ids)               the events each error group's records name, most first
     stats()                               sizes, counts, the cap, groups by status
 
 Filters (all optional): event (code or id), level (minimum, a name), source, name (event name, `net.*` prefix),
@@ -266,7 +268,23 @@ def error_groups(filters=None):
     since = when(f.get('since'))
     if since:
         qs = qs.filter(last_seen__gte=since)
-    return [group_dict(g) for g in qs.order_by('-last_seen')[:_limit(f.get('limit'), 100)]]
+    groups = list(qs.order_by('-last_seen')[:_limit(f.get('limit'), 100)])
+    events = group_events([g.pk for g in groups])
+    return [{**group_dict(g), 'events': events.get(g.pk, [])} for g in groups]
+
+
+def group_events(group_ids, per_group=5):
+    """{group id: [{'event_id', 'n'}]}: the events an error group's records name, most records first (≤ per_group)."""
+    out = {}
+    if not group_ids:
+        return out
+    rows = (LogRecord.objects.filter(group_id__in=list(group_ids), event_id__isnull=False)
+            .values('group_id', 'event_id').annotate(n=Count('id')).order_by('group_id', '-n', 'event_id'))
+    for row in rows:
+        bucket = out.setdefault(row['group_id'], [])
+        if len(bucket) < per_group:
+            bucket.append({'event_id': row['event_id'], 'n': row['n']})
+    return out
 
 
 def _before(record, n=10):
@@ -296,6 +314,7 @@ def error_group(group_id, occurrences=10):
     by_release = list(group.records.values('release').annotate(n=Count('id')).order_by('-n')[:10])
     tasks = [task_dict(t) for t in group.task_runs.order_by('-ts')[:10]]
     return {'group': group_dict(group), 'releases': by_release, 'task_runs': tasks,
+            'events': group_events([group.pk], per_group=20).get(group.pk, []),
             'occurrences': [{'record': record_dict(r), 'before': _before(r)} for r in latest]}
 
 
@@ -373,6 +392,21 @@ def tasks(filters=None):
     if since:
         qs = qs.filter(ts__gte=since)
     return [task_dict(t) for t in qs.order_by('-ts', '-id')[:_limit(f.get('limit'), 100)]]
+
+
+def task_run(run_id, limit=500):
+    """One task run: the run, its spans and the lines logged in its context while it ran (None when unknown)."""
+    try:
+        run = TaskRun.objects.filter(pk=int(run_id)).first()
+    except (TypeError, ValueError):
+        return None
+    if run is None:
+        return None
+    end = run.ts + timedelta(milliseconds=run.ms + 1000)
+    spans = [span_dict(s) for s in Span.objects.filter(task_run=run.pk).order_by('ts', 'id')[:500]]
+    rows = (LogRecord.objects.filter(task=run.key or run.name, ts__gte=run.ts - timedelta(seconds=1), ts__lte=end)
+            .order_by('ts', 'id')[:_limit(limit)])
+    return {'task': task_dict(run), 'spans': spans, 'records': [record_dict(r) for r in rows]}
 
 
 def stats():

@@ -1,0 +1,22 @@
+{# Log records (query.record_dict + views_logs._row). All text comes from apps / browsers: escaped, never markup. #}
+<div class="scroll-x"><table class="data-table data-table--compact log-table">
+  <thead><tr><th>Time (UTC)</th><th>Level</th><th>Source</th><th>Event</th><th>Message</th><th>Links</th></tr></thead>
+  <tbody>{% for r in rows %}<tr{% if r.crumb %} class="log-row--crumb"{% endif %}>
+    <td class="nowrap mono small">{{ r.when }}</td>
+    <td><span class="badge badge--{{ r.tone }}">{{ r.level }}</span></td>
+    <td class="small">{{ r.source }}{% if r.app %} <span class="muted">{{ r.app }}</span>{% endif %}</td>
+    <td class="mono small"><a href="{% url 'diagnostics:logs' %}?name={{ r.event|urlencode }}">{{ r.event }}</a></td>
+    <td class="log-msg">{{ r.msg }}{% if r.fields_text or r.error_text %}
+      <details class="log-details"><summary class="small">Fields{% if r.error_text %} and error{% endif %}</summary>
+        {% if r.fields_text %}<pre>{{ r.fields_text }}</pre>{% endif %}{% if r.error_text %}<pre>{{ r.error_text }}</pre>{% endif %}
+      </details>{% endif %}</td>
+    <td class="small log-links">
+      {% if r.req_id %}<a href="{% url 'diagnostics:log_request' r.req_id %}" title="This request">req</a>{% endif %}
+      {% if r.session_id %}<a href="{% url 'diagnostics:log_session' r.session_id %}" title="This app launch">session</a>{% endif %}
+      {% if r.diag %}<a href="{% url 'diagnostics:log_session' r.diag %}" title="This debug session">{{ r.diag }}</a>{% endif %}
+      {% if r.event_id %}<a href="{% url 'diagnostics:log_event' %}?event={{ r.event_id }}&amp;around={{ r.ts|urlencode }}" title="{{ r.event_name|default:'This event' }}">{{ r.event_code|default:r.event_id }}</a>{% endif %}
+      {% if r.group_id %}<a href="{% url 'diagnostics:log_error' r.group_id %}" title="Its error group">group</a>{% endif %}
+      {% if r.task %}<a href="{% url 'diagnostics:logs' %}?task={{ r.task|urlencode }}" title="Lines of this task">{{ r.task|truncatechars:24 }}</a>{% endif %}
+    </td>
+  </tr>{% empty %}<tr><td colspan="6" class="muted">{{ empty|default:"No lines." }}</td></tr>{% endfor %}</tbody>
+</table></div>

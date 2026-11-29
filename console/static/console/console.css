@@ -266,6 +266,17 @@
 .waterfall__bar--client { background: var(--color-warning); }
 .waterfall__bar--error { background: var(--color-danger); }
 .waterfall__server { position: absolute; top: 5px; bottom: 5px; min-width: 2px; background: var(--color-text); opacity: .45; border-radius: 1px; }
+.waterfall__bar--span { left: var(--start, 0%); width: var(--width, 0%); }
+/* Platform → Logs (diagnostics/views_logs.py) */
+.log-table td { vertical-align: top; }
+.log-msg { overflow-wrap: anywhere; }
+.log-links { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-2); }
+.log-details pre { margin: var(--space-1) 0 0; white-space: pre-wrap; font: var(--text-xs)/1.5 var(--font-mono); }
+.log-count { margin: 0; padding: var(--space-2) var(--space-3); }
+.log-facts { margin: 0 0 var(--space-3); }
+.log-facts dd { margin: 0; }
+.log-row--crumb td { color: var(--color-muted); }
+.log-row--request { background: var(--color-info-soft); }
 
 /* Colour theme card (API-023, components/event_theme.html): colour + hex pairs, a live preview per mode drawn from
    --pv-* custom properties on the preview itself (set from the event's adjusted colours, updated while typing). */

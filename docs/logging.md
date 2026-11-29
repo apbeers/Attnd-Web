@@ -134,13 +134,55 @@ logs session ID | logs diag D-XXXXX | logs tasks [--failed] | logs stats (sizes,
 ### MCP (staff, read-only)
 
 `search_logs`, `get_request`, `list_error_groups`, `get_error_group`, `slow_endpoints`, `event_timeline`,
-`log_stats`: the same functions with the same parameters.
+`log_stats`: the same functions with the same parameters (`mcp_server/logs_tools.py`, appended to
+`mcp_server/business.TOOLS`, permission `diagnostics.view_diagnosticsession` = the Staff role). Output is compact and
+bounded: records without `v` / `received_at` / `mono_ms` / `seq` / `model` / `state` / `net`, stacks cut to 6 frames
+(`frames_cut`), `search_logs` ≤ 200 records (default 50), a request's server and app lines ≤ 200 each, an error group's
+occurrences ≤ 10 (default 5), an event timeline ≤ 300 items; a bad filter answers `{"error": …}`. Tests:
+`diagnostics/tests_logs_ui.py` (`McpLogToolsTests`).
 
 ### UI: Platform → Logs
 
 Search with filters; Errors (groups, status new / known / fixed); Slow (routes); a request page (spans waterfall,
 server lines, app lines around it, the session's neighbours); an event timeline; **Copy for Claude** on every page
 (a compact text block with the ids and the lines).
+
+Built (Nov 29, 2026; `diagnostics/views_logs.py`, templates `diagnostics/templates/diagnostics/logs/`): the Platform
+sub-tab **Logs** (`platform_admin/areas.py`, key `diagnostics`) opens on the search; the Diagnostics tabs are Search ·
+Errors · Slow · Event timeline · Tasks · Debug sessions · Crash & hang reports · Endpoint timings · Android mappings.
+All staff (`diagnostics.view_diagnosticsession`, 404 otherwise); every page reads `diagnostics/query.py` only.
+
+| Page | URL (`diagnostics:`) | Notes |
+|------|----------------------|-------|
+| Search | `/console/diagnostics/logs/` (`logs`) | every `records_qs` filter as a field (event code or id, level, source, name, req, session, anon, user = email or id, diag, task, text, since / until), newest first, 50 a page (`console/paging.py`); each row links to its request, session, debug session, event timeline, error group and task |
+| Errors | `logs/errors/` (`log_errors`) | groups (status, count, first / last seen, source, releases, affected events from `query.group_events`), ?status / source / since |
+| Error group | `logs/errors/<id>/` (`log_error`) | facts, affected events, releases, task runs, the latest occurrences each with its 10 lines before; **Mark new / known / fixed** = `POST logs/errors/<id>/status/` (`log_error_status`, agent write `set_error_group_status`, permission `diagnostics.change_errorgroup` in the Staff role, `errors.set_status`, a History `LogEntry`) |
+| Slow | `logs/slow/` (`log_slow`) | `slow_routes`: p50 / p95 / max per route, example request ids; ?since=1h/24h/7d/30d, ?route= |
+| Request | `logs/request/<req_id>/` (`log_request`) | the RequestLog facts, a spans waterfall (CSS bars: `--start` / `--width` custom properties, `.waterfall__bar--span`), server lines, app lines around it, previous / next request of the same app session |
+| Event timeline | `logs/event/?event=&around=&minutes=` (`log_event`) | records, kept requests and task runs interleaved |
+| Session | `logs/session/<session_id or D-code>/` (`log_session`) | an app launch or a debug session (the debug session's own canvas page stays at `s/<code>/`) |
+| Tasks | `logs/tasks/` (`log_tasks`), `logs/tasks/<id>/` (`log_task`) | task runs (?failed, ?name, ?event, ?since); one run with its spans (`query.task_run`) and lines |
+
+Every page is a read action in the Ask Attnd registry (`logs_search`, `logs_errors`, `logs_error_group`, `logs_slow`,
+`logs_request`, `logs_event_timeline`, `logs_session`, `logs_tasks`, `logs_task_run`; staff only, bespoke in
+`docs/parity.md`). **Copy for Claude** (`views_logs.copy_text`) puts `data-copy` text on the clipboard: what the page
+is, its ids and filters (never an email: a `user` filter shows as "given"), then ≤ 40 lines as
+`ts LEVEL source event msg [req_id=… session_id=… event_id=… group_id=… error=Type@where]`, ≤ 8,000 characters. App
+text is untrusted: templates escape it and the pages have no scripts of their own.
+
+### Browser capture: `POST /console/log/`
+
+`console/static/console/log.js` (deferred, first of the console's scripts, only for signed-in people; base.html passes
+the URL as `data-log-url`) sends `window.onerror` (`browser.error`: message, script path, line, col, the stack's lines
+without query strings), unhandled rejections (`browser.rejection`) and same-origin fetches that got no answer or a
+5xx (`browser.fetch_failed`: the path as a template, status, the response's `X-Request-Id`, ms), ≤ 30 per page, in
+batches every 2 s (and on `pagehide`), with a random 16-hex id per tab as `session_id`; `window.attndLog.error(event,
+fields)` logs one by hand. The view (`views_logs.browser_log`, `console:log`, `@signed_in`, ≤ 20 entries and 32 KB
+per batch, rate limit `browser_log_user` 60 per 10 min) keeps only the three `browser.*` events and their catalogue
+fields (redacted, paths without query), sets `source: browser`, `user_id` from the session, `screen` / `f.page` = the
+page's URL name, `event_id` only when the page is one of the person's events, `os` = "Chrome on Mac"
+(`console.user_sessions.describe`), and stores it through `log.build` + `capture.store_record` (grouped like any error).
+Never page text or form values. Tests: `BrowserCaptureTests`.
 
 ## 7b. The server's implementation (attnd-web, Nov 29, 2026)
 
@@ -153,7 +195,7 @@ server lines, app lines around it, the session's neighbours); an event timeline;
 | Fingerprints, groups, alerts | `diagnostics/errors.py`, `attnd/recipients.py` |
 | v2 uploads, crash reports → fault records | `diagnostics/ingest.py`, `records.clean_entry_v2` |
 | Purge + cap | `diagnostics/purge.py` |
-| Reading | `diagnostics/query.py`, `manage.py logs` |
+| Reading | `diagnostics/query.py`, `manage.py logs`, Platform → Logs (`diagnostics/views_logs.py`), MCP (`mcp_server/logs_tools.py`) |
 
 - `settings.DIAGNOSTICS_CAPTURE`: `thread` (default), `sync` (written at once), `off` (nothing stored; the default in
   tests, so query counts don't change; the logging tests turn on `sync`).
@@ -182,8 +224,7 @@ server lines, app lines around it, the session's neighbours); an event timeline;
   records (in the catalogue); other report kinds (exit, low_memory, metrics…) stay reports only. Android frames of
   `com.arcu.attnd` and iOS frames of the `Attnd` binary count as own code.
 - **Redaction**: `has_*` keys (catalogue `redaction.flag_prefixes`) are kept only when their value is true / false.
-- **Not built yet**: the browser's `POST /console/log/` endpoint and `attndLog` (comes with the UI explorer), the
-  Platform → Logs UI and the MCP tools (they will call `diagnostics/query.py`).
+- **Reading side** (Nov 29, 2026): Platform → Logs, the MCP log tools and the browser's `POST /console/log/` (§7).
 
 ## 8. Privacy (what the policy says)
 
