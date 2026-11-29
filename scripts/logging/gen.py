@@ -82,6 +82,7 @@ def swift(c):
               f'    static let breadcrumbs = {c["production_upload"]["breadcrumbs"]}',
               '    static let sensitiveKeys: [String] = [' + ', '.join(json.dumps(k) for k in c['redaction']['sensitive_keys']) + ']',
               '    static let textKeys: [String] = [' + ', '.join(json.dumps(k) for k in c['redaction']['text_keys']) + ']',
+              '    static let flagPrefixes: [String] = [' + ', '.join(json.dumps(k) for k in c['redaction'].get('flag_prefixes', [])) + ']',
               '}', '']
     return '\n'.join(lines)
 
@@ -104,6 +105,7 @@ def kotlin(c):
               f'    const val BREADCRUMBS = {c["production_upload"]["breadcrumbs"]}',
               '    val SENSITIVE_KEYS = listOf(' + ', '.join(json.dumps(k) for k in c['redaction']['sensitive_keys']) + ')',
               '    val TEXT_KEYS = listOf(' + ', '.join(json.dumps(k) for k in c['redaction']['text_keys']) + ')',
+              '    val FLAG_PREFIXES = listOf(' + ', '.join(json.dumps(k) for k in c['redaction'].get('flag_prefixes', [])) + ')',
               '}', '']
     return '\n'.join(lines)
 

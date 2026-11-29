@@ -141,7 +141,7 @@ Fields in **bold** are required.
 | Event | Category | Level | Sources | Fields | When |
 |-------|----------|-------|---------|--------|------|
 | `error.assertion` | `ui` | fault | ios/android/server/browser | **`where`**, `detail` | an internal invariant broke (dev builds also assert) |
-| `error.caught` | `ui` | error | ios/android/server/browser | **`domain`** (Swift error domain / Kotlin exception class), **`code`**, **`type`**, `where` (function or screen) | an unexpected error was caught. Log it in the category of the code that caught it (`net`, `storage`, … are all allowed); the panel groups by (`event`, `domain`, `code`, `type`) |
+| `error.caught` | `ui` | error | ios/android/server/browser | **`domain`** (Swift error domain / Kotlin exception class), **`code`**, **`type`**, `where` (function or screen), `pending`, `silent`, `detail` | an unexpected error was caught. Log it in the category of the code that caught it (`net`, `storage`, … are all allowed); the panel groups by (`event`, `domain`, `code`, `type`) |
 
 ### ext
 
@@ -185,7 +185,7 @@ Fields in **bold** are required.
 | `live.start.failed` | `live` | warning | ios/android | **`reason`** (`disabled`/`denied`/`limit`/`error`), `domain`, `code` | it could not start (also counted as `perf_live_start_fail`) |
 | `live.token` | `live` | info | ios/android | **`action`** (`received`/`sent`/`cleared`), `status` | the ActivityKit push token (iOS; never the token) |
 | `live.update` | `live` | debug | ios/android | **`mode`**, `changed` (list of keys), `stale_at` | its content was updated |
-| `live.wake.scheduled` | `live` | debug | ios/android | **`at`**, **`reason`** | the next recompute was scheduled |
+| `live.wake.scheduled` | `live` | debug | ios/android | **`at`**, **`reason`**, `window_s` | the next recompute was scheduled |
 
 ### location
 
@@ -234,7 +234,7 @@ Fields in **bold** are required.
 | `net.bundle.applied` | `net` | info | ios/android | **`content_version`**, `previous_version`, `source` (`join`/`foreground`/`poll`/`push`/`pull`), `locations`, `items`, `notifications` | a new bundle replaced the shown one |
 | `net.bundle.not_modified` | `net` | debug | ios/android | **`content_version`**, `source` | a bundle refresh answered 304 |
 | `net.device.registered` | `net` | info | ios/android | **`status`**, `has_push_token`, `subscribed`, `has_live_activity_token` | `POST devices/` |
-| `net.image.failed` | `net` | warning | ios/android | **`error`**, `status`, `kind` | an image download failed |
+| `net.image.failed` | `net` | warning | ios/android | **`error`**, `status`, `kind`, `domain` | an image download failed |
 | `net.image.fetched` | `net` | debug | ios/android | **`ms`**, `bytes`, `status`, `kind` (`location`/`logo`/`flyer`) | an image download finished (no URL) |
 | `net.offline_notice` | `net` | notice | ios/android | **`shown`** (bool), `failures` | the offline notice appeared / cleared |
 | `net.poll.scheduled` | `net` | trace | ios/android | **`interval_s`** (60 or 300), `has_push_token` | the safety poll interval was (re)set |
@@ -243,7 +243,7 @@ Fields in **bold** are required.
 | `net.request.finished` | `net` | debug | ios/android | **`method`**, **`path`**, **`status`**, **`ms`**, **`req_id`**, `bytes`, `cache` (`304`/`etag`/`none`), `attempt` | an API call got an HTTP answer (any status) |
 | `net.request.retry` | `net` | info | ios/android | **`path`**, **`req_id`**, **`reason`** (`401`/`backoff`) | the call is retried (after re-attesting on 401) |
 | `net.request.started` | `net` | trace | ios/android | **`method`**, **`path`**, **`req_id`** | an API call is sent (`X-Request-Id` = `req_id`) |
-| `net.route.fetched` | `net` | debug | ios/android | **`ms`**, **`ok`**, `fallback` (bool: dashed estimate), `m` | a walking route (MKDirections / Routes API) |
+| `net.route.fetched` | `net` | debug | ios/android | **`ms`**, **`ok`**, `fallback` (bool: dashed estimate), `m`, `legs` | a walking route (MKDirections / Routes API) |
 | `net.usage.flushed` | `net` | debug | ios/android | **`entries`**, **`status`**, `retry` (bool) | a usage batch was sent |
 
 ### perf
@@ -342,7 +342,7 @@ Fields in **bold** are required.
 
 | Event | Category | Level | Sources | Fields | When |
 |-------|----------|-------|---------|--------|------|
-| `ui.action` | `ui` | debug | ios/android | **`name`** (`heart`/`unheart`/`refresh`/`share`/`directions`/`copy_support`/`tour`/…), `id` | a user action worth seeing in a timeline |
+| `ui.action` | `ui` | debug | ios/android | **`name`** (`heart`/`unheart`/`refresh`/`share`/`directions`/`copy_support`/`tour`/…), `id`, `event_id` | a user action worth seeing in a timeline |
 | `ui.banner` | `ui` | debug | ios/android | **`kind`** (`update`/`urgent`/`offline`/`demo`/`ended`/`update_available`), **`shown`** (bool) | a banner appeared / was dismissed |
 | `ui.error.shown` | `ui` | warning | ios/android | **`kind`** (`join`/`lookup`/`refresh`/`scan`/`other`), `status` | an error message was shown to the user |
 | `ui.hang` | `ui` | warning | ios/android | **`ms`** | the main thread was blocked > 250 ms (debug sessions only) |

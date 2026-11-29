@@ -718,9 +718,12 @@
     "type"
    ],
    "optional": [
-    "where"
+    "where",
+    "pending",
+    "silent",
+    "detail"
    ],
-   "fields_doc": "**`domain`** (Swift error domain / Kotlin exception class), **`code`**, **`type`**, `where` (function or screen)",
+   "fields_doc": "**`domain`** (Swift error domain / Kotlin exception class), **`code`**, **`type`**, `where` (function or screen), `pending`, `silent`, `detail`",
    "when": "an unexpected error was caught. Log it in the category of the code that caught it (`net`, `storage`, … are all allowed); the panel groups by (`event`, `domain`, `code`, `type`)",
    "sources": [
     "ios",
@@ -1185,8 +1188,10 @@
     "at",
     "reason"
    ],
-   "optional": [],
-   "fields_doc": "**`at`**, **`reason`**",
+   "optional": [
+    "window_s"
+   ],
+   "fields_doc": "**`at`**, **`reason`**, `window_s`",
    "when": "the next recompute was scheduled",
    "sources": [
     "ios",
@@ -1576,9 +1581,10 @@
    ],
    "optional": [
     "status",
-    "kind"
+    "kind",
+    "domain"
    ],
-   "fields_doc": "**`error`**, `status`, `kind`",
+   "fields_doc": "**`error`**, `status`, `kind`, `domain`",
    "when": "an image download failed",
    "sources": [
     "ios",
@@ -1736,9 +1742,10 @@
    ],
    "optional": [
     "fallback",
-    "m"
+    "m",
+    "legs"
    ],
-   "fields_doc": "**`ms`**, **`ok`**, `fallback` (bool: dashed estimate), `m`",
+   "fields_doc": "**`ms`**, **`ok`**, `fallback` (bool: dashed estimate), `m`, `legs`",
    "when": "a walking route (MKDirections / Routes API)",
    "sources": [
     "ios",
@@ -2506,9 +2513,10 @@
     "name"
    ],
    "optional": [
-    "id"
+    "id",
+    "event_id"
    ],
-   "fields_doc": "**`name`** (`heart`/`unheart`/`refresh`/`share`/`directions`/`copy_support`/`tour`/…), `id`",
+   "fields_doc": "**`name`** (`heart`/`unheart`/`refresh`/`share`/`directions`/`copy_support`/`tour`/…), `id`, `event_id`",
    "when": "a user action worth seeing in a timeline",
    "sources": [
     "ios",
