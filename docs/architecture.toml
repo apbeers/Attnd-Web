@@ -463,6 +463,7 @@ layer = "external"
 tags = ["pay"]
 description = "Card payments for plans: Checkout, Customer Portal, webhooks (off until the keys exist)."
 code = ["platform_admin/billing.py"]
+hosts = ["api.stripe.com", "checkout.stripe.com", "billing.stripe.com"]
 
 [[node]]
 id = "wikimedia"
