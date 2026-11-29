@@ -23,6 +23,10 @@ read it before the LLC launch (docs/LLC_MIGRATION.md).
 
 ## What changed against the live policy
 
+- (Nov 29, 2026, logging v2, already on the live page too) Apps send crash, error and performance reports
+  automatically and anonymously (a random code that changes monthly); console activity is recorded with the account;
+  both kept up to 90 days.
+
 - AI providers: Anthropic (Claude) does every text AI call (imports, website checks, Ask Attnd, Studio), OpenAI only
   Studio's images. The live page still names only OpenAI.
 - On-device AI in the apps (Apple Intelligence / Gemini Nano): questions never leave the phone.
