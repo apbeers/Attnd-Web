@@ -272,7 +272,11 @@
    "URLs only as path templates (ids → {id}), no host or query string.",
    "Coordinates rounded to 0.01°, or distances only.",
    "Exception messages: first line, ≤ 280 chars, never user text.",
-   "Apps never send who someone is: anon_id changes monthly and is never linked to the device id."
+   "Apps never send who someone is: anon_id changes monthly and is never linked to the device id.",
+   "Keys starting with `has_` are true/false flags (has_push_token), never values: they are kept even when the rest of the name looks sensitive."
+  ],
+  "flag_prefixes": [
+   "has_"
   ]
  },
  "production_upload": {
@@ -395,6 +399,23 @@
    ],
    "fields_doc": "**`status`** (`available`/`downloadable`/`downloading`/`unavailable`), `reason`",
    "when": "Apple Intelligence / Gemini Nano availability",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "assistant.prompt_trimmed": {
+   "category": "assistant",
+   "level": "debug",
+   "required": [
+    "dropped"
+   ],
+   "optional": [
+    "tokens",
+    "budget"
+   ],
+   "fields_doc": "",
+   "when": "the on-device model prompt was trimmed to fit its token budget (`dropped` = turns / items left out)",
    "sources": [
     "ios",
     "android"
@@ -731,6 +752,23 @@
     "server"
    ]
   },
+  "lifecycle.anr": {
+   "category": "lifecycle",
+   "level": "fault",
+   "required": [
+    "kind"
+   ],
+   "optional": [
+    "report_id",
+    "reason"
+   ],
+   "fields_doc": "",
+   "when": "the server stored an ANR report (Android: the app stopped answering) from `diagnostics/reports/`; `error` holds the exception type and the top frames",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
   "lifecycle.background": {
    "category": "lifecycle",
    "level": "info",
@@ -740,6 +778,23 @@
    ],
    "fields_doc": "`fg_s`",
    "when": "the app went to the background",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.crash": {
+   "category": "lifecycle",
+   "level": "fault",
+   "required": [
+    "kind"
+   ],
+   "optional": [
+    "report_id",
+    "reason"
+   ],
+   "fields_doc": "",
+   "when": "the server stored a crash report (MetricKit / ApplicationExitInfo + the crash handler) from `diagnostics/reports/`; `error` holds the exception type and the top frames",
    "sources": [
     "ios",
     "android"
@@ -819,6 +874,23 @@
    ],
    "fields_doc": "`since_bg_s`",
    "when": "the app came to the foreground",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.hang": {
+   "category": "lifecycle",
+   "level": "fault",
+   "required": [
+    "kind"
+   ],
+   "optional": [
+    "report_id",
+    "reason"
+   ],
+   "fields_doc": "",
+   "when": "the server stored a hang report (iOS MetricKit) from `diagnostics/reports/`; `error` holds the exception type and the top frames",
    "sources": [
     "ios",
     "android"

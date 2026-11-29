@@ -52,6 +52,7 @@ Call sites give `event`, `msg`, `f` (and `error`); everything else is filled in 
 - Coordinates rounded to 0.01°, or distances only.
 - Exception messages: first line, ≤ 280 chars, never user text.
 - Apps never send who someone is: anon_id changes monthly and is never linked to the device id.
+- Keys starting with `has_` are true/false flags (has_push_token), never values: they are kept even when the rest of the name looks sensitive.
 
 The server also drops keys containing `token`, `password`, `secret`, `authorization`, `api_key`, `apikey`, `email`, `device_id`, `deviceid`, `support_code`, `cookie`, `jwt`, cuts query strings from `url`, `path`, `href`, `uri`, `link` and rounds `lat`, `lng`, `lon`, `latitude`, `longitude` to 2 decimals.
 
@@ -97,6 +98,7 @@ Fields in **bold** are required.
 | `assistant.index` | `assistant` | debug | ios/android | **`ms`**, **`entities`**, `action` (`reindexed`/`removed`) | Spotlight entities / shortcuts updated (Android dynamic shortcuts only; Spotlight removed on iOS Nov 19, 2026) |
 | `assistant.model.download` | `assistant` | info | ios/android | **`state`** (`started`/`progress`/`finished`/`failed`), `pct` | Gemini Nano download |
 | `assistant.model.status` | `assistant` | info | ios/android | **`status`** (`available`/`downloadable`/`downloading`/`unavailable`), `reason` | Apple Intelligence / Gemini Nano availability |
+| `assistant.prompt_trimmed` | `assistant` | debug | ios/android | **`dropped`**, `tokens`, `budget` | the on-device model prompt was trimmed to fit its token budget (`dropped` = turns / items left out) |
 | `assistant.request` | `assistant` | info | ios/android | **`kind`** (`intent`/`appfunction`/`ask`/`spotlight`/`shortcut`), **`name`** (intent / function name), **`ms`**, **`ok`** (bool), `results`, `query_len` | a Siri intent, AppFunction or Ask finished (`intent`/`spotlight`/`shortcut`: removed on iOS Nov 19, 2026) |
 | `assistant.turn` | `assistant` | info | ios/android | **`path`** (`model`/`rules`), **`intent`** (router intent, e.g. `search`/`plan_edit`/`like`/`why_not`/`question`), **`ms`**, **`blocks`**, `query_len`, `fallback` (bool: model output invalid → rules), `tool_calls` | one assistant turn finished (event assistant, spec §3; never the text in production) |
 
@@ -151,12 +153,15 @@ Fields in **bold** are required.
 
 | Event | Category | Level | Sources | Fields | When |
 |-------|----------|-------|---------|--------|------|
+| `lifecycle.anr` | `lifecycle` | fault | ios/android | **`kind`**, `report_id`, `reason` | the server stored an ANR report (Android: the app stopped answering) from `diagnostics/reports/`; `error` holds the exception type and the top frames |
 | `lifecycle.background` | `lifecycle` | info | ios/android | `fg_s` | the app went to the background |
+| `lifecycle.crash` | `lifecycle` | fault | ios/android | **`kind`**, `report_id`, `reason` | the server stored a crash report (MetricKit / ApplicationExitInfo + the crash handler) from `diagnostics/reports/`; `error` holds the exception type and the top frames |
 | `lifecycle.deep_link` | `lifecycle` | info | ios/android | **`kind`** (`join`/`open`/`live`/`referrer`/`shortcut`), `target` (template, no code) | the app was opened by a link |
 | `lifecycle.event.joined` | `lifecycle` | notice | ios/android | **`event_id`**, `via` (`qr`/`link`/`search`/`nearby`/`referrer`/`rejoin`) | an event was joined |
 | `lifecycle.event.left` | `lifecycle` | notice | ios/android | **`event_id`**, `reason` (`user`/`switch`/`404`) | the event was left or forgotten |
 | `lifecycle.exit_reason` | `lifecycle` | notice | ios/android | **`reason`** (Android `ApplicationExitInfo` reason name / iOS MetricKit kind), `status`, `importance` | the previous run's exit, read at launch |
 | `lifecycle.foreground` | `lifecycle` | info | ios/android | `since_bg_s` | the app came to the foreground |
+| `lifecycle.hang` | `lifecycle` | fault | ios/android | **`kind`**, `report_id`, `reason` | the server stored a hang report (iOS MetricKit) from `diagnostics/reports/`; `error` holds the exception type and the top frames |
 | `lifecycle.launch` | `lifecycle` | info | ios/android | **`kind`** (`cold`/`warm`), **`ms`** (to first event UI frame), `restored` (bool: bundle from disk) | the app is usable after a launch / return |
 | `lifecycle.memory_warning` | `lifecycle` | warning | ios/android | `level` (Android trim level) | memory warning / `onTrimMemory` |
 | `lifecycle.server_switch` | `lifecycle` | notice | ios/android | `to` (`production`/`dev`) | iOS TestFlight/Xcode installs: Options → Test server chose another server for the next launch |
