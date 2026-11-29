@@ -1,0 +1,254 @@
+---
+kind: shared-spec
+summary: Server-driven screens and display both apps implement: the sections header and saved ETag, layout rules and facts, the one renderer, catalogue 2 screens, display defaults, tabs, theme colours, status pills, swipe to dismiss, the in-app banner.
+read-when: changing server-driven screens, Home, the details, tabs, display config, the theme, status pills or banners in either app
+owns:
+---
+# Server-driven screens and display (shared by iOS and Android)
+
+What the server sends is in [`API_V2.md`](../../API_V2.md) → Display, Theme (API-023), Layout (API-024, catalogue 2 =
+API-027) and how organizers set it up in [`web/event-content.md`](../web/event-content.md). This doc is what **the
+apps** do with it. How each app builds it: iOS [`docs/api-notes.md`](../../../Attnd-iOS/docs/api-notes.md), Android
+[`docs/features/screens.md`](../../../Attnd-Android/docs/features/screens.md). Two panes and fold postures are in
+[foldables](foldables.md); the newest-update banner, the urgent banner and the unread badge in [glance](glance.md);
+the assistant's chat blocks in [assistant](assistant.md).
+
+Everything here is pure logic with unit tests on both apps (the same cases):
+
+| Area | iOS (`AttndTests/`) | Android (`unit/`) |
+|---|---|---|
+| Layout rules, facts, catalogue 2 screens, columns | `ScreenLayoutTests` | `ScreenLayoutTest` (iOS's in-scope cases), `ScreenPartsTest` |
+| The one component catalogue | `ComponentTests` | `ComponentTest` |
+| Tabs | `TabLayoutTests` | `TabLayoutTest`, `DisplayConfigTest` |
+| Theme | `ComponentTests.testThemeDecoding`, `LiveFollowTests` (Live Activity theme) | `ThemeTest` |
+| Swipe to dismiss, status pills, in-app banner | `DisplayLogicTests.testSwipeDismissRule` | `BannersTest` |
+
+The server's side of the same rules: `events/tests_layout.py`.
+
+## 1. The sections header and the saved copy
+
+- Every `bundle/` request sends `X-Attnd-Sections: 2`, the catalogue version this build draws (iOS
+  `SectionCatalogue.version`, Android `SectionCatalogue.VERSION`). With it the server sends `layout` and may list
+  `home` in `display.tabs`; without it neither.
+- The server's ETag carries the catalogue (`…-s2`). The saved offline copy records the catalogue it was fetched with,
+  and its ETag is sent as `If-None-Match` **only for a body of this build's catalogue**; otherwise the app asks without
+  it and gets a full `200`. So a `304` never keeps a body made for another catalogue (one saved before the header, or
+  by an older build, has no `layout` and no Home).
+- A new section type is a new catalogue version (and the server's `since` for it).
+
+## 2. Decoding (lenient)
+
+`layout` decodes on its own, never failing the bundle: unknown keys are ignored; `null`, a missing key or a
+non-object `layout` = no layout (the built-in screens); a non-number `catalogue` = 0; unknown screen names are dropped;
+each screen, section and override decodes on its own and a bad one is dropped without losing the others; a section
+without a non-empty `type` or an override without a non-empty `match` is dropped; a type mismatch reads as missing.
+`when` may be one string or a list. `ids` keeps only integer entries. `show` keeps only strings.
+
+## 3. Layout rules
+
+The screens: `home`, `event_info`, `item_detail`, `place_detail`, `map_overlay`, `options_event` (catalogue 1) and
+`schedule_tab`, `places_tab`, `updates_tab`, `onboarding` (catalogue 2).
+
+1. **Validation**, per screen: the type name is trimmed and lower-cased and older names map across (`plan_today`
+   and `liked` → `my_schedule`); a type not in this build's catalogue **for that screen** is dropped; a type appears
+   once (the first wins); `show` parts are lower-cased, unknown parts for the type dropped, duplicates dropped, none
+   left → the type's default parts (all of them); `title` trimmed, empty → none, over **60** characters → the first 59
+   plus "…"; `limit` clamped to **1…20**; `when` entries trimmed, empty ones dropped; `ids` deduplicated in order, at
+   most **20**; `text` trimmed, over **300** → 299 plus "…"; `image` kept only as an absolute `https` URL with a host
+   of at most **500** characters; at most **24** sections (the rest dropped).
+2. **Fallback**: no layout, no entry for the screen, or nothing left after validation → the built-in layout
+   (`ScreenLayout.defaults` / `DEFAULTS`, today's fixed screens, below). The catalogue 2 screens have **no** built-in
+   layout: nothing = today's tab (from `display`) or the built-in first-join cards.
+3. **Overrides** (any screen with a subject; the server sends them for `item_detail` and `place_detail`): the first
+   of at most **8** whose `match` fits the subject replaces the sections; an override with no valid section left is
+   skipped (the next one is tried, then the screen's own sections). `category:<name>` compares trimmed and
+   case-insensitively with the place's category (a schedule item: its place's); `tag:<tag>` with the subject's tags,
+   case-insensitively. Anything else (no colon, an empty value, another kind) never matches.
+4. **Home always ends with `website`**: when the Home sections don't list it, it is appended (it shows only when the
+   event has a website).
+5. **Visibility**: a section shows when the data it draws is there (any one of its type's `needs` facts; no needs =
+   always) **and** every `when` condition holds. Conditions are a closed set, trimmed and lower-cased:
+   `has:<fact>` (a known fact that is present), `has_plan` (= the `plan` fact), the states `model_available`,
+   `now_playing`, `within_walk`, `before_start`, `during`, `after_end`, `day:YYYY-MM-DD` (today in the event's zone;
+   must be a well-formed date) and `not:<condition>` (nests). **An unknown condition is false, and stays false when
+   negated** (fail closed).
+6. **Screenshot mode** never uses the bundle's layout: every screen is the built-in one, no Home tab, and the
+   catalogue 2 screens are today's tabs. The store screenshots never change with a layout.
+
+Built-in layouts (in order):
+
+| Screen | Sections |
+|---|---|
+| `item_detail` | `header` (`time`, `status`, `tags`), `about`, `performers`, `good_to_know`, `links`, `place_link` |
+| `place_detail` | `header` (`image`, `category`, `tags`, `address`, `distance`, `now_next`), `walk_map`, `about`, `hours`, `good_to_know`, `menu`, `links`, `at_this_location` |
+| `event_info` | `header` (`website`), `about`, `faq`, `amenities`, `getting_there`, `accessibility`, `policies`, `weather_plan`, `links` |
+| `options_event` | `header`, `website`, `event_info_link` |
+| `map_overlay` | `now_playing`, `selected_place` |
+| `home` | `header`, `urgent`, `countdown`, `my_schedule`, `map`, `updates` (limit 3), `faq` (limit 3), `getting_there`, `about` (+ `website`, rule 4) |
+
+No `now_next` on the built-in Home (My schedule and the schedule show it); organizers can add it. `ask_about` stays
+in the catalogue so older layouts validate, and draws nothing.
+
+### The catalogue (what each type needs, per screen)
+
+One component catalogue serves both the layouts and the assistant's chat answers (iOS `ComponentCatalogue` in
+`Component.swift`, Android `ComponentCatalogue` in `Component.kt`); the layout side is built from it, so a type
+added for a screen is a layout type. Needs are facts (§4); "always" = no needs.
+
+| Screen | Type: needs |
+|---|---|
+| `item_detail` | `header`, `place_link`: always; `about`: `description` or `context.about`; `performers`: `context.performers`; `good_to_know`: `context.price`, `context.age_limit` or `context.accessibility`; `links`: `context.links`; `countdown`: `upcoming`; `ask_about`: `model_available` |
+| `place_detail` | `header`: always; `walk_map`, `directions`: `coordinate`; `about`: as above; `hours`: `context.hours`; `menu`: `context.menu`; `good_to_know`: `context.age_limit` or `context.accessibility`; `links`: `context.links` or `website`; `at_this_location`, `now_next`: `items_here`; `ask_about` |
+| `event_info` | `header` (part `website`): always; `about`; `faq`, `amenities`, `getting_there`, `accessibility`, `policies`, `weather_plan`, `links`: the matching `context.*` |
+| `options_event` | `header`: always; `website`: `website`; `event_info_link`: `context` |
+| `map_overlay` | `now_playing`: `now_playing`; `selected_place`, `status`: always; `update_banner`: `updates` |
+| `home` | `header`, `my_schedule`, `status`: always; `urgent`: `urgent`; `countdown`: `before_start`; `now_next`, `whats_on`: `schedule`; `map`: `pins`; `places`: `locations`; `updates`, `update_banner`: `updates`; `faq`, `getting_there`, `links`: the matching `context.*`; `about`; `flyer`: `flyer`; `website`: `website` |
+| `schedule_tab` | `status`, `featured`, `my_schedule`: always; `update_banner`: `updates`; `happening_now`, `up_next`, `timeline`, `by_day`, `by_place`: `schedule`. List types take the parts `time`, `place`, `tags`, `walk`, `progress`, `add` |
+| `places_tab` | `status`, `featured`: always; `update_banner`: `updates`; `nearby`: `pins`; `by_category`, `all_places`: `locations`. Parts `image`, `category`, `now_next`, `distance`, `events` |
+| `updates_tab` | `status`, `urgent`: always; `pinned`, `latest`, `earlier`: `updates`; `faq`, `getting_there`: the matching `context.*` |
+| `onboarding` | `intro`, `welcome`, `location`, `notifications`, `lock_screen`, `plan`: always |
+
+## 4. Facts
+
+`ScreenFacts` computes what the rules read, from the bundle and a little app state.
+
+- **Every screen** (`common`): `before_start` (now < the event's start); `after_end` (now ≥ its end), else `during`
+  (now ≥ its start); `day:YYYY-MM-DD` (today in the event's zone); `now_playing` (an item is on now at a place with
+  a coordinate); and from app state `model_available` (the on-device model), `plan` and `likes` (both: My schedule
+  is not empty), `within_walk` (the subject is within walking range, **8 km**, with a position).
+- **A schedule item**: `description`, `tags`, `upcoming` (it starts after now); from its place `coordinate` and
+  `category`; `context` plus `context.about|performers|price|age_limit|accessibility|links` for each non-empty part.
+- **A place**: `description`, `tags`, `category`, `image`, `coordinate`, `website`, `items_here` (any item at it);
+  `context` plus `context.about|menu|hours|age_limit|accessibility|links`.
+- **The event** (Home, event info, Options, the tabs): `description`, `website`, `flyer`, `logo` (the event's or
+  `display.logo_url`), `coordinate`, `schedule`, `locations`, `pins` (a place with a coordinate), `updates`, `urgent`
+  (an urgent update sent less than **12 h** ago); `context` plus
+  `context.about|faq|amenities|getting_there|accessibility|policies|weather_plan|links`.
+- The override subject: a place's category and tags; a schedule item's place's category and its own tags.
+- Every fact name a `has:` may use: `description`, `image`, `coordinate`, `website`, `tags`, `category`, `flyer`,
+  `logo`, `context`, the `context.*` names above (plus `context.age_limit`, `context.price`), `items_here`, `likes`,
+  `plan`, `updates`, `urgent`, `locations`, `pins`, `schedule`, `upcoming`.
+
+## 5. The one renderer and the screens drawn from layouts
+
+- One renderer draws every component, whether it comes from a layout section or a chat answer (iOS `ComponentView`
+  / `ScreenComponentView`, Android `ComponentView` / `ScreenComponentView`). A section's `title` replaces its heading;
+  `limit` caps its list. A chat answer's screen component goes to the same view.
+- **Drawn from layouts**: Home (nothing but the `home` sections; taps open the item or place), the item detail, the
+  place detail, the event's info page (search's event result, Options → About this event), Options' event rows, the
+  map overlay (the Now playing strip and the selected place's card show only while `map_overlay` lists them), and
+  the catalogue 2 screens (§6). With the built-in layouts each screen looks as it did before layouts.
+- **About** merges the description and `context.about` once (`AboutText.merged`): both trimmed; one empty → the
+  other; compared lower-case on letters and digits only, if one contains the other the longer one alone; else the
+  context's about, a blank line, the description.
+- **Home's header line**: the event's day in its own zone ("Sat Nov 21"), then the address's first two
+  comma-separated parts, joined with " · " (`HomeHeaderText.line`).
+- **Home's urgent card** (`urgent`): the newest urgent update sent less than 12 h ago (and at most 5 min in the
+  future) that wasn't dismissed; compact; swiped sideways (or the accessibility Dismiss action) it hides on Home for
+  this event, stays in Updates, and an Undo toast brings it back.
+- **`update_banner`** draws the newest unread update ([glance](glance.md)) where the organizer placed it; while Home's
+  layout has one, the fixed banner above Home stays away. **`status`** draws nothing: the fixed status pills (§9) stay
+  where they are whatever the layout says. Safety rules stay on the device: urgent shows for 12 h, the offline notice
+  is fixed.
+
+## 6. Catalogue 2 screens
+
+Read from the sections before the facts (`layoutSections` / `rememberLayoutSections`); none = today's screen.
+
+- **Schedule tab** (`TabListLayout.schedule`): My schedule shows only when `my_schedule` is listed; the list style is
+  the first of `timeline` → timeline, `by_day` → by day, `by_place` → by location, `happening_now` / `up_next` → now
+  and next (the `display.schedule_style` values); `featured` ids (unknown ids skipped) lead in their own section
+  titled by the section's `title`, else "Featured", not while searching or filtered to one place. Without a list
+  type the style stays `display`'s.
+- **Places tab** (`TabListLayout.places`): `by_category` → grouped; `all_places` / `nearby` → cards when the section
+  shows `image`, else the list; the first list type wins; `featured` ids lead ("Featured" or the `title`), among the
+  places the filter leaves, not while searching.
+- Beside the map (the unfolded secondary pane) both lists keep `display`'s styles.
+- **Updates tab** (`UpdatesLayout.groups`): updates newest first (ties: higher id first); each section takes the
+  updates no earlier section took: `urgent` ("Urgent": urgent and sent less than 12 h ago), `pinned` ("Pinned": its
+  `ids` in order, unknown ids skipped), `latest` ("Latest": sent less than 24 h ago, or with no send time),
+  `earlier` ("Earlier": the rest); `limit` caps a group; an empty group is left out; the section's `title` replaces
+  the heading; `faq` and `getting_there` are cards ("FAQ", "Getting There") drawn only with that context. Nothing
+  gets lost: when the layout lists any of urgent / pinned / latest / earlier, the updates no section took go last as
+  "Earlier". A jump to an update scrolls to its row in its group.
+- **First-join cards** (`OnboardingLayout.of`): the cards in the organizer's order from `intro`, `welcome`,
+  `location`, `notifications`, `lock_screen`, `plan`; `welcome` (its `title`, `text` and https `image`) is skipped
+  when it has neither title nor text; `plan` only with the on-device planner; no card listed → the built-in cards.
+- Row parts (`show` on list types) are validated but not drawn yet.
+- `live_activity` (catalogue 2's Lock Screen settings) is in [live-follow](live-follow.md).
+
+## 7. Display and tabs
+
+`display` resolves with the client defaults when it or a key is missing or unknown: `locations_style` `list`,
+`schedule_style` `by_day`, `map_clustering` false, `map_fit_all` true, `show_location_images` true, `enable_search`
+true, `group_by_category` false, `secondary_pane` `locations`, `accent_color` only as a valid hex colour (else none),
+`logo_url` only when non-blank.
+
+The tabs (`TabLayout.resolve`):
+
+- The tabs `display.tabs` lists, in its order, unknown values and duplicates dropped; none listed → Map, Places
+  (`locations`), Schedule, Flyer (only when the event has a flyer), Updates (`notifications`). Flyer shows only when
+  listed (or by default with a flyer).
+- **Home is always on, first and the default tab** (`withHome`), whatever the bundle lists, so a cached or older
+  bundle can't make it come and go. **At most 5 tabs**, never a More tab: over five, Flyer is dropped first, then
+  Places when the Map is there, then the last tab that isn't Updates. The cut sees the whole listed list, so it never
+  just drops whatever is listed sixth.
+- In screenshot mode Home is removed (and a `home` default ignored): the listed tabs, at most five, default
+  `default_tab` when listed, else Map, else the first.
+- The Locations tab is titled **"Places"**; screenshot mode keeps "Locations".
+- **Options** (the gear) sits on one tab's root only: Home's header row, else Updates, else the first tab
+  (`optionsTab`).
+- **Map navigation** (`MapNavigation`): a pin's card pushes the place's detail over the map; "Show on map" from any
+  detail (one pushed over the map included) pops back to the map and focuses the pin, so its card and walking route
+  show; the focus is consumed once.
+- `tab_view` usage counts use the tab's key (`home` included).
+
+## 8. Theme and colour slots (API-023)
+
+`event.theme` (light and dark, each `primary` / `secondary` / `tertiary` as `#RRGGBB`) **wins over `accent_color`**.
+Decoding is lenient: a value that isn't `#RRGGBB`, a missing role or a missing mode means the fallback for it.
+
+- The mode follows the system appearance. Per role and mode: **primary** = this mode's, else `accent_color`, else
+  the other mode's, else the brand; **secondary** and **tertiary** = this mode's, else the other mode's, else none.
+- **primary** → the tint: buttons, selected tabs and items, links, prominent controls.
+- **secondary** → soft surfaces: a light wash of it on the cards.
+- **tertiary** → highlights: progress bars.
+- Text on a filled colour follows the server's WCAG rule: white when it reaches **4.5:1**, else the ink `#120F22`
+  when that does, else whichever contrasts more.
+- Without a theme, `accent_color` tints the app (primary only); without either, the brand purple **`#431F86`**
+  (light) / **`#9D7BEA`** (dark), never the platform's blue or dynamic colour.
+- **Screenshot mode** keeps the brand purple: no theme, no accent.
+- The Lock Screen's accent (Live Activity / Live Update) is the theme's **light** primary, else `accent_color`, else
+  the brand; urgent stays red.
+
+## 9. Status pills, swipe to dismiss and the in-app banner
+
+- **Status pills**, small floating capsules at the top of the tab content, top to bottom: **Event ended**
+  (`status == "archived"`), the refresh problem while the last refresh failed ("Offline · Updated 3:41 PM ·
+  everything still works" offline, else "Can't update · Updated 3:41 PM"; the last successful refresh in the
+  **device's** time zone, with the date when it wasn't today; just "Offline" / "Can't update" without one), and
+  **Instant updates on** (green, a preview phone, API-026). No Demo pill (the free limit is the server's, API-025).
+  None in screenshot mode. Options → **Status** keeps the same information.
+- **Swipe up to dismiss** (`SwipeUpToDismiss`, rule `SwipeDismissRule`), for every pill and banner (the status pills,
+  the newest-update banner, the urgent banner, the in-app banner, the update-available banner): dragged up it follows
+  the finger 1:1; pulled down it rubber-bands at a fifth of the pull, at most **24** pt / dp; released past **30 %**
+  of its height up, or flicked so that the predicted end is a full height up, it slides off the top and is dismissed;
+  otherwise it springs back. With Reduce Motion: a shorter slide, no spring. A Dismiss accessibility action does the
+  same.
+- A dismissed pill stays away **for the session** (by id `ended` / `refresh` / `instant`); a new refresh problem (the
+  refresh text changes) shows the refresh pill again.
+- **In-app banner**: an organizer update pushed while the app is in the foreground shows as the app's own top card
+  for **6 s** (urgent **10 s**), not the system banner (the notification list keeps it); tap → Updates at that
+  update; swipe up dismisses it. Never in screenshot mode.
+
+## Differences between the apps
+
+Each app doc lists its own with the reason; the ones that change behaviour:
+
+- `within_walk` is computed on iOS (the place detail, 8 km from the attendee); Android never sets it yet, so a
+  `within_walk` condition is false there.
+- Status pills: iOS reserves their height at the top of the list tabs (the list starts below them) and floats them
+  over the map; Android overlays them on every tab without taking space.
+- On-colours and containers: Android computes the WCAG on-colours and Material container colours from the theme;
+  iOS sets only the tint and the soft and highlight colours and leaves text on the tint to the system. The card wash
+  is a 12 % overlay on iOS, a 14 % (light) / 24 % (dark) mix over the surface on Android.

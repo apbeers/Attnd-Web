@@ -36,7 +36,7 @@ it, and link back here.
   links resolve; `CLAUDE.md` ≤ 200 lines and each doc ≤ 40,000 characters (Claude Code cuts on-demand files there);
   no history in reference docs; every environment variable the settings read is in
   [`web/env-vars.md`](web/env-vars.md); generated parts current.
-- **Kinds**: `reference` (how it works now), `shared-spec` (rules both apps implement), `spec` (an agreed spec of
+- **Kinds**: `reference` (how it works now), `shared-spec` (the current rules both apps implement; no history, like `reference`), `spec` (an agreed spec of
   one repo with its dated updates), `plan` (agreed, not built, or a running checklist), `decision` (the log),
   `snapshot` (a dated review or handoff, frozen: `archive/`), `generated`.
 - **Size.** Over 40,000 characters, split by sub-area (e.g. `web/ask-attnd.md` → the loop / the chat UI).
@@ -84,11 +84,15 @@ it, and link back here.
 
 | Doc | What it covers | Read when |
 |---|---|---|
-| [`assistant.md`](shared/assistant.md) | The event assistant both apps implement: actions, blocks, router, model path, plan editing, live help, sharing. (shared-spec) | changing the in-app assistant in either app |
-| [`glance.md`](shared/glance.md) | Glance, hearts, distances, walking, planner, onboarding and Live Activity / Live Update rules both apps implement. (shared-spec) | changing glanceables, distances, walking, hearts, the planner or the Lock Screen follow in either app |
-| [`logging.md`](shared/logging.md) | Unified logging, record format v2: the catalogue, envelope, levels, redaction, uploads, storage and how to query. (shared-spec) | logging anything, adding a log event, or reading logs (all three repos) |
-| [`my-schedule.md`](shared/my-schedule.md) | One list: My schedule is the only stored list and the planner proposes edits to it. (shared-spec) | changing My schedule, the planner or proposals in either app |
-| [`search.md`](shared/search.md) | In-app search both apps implement: matching, weights, time words, results. (shared-spec) | changing search in either app |
+| [`assistant.md`](shared/assistant.md) | Ask Attnd, the in-app assistant both apps implement: actions, blocks, components, router, memory, model path, proposals, plan edits, live help, why-not, sharing, the chat, logging, tests. (shared-spec) | changing the in-app assistant in either app |
+| [`foldables.md`](shared/foldables.md) | Two panes and fold postures both apps implement: PanePair, the primary pane per screen, posture rules, detail and Home columns, the tabletop glance and split, the Undo toast pane, keeping state across fold / unfold. (shared-spec) | changing layouts, panes, the map arrangement, tabletop or anything posture-related in either app |
+| [`glance.md`](shared/glance.md) | Glance rules both apps implement: relative times, distance units, the compass arrow, walking estimates and routes, map glanceables, peek, the updates badge and banner, hearts in the UI, tags and urgent display, screenshot mode. (shared-spec) | changing glanceables, distances, the compass, walking, map pins, the updates badge or hearts in either app |
+| [`live-follow.md`](shared/live-follow.md) | Follow on Lock Screen both apps implement (iOS Live Activity, Android Live Update): what it follows, content, start, wake-ups, links and buttons, urgent announcements, reminders. (shared-spec) | changing the Live Activity / Live Update, what it follows or shows, reminders or urgent announcements on the Lock Screen in either app |
+| [`logging.md`](shared/logging.md) | Unified logging, record format v2: the catalogue, envelope, levels per build, redaction, request ids, debug mode, uploads, crash reports, perf counts, how to read logs. (shared-spec) | logging anything, adding a log event, or reading logs (all three repos) |
+| [`my-schedule.md`](shared/my-schedule.md) | My schedule, the one stored list both apps keep: entries, sources and reasons, reminders, organizer changes, migration, the heart, sections, proposals and Undo, the derived day view, sharing. (shared-spec) | changing My schedule, the heart, reminders, the planner's proposals or the Undo history in either app |
+| [`planner.md`](shared/planner.md) | The planner both apps implement (preferences, plan requests, TF-IDF similarity, scheduling rules 1–20, reasons, swap, summary, change detection) and the onboarding cards. (shared-spec) | changing the planner, plan requests, the planner's example requests or onboarding in either app |
+| [`screens.md`](shared/screens.md) | Server-driven screens and display both apps implement: the sections header and saved ETag, layout rules and facts, the one renderer, catalogue 2 screens, display defaults, tabs, theme colours, status pills, swipe to dismiss, the in-app banner. (shared-spec) | changing server-driven screens, Home, the details, tabs, display config, the theme, status pills or banners in either app |
+| [`search.md`](shared/search.md) | In-app search both apps implement: the sheet, matching, weights, time words, ranking, results, the My Schedule list, jumps, usage. (shared-spec) | changing search in either app |
 
 ### `docs/system/`
 
@@ -112,7 +116,7 @@ it, and link back here.
 | [`content-pipeline.md`](web/content-pipeline.md) | AI import, manual editing and locks, website watching, review and change sets, content_version and pushes, the adaptive layout preset. (reference) | changing the AI import, the crawler, website watching, change sets or how content reaches the apps |
 | [`data-model.md`](web/data-model.md) | Every model of our Django apps with its fields, relations and indexes, generated from the code. (generated) | you need a table's exact fields (the notes on what they mean are in docs/web/event-content.md and each area's doc) |
 | [`design-system.md`](web/design-system.md) | One CSS design system: tokens, layers, layout primitives, components, rules. (reference) | writing CSS, templates or new page layouts |
-| [`diagnostics.md`](web/diagnostics.md) | App log uploads, crash reports, request log, symbols and retrace, the staff panel and Logs explorer. (reference) | changing diagnostics uploads, storage, retention, symbols or the staff diagnostics pages |
+| [`diagnostics.md`](web/diagnostics.md) | The server side of unified logging: the logger and capture, request log, uploads, storage and purge, error groups, symbols and retrace, the staff panel and Logs explorer, the browser capture. (reference) | changing diagnostics uploads, storage, retention, symbols or the staff diagnostics pages |
 | [`emails.md`](web/emails.md) | The one mail.send, email kinds and unsubscribe, the Emails log and Mailgun webhook. (reference) | sending a new email or changing email templates |
 | [`env-vars.md`](web/env-vars.md) | Every environment variable the server reads, with its default. (reference) | adding or changing a setting read from the environment |
 | [`event-content.md`](web/event-content.md) | What an event, place and item hold beyond the basic fields: context, music links, plan suggestions, place images, themes, screen layouts, tags. (reference) | changing event / location / schedule item fields, context, themes, layouts or place images |

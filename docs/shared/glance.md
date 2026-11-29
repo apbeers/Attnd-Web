@@ -1,120 +1,143 @@
 ---
 kind: shared-spec
-summary: Glance, hearts, distances, walking, planner, onboarding and Live Activity / Live Update rules both apps implement.
-read-when: changing glanceables, distances, walking, hearts, the planner or the Lock Screen follow in either app
+summary: Glance rules both apps implement: relative times, distance units, the compass arrow, walking estimates and routes, map glanceables, peek, the updates badge and banner, hearts in the UI, tags and urgent display, screenshot mode.
+read-when: changing glanceables, distances, the compass, walking, map pins, the updates badge or hearts in either app
 owns:
 ---
-# Attnd "glance, hearts, plan, live activity" spec (shared by iOS + Android; server parts in attnd-web)
+# Glance (shared by iOS and Android)
 
-Agreed with the user on Nov 15, 2026. Same rules and same unit-test cases on both apps (like the search spec:
-docs/shared/search.md). Everything is on the
-device unless marked SERVER. No third-party libraries (CLAUDE.md of each repo).
+Small, always-visible facts about the event: when things start, how far away they are and which way, how long the
+walk is, what is on now, what is new. Everything here runs on the device from the bundle; the only server parts are
+the API-009 heart metrics, API-010 tags and API-011 urgent announcements. Times are in the **event's** time zone,
+never the device's; coordinates may be missing and `0,0` is unknown.
 
-> **iOS update, Nov 19, 2026 (owner):** the App Clip is the same as the app, so iOS removed what App Clips can't run:
-> Siri / App Intents (except the Live Activity buttons), Spotlight, the Home Screen widget, background app refresh and
-> the venue arrival geofence (`CLMonitor`, "Tell me when I arrive"). Those parts below are marked "Android only /
-> removed on iOS Nov 19, 2026".
+Related shared docs: [planner](planner.md) (the planner, plan requests, onboarding), [live-follow](live-follow.md)
+(the Lock Screen follow and reminders), [my-schedule](my-schedule.md) (what a heart adds to), [search](search.md).
 
-## 1. Relative time + distance formatting (bug fix: "thousands of hours")
-Pure function `relativeStart(start, end?, now, eventTimeZone)` → text; tests with a fixed `now`, America/Chicago.
-- ended (end < now): "Ended"; started (start ≤ now < end): "Started 20 min ago" (< 1 h), "Now" otherwise / "Now · ends 8:30 PM" where there's room
-- future: < 1 min "Starting now"; < 60 min "in 12 min"; < 6 h "in 3 h 20 min" (drop " 0 min"); same calendar day "today 7:30 PM";
-  next day "tomorrow 7:30 PM"; < 7 days "in 3 days" (calendar days in the event tz); < 5 weeks "in 2 weeks"; < 12 months "in 4 months";
-  else "in 1 year" / "in 2 years". Never hours ≥ 6.
-- Applies to: launch-screen nearby events (server sends `starts_in_hours`: convert to a date, don't print hours), schedule rows/detail
-  "starts in", search detail lines, AppFunctions/Siri text where relevant (Siri: removed on iOS Nov 19, 2026).
-- Distance in the phone's region units: US/UK/Liberia/Myanmar → feet under 0.1 mi ("500 ft"), else miles with 1 decimal under 10 ("0.6 mi"),
-  whole miles above; elsewhere metres under 1 km ("350 m"), km with 1 decimal under 10. Use the platform measurement formatter where it
-  matches these rules. iOS LaunchScreen currently hard-codes "%.1f mi away".
+**Tests**, same cases on both apps (fixed now **Sat Nov 14, 2026, 2:00 PM, America/Chicago**, locale `en_US`; event
+Sat Nov 14 – Sun Nov 15): iOS `AttndTests/GlanceTests.swift` (`GlanceTests`, plus `DisplayLogicTests` for the place
+disclosure and walk map); Android `RelativeTimeTest`, `GeoTest`, `WalkingTest`, `GlanceTest`, `HeartsTest` on
+`unit/GlanceFixture.kt`.
 
-## 2. Distance + compass arrow
-- Show "0.6 mi ↗" (distance + arrow) wherever a distance is shown and where it's useful: launch nearby events, location rows (new: distance
-  from the user when location permission is granted and the location has coordinates), location detail, map card, search results for
-  locations, schedule detail (to its location).
-- Arrow = bearing(user → target) − device heading (true north; iOS CLHeading.trueHeading, fall back to magneticHeading; Android
-  FusedOrientationProviderClient from Play services location if available, else rotation-vector sensor). Hidden without location permission,
-  without a heading, or when within ~20 m ("Here"). Sensors run only while a screen that shows arrows is visible; throttle to ~5 Hz, animate.
-- Accessibility: "Northeast, 0.6 miles". Pure bearing/compass-point maths in the domain layer with tests.
+## 1. Relative start time
 
-## 3. Walking route on the map
-- Tapping a pin (selected location card): if the user is within 5 miles / 8 km and has location permission, draw a walking route and show
-  "12 min walk · 0.6 mi" in the card. Never start navigation (the existing "Directions" button stays for that).
-- iOS: MKDirections, transportType .walking, MapPolyline. Android: Google Routes API v2 computeRoutes (travelMode WALK) over
-  HttpURLConnection with the existing MAPS_API_KEY and headers X-Android-Package / X-Android-Cert (SHA-1 of the signing cert, computed at
-  runtime) and X-Goog-FieldMask: routes.duration,routes.distanceMeters,routes.polyline.encodedPolyline; decode the polyline (own code).
-- Fallback (offline, error, no route, or route > 2.5× the straight-line distance, which happens inside festival grounds): a dashed straight
-  line and "about 8 min walk" estimated at 1.3 m/s × straight-line × 1.2. Cache per (location, user position rounded to ~50 m); re-route when
-  the user moves > 50 m. Same walk-time helper is reused by schedule rows and reminders.
+`relativeStart(start, end?, now, eventTimeZone)` → text. A missing end, or one not after the start, means
+start + 1 h. Minutes always round down.
 
-## 4. Glanceables (no extra screens)
-- Map pins: a small "live" dot when something is happening now at that location; subtitle "Next 7:30" when something starts within 3 h.
-- "Now playing" strip at the top of the map: horizontally scrolling chips "Main Stage · Prairie Lights" for items in progress; tap → select
-  that location. Hidden when nothing is on.
-- Location rows (stages etc.): one extra line "Now: X · Next 8:30 Y" when the location has schedule items.
-- Schedule rows: live countdown text that updates every 30 s (uses §1), a thin progress bar for items in progress, and walk time to the
-  item's location when the user is at the event (within 5 mi).
-- Peek: long-press a location/schedule row → preview card (iOS .contextMenu with preview; Android a ModalBottomSheet) with the key info and
-  actions: Heart, Show on map, Open.
-- Updates tab: unread badge (count of notifications newer than the last time the tab was seen, stored per event), and the newest unread
-  update as a dismissible banner at the top of the other tabs for 24 h.
+| When | Text |
+|---|---|
+| end ≤ now (ending exactly now is ended) | "Ended" |
+| started < 1 min ago | "Started just now" |
+| started < 1 h ago | "Started 20 min ago" |
+| started ≥ 1 h ago | "Now" |
+| starts in < 1 min | "Starting now" |
+| < 60 min | "in 12 min" |
+| < 6 h | "in 3 h 20 min", "in 3 h" (" 0 min" dropped) |
+| same calendar day | "today 7:30 PM" |
+| next calendar day | "tomorrow 7:30 PM" |
+| < 7 calendar days | "in 3 days" |
+| < 35 days | "in 1 week" / "in 2 weeks" (days ÷ 7) |
+| < 12 calendar months | "in 1 month" / "in 4 months" (at least 1) |
+| else | "in 1 year" / "in 2 years" |
 
-## 5. Hearts
-- Heart toggle on schedule items and locations: rows, details, map card, search results, peek. Stored on the device per event
-  (iOS: in the saved-event store or UserDefaults keyed by event id; Android: DevicePrefs/datastore), included in the platform backup.
-- "Hearted" filter chip on Schedule, Locations, Map (only hearted pins) and in search (a "Hearted" suggestion chip).
-- Anonymous usage (SERVER, API-009): metrics `location_heart`, `location_unheart` (detail = location id), `schedule_item_heart`,
-  `schedule_item_unheart` (detail = item id), sent through the existing usage reporter (same buckets, no device id).
-- Siri/AppFunctions: heart/unheart an item; "what have I hearted". (Android AppFunctions only; Siri removed on iOS Nov 19, 2026.)
+Calendar days, months and years are counted in the event's zone. Never hours ≥ 6. The long form (details, peek)
+adds " · ends 8:30 PM" to the started texts (" · ends Sun 1:00 AM" when the end is on another day).
 
-## 6. Planner ("build me a plan") — only when the on-device model is available
-- No model (old phone, Apple Intelligence off, no Gemini Nano): no Ask, no planner, no planner onboarding; classic search + hearts.
-- Model turns the request (+ hearted items) into preferences (structured output): liked/disliked tags & categories, "similar to" item ids
-  (hearted or named), days, time window (earliest/latest), pace (relaxed/balanced/packed), include meals (bool), kid-friendly (bool).
-  Every id it returns is validated against the bundle.
-- Similarity: on-device text embeddings of "name + tags + category + description + location": iOS NLEmbedding.sentenceEmbedding
-  (NaturalLanguage, on device); Android: the on-device embedding available alongside Gemini Nano if any (check ML Kit GenAI / AICore
-  docs), else the MediaPipe Text Embedder (Google first-party) only if it is a Google Maven artifact, else a TF-IDF cosine over the same text.
-- Scheduling is deterministic code, identical on both platforms, unit-tested with the DEMO-like fixture:
-  score = 3·(hearted) + 2·max similarity to liked items + 1·tag/category match − 2·disliked match; candidates within the time window;
-  weighted interval scheduling (maximise total score) with a walk-time gap between consecutive items (§3 estimate) + 5 min buffer;
-  pace limits the share of the window that's booked (relaxed 50 %, balanced 70 %, packed 90 %); meals add a 45 min break near 12:00–13:30
-  and 18:00–19:30 when free; hearted items are must-include unless they overlap another hearted item (keep the higher score, list the other
-  as "or instead"). Each planned item carries a reason ("because you hearted live country").
-- "My plan" view (a section in Schedule, filter "My plan"): timeline with walk legs ("6 min walk"), swap button per slot (next best
-  alternatives), "Re-plan from now". Plan is stored on the device per event; when a content update changes/removes a planned item, show
-  "Your plan changed" with one-tap re-plan.
+Used by schedule rows (refreshed every 30 s), schedule details (long form), a place's schedule, the peek and the launch
+screen's nearby events: the event's start, else the server's `starts_in_hours` turned into a date (never printed as
+hours); a nearby event without an end lasts until the end of its first day. Search subtitles keep absolute times
+("Sat 7:30 – 8:30 PM", [search](search.md)).
 
-## 7. Onboarding (first time an event is joined; skippable; re-open from Options → "Tour" and empty states)
-- 2–3 cards: what you can do (map, schedule, live updates, search button); location (walk times, compass, nearby) → permission prompt;
-  notifications (set-time changes, reminders for hearts) → permission prompt; if the model is available: "Plan your day" with example
-  requests generated from this event's data (top categories/tags: "Plan my Saturday around live music and BBQ", "I've got 3 hours, show me
-  the highlights", "Kid-friendly afternoon", "What's on near me right now?") as chips that open Ask with that text.
-- Skipped in screenshot mode. Store review notes mention it.
+## 2. Distance and the compass arrow
 
-## 8. Live Activity (iOS) / Live Update (Android) — device-driven, server only for URGENT announcements
-- Content state carries current item, next item, the one after (ids, names, location names, start/end dates), walk time to the next, and
-  an optional `urgent` block. All fields optional so a server push carrying only `urgent` decodes.
-- Views: countdown to next (`Text(timerInterval:)` / chronometer), progress bar for the current item, "Up next …"; before the event:
-  "Gates open in …"; end of day summary. Dynamic Island compact/minimal/expanded. Stale date set on every update.
-- Deep links by region: item → its detail; walk/location → map with route; urgent/update → Updates scrolled to it; "plan changed" → My plan.
-  Interactive buttons (App Intents on iOS; notification actions on Android): Heart current, Skip (next plan item), Show on map.
-- Driven by: hearted items or the plan if any, else the event's own now/next for the user's day.
-- Start: iOS can only start while the app is in the foreground: start automatically when the app is open on an event day within 2 h of the
-  first relevant item (or gates open); otherwise a local notification at that time ("Prairie Lights in 1 h · tap to follow on your Lock
-  Screen") opens the app at the item and starts it; a venue geofence (CLMonitor / region monitoring, radius from the event's spread) sends the
-  same local notification on arrival (Android only / removed on iOS Nov 19, 2026; Android's needs background location,
-  not declared yet). Re-start each day (8 h limit). Android: start/update from the background (AlarmManager inexact
-  windows, WorkManager, Play services geofence); Android 16 promoted ongoing notification (ProgressStyle + status chip); older: ongoing
-  notification. Toggle in Options per event ("Follow on Lock Screen"); default on when the user has hearts/plan.
-- Updates: background app refresh (Android only / removed on iOS Nov 19, 2026), location changes, the existing silent content_updated push.
-- URGENT (SERVER, API-011): organizers mark a notification "Urgent" (e.g. cancellation). The server sends it to every device in the event
-  with a token (regardless of `subscribed`), high priority; iOS additionally sends an APNs `liveactivity` update (apns-push-type
-  liveactivity, topic <bundle id>.push-type.liveactivity, event "update", content-state {"urgent": {...}}, alert so it lights up) to each
-  live-activity push token the app registered with `POST devices/` (`live_activity_token`, cleared with null / on leave). Android: FCM data
-  `type=notification` + `priority=urgent` → urgent notification channel + the Live Update switches to urgent mode. The urgent block shows
-  front and centre until dismissed or 12 h; tap → Updates at that notification.
+- **Units** from the phone's region: US, GB, LR, MM → imperial, everywhere else metric.
+  - imperial: feet under 0.1 mi, to the nearest 10 ft, at least 10 ("500 ft"); miles with one decimal under 10
+    ("0.6 mi"; 9.96 → "10 mi"); whole miles above ("12 mi").
+  - metric: metres under 1 km, nearest 10 m, at least 10 ("350 m"); km with one decimal under 10 ("1.2 km"); whole
+    km above.
+  - The locale's decimal separator. Spoken forms for accessibility: "500 feet", "1 mile", "0.6 miles", "350 meters",
+    "1.2 kilometers".
+- **Distance**: haversine, R = 6,371,000 m. Under **20 m** the text is "Here" and there is no arrow.
+- **Arrow**: rotation = bearing (user → target, initial great-circle bearing, true north) − device heading (true
+  north), animated the short way round (359° → 1° turns +2°). Hidden without a heading, with a heading accuracy < 0
+  (invalid), with approximate location only, or with a position fix worse than **100 m** (an unknown accuracy doesn't
+  hide it). Heading updates at most about 5 per second.
+- **Accessibility**: "Northeast, 0.6 miles": the 8-point compass point (each covers 45°, centred on 0°, 45°, …; north
+  = 337.5° ..< 22.5°) and the spoken distance.
+- **Where**: nearby events on the launch screen, place rows, cards and details, the map's selected-place card, place
+  search results, the schedule detail's place row.
+- **Battery**: position and heading run only while a screen that shows them is visible and the app is in the
+  foreground; heading only for views that draw an arrow. Neither app asks for the permission from these views.
 
-## 9. Order
-Wave 1 (apps): §1, §2, §3, §4, §5. Wave 2 (apps): §6, §7, §8 (+ widgets if time allows: "Happening now / next in my plan"; Android only, the iOS widget was removed Nov 19, 2026).
-SERVER first (attnd-web): API-009 heart metrics, API-010 AI tags (locations get `tags`; import AI fills tags for locations and schedule
-items; backfill command; demo data tagged), API-011 urgent announcements + live activity tokens.
+## 3. Walking
+
+- **Estimate**: straight line × 1.2 at 1.3 m/s; whole minutes rounded up, at least 1 ("8 min", "1 h", "1 h 6 min").
+- **Range**: walk times and routes only when the user is within **8 km** (≈ 5 mi) of the target.
+- **Rows** (schedule rows, details, peek; always the estimate): "8 min walk", or "You're here" under 20 m.
+- **Route on the map** (selected pin, with permission, within 8 km): the platform's walking route (never starts
+  navigation; the Directions button opens the maps app for that) → the route line and "12 min walk · 0.6 mi". No
+  route, offline, an error, or a route longer than **2.5 ×** the straight line (paths inside festival grounds aren't
+  mapped) → a dashed straight line and "about 8 min walk".
+- **Cache**: one route per place, reused while the user is within **50 m** of where it was computed; failures aren't
+  cached.
+- **A place's detail** shows a small non-interactive walking map (route or dashed line, the user, the place's pin,
+  framed to fit, the same card text and a Directions button) when the user is ≥ 20 m and ≤ 8 km away, not in
+  screenshot mode (`PlaceWalkMap.shows`); a tap opens the Map tab on the place. Otherwise the plain directions button.
+- The same estimate feeds the planner's gaps ([planner](planner.md) rule 6) and reminders
+  ([live-follow](live-follow.md)).
+
+## 4. Glanceables
+
+- **Pins**: a live marker when an item is in progress at the place; "Next 7:30" (clock without AM/PM) when the next
+  item there starts within **3 h**.
+- **Now playing** strip under the map's chips: one chip per item in progress at a place with coordinates, "Main Stage ·
+  Prairie Lights", ordered by start, then the organizer's place order, then item id; a tap selects the place. Hidden
+  when nothing is on.
+- **Place line** (rows, cards, detail): "Now: X · Next 8:30 Y", "Now: X" or "Next 8:30 Y" ("Next Sun 10:00 Y" when
+  not today); Now = the earliest-starting item in progress there (ties: lower id), Next = the earliest not yet
+  started; nothing when neither.
+- **Place disclosure** (Places rows with schedule items): "1 event" / "3 events" listing the place's items that
+  haven't ended inline (time, name, Now / "in 12 min", heart); "2 ended", greyed, when every one has ended; none
+  without items.
+- **Schedule rows**: the relative time (§1, every 30 s), a thin progress bar while in progress (elapsed ÷ length,
+  0…1), the walk time (§3).
+- **Peek**: a long press on a place or schedule row → a preview card with the key facts and Heart, Show on map, Open.
+
+## 5. Updates badge and banner
+
+- **Badge** on the Updates tab: updates with a send time after the tab was last seen; every dated update when it was
+  never seen; an update without a send time never counts. While the tab is visible, seen = max(now, newest send time)
+  (a server clock ahead of the device doesn't leave updates unread). Stored per event.
+- **Banner**: the newest unread update (by send time, then id) sent less than **24 h** ago shows as a dismissible card
+  above every other tab; dismissing stores its id per event.
+- **Urgent** announcements (API-011, `priority: urgent`; unknown priority = normal) are highlighted in the Updates
+  list, the banner and the search detail (error colours, "Urgent", a warning icon). The newest urgent one sent within
+  **12 h** and not dismissed stays prominent beyond the badge (where, differs per app: see each app's glance doc);
+  dismissals are stored per event by id. The Lock Screen side is in [live-follow](live-follow.md).
+
+## 6. Hearts in the UI
+
+A heart is the button that adds something to **My schedule** or opens its entry ([my-schedule](my-schedule.md) has
+what an entry is). The UI says "My schedule", never "like"; identifiers, storage keys and metric names keep "heart".
+
+- **Where**: schedule items and places in rows, cards, details, the map card, search results and the peek.
+- **My Schedule chip**: on Places and the Map it filters to the places in My schedule (saved and timed places, plus
+  the places of its items); the Schedule tab has its My Schedule section instead of a chip; the search sheet has a
+  My Schedule suggestion.
+- **Stored** on the device per event, in the platform backup, kept after leaving so a rejoin keeps them.
+- **Usage** (API-009): `location_heart` / `location_unheart` (detail = location id), `schedule_item_heart` /
+  `schedule_item_unheart` (detail = item id), through the usage reporter (same buckets, no device id).
+
+## 7. Tags
+
+Tags (API-010, `tags` on places and items) arrive lower case: filter and search them as sent, capitalise only the
+first letter to show them ("Live music · Free").
+
+## 8. Screenshot mode
+
+No position or heading (no distances, arrows, walk times, routes or walk maps), no map glanceables (live markers,
+"Next" labels, Now playing), no unread badge or update banner. Onboarding, the planner and the Lock Screen follow are
+off too ([planner](planner.md), [live-follow](live-follow.md)).
+
+Neither app has Siri / App Intents (beyond the Live Activity buttons), AppFunctions, Spotlight, home-screen widgets or
+a venue arrival geofence.

@@ -1,50 +1,161 @@
 ---
 kind: shared-spec
-summary: In-app search both apps implement: matching, weights, time words, results.
+summary: In-app search both apps implement: the sheet, matching, weights, time words, ranking, results, the My Schedule list, jumps, usage.
 read-when: changing search in either app
 owns:
 ---
-# Attnd in-app search + assistant spec (shared by iOS and Android)
+# In-app search (shared by iOS and Android)
 
-Goal: one search, reachable from anywhere in the app, that runs **locally on the device** over the joined
-event's bundle (already on disk; works offline). No server call, no API change. Results show as much info
-as possible inline and tapping one jumps straight to that place in the app.
+One search across the joined event, reachable from every tab. It runs **on the device** over the bundle already on
+disk: it works offline, makes no server call and needs no API change. The query text never leaves the device.
 
-## What is indexed (from the current bundle only)
-| Kind | Fields (weight high → low) | Jump target |
-|------|---------------------------|-------------|
-| Schedule item | name; tags, location name; description | Schedule item detail (Schedule tab, or the hidden-tab overlay if the tab is hidden) |
-| Location | name; category, snippet, address; description | Location detail (Locations tab or overlay); "Show on map" from the detail as today |
-| Notification (organizer update) | title; body | Updates/Notifications tab, scrolled to and briefly highlighting that notification |
-| Event | name, code; address; description/other text the bundle has | Options/event header (or whatever screen shows event info) |
+How each app builds it: iOS [`docs/features/search-and-ask.md`](../../../Attnd-iOS/docs/features/search-and-ask.md),
+Android [`docs/features/search.md`](../../../Attnd-Android/docs/features/search.md). iOS is the reference; each
+app doc lists where it differs.
 
-## Matching (pure, unit-tested function in the domain layer: `search(bundle, query, now) -> [Result]`)
-- Normalise both sides: lower-case, strip diacritics (é→e), treat punctuation/`&`/`-` as spaces, collapse spaces.
-- Query split into tokens; **every** token must match somewhere in the item (AND across fields).
-- A token matches a word when the word **starts with** it (prefix), or contains it (substring, ranks lower),
-  or, for tokens of 5+ characters, is within edit distance 1 (typo, ranks lowest).
-- **Time words** (event time zone, never the device's): `now` / `happening now` (items in progress),
-  `next` / `up next` / `soon` (starting within the next 2 h), `today`, `tonight` (starts ≥ 17:00 today),
-  `tomorrow`, weekday names (`saturday`, `sat`), and clock times `3pm`, `3 pm`, `3:30`, `15:00`, `noon`
-  (items in progress at that time on the event's days, or starting within 30 min after it). A query may
-  mix words and time words: "music tonight", "food 6pm". Time words filter schedule items; other kinds
-  are excluded when the query is only time words.
-- Ranking score: field weight × match quality (exact word > prefix > substring > typo), + boost for
-  schedule items happening now (largest) or next, − penalty for ended items (still shown, last). Stable
-  tie-break: kind order (schedule, location, notification, event), then name.
-- Empty query → no results (show suggestions instead: "Happening now", "Up next", categories as chips).
-- Never send the query text anywhere. Usage: reuse the existing `search` metric exactly as the existing
-  call sites do (same name/detail rules, counted on submit or after the query settles 1.5 s). No new metric
-  names (the server validates names; check API_V2.md in /home/user/Attnd-Web before using any detail).
+## Entry: search button or Ask Attnd
 
-## Result row
-Kind icon; title with the matched part emphasised; one line of secondary info: schedule → day + time
-range in event tz + location ("Sat 7:30–8:30 PM · Main Stage", plus a "Now"/"Next"/"Ended" label);
-location → category · snippet; notification → time sent + start of body; event → dates · address.
-Tapping jumps; the search closes (or stays in the back stack so Back returns to the results).
+- Every tab has one floating button in the bottom-trailing corner. With the on-device model it is the **Ask Attnd**
+  button and opens the assistant ([`assistant.md`](assistant.md)); without it, it is the **search button**
+  (magnifying glass, accessibility label "Search") and opens the search sheet. Screenshot mode always shows the
+  search button.
+- The search sheet has **no AI**. With the model, questions go to Ask Attnd; the sheet is then only used to show
+  items of tabs the organizer hid (see Jumps).
+- The sheet is one search over everything, independent of `display.enable_search`, which only controls the per-tab
+  search fields (Schedule, Places).
 
-## Unit tests (both platforms, same cases)
-Accent folding ("cafe" finds "Café"), prefix ("mari" → Roaming Mariachi), AND across fields
-("taco food"), typo ("mariachy"), time words ("now", "tonight", "7pm", "saturday" in America/Chicago
-with a fixed `now`), mixed ("music tonight"), ranking (now > next > later > ended), empty query, items
-without location ("General"), locations without coordinates, notifications body match.
+## The sheet
+
+- Full height, its own back stack, a Close button, titled "Search". On open the field is focused with the keyboard
+  up, except when a link or notification opened the sheet straight onto an item.
+- **Empty query → no results**; the sheet shows suggestions instead: a **My Schedule** entry once anything is
+  liked (it opens the list below; it is not a query word), then, when the event has a schedule, **Happening now**
+  (query `now`) and **Up next** (query `next`), then one per location category (the bundle's `categories`, else
+  the categories the locations use; the query is the category name).
+- A query that matches nothing as typed is retried with its **keywords** (stop words such as "when", "is", "the"
+  dropped, time words kept: "When is the mariachi?" → "mariachi"). The search itself never drops stop words.
+- No results: the platform's "no results for …" empty state.
+
+## What is indexed
+
+From the current bundle only. Field weights: **3** high, **2** middle, **1** low.
+
+| Kind | 3 | 2 | 1 |
+|---|---|---|---|
+| Schedule item | name | tags; location name (the item's `location_name`, else its location's name, else **"General"**); performer names and genres (`context`) | description; `context.about` and performer bios |
+| Location | name | tags; category; snippet; address | description |
+| Notification (organizer update) | title | | body |
+| Event | name; event code (Android weighs it 2) | address | description |
+
+## Matching
+
+- **Normalising** both sides: lower case, diacritics folded (é → e), every character that isn't a letter or digit
+  (punctuation, `&`, `-`, symbols) is a word break. "Café Lumière" → `cafe lumiere`.
+- The query splits into time words (below) and text tokens. **Every** text token must match somewhere in the item
+  (AND across fields).
+- A token's quality against one word: **exact** word 4, word **starts with** it 3, word **contains** it 2, and for
+  tokens of **5+ characters** a word within Levenshtein distance 1 (one insertion, deletion or substitution; a
+  transposition is two edits) 1. Otherwise no match.
+- A token's score is its best `field weight × quality` over all fields; an item's score is the sum over its tokens.
+
+## Time words
+
+Evaluated in the **event's time zone**, never the device's. They filter **schedule items** only; a query of only
+time words lists schedule items only (no locations, updates or the event, even if their text contains "now"). A
+query may mix words and time words: "music tonight", "food 3pm". Items without an end time last 1 hour; items
+without a start never match a time word.
+
+| Word | Matches |
+|---|---|
+| `now`, `happening now` | in progress (start ≤ now < end) |
+| `next`, `up next`, `soon` | starts after now and within the next 2 h |
+| `today` | starts today |
+| `tonight` | starts today at 17:00 or later |
+| `tomorrow` | starts tomorrow |
+| weekdays: `saturday`, `sat` (`sun`, `mon`, `tue`/`tues`, `wed`, `thu`/`thur`/`thurs`, `fri`) | starts on that weekday |
+| clock times: `3pm`, `3 pm`, `3:30pm`, `12am`, `15:00`, `3:30`, `noon` | in progress at that time, or starting within 30 min after it, on any of the event's days |
+
+- An hour of 1–12 written with a colon and no am/pm means both halves of the day (`3:30` = 03:30 and 15:30). A
+  bare number (`7`) is not a time; `7 pm` is.
+- Event days: every day from the event's start date to its end date (at most 31), in the event's zone.
+- Time words are recognised before punctuation is stripped (so `3:30` stays one time) and edge punctuation is
+  ignored (`tonight?`).
+
+## Ranking
+
+- Score + **8** for an item happening now, + **4** for next (starts within 2 h), **− 1000** for ended (end ≤ now):
+  ended items still show, always last.
+- Ties: kind order **schedule item, location, update, event**, then title (normalised), then id.
+- Each schedule item gets a label: **Now**, **Next** or **Ended** (none for later items).
+
+## Result rows
+
+Kind icon; the title with the matched parts in bold (a prefix or substring match emphasises the matched letters, a
+typo the whole word); one line of inline info with absolute times in the event's zone, never relative:
+
+| Kind | Line | Example |
+|---|---|---|
+| Schedule item | weekday + time range · location ("Time TBA" without a start; "General" without a location) | `Sat 7:30–8:30 PM · Main Stage` |
+| Location | category · snippet (the address when both are empty) | `Food · Tacos & more` |
+| Update | time sent · first 80 characters of the body on one line, `…` when cut | `Sat 8:00 AM · The north entrance is open now.` |
+| Event | dates · address | `Nov 14–15 · 100 Main St, Chicago` |
+
+Schedule items and locations carry a like (heart) button. Locations also show their distance badge
+([`glance.md`](glance.md); iOS only so far, see the Android doc).
+
+## My Schedule list
+
+Opened from the empty-state entry: the liked schedule items in time order (with their Now / Next / Ended labels),
+then the liked locations in the organizer's order; ids no longer in the bundle are skipped. Its rows are the
+same result rows, without highlights. The rules for what is in My schedule are in
+[`my-schedule.md`](my-schedule.md).
+
+## Jumps
+
+- A tapped result pushes its detail on the **sheet's own back stack**: Back returns to the results, and items of
+  tabs the organizer hid open too. A location ↔ schedule item link inside a detail pushes further. An update opens
+  the updates list scrolled to it and highlighted (Android: the single update); the event opens the event info.
+- Links, notification taps and Live Activity / Live Update links open the item on **its own tab** (Schedule,
+  Places, Map, Updates) when the layout shows that tab (updates scroll to the item and highlight it briefly),
+  otherwise the search sheet with the item pushed.
+
+## Usage
+
+- The existing `search` usage metric only ([`API_V2.md`](../../API_V2.md)), counted like the per-tab search fields:
+  on submit, or once a non-empty query has settled for **1.5 s**; the same trimmed query counts once. Never the
+  text. Opening a detail counts its `location_view` / `schedule_item_view` as anywhere else.
+- The debug log event `search.query` carries the source (`sheet` / `tab`), the result count and the time taken; the
+  query text only in dev builds ([`logging.md`](logging.md)).
+
+## Unit tests (both apps)
+
+Same cases on both sides with a fixed `now` and an event in America/Chicago over a Saturday–Sunday weekend
+(iOS `AttndTests/EventSearchTests.swift` `EventSearchTests`, Android
+`app/src/test/java/com/arcu/attnd/unit/EventSearchTest.kt` `EventSearchTest`; each app has its own fixture data):
+
+| Case | iOS | Android |
+|---|---|---|
+| Accent folding ("cafe" finds "Café …") | `testAccentFolding_CafeFindsCafe` | `accentFolding_cafeFindsCafe` |
+| Punctuation and `&` as spaces | `testPunctuationAndAmpersandAreSpaces` | `normalize_foldsAccentsCaseAndPunctuation` |
+| Prefix ("mari" → Roaming Mariachi) | `testPrefix_MariFindsRoamingMariachi` | `prefix_mariFindsRoamingMariachi` |
+| AND across fields ("taco food") | `testAndAcrossFields_TacoFood` | `andAcrossFields_tacoFood` |
+| Typo ("mariachy"), edit distance | `testTypo_Mariachy`, `testEditDistance` | `typo_mariachyFindsMariachi`, `withinOneEdit` |
+| `now`, `next` | `testNow_OnlyItemsInProgress`, `testNext_StartingWithinTwoHours` | `timeWords_now`, `timeWords_upNext` |
+| `tonight`, `today`, `tomorrow` | `testTonight`, `testTodayAndTomorrow` | `timeWords_tonight` |
+| Clock times ("7pm", "3:30", "noon") | `testClockTimes`, `testClockMinutes` | `timeWords_clock7pm`, `parse_splitsTimeWordsFromText` |
+| Weekdays ("saturday", "sat") | `testWeekdays` | `timeWords_weekday` |
+| Time words only exclude other kinds | `testTimeWordsOnly_ExcludeOtherKinds` | `timeWordsOnly_excludeOtherKinds` |
+| Mixed ("music tonight") | `testMixed_MusicTonight` | `mixed_musicTonight` |
+| Ranking now > next > later > ended | `testRanking_NowNextLaterEnded` | `ranking_nowThenNextThenLaterThenEnded`, `ranking_endedItemsComeLastEvenWithBetterMatches` |
+| Weights and quality | `testRanking_ExactNameBeforeDescriptionMatch` | `scores_weightsQualityAndBoosts` |
+| Tie-break by kind | `testTieBreak_KindOrderThenTitle` | (covered by the ranking cases) |
+| Empty query | `testEmptyQuery_NoResults` | `emptyQuery_noResults` |
+| Item without location ("General") | `testItemWithoutLocation_General` | `itemsWithoutLocation_areSearchableAsGeneral`, `itemsWithoutLocation_showGeneral` |
+| Location without coordinates | `testLocationWithoutCoordinates_IsFound` | `locationsWithoutCoordinates_areSearchable` |
+| Update body match | `testNotificationBodyMatch` | `notifications_matchBody` |
+| Event by code | `testEventByCode` | `event_matchesNameCodeAndShowsDates` |
+| Inline info lines | `testSubtitles` | `detail_scheduleInEventTimeZone` |
+| Performers and genres | `testPerformerNamesAndGenresAreSearched` | (not yet) |
+| Location tags weigh 2 | (not yet) | `locationTags_matchWithWeight2_api010` |
+| Keywords of a question | `testKeywordsFromQuestion` | `parse_splitsTimeWordsFromText` |
+| Suggestions | (not yet) | `suggestions_forEmptyQuery` |

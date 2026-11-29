@@ -82,9 +82,13 @@ Read before working on:
 - `docs/ops/privacy-policy-draft.md`: changing what data is collected or shared
 - `docs/plans/event-ops.md`: planning event ops features
 - `docs/shared/assistant.md`: changing the in-app assistant in either app
-- `docs/shared/glance.md`: changing glanceables, distances, walking, hearts, the planner or the Lock Screen follow in either app
+- `docs/shared/foldables.md`: changing layouts, panes, the map arrangement, tabletop or anything posture-related in either app
+- `docs/shared/glance.md`: changing glanceables, distances, the compass, walking, map pins, the updates badge or hearts in either app
+- `docs/shared/live-follow.md`: changing the Live Activity / Live Update, what it follows or shows, reminders or urgent announcements on the Lock Screen in either app
 - `docs/shared/logging.md`: logging anything, adding a log event, or reading logs (all three repos)
-- `docs/shared/my-schedule.md`: changing My schedule, the planner or proposals in either app
+- `docs/shared/my-schedule.md`: changing My schedule, the heart, reminders, the planner's proposals or the Undo history in either app
+- `docs/shared/planner.md`: changing the planner, plan requests, the planner's example requests or onboarding in either app
+- `docs/shared/screens.md`: changing server-driven screens, Home, the details, tabs, display config, the theme, status pills or banners in either app
 - `docs/shared/search.md`: changing search in either app
 - `docs/system/auth-and-links.md`: changing API authentication, attestation, join links or app links
 - `docs/system/ci-pipelines.md`: changing CI workflows in any repo

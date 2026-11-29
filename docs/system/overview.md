@@ -48,8 +48,9 @@ The apps are separate code bases that follow the same rules and the same unit-te
 in [`docs/shared/`](../shared/):
 
 - [search](../shared/search.md): local search, matching, time words, ranking
-- [glance](../shared/glance.md): relative times, distances, compass, walking, glanceables, hearts, planner,
-  onboarding, Live Activity / Live Update
+- [glance](../shared/glance.md): relative times, distances, compass, walking, glanceables, updates badge, hearts
+- [planner](../shared/planner.md): preferences, plan requests, similarity, scheduling rules 1–20, onboarding
+- [live-follow](../shared/live-follow.md): Follow on Lock Screen (Live Activity / Live Update), reminders, urgent
 - [my-schedule](../shared/my-schedule.md): My schedule is the only stored list; the planner proposes edits to it
 - [assistant](../shared/assistant.md): actions, blocks, router, model path, plan editing, sharing
 - [logging](../shared/logging.md): one log contract for all three (`diagnostics/log_catalogue.json` generates each

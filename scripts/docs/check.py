@@ -34,7 +34,7 @@ except ModuleNotFoundError:  # Python < 3.11 (older macOS runners)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 KINDS = {'reference', 'shared-spec', 'spec', 'decision', 'plan', 'snapshot', 'generated'}
-NO_HISTORY_KINDS = {'reference'}  # generated text comes from code (docstrings), checked there
+NO_HISTORY_KINDS = {'reference', 'shared-spec'}  # generated text comes from code (docstrings), checked there
 HISTORY = [
     (re.compile(r'\bowner[,:]? \(?(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]* \d'), 'an owner decision with a date'),
     (re.compile(r'\((?:owner|the owner)[,):]'), 'an "(owner…)" note'),
