@@ -5,7 +5,7 @@ from diagnostics import views, views_logs
 app_name = 'diagnostics'
 urlpatterns = [
     path('', views.overview, name='overview'),
-    # Platform → Logs (docs/logging.md §7): everything reads through diagnostics/query.py
+    # Platform → Logs (docs/shared/logging.md §7): everything reads through diagnostics/query.py
     path('logs/', views_logs.search, name='logs'),
     path('logs/errors/', views_logs.error_list, name='log_errors'),
     path('logs/errors/<int:group_id>/', views_logs.error_detail, name='log_error'),

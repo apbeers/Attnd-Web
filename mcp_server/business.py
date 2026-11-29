@@ -167,7 +167,7 @@ TOOLS = [
 
 
 def _log_tools():
-    from mcp_server.logs_tools import TOOLS as LOG_TOOLS  # the logs (docs/logging.md §7), on diagnostics/query.py
+    from mcp_server.logs_tools import TOOLS as LOG_TOOLS  # the logs (docs/shared/logging.md §7), on diagnostics/query.py
     return LOG_TOOLS
 
 

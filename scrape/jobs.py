@@ -173,7 +173,7 @@ JOB_FEATURES = {IngestJob.KIND_CREATE: 'import', IngestJob.KIND_REFRESH: 'refres
 
 
 def run_job(job_id, already_claimed=False):
-    """One AI job (a task run `ingest:<kind>`, task context ingest:<id>; docs/logging.md)."""
+    """One AI job (a task run `ingest:<kind>`, task context ingest:<id>; docs/shared/logging.md)."""
     from diagnostics import log
     with log.task_run('ingest', f'ingest:{job_id}') as task:
         job = _run_job_traced(job_id, already_claimed, task)

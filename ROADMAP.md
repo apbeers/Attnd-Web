@@ -90,7 +90,7 @@ Built on `develop` in this order; ticked as it ships.
 ## Future
 
 ### Event assistant (in progress; spec agreed Nov 15, 2026)
-Spec: `docs/specs/assistant_spec.md` (the "Attnd event assistant spec", read with `glance_plan_spec.md` and `search_spec.md`).
+Spec: `docs/shared/assistant.md` (the "Attnd event assistant spec", read with `docs/shared/glance.md` and `docs/shared/search.md`).
 The planner grows into one assistant screen in both apps (search, ask, like, plan, plan edits with undo, follow,
 reminders, share), answering with native "blocks"; on-device only, rule-based without the model; Android's `domain/`
 is the reference. Web parts:
@@ -198,7 +198,7 @@ the branch, `TICKETS_ENABLED=1`):
   a percentage (one plain price) as an option; a buyer account page for people with Attnd accounts.
 
 ## Platform ideas (agreed direction, not built; Nov 16, 2026)
-- **Event ops / Work mode, roles, accounts, staff tools, modular features**: `docs/specs/event_ops_plan.md` (iOS first,
+- **Event ops / Work mode, roles, accounts, staff tools, modular features**: `docs/plans/event-ops.md` (iOS first,
   one app; Sign in with Apple/Google/email code/passkey; invites by email, phone share, personal/group QR; roles from
   door staff to stage managers and vendors; staff location sharing; staff notifications with view tracking and optional
   acknowledgement; every feature an optional module, simple by default).
@@ -221,7 +221,7 @@ the branch, `TICKETS_ENABLED=1`):
   Sheets/CSV, Mailchimp import, calendar feeds), legal/compliance (ToS, privacy, data requests, WCAG for sites,
   moderation), help center + AI support for organizers.
 
-## MCP server follow-ups (docs/mcp_plan.md)
+## MCP server follow-ups (docs/web/mcp-design.md)
 
 - Turn production on (`MCP_ENABLED=1` on attnd-web) once the owner has tried the dev connector.
 - More tools: event writes (places, schedule items, notifications; always-ask ones keep the browser confirm),

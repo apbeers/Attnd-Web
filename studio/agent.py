@@ -393,7 +393,7 @@ def claim(run_id):
 
 
 def execute(run_id):
-    """One Studio AI run (a task run `studio:run`, task context studio:<id>; docs/logging.md)."""
+    """One Studio AI run (a task run `studio:run`, task context studio:<id>; docs/shared/logging.md)."""
     from diagnostics import log
     with log.task_run('studio:run', f'studio:{run_id}') as task:
         run = _execute(run_id)

@@ -88,7 +88,7 @@ def document_block(data, media_type='application/pdf', name=''):
 
 
 def traced(op, model, call):
-    """Run one Anthropic call as an `anthropic` span + ext.call record (docs/logging.md): ms, tokens, cost, request id."""
+    """Run one Anthropic call as an `anthropic` span + ext.call record (docs/shared/logging.md): ms, tokens, cost, request id."""
     from diagnostics import log
     with log.span('anthropic', op, model=model) as s:
         response = call()

@@ -1,4 +1,4 @@
-/* The console's own logging (docs/logging.md §3, the browser source): uncaught script errors, unhandled promise
+/* The console's own logging (docs/shared/logging.md §3, the browser source): uncaught script errors, unhandled promise
    rejections and failed fetches (no answer, or a 5xx with its X-Request-Id) are batched and posted to
    POST /console/log/ (signed in only; the server adds the account, resolves the page to its URL name and keeps only
    the catalogue's fields). Never page text, form values or query strings: paths are sent as templates ({id}).

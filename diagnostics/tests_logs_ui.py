@@ -1,4 +1,4 @@
-"""The reading side of unified logging (docs/logging.md §7): Platform → Logs, the MCP log tools, and the browser's own
+"""The reading side of unified logging (docs/shared/logging.md §7): Platform → Logs, the MCP log tools, and the browser's own
 capture (`POST /console/log/`, console/static/console/log.js)."""
 import json
 from datetime import timedelta

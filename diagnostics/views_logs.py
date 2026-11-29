@@ -1,4 +1,4 @@
-"""Platform → Logs (docs/logging.md §7): the reading side of unified logging, for staff.
+"""Platform → Logs (docs/shared/logging.md §7): the reading side of unified logging, for staff.
 
 Every page reads through diagnostics/query.py (the same functions as `manage.py logs` and the MCP tools), so the three
 never disagree; this module only turns their JSON into pages: search, error groups (mark known / fixed), slow routes,
@@ -107,7 +107,7 @@ def copy_text(title, facts=(), lines=(), more=()):
     if lines:
         out.append(f'Lines ({min(len(lines), COPY_LINES)} of {len(lines)}):')
         out += [copy_line(r) for r in lines[:COPY_LINES]]
-    out.append('Look closer with: python manage.py logs … (docs/logging.md §7)')
+    out.append('Look closer with: python manage.py logs … (docs/shared/logging.md §7)')
     text = '\n'.join(out)
     return text if len(text) <= COPY_CHARS else text[:COPY_CHARS - 1] + '…'
 

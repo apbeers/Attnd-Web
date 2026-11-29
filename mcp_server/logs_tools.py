@@ -1,4 +1,4 @@
-"""The logs over MCP (docs/logging.md §7, staff, read-only): thin wrappers over diagnostics/query.py, the same functions
+"""The logs over MCP (docs/shared/logging.md §7, staff, read-only): thin wrappers over diagnostics/query.py, the same functions
 `manage.py logs` and Platform → Logs use, with compact, bounded JSON (records trimmed, lists capped).
 
 search_logs · get_request · list_error_groups · get_error_group · slow_endpoints · event_timeline · log_stats

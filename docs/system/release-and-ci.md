@@ -1,0 +1,22 @@
+---
+kind: reference
+summary: Heroku Procfile and release phase; see ci-pipelines.md for CI.
+read-when: changing deployment, the release phase or Heroku setup
+owns:
+  - "Procfile"
+  - ".github/workflows/web.yml"
+---
+# Deployment
+
+## Deployment
+
+CI/CD for all three repos (develop → dev, main → production) is documented in `SETUP.md`.
+
+Heroku `Procfile`:
+```
+release: python manage.py migrate --noinput && python manage.py createcachetable && python manage.py collectstatic --noinput && python manage.py seed_test_data && python manage.py load_showcase_events --if-enabled
+web: gunicorn attnd.asgi --worker-class asgi --workers 1 --timeout 300
+worker: python manage.py process_ingest_jobs   # optional, scaled to 0 by default
+```
+`seed_test_data` keeps the App Review sample events FWFM2026 / ATIS2026 / DACN2026 current (start times rolled forward
+on every deploy). They stay on production on purpose: App Review uses them.

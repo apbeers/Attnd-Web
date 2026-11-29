@@ -1,4 +1,4 @@
-"""Retention and the size cap for diagnostics (docs/logging.md §5–6). Run by `run_scheduled_tasks` every 10 minutes,
+"""Retention and the size cap for diagnostics (docs/shared/logging.md §5–6). Run by `run_scheduled_tasks` every 10 minutes,
 and by hand with `manage.py logs purge [--dry-run]` (or the older `purge_diagnostics`).
 
 1. **Retention** (bounded: at most `DIAGNOSTICS_PURGE_BATCH` (5,000) rows per table per kind per run, oldest first):
@@ -138,7 +138,7 @@ def _empty_sessions(now, dry_run, any_age=False):
 
 
 def tiers():
-    """(name, queryset, order) from the lowest value to the highest (docs/logging.md §5)."""
+    """(name, queryset, order) from the lowest value to the highest (docs/shared/logging.md §5)."""
     return [
         ('debug_info', LogRecord.objects.filter(level__lt=LEVEL_WARNING), 'received_at'),
         ('sampled_requests', RequestLog.objects.filter(keep__in=(RequestLog.KEEP_SAMPLED, RequestLog.KEEP_DIAG)), 'ts'),

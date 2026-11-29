@@ -15,7 +15,7 @@
     <button type="button" class="button button--outline button--small" data-arch-export="png">{% icon "download" %} PNG</button>
     <a class="button button--outline button--small" href="?format=md">{% icon "download" %} Markdown</a>
   </div>
-  {% if drift %}<p class="notice notice--warning">docs/architecture.toml is missing {{ drift|length }} thing{{ drift|length|pluralize }}: {% for k, n, w in drift %}{{ k }} <span class="mono">{{ n }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
+  {% if drift %}<p class="notice notice--warning">docs/system/architecture.toml is missing {{ drift|length }} thing{{ drift|length|pluralize }}: {% for k, n, w in drift %}{{ k }} <span class="mono">{{ n }}</span>{% if not forloop.last %}, {% endif %}{% endfor %}.</p>{% endif %}
 
   {% if tab == 'data' %}
   <section class="stack" aria-label="Data model">

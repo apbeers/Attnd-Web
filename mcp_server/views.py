@@ -1,4 +1,4 @@
-"""The MCP server's web pages and OAuth endpoints (docs/mcp_plan.md).
+"""The MCP server's web pages and OAuth endpoints (docs/web/mcp-design.md).
 
 * ``/oauth/authorize/``: the consent page (sign-in first, so the second step applies; staff only).
 * ``/oauth/token/``, ``/oauth/revoke/`` and the two ``/.well-known/`` metadata documents: django-oauth-toolkit's

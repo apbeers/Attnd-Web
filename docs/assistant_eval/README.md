@@ -1,3 +1,12 @@
+---
+kind: reference
+summary: The shared assistant eval: questions, the frozen DEMO bundle, grading, how each app runs it.
+read-when: changing the assistant or the DEMO event
+owns:
+  - "docs/assistant_eval/**"
+  - "events/management/commands/export_assistant_eval_bundle.py"
+  - "events/tests_demo_facts.py"
+---
 # Event assistant eval
 
 What attendees really type into the event assistant during an event (including the silly, rude and risky things),

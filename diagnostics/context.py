@@ -1,4 +1,4 @@
-"""The log context (docs/logging.md §3): what every server record says about where it came from.
+"""The log context (docs/shared/logging.md §3): what every server record says about where it came from.
 
 Two layers:
 

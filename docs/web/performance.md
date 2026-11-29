@@ -1,0 +1,74 @@
+---
+kind: reference
+summary: Search, front-end loading, bundle caching, gzip, Lighthouse passes, database review rules.
+read-when: touching hot paths, the bundle, page loading or adding indexes
+owns:
+  - "attnd/search.py"
+  - "attnd/middleware.py"
+  - "events/tests_perf.py"
+---
+# Performance
+
+## Performance
+
+- **Search** (`attnd/search.py`, F3): Postgres full text (English stemming, weighted fields, `websearch`) plus pg_trgm
+  word similarity (≥ 0.3, typos) in one query; Ask Attnd's `search_events` (an event's own fields, its locations and
+  schedule items) and the Prospects search use it.
+- **Console front end** (H): `console.js`, `tz.js`, `passkeys.js` and `maps.js` load in `<head>` with `defer` (page
+  scripts in `{% block scripts %}` use `defer` too; inline page scripts that need them wait for `DOMContentLoaded`). Ask Attnd's `agent.js` (~1,500 lines) loads lazily through `agent/agent-loader.js`: at
+  once on the full-screen page, when the panel was open on the previous page or while a run is active
+  (`sessionStorage attnd.agent.active`), else on the launcher's hover / focus / click or an "Add with AI" click
+  (replayed once loaded). Polling backs off: Ask Attnd 1.5 s → 6 s while nothing changes, 15 s in a hidden tab; the
+  task tray's fallback 10 s hidden. Root files (`public/`): icons `max-age=86400` + a week stale-while-revalidate,
+  robots / manifest an hour (`attnd/static_headers.py`). Console thumbnails go through Cloudinary transforms
+  (`app_image_url` kinds `thumb` 96, `preview` 192) with `loading="lazy"` and sizes. `django.contrib.humanize`
+  (`naturaltime`, `intcomma`) for "… ago" and counts. Not done: splitting `agent.js` into modules (ROADMAP).
+- **Bundle** (`events/apis_v2.py`): with `If-None-Match` the 304 is answered from `content_version` alone (one
+  query, the bundle is never built); the serialized bundle is cached per (event, content_version, origin) for 5 min
+  in Django's cache; a device's `last_seen` is written at most every 10 min by polls.
+- **gzip**: `attnd.middleware.CompressionMiddleware` (after WhiteNoise) compresses text responses (API JSON, HTML;
+  the DEMO bundle 22 KB → 4 KB) and keeps ETags strong, because every view compares `If-None-Match` exactly.
+- **Images for the apps**: v2 rewrites Cloudinary image URLs to `f_auto,q_auto,c_limit,w_<n>` (locations 1200,
+  logo 512, flyer 2000; `content.app_image_url`); other hosts, PDFs and GIFs are untouched.
+- Usage counts are one `INSERT … ON CONFLICT` per batch (`events/usage.py`). Console lists count related rows with
+  subqueries, never with joins + DISTINCT (the dashboard took 1.7 s on the DEMO event that way).
+- Query-count regression tests: `events/tests_perf.py`.
+- **Lighthouse pass**: the console's manifest is public (browsers fetch it without cookies); every page
+  has exactly one `<main>` (`attnd/tests_landmarks.py`; Studio's check flags sites without one and its autofix wraps
+  the content); console / accounts / admin pages say `noindex` on every host (meta + `X-Robots-Tag`,
+  `middleware.private_path`) and carry no canonical; Maps JS loads only `marker` up front, `places` on an address
+  field's focus, drops the Roboto stylesheet it injects, and the event map starts as a Static Maps JPEG (size × DPR)
+  that becomes interactive on hover / focus / touch or when idle on screen (needs the Maps Static API on the browser
+  key, SETUP.md); attndReveal's pulse / glow / collapse and the chat's pulses animate only opacity / transform
+  (`.reveal-ring`, `::after` rings); collectstatic minifies our own CSS (`attnd/static_storage.py`, comments and
+  whitespace only; JS not minified: no safe stdlib minifier, gzip / brotli apply). Second pass (Nov 22, 2026,
+  measured signed in as the dev-only `lighthouse-test@attnd.app`, SETUP.md): `/console/sw.js` public (a cookie-less
+  fetch was a redirect registration refused); status fills read at 4.5:1 in both modes (`--color-on-success / -info /
+  -danger`, `console/tests_contrast.py`); headings in order on Schedule, Team, Metrics, History (components use h2 on
+  pages, their old level in the chat); the full-screen chat places chat and canvas by grid column (the canvas jumped
+  when the chat arrived, CLS 0.57); `/brand/` absolute canonical + description (`home/tests_seo.py`); home.js
+  remembers a Geolocation 404 for a day. **Studio sites**: attnd.js fixes unreadable text in its elements (dark or white,
+  whichever reads), merges map pins closer than 32px into a numbered pin that zooms in, lazy map tiles with sizes;
+  served pages get Google Fonts preconnects; site CSS / JS / attnd.js carry strong ETags + stale-while-revalidate; the
+  pre-publish check adds button / link names, field labels, frame titles, zoom blocked, unsized / eager / oversized
+  images, render-blocking head scripts and Google Fonts (headings and meta description now warnings), and Fix
+  automatically adds frame titles, a zoomable viewport, aspect-ratio for assets of known size, lazy loading after the
+  first three images, defer on head scripts (pages without inline scripts only) and fonts preconnect + display=swap;
+  the designer's prompt and every site style carry the same rules.
+  Third pass (Nov 22, 2026, the staff pages, measured as the dev-only staff account `lighthouse-staff@attnd.app` with
+  `manage.py seed_staff_volume` volume, SETUP.md): long staff lists are paged 50 at a time with Newer / Older links
+  that keep the filters (`console/paging.py` + `console/_pager.html`: Diagnostics sessions and reports, Emails,
+  Prospects, Claims; they used to draw the first 200–300 rows and drop the rest; CSV exports stay complete); the
+  Customers list loads AI-limit overrides once (`ledger.monthly_limit(user, override, settings_row)`, 51 → 10 queries);
+  the Architecture page reads the source tree once per process (`architecture.called_hosts`, os.walk pruning `.venv`);
+  Site styles previews get their `srcdoc` only near the screen (`iframe[data-srcdoc]`, console.js
+  `enhanceLazyFrames`; Chrome's `loading=lazy` doesn't defer srcdoc frames); the Components gallery rows use
+  `content-visibility: auto` (phone_check.cjs turns it off to measure) and row components sit in a `<ul>`; table
+  headers always have text (`visually-hidden` for action columns) and headings step down one level.
+  `platform_admin/tests_staff_pages.py` keeps paging, query / size budgets, the Customers query count, headings and
+  header text for every staff page.
+- **Database review**: covered FK indexes off (`db_index=False` where a composite starts
+  with the column), partial indexes for live preview phones, due notifications and nearby events, the task feed's
+  `(created_by, -created_at)` / `finished_at`, JSON shape CHECKs (`events.models.json_is`), `push.reach(event)` (one
+  aggregate for the phones a notification reaches). New JSON columns get a `json_is` check; new FKs whose column
+  starts a composite index get `db_index=False`.

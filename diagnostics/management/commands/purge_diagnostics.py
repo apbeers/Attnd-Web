@@ -11,7 +11,7 @@ from diagnostics.purge import purge
 
 
 class Command(BaseCommand):
-    help = 'Delete diagnostics past retention (docs/logging.md §5) and enforce the 300 MB cap (also: logs purge).'
+    help = 'Delete diagnostics past retention (docs/shared/logging.md §5) and enforce the 300 MB cap (also: logs purge).'
 
     def handle(self, *args, **options):
         result = purge()

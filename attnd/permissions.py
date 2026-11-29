@@ -12,7 +12,7 @@ Everything that decides "may this person do this" asks `user.has_perm(...)`:
   `attnd/tests_permissions.py` walks every URL pattern, component and Ask Attnd action so CI fails on a new
   undeclared one. Public pages stay `attnd.public.public()`.
 
-See CLAUDE.md → "Declaring permissions for new views" and docs/security_review_permissions.md.
+See CLAUDE.md → "Declaring permissions for new views" and docs/archive/permissions-review.md.
 """
 
 import logging
@@ -66,14 +66,14 @@ STAFF = frozenset({
     'events.view_showcase',  # the "Showcase & demo" section of Your events
     'platform_admin.view_platformsettings',  # the Platform page (its sub-tabs ask their own permissions)
     'platform_admin.view_emaillog',  # the Emails log (who got which email, its status; never the body)
-    'mcp_server.use_mcp',  # connect Claude or another assistant through MCP (docs/mcp_plan.md)
+    'mcp_server.use_mcp',  # connect Claude or another assistant through MCP (docs/web/mcp-design.md)
 })
 PLATFORM_ADMIN = STAFF | {
     'platform_admin.change_platformsettings',  # the Platform admin: prices, customers, upgrades, overrides
     'events.assign_event_owner',  # hand an unassigned event to someone
     'events.view_all_usage',  # usage across every event
     'mcp_server.manage_mcp',  # everyone's MCP connections: see and revoke
-    # Internal emails go to a role, never fixed addresses (attnd.recipients.with_perm; docs/logging.md §6).
+    # Internal emails go to a role, never fixed addresses (attnd.recipients.with_perm; docs/shared/logging.md §6).
     'diagnostics.receive_alerts',  # new / reopened / spiking errors
     'platform_admin.receive_upgrade_requests',  # Remove the limit / Upgrade to publish requests
     'prospects.receive_claims',  # "Is this your event? Claim it"

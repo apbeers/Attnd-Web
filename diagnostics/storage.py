@@ -1,4 +1,4 @@
-"""How much room diagnostics take (the 300 MB cap, docs/logging.md §5).
+"""How much room diagnostics take (the 300 MB cap, docs/shared/logging.md §5).
 
 `used_bytes()` asks Postgres for the allocated size of the diagnostics tables with their indexes and TOAST
 (`pg_total_relation_size`, a catalogue lookup: cheap) and caches it for a minute, so uploads can check it on

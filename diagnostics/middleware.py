@@ -79,7 +79,7 @@ SLOW_MS = 1000
 
 
 def keep_reason(request, status, ms, diag):
-    """Why a request is stored as a RequestLog (docs/logging.md §5), or '' (it only counts in EndpointTiming)."""
+    """Why a request is stored as a RequestLog (docs/shared/logging.md §5), or '' (it only counts in EndpointTiming)."""
     import random
 
     from django.conf import settings

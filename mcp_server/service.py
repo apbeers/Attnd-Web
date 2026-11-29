@@ -1,4 +1,4 @@
-"""What the MCP server does, in plain synchronous Django (docs/mcp_plan.md). The protocol layer (mcp_server/server.py)
+"""What the MCP server does, in plain synchronous Django (docs/web/mcp-design.md). The protocol layer (mcp_server/server.py)
 only translates; nothing here knows about JSON-RPC.
 
 * **Tools** are Ask Attnd's (agent/tools.py → ``mcp_tools_for``): the same definitions, run by the chat's own

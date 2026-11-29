@@ -46,7 +46,7 @@ class Command(BaseCommand):
         from diagnostics.log import task_run
 
         def step(name, fn, guarded=True):
-            """One scheduler step as a task run `scheduler:<name>` (docs/logging.md); guarded steps never stop the
+            """One scheduler step as a task run `scheduler:<name>` (docs/shared/logging.md); guarded steps never stop the
             others (their failure is a failed task run with its traceback)."""
             with task_run(f'scheduler:{name}', trigger='scheduler', reraise=not guarded) as task:
                 result = fn()
@@ -81,7 +81,7 @@ class Command(BaseCommand):
         self.stdout.write(f'notifications sent: {sent}; stale jobs recovered: {recovered}; '
                           f'websites checked: {watched}; AI updates queued: {queued}')
 
-        # Diagnostics (docs/logging.md §6): retention per level, the 300 MB cap, bounded batches. Cheap when there is
+        # Diagnostics (docs/shared/logging.md §6): retention per level, the 300 MB cap, bounded batches. Cheap when there is
         # nothing to delete, so it runs every time.
         from diagnostics.purge import purge as purge_diagnostics
         purged = step('purge_logs', purge_diagnostics)

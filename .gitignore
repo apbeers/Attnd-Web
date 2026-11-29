@@ -2,7 +2,8 @@
 *.pyc
 media
 staticfiles
-.claude/
+.claude/*
+!.claude/rules/
 
 # GitHub PAT for agent push — never commit
 .push-token

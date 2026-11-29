@@ -1,4 +1,4 @@
-"""The server's logger (record format v2, docs/logging.md §2–3).
+"""The server's logger (record format v2, docs/shared/logging.md §2–3).
 
     from diagnostics import log
     log.error('net.request.failed', 'Stripe did not answer', status=500)

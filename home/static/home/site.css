@@ -1,7 +1,7 @@
 /* ==========================================================================
    Public site area (home/, join/, privacy, the public brand page, email unsubscribe): what only the public pages
    need. Tokens, base elements, layout primitives (page, gutter, grid, split, measure…) and components (button, panel,
-   notice, badge, chip…) come from the shared layers in design/static/design/ (docs/design_system.md); this file
+   notice, badge, chip…) come from the shared layers in design/static/design/ (docs/web/design-system.md); this file
    defines no tokens and no breakpoints of its own. Pages put class="site" on <body>.
    1. Site type  2. Nav and footer  3. Bands (full-bleed sections)  4. Home pieces  5. Join pages  6. Text pages
    ========================================================================== */

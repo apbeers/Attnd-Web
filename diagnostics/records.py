@@ -185,7 +185,7 @@ def record_dict(entry, session):
 
 
 # ---------------------------------------------------------------------------
-# Record format v2 (docs/logging.md): free text scrubbing, the catalogue
+# Record format v2 (docs/shared/logging.md): free text scrubbing, the catalogue
 # ---------------------------------------------------------------------------
 
 _EMAIL = re.compile(r'[\w.+-]+@[\w-]+(?:\.[\w-]+)+')

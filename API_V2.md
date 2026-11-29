@@ -242,7 +242,7 @@ install, made once and kept. The code is shown to the user (with Copy) and is th
 
 ### `POST diagnostics/logs/`
 **Record format v2 (API-032)**: the catalogue is `diagnostics/log_catalogue.json` (`LOG_EVENTS.md` is generated from
-it) and `docs/logging.md` §4 is the v2 upload: body `"v": 2` with `source`, `env`, `reason` (`dev` / `debug_mode` /
+it) and `docs/shared/logging.md` §4 is the v2 upload: body `"v": 2` with `source`, `env`, `reason` (`dev` / `debug_mode` /
 **`error`**), `anon_id` (a random code that changes monthly; required for `error`), `session_id`; `reason: "error"` is
 production's automatic error report (one warning-or-higher record plus up to 50 earlier ones marked `"crumb": true`,
 no debug code, ≤ 20 per `anon_id` per hour). Records may carry `source`, `env`, `session_id`, `anon_id`, `screen`,

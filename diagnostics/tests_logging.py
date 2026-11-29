@@ -1,4 +1,4 @@
-"""Unified logging, record format v2 (docs/logging.md): context, the facade, capture, kept requests, spans, task runs,
+"""Unified logging, record format v2 (docs/shared/logging.md): context, the facade, capture, kept requests, spans, task runs,
 v2 uploads (API-032), error groups and alerts, purge, `manage.py logs` and diagnostics/query.py."""
 import json
 import logging

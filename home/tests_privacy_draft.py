@@ -1,4 +1,4 @@
-"""The privacy policy draft (batch 7, docs/privacy_policy_draft.md): ready to publish, but not published until the
+"""The privacy policy draft (batch 7, docs/ops/privacy-policy-draft.md): ready to publish, but not published until the
 owner approves (then render it from home.views.privacy and drop the "not published" check)."""
 from django.template.loader import render_to_string
 from django.test import TestCase

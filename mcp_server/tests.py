@@ -1,4 +1,4 @@
-"""The MCP server (docs/mcp_plan.md): OAuth with grants, the tool service, the confirm page and the protocol over ASGI."""
+"""The MCP server (docs/web/mcp-design.md): OAuth with grants, the tool service, the confirm page and the protocol over ASGI."""
 
 import base64
 import hashlib

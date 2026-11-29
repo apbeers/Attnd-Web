@@ -1,4 +1,4 @@
-"""Diagnostics (API-013, record v2: docs/logging.md): log records from every source, kept requests, spans, task runs,
+"""Diagnostics (API-013, record v2: docs/shared/logging.md): log records from every source, kept requests, spans, task runs,
 error groups, app log sessions, crash/hang reports, Android symbol files, endpoint timings.
 
 Everything here is operator data for staff, never shown to organizers, and kept small (see purge.py):
@@ -60,7 +60,7 @@ class DiagnosticSession(models.Model):
 
 
 class ErrorGroup(models.Model):
-    """One distinct error (docs/logging.md §5): every error / fault record with the same fingerprint, from any source.
+    """One distinct error (docs/shared/logging.md §5): every error / fault record with the same fingerprint, from any source.
 
     Fingerprint = source + error type + the top 3 frames of our own code (no line numbers); without a stack, source +
     event + error.domain + error.code (diagnostics.errors.fingerprint). `fixed` groups that occur again on a newer
@@ -100,7 +100,7 @@ class ErrorGroup(models.Model):
 
 
 class LogRecord(models.Model):
-    """One stored log line (record format v2, docs/logging.md §2), from any source: the apps' uploads (ios, android),
+    """One stored log line (record format v2, docs/shared/logging.md §2), from any source: the apps' uploads (ios, android),
     the server itself (server) and the console in the browser (browser). Was DiagnosticEntry (record v1)."""
     SOURCE_IOS, SOURCE_ANDROID, SOURCE_SERVER, SOURCE_BROWSER = 'ios', 'android', 'server', 'browser'
     SOURCES = (SOURCE_IOS, SOURCE_ANDROID, SOURCE_SERVER, SOURCE_BROWSER)
@@ -165,7 +165,7 @@ class LogRecord(models.Model):
 
 
 class RequestLog(models.Model):
-    """A kept request (API + console, docs/logging.md §5): errors, slow ones, a 2 % sample and debug sessions.
+    """A kept request (API + console, docs/shared/logging.md §5): errors, slow ones, a 2 % sample and debug sessions.
     Everything else only updates EndpointTiming."""
     KEEP_ERROR, KEEP_SLOW, KEEP_SAMPLED, KEEP_DIAG = 'error', 'slow', 'sampled', 'diag'
 
@@ -231,7 +231,7 @@ class Span(models.Model):
 
 
 class TaskRun(models.Model):
-    """A background task, scheduler step, AI job, Studio run, Ask Attnd run or website check (docs/logging.md §5)."""
+    """A background task, scheduler step, AI job, Studio run, Ask Attnd run or website check (docs/shared/logging.md §5)."""
     OK, FAILED, SKIPPED = 'ok', 'failed', 'skipped'
 
     id = models.BigAutoField(primary_key=True)

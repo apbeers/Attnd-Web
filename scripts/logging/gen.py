@@ -29,7 +29,7 @@ def upper(name):
 def markdown(c):
     out = [f'# Attnd log events (record format v{c["version"]})', '',
            f'<!-- {HEADER} -->', '',
-           c['about'], '', 'How to log, query and extend it: `docs/logging.md`.', '',
+           c['about'], '', 'How to log, query and extend it: `docs/shared/logging.md`.', '',
            '## Record envelope', '', 'Call sites give `event`, `msg`, `f` (and `error`); everything else is filled in by the '
            'logger from the process and the current context.', '',
            '| Key | Type | Required | Set by | Meaning |', '|-----|------|----------|--------|---------|']

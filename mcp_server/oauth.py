@@ -1,4 +1,4 @@
-"""django-oauth-toolkit's validator with the MCP grant rules (docs/mcp_plan.md, mcp_server/grants.py).
+"""django-oauth-toolkit's validator with the MCP grant rules (docs/web/mcp-design.md, mcp_server/grants.py).
 
 * The first token pair of a code exchange starts a grant (its own session); refreshes stay in that grant's family.
 * A refresh only works while the grant is usable (person still staff and active, session still theirs, younger

@@ -405,7 +405,7 @@ class RequestLogTests(TestCase):
         self.assertEqual(resp['X-Request-Id'], 'app-req-12345678')
         made = self.get('/api/v2/events/lookup/?q=FAIR', HTTP_X_REQUEST_ID='bad id <script>')['X-Request-Id']
         self.assertRegex(made, r'^[0-9a-f]{16}$')
-        # Every page gets one now (the console's script reads it for browser.* records; docs/logging.md §3).
+        # Every page gets one now (the console's script reads it for browser.* records; docs/shared/logging.md §3).
         self.assertRegex(self.client.get('/', secure=True)['X-Request-Id'], r'^[0-9a-f]{16}$')
         self.assertNotIn('X-Request-Id', self.client.get('/robots.txt', secure=True))
 

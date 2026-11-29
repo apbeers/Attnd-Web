@@ -1,4 +1,4 @@
-"""Who gets an internal email (docs/logging.md §6): everyone with a permission, never fixed addresses.
+"""Who gets an internal email (docs/shared/logging.md §6): everyone with a permission, never fixed addresses.
 
     with_perm('diagnostics.receive_alerts')  →  ['ana@…', …]
 

@@ -68,7 +68,7 @@ INSTALLED_APPS = [
     'agent.apps.AgentConfig',
     'credit.apps.CreditConfig',
     'platform_admin.apps.PlatformAdminConfig',  # superusers: prices, customers, upgrades, overrides (D2)
-    'oauth2_provider',  # django-oauth-toolkit: the MCP server's OAuth authorization server (docs/mcp_plan.md)
+    'oauth2_provider',  # django-oauth-toolkit: the MCP server's OAuth authorization server (docs/web/mcp-design.md)
     'mcp_server.apps.McpServerConfig',  # the MCP server for Claude and other assistants (staff)
 ]
 
@@ -80,7 +80,7 @@ MIDDLEWARE = [
     # Attnd Studio's hosted sites (SITES_HOST): only site routes there, no cookies, the sites' own CSP.
     'studio.middleware.SitesHostMiddleware',
     # First, so it times the whole request: the log context (req_id…), one JSON line per /api/ request, X-Request-Id,
-    # database time and the kept requests (RequestLog; docs/logging.md §5).
+    # database time and the kept requests (RequestLog; docs/shared/logging.md §5).
     'diagnostics.middleware.RequestLogMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
@@ -92,7 +92,7 @@ MIDDLEWARE = [
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
     'django.contrib.auth.middleware.AuthenticationMiddleware',
-    # The signed-in user's id in the log context (diagnostics.context; docs/logging.md), never the email.
+    # The signed-in user's id in the log context (diagnostics.context; docs/shared/logging.md), never the email.
     'diagnostics.middleware.UserContextMiddleware',
     # AI credit (credit/): every AI call while answering a request is attributed to its person (or visitor).
     'credit.middleware.SpendContextMiddleware',
@@ -342,11 +342,11 @@ CI_API_KEYS = [k.strip() for k in os.getenv('CI_API_KEYS', '').split(',') if k.s
 # The tables together stay under DIAGNOSTICS_MAX_MB (Heroku essential-0 Postgres has 1 GB in all); log entries
 # are kept 7 days from dev builds and 14 days from production debug mode (purged by run_scheduled_tasks).
 DIAGNOSTICS_MAX_BYTES = int(os.getenv('DIAGNOSTICS_MAX_MB', '300')) * 1024 * 1024
-# Server capture (docs/logging.md, diagnostics/capture.py): 'thread' = a background writer every ~2 s, 'sync' = at
+# Server capture (docs/shared/logging.md, diagnostics/capture.py): 'thread' = a background writer every ~2 s, 'sync' = at
 # once (tests that check it), 'off' = nothing stored (the default in tests, so query counts don't change).
 DIAGNOSTICS_CAPTURE = os.getenv('DIAGNOSTICS_CAPTURE', 'off' if TESTING else 'thread')
 DIAGNOSTICS_REQUEST_SAMPLE = float(os.getenv('DIAGNOSTICS_REQUEST_SAMPLE', '0.02'))  # share of ordinary requests kept
-# Kept days per level (docs/logging.md §5): error+ 90, warning 30; below warning DIAGNOSTICS_RETENTION_DAYS by reason.
+# Kept days per level (docs/shared/logging.md §5): error+ 90, warning 30; below warning DIAGNOSTICS_RETENTION_DAYS by reason.
 DIAGNOSTICS_LEVEL_DAYS = {'error': 90, 'warning': 30}
 DIAGNOSTICS_PURGE_BATCH = 5000  # rows per table per purge run
 DIAGNOSTICS_RETENTION_DAYS = {'dev': int(os.getenv('DIAGNOSTICS_DEV_DAYS', '7')),
@@ -365,7 +365,7 @@ GITHUB_SYMBOLICATE_REF = os.getenv('GITHUB_SYMBOLICATE_REF', 'main')
 # Public base URL of this deployment, for links in emails (dev: https://dev.attnd.app).
 SITE_URL = os.getenv('SITE_URL', 'https://attnd.app').rstrip('/')
 
-# --- MCP server (docs/mcp_plan.md): Claude and other assistants run Attnd's tools as a staff member, through OAuth.
+# --- MCP server (docs/web/mcp-design.md): Claude and other assistants run Attnd's tools as a staff member, through OAuth.
 # Off unless MCP_ENABLED is set (on for dev.attnd.app; production stays off until the owner signs off). Every URL is
 # derived from SITE_URL, so dev and production are separate servers with separate clients, tokens and data.
 MCP_ENABLED = bool(os.getenv('MCP_ENABLED')) or DEBUG or (len(sys.argv) > 1 and sys.argv[1] == 'test')
@@ -465,7 +465,7 @@ MAILERS = {
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 # ---------------------------------------------------------------------------
-# Attnd Studio (studio/, docs/specs/studio_spec.md): AI-designed event websites hosted by Attnd
+# Attnd Studio (studio/, docs/web/studio-spec.md): AI-designed event websites hosted by Attnd
 # ---------------------------------------------------------------------------
 # Hosted sites live on a SEPARATE registrable domain, path-based: https://<SITES_HOST>/<slug>/. Until a domain is
 # bought, each Heroku app's own herokuapp.com hostname is used (herokuapp.com is on the Public Suffix List, so it is a
@@ -669,7 +669,7 @@ LOGGING = {
             "class": "logging.StreamHandler",
             "formatter": "message",
         },
-        # Every line at warning or above → a stored server record (diagnostics.capture; docs/logging.md).
+        # Every line at warning or above → a stored server record (diagnostics.capture; docs/shared/logging.md).
         "capture": {
             "class": "diagnostics.capture.CaptureHandler",
             "level": "WARNING",

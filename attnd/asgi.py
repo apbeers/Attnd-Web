@@ -16,6 +16,6 @@ django_wsgi = get_wsgi_application()
 
 from attnd.longpoll_asgi import LongPollMiddleware  # noqa: E402  (after Django is set up)
 from attnd.wsgi_bridge import WsgiBridge  # noqa: E402
-from mcp_server.server import Router  # noqa: E402  (/mcp: the MCP server, docs/mcp_plan.md)
+from mcp_server.server import Router  # noqa: E402  (/mcp: the MCP server, docs/web/mcp-design.md)
 
 application = Router(LongPollMiddleware(WsgiBridge(django_wsgi)))

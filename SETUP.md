@@ -46,7 +46,7 @@ Do these steps once, in order. Each step says which values go where. For any sin
       `mg.attnd.app` account; dev: its sandbox account), and both domains (`mg.attnd.app`, dev's sandbox) send Delivered,
       Permanent / Temporary failure, Spam complaints and Unsubscribes to `https://attnd.app/email/mailgun/` /
       `https://dev.attnd.app/email/mailgun/` (an unsigned POST answers 406, so the key is active).
-- [ ] Privacy policy rewrite: read `docs/privacy_policy_draft.md` (five decisions at the top), then say publish (batch 7).
+- [ ] Privacy policy rewrite: read `docs/ops/privacy-policy-draft.md` (five decisions at the top), then say publish (batch 7).
 - [x] 3e: store the CI signing certificate (`.p12` + password as GitHub secrets). Done Nov 14, 2026 (certificate expires Nov 14, 2027).
 - [x] Database backups: daily at 03:00 America/Chicago on attnd-web and attnd-dev, first manual backup taken (Nov 14, 2026). Essential plans keep 7 daily + 1 weekly backup. Restore: `heroku pg:backups:restore <backup-id> DATABASE_URL -a <app>`.
 - [x] Protect `main` in all three repos: ruleset "Protect main" blocks force-push and deletion (Nov 14, 2026). Add "require status checks" once releases go through pull requests.
@@ -113,7 +113,7 @@ Do these steps once, in order. Each step says which values go where. For any sin
       `GOOGLE_MAPS_BROWSER_KEY`, referrer-restricted to attnd.app / dev.attnd.app). The browser calls it at most once a day
       for an approximate position from the visitor's IP (no prompt); billed per request after the monthly free usage,
       about $5 per 1,000. Without it the page shows the prospects region's cards instead (nothing breaks).
-- [ ] Later (before outside organizers or payments): move everything to a Texas LLC — `docs/LLC_MIGRATION.md`.
+- [ ] Later (before outside organizers or payments): move everything to a Texas LLC — `docs/ops/llc-migration.md`.
 - [x] Repos made public (Nov 19, 2026); history scan found old secrets: the OpenAI key in `_set_heroku_env.command`
       (revoked Apr 29, 2026) and the 2021 service-account keys `attnd-prod` (`bf9dce7d…`) and `attnd-742` (`73dbb440…`),
       deleted Nov 19, 2026. Heroku uses neither. To check: the two old Maps keys in history (`AIzaSyC_f5…` web 2021,
@@ -821,7 +821,7 @@ To rotate or if leaked: revoke it on the same GitHub page, make a new one and ru
 
 ## 15. Attnd Studio: the sites domain (15 min, optional until real customers)
 
-Attnd Studio (admins only, `docs/specs/studio_spec.md`) hosts event websites at `https://<SITES_HOST>/<slug>/`.
+Attnd Studio (admins only, `docs/web/studio-spec.md`) hosts event websites at `https://<SITES_HOST>/<slug>/`.
 They must live on a **different registrable domain** from attnd.app (never `sites.attnd.app`): the sites run the
 organizers' own JavaScript, and a separate site keeps it away from the console's cookies.
 
@@ -857,7 +857,7 @@ Ticketing was moved off `develop` on Nov 19, 2026 (owner: organizers use Eventbr
 the full setup steps (Stripe account + Connect in the LLC's name, webhooks, Apple Wallet PEMs, Google Wallet issuer and
 service account, policies before selling) are on the git branch `parked/tickets` (this file's step 16 there). Nothing
 here is needed until it comes back. The Pass Type ID `pass.com.arcu.attnd.tickets` and its certificate (Nov 15, 2026)
-and the Google Wallet issuer profile still exist; renew or delete them as you like (docs/LLC_MIGRATION.md).
+and the Google Wallet issuer profile still exist; renew or delete them as you like (docs/ops/llc-migration.md).
 
 **Optional clean-up on dev:** attnd-dev's database still has the orphan `tickets_*` tables (and `django_migrations`
 rows for `tickets`) from when the app was installed. They do no harm. To drop them (dev only, never production):
@@ -1090,7 +1090,7 @@ heroku config:set -a attnd-dev ANTHROPIC_API_KEY=sk-ant-… STUDIO_AI_PROVIDER=a
 heroku config:set -a attnd-web ANTHROPIC_API_KEY=sk-ant-… STUDIO_ANTHROPIC_MODEL=claude-sonnet-5-5
 ```
 ✅ Anthropic Console monthly spend limit: $20 (owner, Nov 21, 2026), a second cap behind the per-feature daily caps.
-Still to check there: no training on customer data (docs/LLC_MIGRATION.md).
+Still to check there: no training on customer data (docs/ops/llc-migration.md).
 
 
 ## Rotating SECRET_KEY (stage G, Nov 21, 2026)
@@ -1152,7 +1152,7 @@ heroku config:set -a attnd-web INDEXNOW_KEY=$(openssl rand -hex 16)
 ```
 Check after the next deploy: Diagnostics → Endpoints → IndexNow shows "0 waiting" and the counts per day.
 
-## 23. MCP server: Claude connectors (dev first; docs/mcp_plan.md)
+## 23. MCP server: Claude connectors (dev first; docs/web/mcp-design.md)
 
 Staff run Attnd from Claude through MCP with OAuth. Dev and production are separate servers, so they are two
 connectors in Claude, each signing in to its own site with its own passkeys and staff account.

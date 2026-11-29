@@ -1,7 +1,7 @@
 """Diagnostics endpoints (API-013, API_V2.md → Diagnostics).
 
     POST /api/v2/diagnostics/logs/      app auth; a log batch (gzip JSON): v1 debug sessions, v2 dev / debug_mode /
-                                        error uploads (API-032, docs/logging.md §4)
+                                        error uploads (API-032, docs/shared/logging.md §4)
     POST /api/v2/diagnostics/reports/   app auth; anonymous crash / hang / exit reports
     POST /api/diagnostics/symbols/      CI only; an Android R8 mapping.txt for one build
     GET|POST /api/diagnostics/symbolicate/<report id>/   attnd-ios's symbolicate.yml (one-time token)

@@ -1,4 +1,4 @@
-"""MCP grants: who an access token acts for, and when that ends (docs/mcp_plan.md).
+"""MCP grants: who an access token acts for, and when that ends (docs/web/mcp-design.md).
 
 The token is django-oauth-toolkit's (hashed at rest, an hour long, its refresh token rotated on every use with reuse
 detection). On top of it a grant gives the connection a person, its own signed-in session and limits:

@@ -1,4 +1,4 @@
-"""Database time per request / task (docs/logging.md §5): query count and ms through `connection.execute_wrapper`;
+"""Database time per request / task (docs/shared/logging.md §5): query count and ms through `connection.execute_wrapper`;
 a query over `SLOW_MS` (300) is a `db.slow` record (warning) and a `sql` span, its SQL as a template (values → ?)."""
 import re
 import time

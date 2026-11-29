@@ -1,4 +1,4 @@
-"""Server capture (docs/logging.md §3, §5): records, kept requests, spans and task runs → Postgres, never in the
+"""Server capture (docs/shared/logging.md §3, §5): records, kept requests, spans and task runs → Postgres, never in the
 request path.
 
 Everything goes through `put(kind, item)` into an in-memory queue; one background thread per process writes it in
@@ -14,7 +14,7 @@ session) or a task run; outside any scope, spans are stored and debug records dr
 are over their cap only records at error or above are stored.
 
 `CaptureHandler` sits on the root logger (and on the loggers that don't propagate) at WARNING: every Python log line
-at warning or above becomes a `server.log` record, with its traceback a `server.exception` record (docs/logging.md).
+at warning or above becomes a `server.log` record, with its traceback a `server.exception` record (docs/shared/logging.md).
 The writer's own logger (`diagnostics.capture`) is never captured, and a thread-local guard stops recursion.
 """
 import atexit

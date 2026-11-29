@@ -2,9 +2,9 @@
 
 <!-- GENERATED from attnd-web diagnostics/log_catalogue.json by scripts/logging/gen.py: do not edit. -->
 
-The one logging contract for attnd-web, attnd-ios and attnd-android (API-013, record format v2). Edit this file, then run scripts/logging/gen.py (and scripts/logging/sync_apps.py) — never the generated files. docs/logging.md explains it.
+The one logging contract for attnd-web, attnd-ios and attnd-android (API-013, record format v2). Edit this file, then run scripts/logging/gen.py (and scripts/logging/sync_apps.py) — never the generated files. docs/shared/logging.md explains it.
 
-How to log, query and extend it: `docs/logging.md`.
+How to log, query and extend it: `docs/shared/logging.md`.
 
 ## Record envelope
 

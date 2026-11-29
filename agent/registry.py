@@ -133,7 +133,7 @@ class Action:
     permission: str = ''  # the permission it needs (default: what its view declares, attnd.permissions)
     exclude_fields: tuple = ()
     title: str = ''  # what the step list says ("Edited a location")
-    mcp: bool = False  # offered to MCP clients too (mcp_server/, docs/mcp_plan.md); off unless chosen
+    mcp: bool = False  # offered to MCP clients too (mcp_server/, docs/web/mcp-design.md); off unless chosen
     # Filled in by the registry:
     view: object = None
     route: str = ''

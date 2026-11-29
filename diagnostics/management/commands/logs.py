@@ -1,4 +1,4 @@
-"""Query the unified logs (docs/logging.md §7): Claude Code's main tool, locally and as a Heroku one-off.
+"""Query the unified logs (docs/shared/logging.md §7): Claude Code's main tool, locally and as a Heroku one-off.
 
     python manage.py logs search --event DEMO --level warning --since 2h
     python manage.py logs request 4f0c9a1b2c3d4e5f
@@ -38,7 +38,7 @@ def record_line(r):
 
 
 class Command(BaseCommand):
-    help = 'Search and read the unified logs (records, requests, error groups, tasks; docs/logging.md).'
+    help = 'Search and read the unified logs (records, requests, error groups, tasks; docs/shared/logging.md).'
 
     def add_arguments(self, parser):
         sub = parser.add_subparsers(dest='subcommand', required=True)

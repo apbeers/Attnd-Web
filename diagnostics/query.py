@@ -1,4 +1,4 @@
-"""Reading the logs (docs/logging.md §7): the one query module behind `manage.py logs`, the MCP tools and Platform → Logs,
+"""Reading the logs (docs/shared/logging.md §7): the one query module behind `manage.py logs`, the MCP tools and Platform → Logs,
 so they never disagree. Every function returns plain JSON-able dicts / lists (datetimes as ISO strings).
 
     search(filters)                       records matching filters, newest first

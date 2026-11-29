@@ -1,4 +1,4 @@
-"""Platform → Architecture (batch 7 Track E, superusers): docs/architecture.toml (what code can't see) + what is
+"""Platform → Architecture (batch 7 Track E, superusers): docs/system/architecture.toml (what code can't see) + what is
 generated from the code at request time (Django apps and models, URL namespaces, API v2 endpoints, push types, Ask
 Attnd actions, scheduled tasks, integrations configured) + a live status per service. The drift checks
 (`drift()`) are what attnd/tests_architecture.py runs in CI."""
@@ -17,7 +17,7 @@ from django.urls import URLPattern, URLResolver, get_resolver
 from django.utils import timezone
 
 ROOT = Path(settings.BASE_DIR)
-SOURCE = ROOT / 'docs' / 'architecture.toml'
+SOURCE = ROOT / 'docs' / 'system' / 'architecture.toml'
 LAYERS = [('clients', 'Clients'), ('edge', 'Edge'), ('apps', 'Django apps'), ('data', 'Data'), ('external', 'External')]
 TAGS = ['infra', 'data', 'ai', 'push', 'store', 'web', 'mail', 'pay']
 GITHUB = 'https://github.com/apbeers/Attnd-Web/blob/develop/'
@@ -93,7 +93,7 @@ def push_types():
 
 
 def drift(data=None):
-    """[(kind, name, where)] the code has that docs/architecture.toml doesn't."""
+    """[(kind, name, where)] the code has that docs/system/architecture.toml doesn't."""
     data = data or load()
     nodes = data.get('node', [])
     ids = {n['id'] for n in nodes}
@@ -115,11 +115,11 @@ def drift(data=None):
     for n in nodes:
         for e in n.get('edges', []):
             if e['to'] not in ids:
-                out.append(('edge', f'{n["id"]} → {e["to"]}', 'docs/architecture.toml'))
+                out.append(('edge', f'{n["id"]} → {e["to"]}', 'docs/system/architecture.toml'))
     for f in data.get('flow', []):
         for node, _ in f['steps']:
             if node not in ids:
-                out.append(('flow', f'{f["id"]}: {node}', 'docs/architecture.toml'))
+                out.append(('flow', f'{f["id"]}: {node}', 'docs/system/architecture.toml'))
     return out
 
 
@@ -312,7 +312,7 @@ def panel_data(data=None, live=None):
 
 def markdown(data=None):
     data = data or load()
-    lines = ['# Attnd architecture snapshot', '', f'Generated {timezone.now():%Y-%m-%d %H:%M} UTC from docs/architecture.toml and the code.', '']
+    lines = ['# Attnd architecture snapshot', '', f'Generated {timezone.now():%Y-%m-%d %H:%M} UTC from docs/system/architecture.toml and the code.', '']
     for layer, label in LAYERS:
         lines += [f'## {label}', '']
         for n in [n for n in data['node'] if n['layer'] == layer]:

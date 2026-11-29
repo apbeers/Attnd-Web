@@ -88,7 +88,7 @@ Newest first. Each entry says what changed and what each app must do.
 
 ### API-032: Logging v2 (one catalogue, anonymous production error upload)
 
-Owner, Nov 29, 2026. Spec: `docs/logging.md`; catalogue: `diagnostics/log_catalogue.json` (generates `LOG_EVENTS.md`
+Owner, Nov 29, 2026. Spec: `docs/shared/logging.md`; catalogue: `diagnostics/log_catalogue.json` (generates `LOG_EVENTS.md`
 and the apps' event enums with `scripts/logging/gen.py`).
 - **Server**: accepts record v2 and the v2 upload body on `POST diagnostics/logs/` (`v: 2`, `source`, `env`,
   `reason` `dev`/`debug_mode`/`error`, `anon_id`, `session_id`); `error` uploads need no debug code. v1 unchanged.
@@ -301,7 +301,7 @@ check: the bundle id ends in `.clip`).
 
 ### API-018: rich event context for the on-device assistant
 **Why:** the apps' assistants (Apple's Foundation Models, Gemini Nano) answer questions fully offline, so the bundle
-must carry what the event's pages say beyond the description (`docs/specs/planner_view_spec.md` §5). Additive: three
+must carry what the event's pages say beyond the description (`docs/archive/planner-view-spec.md` §5). Additive: three
 new nullable keys in `bundle/`; nothing else changes.
 **Server (attnd-web):**
 - `context` JSON on `Event`, `Location`, `ScheduledItem` (migration 0037), normalised by `events/context.py` on save
@@ -420,7 +420,7 @@ out, show tickets the person holds, and scan at the door, offline. Additive: two
 - Same unit and live tests as iOS (shared token fixture). Later (owner: "Android app later"): not started.
 
 ### API-016: event website link (Attnd Studio)
-**Why:** Attnd Studio (invite-only beta then, admins only since Nov 19, 2026; `docs/specs/studio_spec.md`) lets an organizer design the event's website
+**Why:** Attnd Studio (invite-only beta then, admins only since Nov 19, 2026; `docs/web/studio-spec.md`) lets an organizer design the event's website
 with AI, and Attnd hosts it. The apps should link to it. Additive: one new nullable key; nothing else changes.
 **Server (attnd-web):**
 - Every v2 event object (`bundle/`, `lookup/`, `nearby/`) has `website_url`: `https://<SITES_HOST>/<slug>/` while

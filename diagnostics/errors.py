@@ -1,4 +1,4 @@
-"""Error groups (docs/logging.md §5–6): fingerprints, the error object of an exception, grouping and alerts.
+"""Error groups (docs/shared/logging.md §5–6): fingerprints, the error object of an exception, grouping and alerts.
 
 - **Fingerprint**: source + error type + the top 3 frames of our own code (file and function, no line numbers);
   without a stack: source + event + error.domain + error.code. sha1, 40 hex.

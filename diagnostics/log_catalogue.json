@@ -1,6 +1,6 @@
 {
  "version": 2,
- "about": "The one logging contract for attnd-web, attnd-ios and attnd-android (API-013, record format v2). Edit this file, then run scripts/logging/gen.py (and scripts/logging/sync_apps.py) — never the generated files. docs/logging.md explains it.",
+ "about": "The one logging contract for attnd-web, attnd-ios and attnd-android (API-013, record format v2). Edit this file, then run scripts/logging/gen.py (and scripts/logging/sync_apps.py) — never the generated files. docs/shared/logging.md explains it.",
  "levels": {
   "trace": 0,
   "debug": 1,

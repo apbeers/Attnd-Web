@@ -1,6 +1,6 @@
 """Batch 7 Track B: page ↔ chat parity. Every console write has a button or form in some component (so the chat and
 the canvas offer it, not only the page), or is in TOOL_ONLY with its reason; every console page is drawn by components
-or is a BESPOKE screen with its reason; docs/parity.md is the generated table (UPDATE_PARITY=1 rewrites it)."""
+or is a BESPOKE screen with its reason; docs/web/parity.md is the generated table (UPDATE_PARITY=1 rewrites it)."""
 import datetime as dt
 import os
 from pathlib import Path
@@ -15,7 +15,7 @@ from console import parity
 from console.testing import TwoFactorClient
 from events.models import Event
 
-DOC = Path(settings.BASE_DIR) / 'docs' / 'parity.md'
+DOC = Path(settings.BASE_DIR) / 'docs' / 'web' / 'parity.md'
 # The table follows what the DEMO event's pages show (now / next, readiness), so it is made at one fixed moment:
 # with the real clock it changed during the day and failed CI.
 FIXED_NOW = dt.datetime(2026, 11, 14, 22, 0, tzinfo=dt.UTC)
@@ -54,4 +54,4 @@ class ParityTests(TestCase):
         if os.environ.get('UPDATE_PARITY'):
             DOC.write_text(text)
         self.assertEqual(DOC.read_text() if DOC.exists() else '', text,
-                         'docs/parity.md is out of date: UPDATE_PARITY=1 uv run python manage.py test console.tests_parity')
+                         'docs/web/parity.md is out of date: UPDATE_PARITY=1 uv run python manage.py test console.tests_parity')

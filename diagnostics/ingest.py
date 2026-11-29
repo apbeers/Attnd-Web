@@ -201,7 +201,7 @@ def _hex_id(value, length=None):
 
 
 def ingest_logs_v2(body, *, save=True, now=None):
-    """A v2 upload (docs/logging.md §4, API-032): reason dev / debug_mode (a debug code in `session`) or error
+    """A v2 upload (docs/shared/logging.md §4, API-032): reason dev / debug_mode (a debug code in `session`) or error
     (anonymous: `anon_id`, no debug code, one warning-or-higher record + ≤ 50 crumbs)."""
     now = now or timezone.now()
     platform = body.get('source') or body.get('platform')
@@ -353,7 +353,7 @@ def report_frames(report):
 
 
 def fault_row(report, env, now):
-    """A crash / ANR / hang report as a fault record (docs/logging.md §4), grouped like any error."""
+    """A crash / ANR / hang report as a fault record (docs/shared/logging.md §4), grouped like any error."""
     exc_type, _, message = report.summary.partition(':')
     error = {'type': (exc_type.strip() or report.kind)[:200], 'domain': report.kind, 'where': '',
              'message': records.first_line(message or report.reason), 'stack': report_frames(report)}

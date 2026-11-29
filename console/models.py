@@ -8,7 +8,7 @@ class Order(models.Model):
     order_date = models.DateTimeField(auto_now_add=True)
     order_id = models.CharField(max_length=256)
     # Legacy v1 in-app purchase (2019 builds); kept for the record. SET_NULL: DO_NOTHING made deleting the event
-    # fail on the foreign key (docs/db_review.md §3).
+    # fail on the foreign key (docs/archive/db-review.md §3).
     event = models.OneToOneField(Event, on_delete=models.SET_NULL, null=True, blank=True)
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     refunded = models.BooleanField(default=False)

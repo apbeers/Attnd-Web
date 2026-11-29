@@ -1,5 +1,5 @@
 """Attnd Studio: beta access, team roles, sites-host isolation, pages, previews, data.json, forms, assets, versions,
-publishing, reports (docs/specs/studio_spec.md)."""
+publishing, reports (docs/web/studio-spec.md)."""
 
 import io
 import json

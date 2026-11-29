@@ -164,7 +164,7 @@ def _check_not_stopped(run):
 # ---------------------------------------------------------------------------
 
 def execute(run_id):
-    """Run a new request (a task run `agent:run`, task context agent:<id>; docs/logging.md)."""
+    """Run a new request (a task run `agent:run`, task context agent:<id>; docs/shared/logging.md)."""
     return _traced(run_id, _execute, 'agent:run')
 
 

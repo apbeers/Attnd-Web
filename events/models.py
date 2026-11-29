@@ -59,7 +59,7 @@ def normalize_tags(values):
 
 def json_is(field, kind):
     """A CHECK constraint that a JSON column holds `kind` ('object' / 'array'): jsonb_typeof in Postgres
-    (docs/db_review.md §5). Code always writes dicts / lists there; this keeps a bad import or a hand edit in the
+    (docs/archive/db-review.md §5). Code always writes dicts / lists there; this keeps a bad import or a hand edit in the
     admin from storing `null` or a string that every reader would have to guard against."""
     model_field = field
     return models.CheckConstraint(
@@ -144,7 +144,7 @@ class Event(CoordinatesMixin, models.Model):
     status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_PUBLISHED)
     paid = models.BooleanField(default=False)
     # Tier (no checkout yet): standard = import/manage the event; studio = Attnd Studio (AI designs the site, flyer
-    # and app look; Attnd hosts the site). See studio/ and docs/specs/studio_spec.md.
+    # and app look; Attnd hosts the site). See studio/ and docs/web/studio-spec.md.
     PLAN_STANDARD = 'standard'
     PLAN_STUDIO = 'studio'
     PLAN_CHOICES = [(PLAN_STANDARD, 'Standard'), (PLAN_STUDIO, 'Studio')]

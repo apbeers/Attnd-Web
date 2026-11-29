@@ -1,4 +1,4 @@
-"""Record format v2 (docs/logging.md): DiagnosticEntry becomes LogRecord (same table rows, renamed), app lines get
+"""Record format v2 (docs/shared/logging.md): DiagnosticEntry becomes LogRecord (same table rows, renamed), app lines get
 their platform as `source` (was "app")."""
 from django.db import migrations
 
