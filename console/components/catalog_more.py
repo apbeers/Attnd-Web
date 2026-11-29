@@ -298,6 +298,7 @@ def sharing_kit(user, event_id=None, event=None):
 @component('event_lifecycle', 'Status and visibility', "Publish, move back to draft, end (archive), list in nearby "
            'events or unlist, transfer ownership, delete; each asks to confirm (unlisting doesn\'t).',
            actions=(('publish_event', 'Publish'), ('unpublish_event', 'Move back to draft'), ('archive_event', 'End (archive)'),
+                    ('pay_invoice', 'Remove the limit'),
                     ('list_event_nearby', 'List in nearby events'), ('unlist_event', 'Unlist'),
                     ('delete_event', 'Delete event'), ('mark_event_paid', 'Mark paid')),
            page=lambda ids: reverse('console:event', args=[ids['event_id']]))
@@ -330,7 +331,12 @@ def event_lifecycle(user, event_id=None, event=None):
     from events import free_limit
     limit = free_limit.status(event)
     limit_form = None
-    if limit.get('limited') and manage:
+    from platform_admin import billing
+    if limit.get('limited') and manage and billing.stripe_enabled():
+        from platform_admin.plans import price_label
+        actions.append({'name': 'pay_invoice', 'style': 'primary', 'fields': {'plan': 'standard'},
+                        'label': f'Remove the limit · {price_label("standard")}'})
+    elif limit.get('limited') and manage:
         from console.views_events import LimitRequestForm
         from platform_admin.plans import price_label
         limit_form = form_json(LimitRequestForm(), ['message'], action=_r('console:event_limit_request', args=[event.pk]),

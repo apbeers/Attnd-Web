@@ -105,3 +105,19 @@ class BillingTests(TestCase):
             bad = self.client.post(reverse('console:stripe_webhook'), data=b'{}', content_type='application/json',
                                    secure=True)
         self.assertEqual(bad.status_code, 400)
+
+    @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x')
+    def test_with_stripe_every_upgrade_is_paid_not_requested(self):
+        from console.components import catalog_billing, catalog_more, catalog_website
+        names = [(a['name'], a['fields'].get('plan')) for a in catalog_billing.event_billing(self.owner, event=self.event)['actions']]
+        self.assertEqual(names, [('pay_invoice', 'standard'), ('pay_invoice', 'studio')])
+        lifecycle = catalog_more.event_lifecycle(self.owner, event=self.event)
+        if lifecycle['limit'].get('limited'):
+            self.assertIsNone(lifecycle['limit_form'])
+            self.assertIn('pay_invoice', [a['name'] for a in lifecycle['actions']])
+        # A chat card's Pay now gets JSON with the checkout page to open (a redirect can't be followed by fetch).
+        session = mock.Mock(id='cs_2', url='https://checkout.stripe.com/c/cs_2')
+        with mock.patch('stripe.checkout.Session.create', return_value=session):
+            response = self.client.post(reverse('console:event_pay', args=[self.event.pk]), {'plan': 'studio'},
+                                        secure=True, HTTP_X_ATTND_COMPONENT='event_billing')
+        self.assertEqual(response.json()['open'], session.url)

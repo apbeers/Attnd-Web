@@ -1454,6 +1454,7 @@
       }
       const data = await response.json();
       if (data.html) { setBody(card, data.html); return; }  // errors, in place
+      if (data.open && /^https:\/\/checkout\.stripe\.com\//.test(data.open)) { location.assign(data.open); return; }  // Pay now
       if (!data.saved) throw new Error(data.error || 'Not saved. Open the page to see why.');
       if (/\/theme\//.test(form.getAttribute('action') || '')) window.attndRefreshTheme?.();  // colours apply at once
       const savedLine = stepLine((data.messages || []).join(' ') || 'Saved', 'changed');

@@ -23,11 +23,14 @@ def event_billing(user, event_id=None, event=None):
         raise Http404
     kind = plans.plan_of(event)
     actions = []
-    if billing.stripe_enabled() and kind != plans.STUDIO:
-        target = plans.STANDARD if kind == plans.FREE else plans.STUDIO
-        actions.append({'name': 'pay_invoice', 'style': 'primary', 'fields': {'plan': target},
-                        'label': f'Pay now · {plans.LABELS[target]} {plans.price_label(target)}'})
-    if kind != plans.STUDIO:
+    if billing.stripe_enabled():
+        # Payments set up: every upgrade is paid here through Stripe Checkout (no request to Attnd).
+        targets = [plans.STANDARD, plans.STUDIO] if kind == plans.FREE else [plans.STUDIO] if kind != plans.STUDIO else []
+        for i, target in enumerate(targets):
+            actions.append({'name': 'pay_invoice', 'style': 'primary' if i == 0 else 'outline', 'fields': {'plan': target},
+                            'label': f'Pay now · {plans.LABELS[target]} {plans.price_label(target)}'
+                            if i == 0 else f'Upgrade to Studio · {plans.price_label(target)}'})
+    elif kind != plans.STUDIO:
         actions.append({'name': 'request_upgrade', 'style': 'outline', 'fields': {'kind': 'studio'},
                         'label': f'Upgrade to Studio · {plans.price_label("studio")}'})
     invoices = []

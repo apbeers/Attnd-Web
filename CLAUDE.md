@@ -1071,7 +1071,11 @@ hosts the site.
   Paid / Due, a hand-written PDF), **Send a receipt** (always asks; the PDF attached), CSV export. **Pay now** = Stripe
   Checkout for an open invoice; the webhook (`console:stripe_webhook`, public, Stripe's signature) marks it paid;
   Customer Portal for card customers. Without `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`: "Payments aren't set up
-  yet" and the upgrade requests as before. Every payment lands in `billing.mark_paid` (a `PaymentRecord`, the plan
+  yet" and the upgrade requests as before. With them, every upgrade (Billing's Pay now / Upgrade to Studio, the Website tab's Upgrade
+  to publish, Remove the limit) is a `pay_invoice` → Checkout, no request email; chat cards get JSON `{open}` and
+  go to Stripe. Line items carry `STRIPE_TAX_CODE` (default `txcd_10103001`, SaaS business use): Stripe **Managed
+  Payments** is on (owner, Nov 29, 2026: Stripe handles sales tax) and refuses items without one. Dev and production
+  both use the **sandbox** keys for now (two webhook destinations, `checkout.session.completed` only). Every payment lands in `billing.mark_paid` (a `PaymentRecord`, the plan
   applied, the invoice paid; idempotent): Stripe, approved upgrade requests and the Platform's **Record a payment**
   (`record_payment`, always asks). Tests: `platform_admin/tests_billing.py`.
 - **Platform admin** (`/console/platform/`, `platform:home`; the page needs `platform_admin.view_platformsettings`

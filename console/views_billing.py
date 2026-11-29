@@ -43,11 +43,11 @@ def event_billing(request, event):
 @require_POST
 def pay_now(request, event):
     kind = request.POST.get('plan') if request.POST.get('plan') in (plans.STANDARD, plans.STUDIO) else plans.STANDARD
-    wants_json = 'application/json' in request.headers.get('Accept', '')
+    wants_json = 'application/json' in request.headers.get('Accept', '') or bool(request.headers.get('X-Attnd-Component'))
     if not billing.stripe_enabled():
         text = "Payments aren't set up yet. Use Remove the limit / Upgrade and Attnd will invoice you."
         if wants_json:
-            return JsonResponse({'error': text}, status=409)
+            return JsonResponse({'error': text, 'saved': False}, status=409)
         messages.info(request, text)
         return redirect('console:event_billing', event_id=event.pk)
     invoice = billing.open_invoice(event, kind) or billing.issue(event, kind, request.user)
@@ -57,11 +57,11 @@ def pay_now(request, event):
     except Exception:
         text = 'Payments are unavailable right now. Please try again in a few minutes.'
         if wants_json:
-            return JsonResponse({'error': text}, status=502)
+            return JsonResponse({'error': text, 'saved': False}, status=502)
         messages.error(request, text)
         return redirect('console:event_billing', event_id=event.pk)
     if wants_json:
-        return JsonResponse({'url': url})
+        return JsonResponse({'url': url, 'saved': True, 'open': url})
     return redirect(url)
 
 

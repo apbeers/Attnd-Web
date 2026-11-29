@@ -43,7 +43,7 @@ def _start_form(action, label, style, busy):
            '"No website yet" with Build from your current website / Start from scratch. Changes are asked for in the '
            'chat (design_website). Publishing needs the Studio plan: without it, Upgrade to publish (a request to Attnd).',
            actions=(('publish_website', 'Publish the draft'), ('unpublish_website', 'Take the site offline'),
-                    ('request_upgrade', 'Upgrade to publish'), ('fix_website_issues', 'Fix automatically'),
+                    ('request_upgrade', 'Upgrade to publish'), ('pay_invoice', 'Pay for Studio'), ('fix_website_issues', 'Fix automatically'),
                     ('update_website_from_check', 'Update the site')),
            audience='studio', permission='studio.change_site', page=lambda ids: reverse('studio:editor', args=[ids['event_id']]))
 def website_overview(user, event_id=None, event=None):
@@ -58,7 +58,11 @@ def website_overview(user, event_id=None, event=None):
             'page_url': reverse('studio:editor', args=[event.pk])}
     draft, live = site.draft, site.published
     actions = []
-    if not plans.can_go_live(event) and event.can_manage_team(user):
+    from platform_admin import billing
+    if not plans.can_go_live(event) and event.can_manage_team(user) and billing.stripe_enabled():
+        actions.append({'name': 'pay_invoice', 'style': 'primary', 'fields': {'plan': 'studio'},
+                        'label': f'Upgrade to publish · {plans.price_label("studio")}'})
+    elif not plans.can_go_live(event) and event.can_manage_team(user):
         from platform_admin.models import UpgradeRequest
         asked = UpgradeRequest.objects.filter(event=event, kind='studio', status='pending').exists()
         actions.append({'name': 'request_upgrade', 'style': 'primary', 'fields': {'kind': 'studio'},
@@ -94,7 +98,7 @@ def website_overview(user, event_id=None, event=None):
                             'label': f'Fix {check["fixable"]} automatically'})
         if check['needs_update']:
             actions.append({'name': 'update_website_from_check', 'style': 'outline'})
-    return {**base, 'actions': actions if built else [a for a in actions if a['name'] not in ('publish_website', 'request_upgrade')],
+    return {**base, 'actions': actions if built else [a for a in actions if a['name'] not in ('publish_website', 'request_upgrade', 'pay_invoice')],
             'plan': plans.LABELS[plans.plan_of(event)], 'can_go_live': plans.can_go_live(event),
             'built': built, 'source': website_source(event) if not built else '',
             # A preview only of a version with a home page (an empty draft would answer "Not found").
