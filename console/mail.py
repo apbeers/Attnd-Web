@@ -138,6 +138,7 @@ def render(kind, subject, *, heading=None, paragraphs=(), code=None, details=(),
         'kind_label': label, 'category': category, 'unsubscribe_url': unsubscribe_url,
         'preferences_url': site_url('/console/account/#emails') if category == OPTIONAL else None,
         'site_url': settings.SITE_URL, 'logo_url': site_url('/icon-96.png'),
+        'legal_name': settings.LEGAL_NAME, 'legal_address': settings.LEGAL_ADDRESS,
     }
     text = render_to_string('emails/message.txt', context).strip() + '\n'
     html = render_to_string('emails/message.html', context)

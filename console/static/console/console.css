@@ -657,3 +657,7 @@ body:has(.agent__launcher):not(:has(.agent--full)) { --fab-x: 10.5rem; --fab-bar
 /* Platform sub-tabs: one row that scrolls sideways on phones (it wrapped onto five rows). */
 @media (max-width: 600px) { .platform-tabs { flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
   .platform-tabs .tabs__tab { flex: none; white-space: nowrap; } }
+
+/* The legal line under every console page (settings.LEGAL_NAME); the full-screen chat is an app shell without it. */
+.legal-footer { padding: var(--space-6) var(--gutter); }
+body:has(.assistant) .legal-footer { display: none; }

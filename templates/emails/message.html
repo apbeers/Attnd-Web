@@ -50,7 +50,7 @@ the <style> block adds dark mode for the clients that support it.{% endcomment %
         {% elif category == 'security' %}This is a security email about your Attnd account, so it can’t be turned off.
         {% elif category == 'internal' %}An Attnd team email.
         {% else %}Sent by Attnd because of something you or your team did.{% endif %}
-        <br><a class="attnd-link" href="{{ site_url }}" style="color:#6b6178;">attnd.app</a>
+        <br>Attnd is a service of {{ legal_name }}{% if legal_address %}, {{ legal_address }}{% endif %} · <a class="attnd-link" href="{{ site_url }}" style="color:#6b6178;">attnd.app</a>
       </td></tr>
     </table>
   </td></tr>

@@ -1217,6 +1217,16 @@ the `tickets/` and `door/` endpoints are gone. Restore by merging or cherry-pick
   aggregate for the phones a notification reaches). New JSON columns get a `json_is` check; new FKs whose column
   starts a composite index get `db_index=False`.
 
+## The legal entity (owner, Nov 29, 2026)
+
+Attnd is a service of **Attnd, LLC** (`settings.LEGAL_NAME`, env `LEGAL_NAME`; `LEGAL_ADDRESS` its mailing address,
+`LEGAL_EMAIL` the contact, default support@attnd.app). Everything a customer sees names the LLC, never a person: the
+legal line `templates/legal/_line.html` (context processor `console.context_processors.legal`) on the home page, the
+console (under every page; not the full-screen chat), sign-in, sign-up (accounts are with the LLC), join pages; the
+privacy policy ("Attnd is provided by Attnd, LLC"); every email's footer; invoices and receipts (the seller); hosted
+Studio sites ("Made with Attnd, a service of Attnd, LLC. Content by the event organizer"). Stripe is the LLC's
+account. New customer-facing surfaces use the same line. Tests: `attnd/tests_legal.py`.
+
 ## Accounts
 
 Organizers stay signed in up to 14 days (7 days idle); staff sign in once a day, until midnight in their own time zone (see Security). Signed in,

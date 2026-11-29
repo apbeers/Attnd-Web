@@ -229,7 +229,8 @@ def render_page(source, base_href, preview=False, bridge=False, canonical='', he
         m = _BODY_RE.search(text)
         text = text[:m.end()] + body_start + text[m.end():] if m else body_start + text
     footer = (f'<footer data-attnd-host-footer style=\'{FOOTER_STYLE}\'>Made with '
-              f'<a style="{LINK_STYLE}" href="{html.escape(settings.SITE_URL)}/" rel="noopener">Attnd</a> · '
+              f'<a style="{LINK_STYLE}" href="{html.escape(settings.SITE_URL)}/" rel="noopener">Attnd</a>, '
+              f'a service of {html.escape(settings.LEGAL_NAME)}. Content by the event organizer · '
               f'<a style="{LINK_STYLE}" href="_attnd/report" rel="nofollow">Report this site</a></footer>')
     if preview:
         footer += ('<div data-attnd-preview-ribbon style="position:fixed;z-index:2147483646;bottom:12px;left:12px;'

@@ -42,6 +42,7 @@
     <p class="center small muted">Attnd is invite-only right now. <a href="{% url 'console:signup' %}">Have an invite?</a></p>
     {% endif %}
   </div>
+  <p class="small muted center">{% include "legal/_line.html" %}</p>
 </main>
 <script src="{% static 'console/tz.js' %}"></script>
 <script src="{% static 'console/passkeys.js' %}"></script>

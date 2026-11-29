@@ -128,6 +128,7 @@ TEMPLATES = [
                 'django.template.context_processors.csp',
                 'console.context_processors.maps',
                 'console.context_processors.store_links',
+                'console.context_processors.legal',
                 'console.context_processors.signups',
                 'studio.context_processors.studio',
             ],
@@ -765,6 +766,11 @@ ANDROID_SIGNING_CERT_SHA256 = os.getenv('ANDROID_SIGNING_CERT_SHA256', '') or os
 
 
 # Billing (batch 7): Stripe Checkout + Customer Portal + webhooks, off until both are set (platform_admin/billing.py).
+# The legal entity that runs Attnd (owner, Nov 29, 2026): every footer, email, invoice, hosted site and legal page
+# names it, so Attnd is clearly a service of the LLC. LEGAL_ADDRESS = its mailing address (invoices, emails, CAN-SPAM).
+LEGAL_NAME = os.getenv('LEGAL_NAME', 'Attnd, LLC')
+LEGAL_ADDRESS = os.getenv('LEGAL_ADDRESS', '')
+LEGAL_EMAIL = os.getenv('LEGAL_EMAIL', 'support@attnd.app')
 STRIPE_SECRET_KEY = os.getenv('STRIPE_SECRET_KEY', '')
 STRIPE_WEBHOOK_SECRET = os.getenv('STRIPE_WEBHOOK_SECRET', '')
 # Product tax code for Checkout (Stripe Managed Payments / Tax): Software as a service, business use.

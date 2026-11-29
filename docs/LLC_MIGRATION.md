@@ -11,6 +11,11 @@ legal text, add it to the inventory (§4) in the same commit. Claude does this a
 Not legal or tax advice: have a Texas CPA/attorney review §1–2 (an hour of their time is worth it, especially for
 sales tax on the $299/$499 tiers and ticketing).
 
+**Nov 29, 2026:** the site, emails, invoices and hosted sites name **Attnd, LLC** as the provider (`LEGAL_NAME`;
+set `LEGAL_ADDRESS` on both Heroku apps once the LLC's mailing address exists). Stripe was opened in the LLC's name
+(sandbox on dev and production for now). Still open below: the Apple and Google developer accounts (seller name),
+Terms of Service, the cloud/domain accounts' billing.
+
 ## 1. Form the LLC (Texas)
 1. Pick the name ("Attnd LLC" or similar) and check it on Texas SOSDirect (name availability) and USPTO (trademark
    search for "Attnd"); optionally file a Texas name reservation.

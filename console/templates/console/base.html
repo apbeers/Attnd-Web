@@ -97,6 +97,7 @@
     {% block content %}{% endblock %}
   {% endif %}
 </main>
+<footer class="legal-footer"><p class="small muted center">{% include "legal/_line.html" %}</p></footer>
 {% if show_agent %}{% include 'agent/_panel.html' %}{% endif %}
 {% if user.is_authenticated %}
 <div id="task-tray" class="task-tray" hidden aria-live="polite">

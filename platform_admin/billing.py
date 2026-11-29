@@ -21,7 +21,6 @@ from django.utils import timezone
 
 logger = logging.getLogger(__name__)
 
-SELLER = ('Attnd', 'attnd.app')
 
 
 def stripe_enabled():
@@ -168,7 +167,9 @@ def pdf(invoice):
     paid = invoice.status == invoice.PAID
     when = timezone.localtime(invoice.issued_at).strftime('%B %-d, %Y')
     lines = [
-        (20, 'Attnd', True), (11, 'attnd.app', False), (11, '', False),
+        # The seller is the LLC (settings.LEGAL_NAME), never a person.
+        (20, settings.LEGAL_NAME, True), (11, settings.LEGAL_ADDRESS, False),
+        (11, f'Attnd · attnd.app · {settings.LEGAL_EMAIL}', False), (11, '', False),
         (16, ('Receipt' if paid else 'Invoice') + f' {invoice.number}', True),
         (11, f'Issued {when}', False),
         (11, f'Billed to: {invoice.billed_to or "the event owner"}', False), (11, '', False),
@@ -213,7 +214,7 @@ def send_receipt(invoice, to):
     """Email the receipt (or invoice) with its PDF to someone."""
     from console import mail
     kind = 'Receipt' if invoice.status == invoice.PAID else 'Invoice'
-    mail.send('receipt', [to], f'{kind} {invoice.number} · {invoice.event.name}', heading=f'{kind} {invoice.number} from Attnd',
+    mail.send('receipt', [to], f'{kind} {invoice.number} · {invoice.event.name}', heading=f'{kind} {invoice.number} from {settings.LEGAL_NAME}',
               paragraphs=[invoice.description],
               details=[('Amount', f'${invoice.amount_usd:,.2f} USD'), ('Event', invoice.event.name),
                        ('Status', 'Paid, thank you.' if invoice.status == invoice.PAID else 'Due on receipt.')],
