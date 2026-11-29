@@ -483,7 +483,8 @@ def contact(request):
     from agent.models import SupportMessage
     SupportMessage.objects.create(user=request.user, email=request.user.email, message=message, run=run,
                                   page=(request.POST.get('page') or '')[:300])
-    recipients = [email for _, email in settings.ADMINS]
+    from attnd.recipients import with_perm
+    recipients = with_perm('agent.receive_support_messages')
     if not recipients or not email_enabled():
         return JsonResponse({'sent': True, 'text': f'Saved for the Attnd team. We’ll reply to {request.user.email} '
                                                    'by email.'})

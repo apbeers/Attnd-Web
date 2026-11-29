@@ -64,6 +64,7 @@ class UpgradeRequest(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        permissions = [('receive_upgrade_requests', 'Get the emails about upgrade and remove-the-limit requests')]
 
     def __str__(self):
         return f'{self.get_kind_display()} for {self.event} ({self.status})'

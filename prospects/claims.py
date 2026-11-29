@@ -61,7 +61,8 @@ def request_claim(user, event, data):
     claim = ClaimRequest.objects.create(event=event, prospect=prospect, user=user, email=data['email'],
                                         role=data['role'], note=data.get('note', ''),
                                         domain_match=domain_hint(data['email'], event, prospect))
-    admins = [email for _, email in getattr(settings, 'ADMINS', [])]
+    from attnd.recipients import with_perm
+    admins = with_perm('prospects.receive_claims')
     if admins:
         mail.send('claim_request', admins, f'Claim: {event.name}',
                   paragraphs=[f'{data["email"]} ({data["role"]}) asks for “{event.name}” ({event.event_code}).',

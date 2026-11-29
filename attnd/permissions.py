@@ -72,6 +72,12 @@ PLATFORM_ADMIN = STAFF | {
     'events.assign_event_owner',  # hand an unassigned event to someone
     'events.view_all_usage',  # usage across every event
     'mcp_server.manage_mcp',  # everyone's MCP connections: see and revoke
+    # Internal emails go to a role, never fixed addresses (attnd.recipients.with_perm; docs/logging.md §6).
+    'diagnostics.receive_alerts',  # new / reopened / spiking errors
+    'platform_admin.receive_upgrade_requests',  # Remove the limit / Upgrade to publish requests
+    'prospects.receive_claims',  # "Is this your event? Claim it"
+    'agent.receive_support_messages',  # "Talk to a person"
+    'credit.receive_spend_alerts',  # all AI spend passed the monthly alert
 }
 ROLES = {STAFF_GROUP: STAFF, PLATFORM_ADMIN_GROUP: PLATFORM_ADMIN}
 PLATFORM_PERMS = PLATFORM_ADMIN

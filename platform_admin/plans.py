@@ -97,7 +97,8 @@ def request_upgrade(event, user, kind, message=''):
         return pending, False
     req = UpgradeRequest.objects.create(event=event, requested_by=user, kind=kind, price_usd=prices()[kind],
                                         message=(message or '')[:2000])
-    admins = [email for _, email in getattr(settings, 'ADMINS', [])]
+    from attnd.recipients import with_perm
+    admins = with_perm('platform_admin.receive_upgrade_requests')
     if admins:
         mail.send('upgrade_request', admins, f'Upgrade request: {event.name} → {LABELS[kind]}',
                   paragraphs=[f'{getattr(user, "email", "Someone")} asks for {LABELS[kind]} ({price_label(kind)}) on '
