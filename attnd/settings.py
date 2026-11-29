@@ -616,7 +616,8 @@ CSP_POLICY = {
     'worker-src': [CSP.SELF, 'blob:'],  # /console/sw.js; Maps uses blob: workers
     'frame-ancestors': [CSP.NONE],
     'base-uri': [CSP.SELF],
-    'form-action': [CSP.SELF],
+    # Pay now / the billing portal post to us, then redirect to Stripe (form-action covers the redirect).
+    'form-action': [CSP.SELF, 'https://checkout.stripe.com', 'https://billing.stripe.com'],
     'object-src': [CSP.NONE],
     'report-uri': '/csp-report/',
 }
