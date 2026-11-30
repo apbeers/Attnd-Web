@@ -34,7 +34,7 @@ CHIPS = [
 PLACEHOLDERS = [
     'Paste your event’s website…',
     'Drop your flyer: a photo, a PDF or a spreadsheet…',
-    'https://yourfestival.com',
+    'Your festival’s website, or the poster on the fence…',
     'Attach the program or the vendor map…',
 ]
 
