@@ -110,14 +110,6 @@
   .event-card__qr, .event-card__scan { display: none; }
   .event-card__open { display: inline-flex; }
 }
-.gallery__map svg { width: 100%; height: auto; }
-.gallery__map-bg { fill: var(--color-subtle); }
-.gallery__map-pin { cursor: pointer; }
-.gallery__map-pin circle { stroke: var(--color-surface); stroke-width: 3; }
-.gallery__map-pin text { font: 700 14px var(--font); fill: var(--color-text); paint-order: stroke; stroke: var(--color-surface); stroke-width: 4px; stroke-linejoin: round; }
-.gallery__map-pin:focus-visible circle { stroke: var(--color-brand); stroke-width: 4; }
-.gallery__map-credit { margin: var(--space-1) 0 0; text-align: end; }
-.gallery__map-tiles { filter: var(--map-tile-filter); }
 
 /* Below the fold: skipped by layout and paint until near the viewport (smooth scrolling on long pages). */
 #features, #how, .onb-again, #download { content-visibility: auto; contain-intrinsic-size: auto 900px; }
