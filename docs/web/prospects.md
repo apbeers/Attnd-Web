@@ -90,6 +90,29 @@ organizer contacts their own pages publish, and make testing-only copies of them
   viewed) places and items, notifications sent / urgent / delivered / opened; a next-year line (copy or roll over)
   and the Studio offer, the promotional footer and opt-out. Stored as `RecapDraft` (with its numbers), returned as
   text; never sent. Refused before the event ends and for do-not-contact addresses.
+- **By hand** (`prospects/manual.py`; for events discovery misses, e.g. past its 90-day horizon):
+  `create_prospect` (`prospects:new`, the list's "Add prospect" page), `edit_prospect` (`prospects:edit`, the
+  detail's "Edit" page), `add_prospect_contact` / `edit_prospect_contact` (`prospects:contact`, `action=add|edit`),
+  `remove_prospect_contact` (`prospects:detail` `action=delete_contact`, always asks), `dismiss_prospect` (the list's
+  Dismiss: status Dismissed) and `delete_prospect` (`prospects:delete`, always asks); all staff-only, `mcp=True`,
+  JSON for Ask Attnd / MCP and a message + redirect for the pages. Fields: name, organizer, organization, city, venue,
+  start / end date (the next occurrence), website (the first of `urls`), fit 0–100, walkable, traits, summary, notes,
+  status, contacts. Keys as discovery makes them (`discover.url_key` of the website, `discover.name_key` of the name +
+  start year), recomputed on every edit, so a later run merges into a hand-made prospect. **Walkable**: yes = the
+  discovery traits `multiple_stops` + `walking`, no = `single_site` (a hand-only trait discovery never sets; both
+  drop the other). **Duplicates**: `create_prospect` (and `edit_prospect` on a new name, website or year) refuses a
+  prospect matching by website (its `url_key`, or the URL among another prospect's links) or by name (`name_key` of
+  the same year or without a year, or the same name) and returns the matches with their pk and status;
+  `allow_duplicate` overrides (one organizer site for several events). MCP `find_prospect_duplicates(name, website,
+  start_date)` checks first. **Do not contact**: a contact (added with the prospect or later, or an edited email)
+  whose email any contact already has marked do-not-contact is saved marked do-not-contact, and the result says so;
+  `remove_prospect_contact` refuses a do-not-contact contact (its row keeps the address on the list; mark it
+  contactable first). A contact's `source_url` defaults to the prospect's website (else its own website / profile;
+  refused with none). **Delete** is for mistakes and duplicates: refused while the prospect has a do-not-contact
+  contact, once handed over / Claimed / Won, or once a pitch was logged sent or later (dismiss it instead); its
+  contacts, activity and drafts go with it, its testing-only `Event` stays (the foreign key is on the prospect;
+  claims keep the event, `prospect` set null). Every change adds a `ProspectActivity` line ("Added by hand", "Edited
+  by hand: …", "Contact added by hand: …").
 - **Organizations**: `Prospect.organization` (a partner or organizer grouping: downtown association, tourism bureau,
   production company), set by hand with `save_prospect`; `list_prospects organizer` and the list page's
   Organization filter match it or the organizer text. No separate discovery; the funnel and `whats_new` ignore it.

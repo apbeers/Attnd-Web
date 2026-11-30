@@ -10,6 +10,8 @@ change still goes through the registered console actions (and their confirmation
 * `list_support_messages()`: "Talk to a person" messages.
 * `list_ai_reviews()`: AI suggestions waiting for review, with the change ids apply_ai_changes takes.
 * `list_do_not_contact(email?)`: the one do-not-contact list to check before any send.
+* `find_prospect_duplicates(name?, website?, start_date?)`: existing prospects like this event, before
+  `create_prospect` (prospects/manual.py).
 * `task_status(task_id)`: a background task (AI import, Studio build) by the id an action returned.
 * The logs (mcp_server/logs_tools.py): search_logs, get_request, list_error_groups, get_error_group, slow_endpoints,
   event_timeline, log_stats.
@@ -188,6 +190,15 @@ TOOLS = [
      'every blocked address, or with `email` whether that one is blocked.',
      _obj({'email': {'type': 'string', 'description': 'Check this address'}}),
      lambda u, a: __import__('prospects.summary', fromlist=['x']).do_not_contact(u, str(a.get('email') or ''))),
+    ('find_prospect_duplicates', 'prospects.view_prospect', 'Before create_prospect: existing prospects that look '
+     'like this event, matched by website (normalized, as discovery does) or by name (+ start year). Each with its '
+     'pk, status, dates, website and what matched.',
+     _obj({'name': {'type': 'string', 'description': 'The event name'},
+           'website': {'type': 'string', 'description': 'The official website'},
+           'start_date': {'type': 'string', 'description': 'YYYY-MM-DD of the next occurrence (narrows the name '
+                                                           'match to that year)'}}),
+     lambda u, a: __import__('prospects.manual', fromlist=['x']).find(
+         u, str(a.get('name') or ''), str(a.get('website') or ''), str(a.get('start_date') or ''))),
     ('sales_playbook', 'prospects.view_prospect', 'Read this first for prospecting and sales: the sales playbook '
      '(who we sell to, the offer and pricing, the daily and weekly loop, the email rules), as the deployed code has it.',
      _obj(), lambda u, a: __import__('prospects.playbook', fromlist=['x']).tool(u)),

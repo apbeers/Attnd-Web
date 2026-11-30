@@ -9,6 +9,7 @@
   <h2 class="title-3 grow">{{ p.name }}</h2>
   <span class="badge badge--{{ p.fit_tone }}" title="Fit score, 0–100">Fit {{ p.fit_score }}</span>
   <span class="badge badge--neutral">{{ p.get_status_display }}</span>
+  <a class="button button--outline button--small" href="{% url 'prospects:edit' p.pk %}">Edit</a>
 </div>
 
 {% component "prospect_detail" prospect=p %}

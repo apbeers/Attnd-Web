@@ -73,7 +73,10 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `mark_email_do_not_contact` (every contact with that address), `toggle_prospect_contact_dnc` (`value` on / off) and
   `log_pitch` (a `PitchDraft`'s status draft / sent / replied / declined / bounced with its date; sent moves the
   prospect to Contacted and sets the next follow-up), `set_prospect_follow_up`, `hand_over_test_event` (always asks)
-  and `draft_event_recap`.
+  and `draft_event_recap`. Prospects by hand (`prospects/manual.py`, `docs/web/prospects.md`): `create_prospect`
+  (refuses a duplicate by website or name and returns it; `allow_duplicate` overrides), `edit_prospect`,
+  `add_prospect_contact`, `edit_prospect_contact`, `remove_prospect_contact` and `delete_prospect` (both always ask),
+  `dismiss_prospect`, and the read `find_prospect_duplicates` (business.py) to check first.
 - **Pitch drafts** (`prospects/pitch.py`, `draft_prospect_pitch` = `prospects:pitch`, also Ask Attnd): an email to a
   prospect's organizer offering its test event with the join link and its public QR (`/join/<code>/qr.svg`), signed
   by the person, marked promotional, with an opt-out line and where the address was found; the postal address only
@@ -82,8 +85,9 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   Recaps (`draft_event_recap`) work the same way for ended events.
 - **Instructions** (`service.INSTRUCTIONS`, sent at initialize): for prospecting and sales, read `sales_playbook` first
   and follow it, draft and ask before every email (the owner sends from his own Gmail), check `list_do_not_contact`
-  before drafting, and record pipeline state (follow-ups, pitch logs, handovers) with the tools.
-- **Prospects** (staff): the pipeline tools are `mcp=True` (status, notes, do-not-contact, test events and claim
-  decisions; the last two always ask). Discovery runs and settings aren't offered yet; there is no send tool.
+  before drafting, and record pipeline state (follow-ups, pitch logs, handovers) with the tools; for an event
+  discovery missed: `find_prospect_duplicates` → `create_prospect` → `create_test_event` → `draft_prospect_pitch`.
+- **Prospects** (staff): the pipeline tools are `mcp=True` (status, notes, do-not-contact, test events, claim
+  decisions, prospects and contacts by hand; test events, handovers, claims, contact removal and deletes always ask). Discovery runs and settings aren't offered yet; there is no send tool.
 - Tests: `mcp_server/tests.py` (the OAuth dance, rotation and reuse, the grant's end, metadata, the tool list,
   confirm page, MCP App, Connected apps, the protocol over ASGI with the SDK).

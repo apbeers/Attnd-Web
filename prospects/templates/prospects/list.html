@@ -12,6 +12,7 @@
   <span class="badge badge--neutral">{{ total }} prospects</span>
   {% for value, label, n in status_counts %}<a class="badge badge--muted" href="?status={{ value }}">{{ label }}: {{ n }}</a>{% endfor %}
   <span class="grow"></span>
+  <a class="button button--outline button--small" href="{% url 'prospects:new' %}">{% icon "plus" %} Add prospect</a>
   <form method="post" action="{% url 'prospects:runs' %}">{% csrf_token %}<button class="button button--primary button--small"{% if running %} disabled{% endif %}>{% icon "refresh" %} Run now</button></form>
   <a class="button button--outline button--small" href="{% url 'prospects:export' %}{% if export_query %}?{{ export_query }}{% endif %}">{% icon "download" %} CSV</a>
 </div>

@@ -208,7 +208,11 @@ on Save does; there is no second copy of any business logic.
   `prospect_run_row`, `prospect_settings_form` (also draws the Settings page), `prospect_funnel` (the Pipeline page;
   detail and rows also show follow-ups, test event views and the handover button); `Component.audience = 'staff'` hides them
   everywhere else (`C.allowed`, the show tool's list, `instances` → 404); `Component.kwarg_map` maps `pk` URLs to
-  `prospect_id`. The list and detail pages keep their own templates (bulk-select table).
+  `prospect_id`. The list and detail pages keep their own templates (bulk-select table). `prospect_detail` offers
+  Remove only on contactable contacts (`remove_prospect_contact`, asks; a do-not-contact contact stays). Adding and
+  editing prospects and contacts (`create_prospect`, `edit_prospect`, the contact tools, `delete_prospect`) are tools
+  on the bespoke Add / Edit pages (`docs/web/prospects.md` → By hand); `build=S.build_prospect` posts the contacts
+  list as JSON and walkable as yes / no.
 - **Chat as default** (A20): the top bar's switch (`ConsolePreference.chat_default`, `console:chat_default`, agent
   action `set_chat_default`): `/console/` and an event's overview open the full-screen chat (`?event=`); internal
   agent reads and `?page=1` (Exit) aren't redirected.

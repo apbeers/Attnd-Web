@@ -65,7 +65,7 @@ def prospect_row(user, prospect_id=None, prospect=None):
            '(each with the page it came from; do-not-contact honoured), activity, status and notes, Create test event.',
            ids=('prospect_id',), audience='staff', permission='prospects.view_prospect', kwarg_map=PK,
            actions=(('save_prospect', 'Save'), ('create_test_event', 'Create test event'),
-                    ('toggle_prospect_contact_dnc', 'Do not contact'), ('delete_prospect_contact', 'Remove'),
+                    ('toggle_prospect_contact_dnc', 'Do not contact'), ('remove_prospect_contact', 'Remove'),
                     ('set_prospect_follow_up', 'Save follow-up'), ('hand_over_test_event', 'Hand over')),
            page=lambda ids: reverse('prospects:detail', args=[ids['prospect_id']]))
 def prospect_detail(user, prospect_id=None, prospect=None):
@@ -86,9 +86,10 @@ def prospect_detail(user, prospect_id=None, prospect=None):
                'source': c.source_url, 'dnc': c.do_not_contact,
                'actions': [{'name': 'toggle_prospect_contact_dnc', 'style': 'outline',
                             'label': 'Contactable again' if c.do_not_contact else 'Do not contact',
-                            'fields': {'contact': c.pk}},
-                           {'name': 'delete_prospect_contact', 'style': 'danger', 'fields': {'contact': c.pk},
-                            'confirm_text': 'Remove this contact?'}]}
+                            'fields': {'contact': c.pk}}]}
+        if not c.do_not_contact:  # a do-not-contact contact stays: it keeps the address blocked
+            row['actions'].append({'name': 'remove_prospect_contact', 'style': 'danger', 'fields': {'contact': c.pk},
+                                   'confirm_text': 'Remove this contact?'})
         row['actions'] = [dict(a, **{k: v for k, v in r.items() if k != 'name'}) for a, r in
                           zip(row['actions'], resolve_actions(get('prospect_detail'), ids, row['actions']))]
         contacts.append(row)

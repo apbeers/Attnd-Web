@@ -38,7 +38,9 @@ INSTRUCTIONS = (
     'Attnd always asks about don\'t run here: give the person the confirmation link from the result. Prospecting and '
     'sales: read sales_playbook first and follow it; draft and ask before every email (Attnd never sends to '
     'prospects, the owner sends from his own Gmail); check list_do_not_contact before drafting; pipeline state '
-    '(follow-ups, pitch logs, handovers) lives in Attnd: record it with the tools, not in memory.')
+    '(follow-ups, pitch logs, handovers) lives in Attnd: record it with the tools, not in memory. An event '
+    'discovery missed: find_prospect_duplicates first, then create_prospect (it refuses duplicates too), then '
+    'create_test_event and draft_prospect_pitch; fix details with edit_prospect and the contact tools.')
 
 
 class ToolError(Exception):

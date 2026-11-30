@@ -59,6 +59,15 @@ itself. Always-ask actions over MCP come back as a confirmation link the owner o
 organizer opened their test event, handovers accepted, follow-ups due), Gmail replies from prospects,
 `prospect_follow_ups` (due today or overdue), events going live this week.
 
+**Events discovery missed** (it looks 90 days ahead and misses many): check first with `find_prospect_duplicates`
+(name and official website), then `create_prospect` (name, organizer, organization, city, venue, next start / end
+date, website, fit 0–100, walkable = people walk between several venues or stops, summary, notes, contacts with where
+you found them). It refuses an event Attnd already has and returns that prospect: work on it instead
+(`edit_prospect`; `allow_duplicate` only for a really different event on the same site). Contacts whose email is on
+the do-not-contact list are saved as do not contact: never pitch them. Fix details with `edit_prospect`,
+`add_prospect_contact`, `edit_prospect_contact`, `remove_prospect_contact`; not a fit → `dismiss_prospect`;
+`delete_prospect` only for mistakes and duplicates (the owner confirms). Then the pipeline work below.
+
 **Pipeline work:** pick the best new prospects (`list_prospects`), create their test events
 (`create_test_event`), check them (`show_event_overview`), draft the pitch (`draft_prospect_pitch`), ask the owner to
 send it from Gmail, then `log_pitch` status sent (sets the next follow-up: +4 days, +10 after a second pitch).
