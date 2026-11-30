@@ -23,7 +23,13 @@ Organizers stay signed in up to 14 days (7 days idle); staff sign in once a day,
 `/` goes to the console, the attnd. logo goes to `/home/` (always the home page, which then says **Console** instead of
 Sign in and makes no passkey prompt), and the sign-in, sign-up and two-factor pages send a fully signed-in person on
 to the console (`console/tests_signin_flow.py`). People only ever see and sign in with their **email** (`console.auth_backends.EmailOrUsernameBackend`, case-insensitive). The account's `username` is an internal generated id (`u` + 10 hex, `console.accounts.new_username`), so an email can change (Account page, `/console/account/`) without losing the account. Emails are unique case-insensitively (Postgres index `auth_user_email_lower_uniq` + `email_in_use`). Create a site admin with `python manage.py create_admin you@example.com` (they set up two-factor sign-in at their first sign-in; see Security). Deleting an account never deletes events: they become unassigned.
-- **Confirmed email** (`console/email_confirm.py`, fields on `console.SignInSecurity`): invitations, prospect
+- **Verifying the email is optional for now** (`settings.EMAIL_CONFIRM_REQUIRED`, a code setting, default False):
+  sign-up goes straight to the console, an Account page email change applies at once (claims invitations, clears
+  "Verified"), `is_confirmed` is True for every account (so none of the gates below hold anyone, including accounts
+  made while it was on), and the Account page shows **Verified** / **Not verified** with **Verify email**
+  (`email_verify`, `start_verify`: a code to the current address via `pending_email`, entered on Check your email;
+  `is_verified` = `email_confirmed_at` set). Tests: `OptionalVerificationTests`. Set it True to turn on what follows.
+- **Confirmed email, when required** (`console/email_confirm.py`, fields on `console.SignInSecurity`): invitations, prospect
   handovers, event claims and the home page's pending import go to whoever holds an address, so sign-up makes the
   account with `email_unconfirmed` set, signs it in and emails a 6-digit code (kind `email_confirm`, security; 10 min,
   single use, an HMAC of code + address stored, sends limited per account `email_confirm_user`, wrong codes

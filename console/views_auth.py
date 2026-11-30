@@ -378,6 +378,7 @@ def confirm_email(request):
     if step is not None:
         return redirect(_with_next('two_factor_verify' if step == 'verify' else 'two_factor_setup', next_url))
     new_account = not email_confirm.is_confirmed(user)
+    verifying = email_confirm.verifying_current(user)
     address = email_confirm.address_to_confirm(user)
     if not address:
         return redirect(next_url)
@@ -425,7 +426,8 @@ def confirm_email(request):
                                             f'stays {user.email}.')
                     return redirect(next_url)
                 request.session[email_confirm.SESSION_KEY] = str(user.pk)
-                said = 'Thanks, your email is confirmed.' if new_account else f'You now sign in with {user.email}.'
+                said = ('Thanks, your email is confirmed.' if new_account
+                        else f'Thanks, {user.email} is verified.' if verifying else f'You now sign in with {user.email}.')
                 if joined:
                     names = ', '.join(e.name for e in joined[:3]) + (' and more' if len(joined) > 3 else '')
                     said += f' You’re now on the team for {names}.'
@@ -436,6 +438,7 @@ def confirm_email(request):
     from console.mail import email_enabled
     return render(request, 'console/confirm_email.html', {
         'next': next_url, 'error': error, 'notice': notice, 'address': address, 'new_account': new_account,
+        'verifying': verifying,
         'code_minutes': email_confirm.CODE_MINUTES,
         'dev_console_mail': settings.DEBUG and not email_enabled(),
     }, status=status)

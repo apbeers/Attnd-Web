@@ -505,6 +505,9 @@ CHAT_DEFAULT_ON = os.getenv('CHAT_DEFAULT_ON', '1') not in ('0', 'false', 'False
 FREE_DEVICE_LIMIT = int(os.getenv('FREE_DEVICE_LIMIT', '20'))  # API-025: phones per unpaid event
 NEW_ACCOUNT_DAILY_IMPORTS = int(os.getenv('NEW_ACCOUNT_DAILY_IMPORTS', '3'))  # AI imports a day for new accounts
 SIGNUPS_OPEN = os.getenv('SIGNUPS_OPEN', '1').strip().lower() in ('1', 'true', 'yes', 'on')
+# Email confirmation (console/email_confirm.py). Off (owner, Nov 30, 2026): sign-up doesn't wait for a code, an email
+# change applies at once, and verifying the address is optional on the Account page. True turns both gates on.
+EMAIL_CONFIRM_REQUIRED = False
 # Studio is for admins (staff and superusers) only. These emails (comma-separated, default none) are an explicit
 # override that also get Studio.
 STUDIO_BETA_EMAILS = [e.strip().lower() for e in os.getenv('STUDIO_BETA_EMAILS', '').split(',') if e.strip()]

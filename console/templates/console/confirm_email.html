@@ -13,7 +13,7 @@
     <div class="auth-head">
       <h1 class="auth-title">Check your email</h1>
       <p class="muted small center">We sent a 6-digit code to <strong>{{ address }}</strong>.
-        {% if new_account %}Enter it to confirm this is your email address.{% else %}Enter it to start signing in with this address. Until then you keep signing in with {{ user.email }}.{% endif %}</p>
+        {% if new_account or verifying %}Enter it to confirm this is your email address.{% else %}Enter it to start signing in with this address. Until then you keep signing in with {{ user.email }}.{% endif %}</p>
     </div>
     {% if error %}<div class="notice notice--error notice--compact" role="alert">{{ error }}</div>{% endif %}
     {% if notice %}<div class="notice notice--success notice--compact" role="status">{{ notice }}</div>{% endif %}

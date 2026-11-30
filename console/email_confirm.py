@@ -1,5 +1,10 @@
 """Confirming an account's email address (owner, Nov 30, 2026).
 
+**Optional for now** (`settings.EMAIL_CONFIRM_REQUIRED` False, owner, Nov 30, 2026): sign-up makes a usable account at
+once, an Account page email change applies at once (and clears "Verified"), every account counts as confirmed for
+the gates below, and **Verify** on the Account page (`start_verify`) sends a code to the current address; entering it
+stamps `email_confirmed_at` ("Verified"). With the setting True, everything below applies:
+
 Invitations, prospect handovers, event claims and the home page's pending import all go to whoever holds an email
 address, so an address counts only once its owner has proved they read it:
 
@@ -41,6 +46,8 @@ def is_confirmed(user) -> bool:
     """False only for an account made by sign-up whose email hasn't been confirmed yet."""
     if user is None or not getattr(user, 'is_authenticated', False) or not user.pk:
         return False
+    if not settings.EMAIL_CONFIRM_REQUIRED:
+        return True
     cached = getattr(user, _CACHE, None)
     if cached is None:
         cached = not SignInSecurity.objects.filter(user=user, email_unconfirmed=True).exists()
@@ -82,6 +89,23 @@ def require_confirmation(user) -> None:
     setattr(user, _CACHE, False)
 
 
+def is_verified(user) -> bool:
+    """The Account page's "Verified": the current address was confirmed with a code (or the account predates
+    confirmation, migration 0017)."""
+    return SignInSecurity.objects.filter(user=user, email_unconfirmed=False, email_confirmed_at__isnull=False).exists()
+
+
+def verifying_current(user) -> bool:
+    """The code being waited for verifies the current address (Account page → Verify), not a new one."""
+    pending = pending_email(user)
+    return bool(pending) and normalize_email(pending) == normalize_email(user.email)
+
+
+def start_verify(user) -> str:
+    """Account page → Verify: email a code to the current address. Returns the address."""
+    return start_change(user, user.email)
+
+
 def pending_email(user) -> str:
     return SignInSecurity.objects.filter(user=user).values_list('pending_email', flat=True).first() or ''
 
@@ -111,7 +135,8 @@ def send_code(user) -> str:
     row.save(update_fields=['confirm_code_hash', 'confirm_code_expires_at'])
     new_account = not is_confirmed(user)
     mail.send('email_confirm', [address], f'Your Attnd confirmation code: {code}', heading='Confirm your email',
-              paragraphs=['Enter this code in Attnd to confirm this is your email address:' if new_account else
+              paragraphs=['Enter this code in Attnd to confirm this is your email address:'
+                          if new_account or verifying_current(user) else
                           'Enter this code in Attnd to start signing in with this email address:'],
               code=code,
               after=[f'It works once, for {CODE_MINUTES} minutes. If you didn’t ask for it, ignore this email: '

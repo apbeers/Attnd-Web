@@ -25,9 +25,9 @@ class SignUpViewTests(TestCase):
         response = self.client.get(self.url, secure=True)
         self.assertEqual(response.status_code, 200)
 
-    def test_valid_post_redirects_to_check_your_email(self):
+    def test_valid_post_redirects_to_console(self):
         response = self._post(self.valid_data)
-        self.assertRedirects(response, reverse('confirm_email'), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse('console:dashboard'), fetch_redirect_response=False)
 
     def test_valid_post_creates_regular_user(self):
         self._post(self.valid_data)
@@ -42,7 +42,7 @@ class SignUpViewTests(TestCase):
         response = self._post(data)
         user = User.objects.get(email='new@example.com')
         self.assertEqual(Event.objects.filter(user=user).count(), 0)
-        self.assertRedirects(response, reverse('confirm_email'), fetch_redirect_response=False)
+        self.assertRedirects(response, reverse('console:dashboard'), fetch_redirect_response=False)
 
     def test_duplicate_email_returns_200_with_form_error(self):
         User.objects.create_user(username='new@example.com', email='new@example.com', password='x')
@@ -351,9 +351,6 @@ class TeamAndOwnershipTests(ConsoleTests):
         self.client.logout()
         self.client.post(reverse('console:signup'), {'email': 'helper@example.com', 'password': 'a-strong-password-123'})
         helper = User.objects.get(email='helper@example.com')
-        self.assertFalse(EventMember.objects.filter(event=self.event, user=helper).exists())  # not before confirming
-        from console.testing import confirm_email
-        confirm_email(self.client, 'helper@example.com')
         self.assertEqual(EventMember.objects.get(event=self.event, user=helper).role, 'admin')
         self.assertFalse(EventInvite.objects.filter(event=self.event).exists())
         self.assertEqual(self.client.get(self.url('locations')).status_code, 200)
@@ -394,10 +391,6 @@ class AccountPageTests(TestCase):
         self.assertContains(r, 'Another account already uses that email.')
         self.client.post(reverse('console:account'), {'action': 'email', 'email-email': 'New@Example.com',
                                                        'email-password': 'old-password-123'})
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.email, 'me@example.com')  # until the new address is confirmed
-        from console.testing import confirm_email
-        confirm_email(self.client, 'new@example.com')
         self.user.refresh_from_db()
         self.assertEqual(self.user.email, 'new@example.com')
         self.client.logout()

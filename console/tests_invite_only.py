@@ -63,9 +63,7 @@ class SignupGateTests(TestCase):
     def test_team_invite_can_sign_up_and_joins_the_team(self):
         EventInvite.objects.create(event=self.event, email='helper@example.com', role='admin')
         response = self.post('Helper@Example.com')
-        self.assertRedirects(response, reverse('confirm_email'), fetch_redirect_response=False)
-        from console.testing import confirm_email
-        confirm_email(self.client, 'helper@example.com', secure=True)
+        self.assertRedirects(response, reverse('console:dashboard'), fetch_redirect_response=False)
         helper = User.objects.get(email='helper@example.com')
         self.assertEqual(EventMember.objects.get(event=self.event, user=helper).role, 'admin')
 

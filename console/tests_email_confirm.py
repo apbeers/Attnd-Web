@@ -20,7 +20,7 @@ from events.models import Event, EventInvite, EventMember
 PASSWORD = 'a-Long-pass-123'
 
 
-@override_settings(SIGNUPS_OPEN=True)
+@override_settings(SIGNUPS_OPEN=True, EMAIL_CONFIRM_REQUIRED=True)
 class SignUpConfirmationTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -157,7 +157,7 @@ class SignUpConfirmationTests(TestCase):
         self.assertTrue(EventMember.objects.filter(user=helper, event=self.event).exists())
 
 
-@override_settings(SIGNUPS_OPEN=True)
+@override_settings(SIGNUPS_OPEN=True, EMAIL_CONFIRM_REQUIRED=True)
 class AttachOnlyWhenConfirmedTests(TestCase):
     """Prospect handovers, team adds, owner assignment, claims and the pending import skip unconfirmed accounts."""
 
@@ -238,6 +238,7 @@ class AttachOnlyWhenConfirmedTests(TestCase):
                              reverse('console:job', args=[IngestJob.objects.get().pk]), fetch_redirect_response=False)
 
 
+@override_settings(EMAIL_CONFIRM_REQUIRED=True)
 class EmailChangeTests(TestCase):
     def setUp(self):
         cache.clear()
@@ -288,3 +289,58 @@ class EmailChangeTests(TestCase):
     def test_create_account_must_say_whether_the_email_is_confirmed(self):
         with self.assertRaises(TypeError):
             create_account('x@example.com', PASSWORD)  # noqa: the keyword is required on purpose
+
+
+@override_settings(SIGNUPS_OPEN=True, EMAIL_CONFIRM_REQUIRED=False)
+class OptionalVerificationTests(TestCase):
+    """EMAIL_CONFIRM_REQUIRED off (the default for now): nothing waits for a code; Account → Verify is optional."""
+
+    def setUp(self):
+        cache.clear()
+
+    def test_sign_up_goes_straight_to_the_console_and_claims_invites(self):
+        owner = User.objects.create_user('owner', 'owner@example.com', 'pw')
+        event = Event.objects.create(name='Fair', event_code='FAIR2', start_time=timezone.now(), user=owner)
+        EventInvite.objects.create(event=event, email='new@example.com', role='contributor', invited_by=owner)
+        client = Client()
+        response = client.post(reverse('console:signup'), {'email': 'new@example.com', 'password': PASSWORD},
+                             secure=True)
+        self.assertRedirects(response, reverse('console:dashboard'), fetch_redirect_response=False)
+        self.assertEqual(mail.outbox, [])
+        user = User.objects.get(email='new@example.com')
+        self.assertTrue(EventMember.objects.filter(user=user, event=event).exists())
+        self.assertFalse(email_confirm.is_verified(user))
+
+    def test_verify_on_the_account_page(self):
+        user = create_account('me@example.com', PASSWORD, confirmed=True)
+        client = TwoFactorClient()
+        client.force_login(user)
+        page = client.get(reverse('console:account'), secure=True)
+        self.assertContains(page, 'Not verified')
+        response = client.post(reverse('console:account'), {'action': 'email_verify'}, secure=True)
+        self.assertTrue(response['Location'].startswith(reverse('confirm_email')))
+        self.assertEqual(mail.outbox[-1].to, ['me@example.com'])
+        response = confirm_email(client, 'me@example.com', secure=True, follow=True)
+        self.assertContains(response, 'Thanks, me@example.com is verified.')
+        self.assertTrue(email_confirm.is_verified(user))
+        self.assertEqual(email_confirm.pending_email(user), '')
+        self.assertContains(client.get(reverse('console:account'), secure=True), 'Verified')
+
+    def test_an_email_change_applies_at_once_and_is_no_longer_verified(self):
+        user = create_account('me@example.com', PASSWORD, confirmed=True)
+        email_confirm.start_verify(user)
+        email_confirm.complete(user, email_confirm.check_code(user, emailed_code('me@example.com')))
+        self.assertTrue(email_confirm.is_verified(user))
+        client = TwoFactorClient()
+        client.force_login(user)
+        client.post(reverse('console:account'), {'action': 'email', 'email-email': 'new@example.com',
+                                                 'email-password': PASSWORD}, secure=True)
+        user.refresh_from_db()
+        self.assertEqual(user.email, 'new@example.com')
+        self.assertFalse(email_confirm.is_verified(user))
+
+    def test_an_account_made_while_required_is_not_held(self):
+        user = create_account('held@example.com', PASSWORD, confirmed=False)
+        client = TwoFactorClient()
+        client.force_login(user)
+        self.assertEqual(client.get(reverse('console:dashboard'), secure=True).status_code, 200)

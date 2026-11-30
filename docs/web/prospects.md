@@ -70,7 +70,7 @@ organizer contacts their own pages publish, and make testing-only copies of them
   <first contactable email>" button, or any email through the tool): the email is invited as the event's owner
   (`EventInvite` role `owner`; `console.accounts.claim_invites` moves the event to them once they sign up and confirm
   that email with the emailed code, or sign in with it; an existing account with that email confirmed gets it at once,
-  an unconfirmed one when it confirms: `console/email_confirm.py`), `testing_only` is cleared, the event stays unpaid (the free phone
+  an unconfirmed one when it confirms; with confirmation optional, the email alone: `console/email_confirm.py`), `testing_only` is cleared, the event stays unpaid (the free phone
   limit stays until staff lift it with `save_event_overrides` / `mark_event_paid`), pending claims are declined, the
   prospect → Claimed (`handed_over_at`, `handover_email`; `handover_accepted_at` when it became theirs), the
   follow-up cleared. A console POST, so History and Undo record the event change and the invitation. Attnd emails

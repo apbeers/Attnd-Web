@@ -27,7 +27,7 @@ owns:
   the system (the shared tokens).
 - **The composer** (`POST /start/`, `home.onboarding.save_pending`, `pending_import_ip` 10/h): the text and file wait in
   a `home.PendingImport` (its id in the session; purged after a day by `run_scheduled_tasks`); signed out → sign-up
-  (`?building=1`) or sign-in; once the account's email is confirmed (a new account enters the emailed code first,
+  (`?building=1`) or sign-in; once the account’s email is confirmed (only when confirmation is required does a new account enter the emailed code first,
   `console/email_confirm.py`; `consume` waits until then) the console's dashboard `consume`s it: an `IngestJob` (`trigger='home'`, a demo event
   they own) → the job page (steps) → the event in the full-screen chat with its QR. New accounts (< 7 days) start at most
   `NEW_ACCOUNT_DAILY_IMPORTS` (3) AI imports a day.

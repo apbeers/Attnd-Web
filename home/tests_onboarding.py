@@ -74,12 +74,6 @@ class HomePageTests(TestCase):
         signup = self.client.post(reverse('console:signup'), {'email': 'new@example.com', 'password': 'a-Long-pass-123',
                                                                'password2': 'a-Long-pass-123'}, secure=True)
         self.assertEqual(signup.status_code, 302, signup.content[:500])
-        # Nothing is imported for the new account until it confirms its email.
-        self.assertRedirects(self.client.get(reverse('console:dashboard'), secure=True),
-                             reverse('confirm_email') + '?next=%2Fconsole%2F', fetch_redirect_response=False)
-        self.assertFalse(IngestJob.objects.filter(trigger=IngestJob.TRIGGER_HOME).exists())
-        from console.testing import confirm_email
-        confirm_email(self.client, 'new@example.com', secure=True)
         resp = self.client.get(reverse('console:dashboard'), secure=True)
         job = IngestJob.objects.get(trigger=IngestJob.TRIGGER_HOME)
         self.assertRedirects(resp, reverse('console:job', args=[job.pk]), fetch_redirect_response=False)
