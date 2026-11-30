@@ -2158,6 +2158,23 @@
     "server"
    ]
   },
+  "server.mcp.confirm": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "tool",
+    "path"
+   ],
+   "optional": [
+    "outcome",
+    "protocol"
+   ],
+   "fields_doc": "**`tool`**, **`path`** (`chat` = an approval prompt in the chat / `link` = the confirmation link), `outcome` (`accept`/`decline`/`cancel`/`timeout`/`error`/`no_capability`/`no_back_channel`/`guarded`/`stale`), `protocol`",
+   "when": "an MCP always-ask tool call was answered: approved or declined in the chat (elicitation), or given the confirmation link, and why",
+   "sources": [
+    "server"
+   ]
+  },
   "server.request": {
    "category": "server",
    "level": "info",

@@ -22,7 +22,8 @@ with OAuth. Staff only at first. Dev and prod each get their own server, connect
 - **Audience:** Staff (the Staff group). Platform admins can see more later.
 - **Scope:** start small. A tool is exposed only when its registry action has `mcp=True`.
 - **Order of tool groups:** events overview (read, then a `ui://` card), Prospects read, then Prospects writes.
-- **Writes:** every write that the chat would confirm also waits for a Confirm in Ask Attnd. MCP never confirms.
+- **Writes:** every write that the chat would confirm also waits for the person: an approval prompt in the MCP
+  client's chat (elicitation, Nov 30, 2026) or the confirm page. The model never confirms.
 - **Chat and MCP are parallel.** The chat keeps its own model loop (`agent/loop.py`). MCP has no model. They share
   the tool list (`agent/tools.py`), the runner (`agent/internal.py`), the confirm gate and the run record.
 - **Refresh outlives the browser session** (owner decision). A grant keeps its own principal: the person, the time of
@@ -74,7 +75,7 @@ with OAuth. Staff only at first. Dev and prod each get their own server, connect
 | `/oauth/authorize/` | Consent after sign-in | Signed in |
 | `/oauth/token/` | Code exchange, refresh | Client authentication |
 | `/oauth/revoke/` | Revocation | Client authentication |
-| `/mcp` | MCP endpoint (stateless Streamable HTTP, JSON responses; ASGI only) | Bearer token |
+| `/mcp` | MCP endpoint (stateless Streamable HTTP, JSON responses; a stateful SSE session only for handshake clients that declare elicitation; ASGI only) | Bearer token |
 | `/console/mcp/confirm/<step>/` | The person confirms or cancels an always-ask action | Signed in |
 
 All are declared public for `LoginRequiredMiddleware` and listed in `attnd/tests_public.py`. Token and MCP endpoints

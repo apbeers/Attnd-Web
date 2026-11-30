@@ -545,3 +545,295 @@ class McpBusinessToolsTests(McpTestCase):
         job = IngestJob.objects.create(event=self.event, created_by=self.staff, kind=IngestJob.KIND_DETAILS)
         self.assertIn('task', self.call('task_status', {'task_id': str(job.pk)})['structured'])
         self.assertTrue(service.call(self.principal, 'task_status', {'task_id': 'nope'})['is_error'])
+
+
+class Wire:
+    """Drives the /mcp ASGI app directly (httpx's ASGI transport waits for the whole body), so a streamed (SSE)
+    answer can be read while its call is still open, as Claude reads it."""
+
+    def __init__(self, app, token):
+        self.app, self.token, self.tasks = app, token, []
+
+    async def post(self, message, session=None, version='2025-11-25'):
+        import asyncio
+        headers = {'accept': 'application/json, text/event-stream', 'content-type': 'application/json',
+                   'mcp-protocol-version': version, 'authorization': f'Bearer {self.token}', 'host': 'testserver'}
+        if session:
+            headers['mcp-session-id'] = session
+        if version >= '2026' and message.get('method'):  # the single-exchange form's routing headers
+            headers['mcp-method'] = message['method']
+            if (message.get('params') or {}).get('name'):
+                headers['mcp-name'] = message['params']['name']
+        body, queue, given = json.dumps(message).encode(), asyncio.Queue(), []
+
+        async def receive():
+            if not given:
+                given.append(1)
+                return {'type': 'http.request', 'body': body, 'more_body': False}
+            await asyncio.Event().wait()  # the client stays connected
+
+        async def send(event):
+            await queue.put(event)
+        scope = {'type': 'http', 'asgi': {'version': '3.0'}, 'http_version': '1.1', 'method': 'POST',
+                 'scheme': 'http', 'path': '/mcp', 'raw_path': b'/mcp', 'query_string': b'', 'root_path': '',
+                 'headers': [(k.encode(), v.encode()) for k, v in headers.items()],
+                 'client': ('127.0.0.1', 5000), 'server': ('testserver', 80)}
+        self.tasks.append(asyncio.ensure_future(self.app(scope, receive, send)))
+        start = await asyncio.wait_for(queue.get(), 20)
+        return Answer(start, queue)
+
+    def close(self):
+        for task in self.tasks:
+            task.cancel()
+        if getattr(self.app, '_task', None):
+            self.app._task.cancel()
+
+
+class Answer:
+    def __init__(self, start, queue):
+        self.status = start['status']
+        self.headers = {k.decode().lower(): v.decode() for k, v in start.get('headers', [])}
+        self.queue, self.buffer = queue, b''
+
+    async def message(self):
+        """The next JSON-RPC message: the JSON body, or the next SSE event with data."""
+        import asyncio
+        sse = self.headers.get('content-type', '').startswith('text/event-stream')
+        while True:
+            if sse and b'\n\n' in self.buffer.replace(b'\r\n', b'\n'):
+                text = self.buffer.replace(b'\r\n', b'\n').decode()
+                event, rest = text.split('\n\n', 1)
+                self.buffer = rest.encode()
+                data = [line[5:].strip() for line in event.split('\n') if line.startswith('data:')]
+                if data and data[0]:
+                    return json.loads(''.join(data))
+                continue
+            chunk = await asyncio.wait_for(self.queue.get(), 20)
+            self.buffer += chunk.get('body', b'')
+            if not sse and not chunk.get('more_body'):
+                return json.loads(self.buffer) if self.buffer else None
+
+
+class ApprovalInChatTests(McpTestCase):
+    """Owner, Nov 30, 2026: an always-ask action can be approved in the chat (MCP elicitation) by the person; the
+    link stays the fallback and nothing the model sends can approve."""
+
+    def setUp(self):
+        super().setUp()
+        from events.models import ScheduledItem
+        self.token = self.connect()['access_token']
+        self.principal = grants.principal(self.token)
+        self.item = ScheduledItem.objects.create(event=self.event, name='Test item', start_time=self.event.start_time)
+        self.args = {'event_id': self.event.pk, 'item_id': self.item.pk}
+
+    def call_message(self, id_=3, version=None, capabilities=None, **params):
+        params = {'name': 'delete_schedule_item', 'arguments': self.args, **params}
+        if version:
+            params['_meta'] = {'io.modelcontextprotocol/protocolVersion': version,
+                               'io.modelcontextprotocol/clientCapabilities': capabilities or {},
+                               'io.modelcontextprotocol/clientInfo': {'name': 'test', 'version': '1'}}
+        return {'jsonrpc': '2.0', 'id': id_, 'method': 'tools/call', 'params': params}
+
+    def handshake(self, answer, elicit_error=None):
+        """A 2025-11-25 client that declared elicitation: initialize, call, then answer the prompt with `answer`
+        (an ElicitResult dict). Returns (the elicitation request, the tool result)."""
+        from mcp_server.server import McpApp
+
+        async def go():
+            wire = Wire(McpApp(), self.token)
+            try:
+                init = await wire.post({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
+                    'protocolVersion': '2025-11-25', 'capabilities': {'elicitation': {'form': {}}},
+                    'clientInfo': {'name': 'test', 'version': '1'}}})
+                self.assertEqual(init.status, 200)
+                session = init.headers['mcp-session-id']
+                await init.message()
+                done = await wire.post({'jsonrpc': '2.0', 'method': 'notifications/initialized'}, session)
+                self.assertEqual(done.status, 202)
+                call = await wire.post(self.call_message(), session)
+                first = await call.message()
+                if first.get('method') != 'elicitation/create':
+                    return None, first
+                reply = await wire.post({'jsonrpc': '2.0', 'id': first['id'], 'result': answer}, session)
+                self.assertEqual(reply.status, 202)
+                return first, await call.message()
+            finally:
+                wire.close()
+        if elicit_error:
+            with mock.patch('mcp.server.session.ServerSession.elicit_form', side_effect=elicit_error):
+                return async_to_sync(go)()
+        return async_to_sync(go)()
+
+    def step(self):
+        return AgentStep.objects.get(tool='delete_schedule_item')
+
+    def test_accepting_in_the_chat_runs_it_once_as_the_confirm_page_would(self):
+        from console.models import UndoEntry
+        from events.models import ScheduledItem
+        asked, result = self.handshake({'action': 'accept', 'content': {'confirm': True}})
+        self.assertEqual(asked['params']['requestedSchema']['properties']['confirm']['type'], 'boolean')
+        self.assertIn('Test item', asked['params']['message'])
+        self.assertNotIn('http', asked['params']['message'])  # no clickable links in a form prompt (spec)
+        self.assertFalse(result['result']['isError'], result)
+        self.assertEqual(result['result']['structuredContent']['status'], 'done')
+        self.assertFalse(ScheduledItem.objects.filter(pk=self.item.pk).exists())
+        step = self.step()
+        self.assertEqual((step.confirm_state, step.ok), (AgentStep.CONFIRM_EXECUTED, True))
+        self.assertTrue(UndoEntry.objects.filter(pk=step.undo_id).exists())  # History / Undo, as from the page
+        self.assertEqual(step.run.status, AgentRun.DONE)
+        self.assertEqual(step.run.session_key, self.principal.grant.session_key)  # as the person's connection
+        # Used: the link now says it's done, and a second approval can't run it again
+        again = service.answer_from_chat(self.principal, step.pk, 'accept', {'confirm': True})
+        self.assertEqual(again['structured']['status'], 'done')
+        self.assertEqual(AgentStep.objects.filter(tool='delete_schedule_item').count(), 1)
+
+    def test_declining_in_the_chat_cancels_it(self):
+        from events.models import ScheduledItem
+        _, result = self.handshake({'action': 'decline'})
+        self.assertIn('declined in chat', result['result']['content'][0]['text'])
+        self.assertTrue(ScheduledItem.objects.filter(pk=self.item.pk).exists())
+        self.assertEqual(self.step().confirm_state, AgentStep.CONFIRM_CANCELLED)
+
+    def test_dismissing_the_prompt_keeps_the_link(self):
+        from events.models import ScheduledItem
+        _, result = self.handshake({'action': 'cancel'})
+        self.assertIn('/console/mcp/confirm/', result['result']['structuredContent']['confirm_url'])
+        self.assertTrue(ScheduledItem.objects.filter(pk=self.item.pk).exists())
+        self.assertEqual(self.step().confirm_state, AgentStep.CONFIRM_PENDING)
+
+    def test_a_failed_prompt_falls_back_to_the_link(self):
+        from mcp.shared.exceptions import MCPError
+        asked, result = self.handshake(None, elicit_error=MCPError(code=-32603, message='client broke'))
+        self.assertIsNone(asked)
+        self.assertEqual(result['result']['structuredContent']['status'], 'waiting_for_confirmation')
+        self.assertEqual(self.step().confirm_state, AgentStep.CONFIRM_PENDING)
+        asked, result = self.handshake(None, elicit_error=TimeoutError())
+        self.assertEqual(result['result']['structuredContent']['status'], 'waiting_for_confirmation')
+
+    def test_clients_without_elicitation_get_the_link_as_before(self):
+        from mcp_server.server import McpApp
+
+        async def go():
+            wire = Wire(McpApp(), self.token)
+            try:
+                init = await wire.post({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
+                    'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 't', 'version': '1'}}})
+                self.assertNotIn('mcp-session-id', init.headers)  # stateless JSON, as before
+                call = await wire.post(self.call_message())
+                self.assertEqual(call.headers['content-type'], 'application/json')
+                return await call.message()
+            finally:
+                wire.close()
+        with self.assertLogs('attnd.log', 'INFO') as logs:
+            result = async_to_sync(go)()
+        self.assertIn('/console/mcp/confirm/', result['result']['structuredContent']['confirm_url'])
+        self.assertEqual(self.step().confirm_state, AgentStep.CONFIRM_PENDING)
+        self.assertTrue(any('server.mcp.confirm' in line and 'no_capability' in line for line in logs.output),
+                        logs.output)
+
+    def modern(self, *messages):
+        from mcp_server.server import McpApp
+
+        async def go():
+            wire = Wire(McpApp(), self.token)
+            try:
+                out = []
+                for message in messages:
+                    if callable(message):
+                        message = message(out)
+                    answer = await wire.post(message, version='2026-07-28')
+                    out.append(await answer.message())
+                return out
+            finally:
+                wire.close()
+        return async_to_sync(go)()
+
+    def test_2026_clients_answer_with_input_required_and_a_retry(self):
+        from events.models import ScheduledItem
+        caps = {'elicitation': {'form': {}}}
+
+        def retry(answer):
+            def build(out):
+                state = out[0]['result']['requestState']
+                return self.call_message(id_=4, version='2026-07-28', capabilities=caps, requestState=state,
+                                         inputResponses={service.APPROVAL_KEY: answer})
+            return build
+        first, done, replay = self.modern(
+            self.call_message(version='2026-07-28', capabilities=caps),
+            retry({'action': 'accept', 'content': {'confirm': True}}),
+            retry({'action': 'accept', 'content': {'confirm': True}}))
+        asked = first['result']
+        self.assertEqual(asked['resultType'], 'input_required', asked)
+        self.assertEqual(asked['inputRequests'][service.APPROVAL_KEY]['method'], 'elicitation/create')
+        self.assertEqual(done['result']['structuredContent']['status'], 'done', done)
+        self.assertFalse(ScheduledItem.objects.filter(pk=self.item.pk).exists())
+        self.assertEqual(replay['result']['structuredContent']['status'], 'done')  # reported, not run again
+        self.assertEqual(self.step().confirm_state, AgentStep.CONFIRM_EXECUTED)
+
+    def test_2026_state_is_bound_to_the_connection_tool_and_arguments(self):
+        from events.models import ScheduledItem
+        caps = {'elicitation': {}}
+        out = self.modern(self.call_message(version='2026-07-28', capabilities=caps))
+        state = out[0]['result']['requestState']
+        accept = {service.APPROVAL_KEY: {'action': 'accept', 'content': {'confirm': True}}}
+        other = dict(self.args, item_id=self.item.pk + 999)
+        forged = [
+            self.call_message(id_=5, version='2026-07-28', capabilities=caps, requestState='forged',
+                              inputResponses=accept),
+            self.call_message(id_=6, version='2026-07-28', capabilities=caps, requestState=state,
+                              inputResponses=accept, arguments=other),
+        ]
+        for result in self.modern(*forged):
+            self.assertTrue(result['result']['isError'], result)
+        # Another connection of the same person can't use it either
+        token = self.connect()['access_token']
+        self.token = token
+        (result,) = self.modern(self.call_message(id_=7, version='2026-07-28', capabilities=caps, requestState=state,
+                                                  inputResponses=accept))
+        self.assertTrue(result['result']['isError'], result)
+        self.assertTrue(ScheduledItem.objects.filter(pk=self.item.pk).exists())
+        self.assertEqual(self.step().confirm_state, AgentStep.CONFIRM_PENDING)
+
+    def test_2026_clients_without_elicitation_get_the_link(self):
+        (result,) = self.modern(self.call_message(version='2026-07-28', capabilities={}))
+        self.assertEqual(result['result']['structuredContent']['status'], 'waiting_for_confirmation')
+
+    def test_actions_that_need_a_recent_sign_in_keep_the_link(self):
+        out = service.call(self.principal, 'delete_schedule_item', self.args)
+        with mock.patch('console.recent_auth.GUARDED_ACTIONS', {'delete_schedule_item'}):
+            self.assertIsNone(service.approval_prompt(self.principal, out['step']))
+
+    def test_no_tool_can_approve_a_waiting_confirmation(self):
+        """Only the person's answer to the client's prompt (or the page) approves: no MCP tool, no argument."""
+        out = service.call(self.principal, 'delete_schedule_item', self.args)
+        step = AgentStep.objects.get(pk=out['step'])
+        self.assertNotIn('step', out['structured'])
+        defs = service.tools(self.staff)
+        names = {d['name'] for d in defs}
+        self.assertFalse({n for n in names if 'confirmation' in n or n in ('confirm', 'approve', 'approve_action')})
+        sneaky = {'confirmed', 'confirm', 'confirm_hash', 'hash', 'step', 'step_id', 'confirmation_id',
+                  'request_state', 'requestState', 'approve', 'approved'}
+        for d in defs:
+            props = set((d.get('inputSchema') or {}).get('properties') or {})
+            self.assertFalse(props & sneaky, (d['name'], props & sneaky))
+        # Every tool, called with everything a model might try, leaves it waiting
+        attempt = {'step_id': step.pk, 'id': step.pk, 'pk': step.pk, 'confirmed': True, 'confirm': True,
+                   'hash': step.confirm_hash, 'confirm_hash': step.confirm_hash, 'decision': 'confirm',
+                   'url': out['structured']['confirm_url'], 'path': out['structured']['confirm_url'],
+                   'event_id': self.event.pk, 'item_id': self.item.pk}
+        with mock.patch('agent.loop.confirm', side_effect=AssertionError('a tool confirmed')) as confirm, \
+                mock.patch('agent.internal.execute', return_value={
+                    'ok': True, 'changed': False, 'url': '', 'result': 'stub', 'changes': [], 'messages': []}):
+            for name in sorted(names):
+                try:
+                    service.call(self.principal, name, dict(attempt))
+                except AssertionError:
+                    raise
+                except Exception:  # Not logged: a tool refusing junk arguments is fine here
+                    pass
+        confirm.assert_not_called()
+        step.refresh_from_db()
+        self.assertEqual(step.confirm_state, AgentStep.CONFIRM_PENDING)
+        # read_page / the confirm URL isn't reachable through the runner either (mcp:confirm is EXCLUDED)
+        from agent.registry import EXCLUDED
+        self.assertIn('mcp:confirm', EXCLUDED)

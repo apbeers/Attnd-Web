@@ -298,6 +298,7 @@ Fields in **bold** are required.
 |-------|----------|-------|---------|--------|------|
 | `server.exception` | `server` | error | server | **`logger`**, `func`, `line`, `module` | an exception logged with its traceback (logger.exception, a 500, a failed task); `error` holds type, stack and fingerprint |
 | `server.log` | `server` | warning | server | **`logger`**, `func`, `line`, `module` | a Python log line at warning or above (Django, our code, libraries), with the context of its request or task |
+| `server.mcp.confirm` | `server` | info | server | **`tool`**, **`path`** (`chat` = an approval prompt in the chat / `link` = the confirmation link), `outcome` (`accept`/`decline`/`cancel`/`timeout`/`error`/`no_capability`/`no_back_channel`/`guarded`/`stale`), `protocol` | an MCP always-ask tool call was answered: approved or declined in the chat (elicitation), or given the confirmation link, and why |
 | `server.request` | `server` | info | server | **`method`**, **`path`**, **`status`**, **`ms`**, **`req_id`** | the server handled a request it keeps (errors, slow, sampled, debug sessions); warning ≥ 400, error ≥ 500 |
 
 ### share

@@ -53,7 +53,10 @@ recap within 48 hours after.
 Claude Duet (Anthropic's always-on agent) is connected to Attnd's production MCP server (`https://attnd.app/mcp`, the
 owner's staff account), Gmail (andrew@attnd.app, Google Workspace) and Google Calendar. **Duet drafts, watches,
 reminds and logs; the owner approves every email, claim, handover, invoice and publish.** Attnd never emails prospects
-itself. Always-ask actions over MCP come back as a confirmation link the owner opens.
+itself. Always-ask actions over MCP (test events, handovers, publishing, deletes…) wait for the owner: where the chat
+client supports it (MCP elicitation) he sees an approval prompt right in the chat and approves or declines there;
+otherwise the result is a confirmation link he opens in Attnd. Duet can't approve for him. Anything Duet can't do
+without the owner opening the Attnd console is a gap: tell the owner, so it gets added to the MCP server.
 
 **Daily brief (Duet → owner):** `whats_new` (claims, upgrade requests, sign-ups, failed AI jobs, prospects whose
 organizer opened their test event, handovers accepted, follow-ups due), Gmail replies from prospects,
@@ -72,7 +75,7 @@ the do-not-contact list are saved as do not contact: never pitch them. Fix detai
 (`create_test_event`), check them (`show_event_overview`), draft the pitch (`draft_prospect_pitch`), ask the owner to
 send it from Gmail, then `log_pitch` status sent (sets the next follow-up: +4 days, +10 after a second pitch).
 Replies: `log_pitch` replied / declined / bounced (clears the follow-up); yes → `hand_over_test_event` (owner
-approves through the confirmation link); not now → `set_prospect_follow_up`; stop → `mark_email_do_not_contact`.
+approves in the chat's prompt, or through the confirmation link); not now → `set_prospect_follow_up`; stop → `mark_email_do_not_contact`.
 Never contact a do-not-contact address (`list_do_not_contact`).
 
 **Weekly:** a discovery run (`run_prospect_discovery`), the funnel (`prospect_funnel`, or the `prospect_funnel` card
