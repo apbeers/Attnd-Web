@@ -315,14 +315,16 @@ class UploadV2Tests(TestCase):
         resp = self.post(body([v2(level='debug', diag='D-7K3QX', error=None)], reason='debug_mode',
                               session='D-7K3QX'))
         self.assertEqual(resp.json()['accepted'], 1)
-        row = LogRecord.objects.get()
+        row = LogRecord.objects.exclude(source=LogRecord.SOURCE_SERVER).get()  # a slow CI request logs one too
         self.assertEqual((row.session.code, row.diag, row.source), ('D-7K3QX', 'D-7K3QX', 'ios'))
 
     def test_v1_uploads_still_work_and_get_their_platform_as_source(self):
         from diagnostics.tests import batch, record
         resp = self.post(batch([record()]))
         self.assertEqual(resp.json()['accepted'], 1)
-        self.assertEqual(LogRecord.objects.get().source, 'ios')
+        # Not .get(): on a slow CI runner the request itself can add a server record (server.request).
+        self.assertEqual(list(LogRecord.objects.exclude(source=LogRecord.SOURCE_SERVER).values_list('source', flat=True)),
+                         ['ios'])
 
     def test_crash_reports_become_grouped_fault_records(self):
         for line in (12, 99):  # another line number, the same group
