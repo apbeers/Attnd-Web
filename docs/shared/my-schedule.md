@@ -74,7 +74,8 @@ Home):
   an Undo toast "X added to My Schedule"; a place is saved **without a time** (no "When?").
 - **Filled heart** in the accent colour = in it ("In my schedule"): a tap opens the entry's menu:
   **Set a Time…** / **Change Time…** (places only), **Remind Me** (5 min / 10 min / 15 min / 30 min / 1 hour / Off;
-  "N min before", "1 hour before"; default 15), **Remove from My Schedule**.
+  "N min before", "1 hour before"; default 15), **Remove from My Schedule** (with an Undo toast "X removed from My
+  Schedule").
 - **"When?"** (only when asked for: the menu, a place detail), message "Pick a time for it in your schedule, or keep
   it saved without one.": today's times from now + the walk (only within walking range) + 5 min, rounded up to the
   quarter hour, then every 30 min until midnight in the event's zone, at most **8**; the first that overlaps no
@@ -143,7 +144,10 @@ edits), live hints, running late, WhyNot, sharing and the Lock Screen follow rea
 timed item: My schedule's items laid out by `Planner.dayView` (walks, swap alternatives), the window widened to the
 preferences' earliest / latest; its timed food places at lunch / dinner as meal breaks (first per kind per day, only on
 days with an item); each item's own reason replaces the planner's; fingerprints from the current bundle; check-offs
-limited to its items. None without a timed item. Recomputed after every change, new bundle and load.
+limited to its items. Its constraints' `mealsDone` include the slots its timed food places cover (`mealsCovered`), and
+an edit of it (`PlanEdit.keepingScheduleMeals`, in the plan editor's preview) keeps such a meal break when the re-solve
+has none of that kind that day, so editing the day never plans another lunch over the person's own, drops it or moves
+it. None without a timed item. Recomputed after every change, new bundle and load.
 
 ## 8. Migration (once per event, idempotent, no metrics)
 
@@ -160,7 +164,9 @@ the bundle.
 
 The Schedule tab's My Schedule header has a Share (QR) button while My schedule has an item: a sheet with the QR of
 the API-015 `/p/<EVENT_CODE>/<payload>` link of every item in My schedule in time order (start, then id; no day;
-places aren't in the payload), Share and Copy link; `share.created` is logged with target `plan`.
+places aren't in the payload), titled "Share My Schedule", the card "My schedule at <event>" with "5 items, read-only.
+Friends can use it or merge it with theirs.", Share and Copy link; `share.created` is logged with target `plan`. A
+shared day plan (the chat's Share) is titled "My schedule for Saturday" (its first day with an item).
 
 ## 10. Shared tests
 
@@ -182,6 +188,9 @@ The same cases on both apps over `PlannerFixture` / `AssistantFixture`: iOS `MyS
 | Organizer changes | `testOrganizerChanges` | `organizerChanges` |
 | Map places include the items' places | `testMapPlaces_IncludeTheItemsPlaces` | `mapPlaces_includeTheItemsPlaces` |
 | Meals covered by a timed food place | (in the propose case) | `mealsCoveredByATimedFoodPlace` |
+| A meal break moves a timed food place | `testProposalMovesATimedFoodPlaceToItsMealBreak` | `proposalMovesATimedFoodPlaceToItsMealBreak` |
+| Edits of the day view keep its food places | `testEditsOfMyScheduleKeepItsFoodPlaces` | `editsOfMyScheduleKeepItsFoodPlaces` (`PlanEditingTest`) |
+| Remove's Undo toast, share titles | `testRemoveUndoToastText` | `undoAndOrganizerTexts`, `shareTitles` (`MyScheduleTextTest`) |
 
 Proposal kinds previewing then applying as one Undo step: iOS `PlanProposalTests`, Android `PlanProposalTest`
 (`everyProposalKindPreviewsThenAppliesAsOneUndoStep`).

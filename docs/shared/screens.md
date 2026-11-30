@@ -17,10 +17,10 @@ Everything here is pure logic with unit tests on both apps (the same cases):
 
 | Area | iOS (`AttndTests/`) | Android (`unit/`) |
 |---|---|---|
-| Layout rules, facts, catalogue 2 screens, columns | `ScreenLayoutTests` | `ScreenLayoutTest` (iOS's in-scope cases), `ScreenPartsTest` |
+| Layout rules, facts (`within_walk`: `testWithinWalkFromTheDistance` / `withinWalkFromTheDistance`), catalogue 2 screens, columns | `ScreenLayoutTests` | `ScreenLayoutTest` (iOS's in-scope cases), `ScreenPartsTest` |
 | The one component catalogue | `ComponentTests` | `ComponentTest` |
 | Tabs | `TabLayoutTests` | `TabLayoutTest`, `DisplayConfigTest` |
-| Theme | `ComponentTests.testThemeDecoding`, `LiveFollowTests` (Live Activity theme) | `ThemeTest` |
+| Theme | `ComponentTests.testThemeDecoding`, `testThemeOnColorFollowsTheWCAGRule`, `LiveFollowTests` (Live Activity theme) | `ThemeTest` |
 | Swipe to dismiss, status pills, in-app banner | `DisplayLogicTests.testSwipeDismissRule` | `BannersTest` |
 
 The server's side of the same rules: `events/tests_layout.py`.
@@ -115,7 +115,9 @@ added for a screen is a layout type. Needs are facts (§4); "always" = no needs.
 - **Every screen** (`common`): `before_start` (now < the event's start); `after_end` (now ≥ its end), else `during`
   (now ≥ its start); `day:YYYY-MM-DD` (today in the event's zone); `now_playing` (an item is on now at a place with
   a coordinate); and from app state `model_available` (the on-device model), `plan` and `likes` (both: My schedule
-  is not empty), `within_walk` (the subject is within walking range, **8 km**, with a position).
+  is not empty), `within_walk` (the subject is within walking range, **8 km** from the attendee, "here" included; no
+  position or no coordinate = false). Only the place detail has a subject at a distance, so only it sets
+  `within_walk` (`ScreenFacts.withinWalk`); elsewhere it is false.
 - **A schedule item**: `description`, `tags`, `upcoming` (it starts after now); from its place `coordinate` and
   `category`; `context` plus `context.about|performers|price|age_limit|accessibility|links` for each non-empty part.
 - **A place**: `description`, `tags`, `category`, `image`, `coordinate`, `website`, `items_here` (any item at it);
@@ -144,8 +146,10 @@ added for a screen is a layout type. Needs are facts (§4); "always" = no needs.
 - **Home's header line**: the event's day in its own zone ("Sat Nov 21"), then the address's first two
   comma-separated parts, joined with " · " (`HomeHeaderText.line`).
 - **Home's urgent card** (`urgent`): the newest urgent update sent less than 12 h ago (and at most 5 min in the
-  future) that wasn't dismissed; compact; swiped sideways (or the accessibility Dismiss action) it hides on Home for
-  this event, stays in Updates, and an Undo toast brings it back.
+  future) that wasn't dismissed; compact; swiped sideways (or the accessibility Dismiss action) it is **dismissed
+  everywhere** for this event: one dismissed set per event shared by Home's card, the urgent banner and the Lock
+  Screen's urgent block (either one's dismissal hides it in the others), and the newest-update banner leaves it too.
+  It stays in Updates, and an Undo toast brings all of them back.
 - **`update_banner`** draws the newest unread update ([glance](glance.md)) where the organizer placed it; while Home's
   layout has one, the fixed banner above Home stays away. **`status`** draws nothing: the fixed status pills (§9) stay
   where they are whatever the layout says. Safety rules stay on the device: urgent shows for 12 h, the offline notice
@@ -211,10 +215,13 @@ Decoding is lenient: a value that isn't `#RRGGBB`, a missing role or a missing m
 - The mode follows the system appearance. Per role and mode: **primary** = this mode's, else `accent_color`, else
   the other mode's, else the brand; **secondary** and **tertiary** = this mode's, else the other mode's, else none.
 - **primary** → the tint: buttons, selected tabs and items, links, prominent controls.
-- **secondary** → soft surfaces: a light wash of it on the cards.
+- **secondary** → soft surfaces: a light wash of it on the cards, **14 %** of it over the card's surface in light
+  mode, **24 %** in dark (the server's `--color-brand-soft`).
 - **tertiary** → highlights: progress bars.
-- Text on a filled colour follows the server's WCAG rule: white when it reaches **4.5:1**, else the ink `#120F22`
-  when that does, else whichever contrasts more.
+- Text on a filled colour (prominent buttons, the selected chip, badges on the tint) follows the server's WCAG rule
+  on both apps, per mode: white when it reaches **4.5:1**, else the ink `#120F22` when that does, else whichever
+  contrasts more (`ThemeContrast.onColor`; the brand's dark `#9D7BEA` gets ink). Never left to the platform's
+  default white.
 - Without a theme, `accent_color` tints the app (primary only); without either, the brand purple **`#431F86`**
   (light) / **`#9D7BEA`** (dark), never the platform's blue or dynamic colour.
 - **Screenshot mode** keeps the brand purple: no theme, no accent.
@@ -229,6 +236,8 @@ Decoding is lenient: a value that isn't `#RRGGBB`, a missing role or a missing m
   **device's** time zone, with the date when it wasn't today; just "Offline" / "Can't update" without one), and
   **Instant updates on** (green, a preview phone, API-026). No Demo pill (the free limit is the server's, API-025).
   None in screenshot mode. Options → **Status** keeps the same information.
+- On Home and the list tabs the pills **take their height** at the top (the content starts below them, so they never
+  cover its first row); over the map they float.
 - **Swipe up to dismiss** (`SwipeUpToDismiss`, rule `SwipeDismissRule`), for every pill and banner (the status pills,
   the newest-update banner, the urgent banner, the in-app banner, the update-available banner): dragged up it follows
   the finger 1:1; pulled down it rubber-bands at a fifth of the pull, at most **24** pt / dp; released past **30 %**
@@ -238,17 +247,12 @@ Decoding is lenient: a value that isn't `#RRGGBB`, a missing role or a missing m
 - A dismissed pill stays away **for the session** (by id `ended` / `refresh` / `instant`); a new refresh problem (the
   refresh text changes) shows the refresh pill again.
 - **In-app banner**: an organizer update pushed while the app is in the foreground shows as the app's own top card
-  for **6 s** (urgent **10 s**), not the system banner (the notification list keeps it); tap → Updates at that
-  update; swipe up dismisses it. Never in screenshot mode.
+  for **6 s** (urgent **10 s**, red), not the system banner (the notification list keeps it, posted silently, urgent
+  ones too); tap → Updates at that update; swipe up dismisses it. Never in screenshot mode.
 
 ## Differences between the apps
 
 Each app doc lists its own with the reason; the ones that change behaviour:
 
-- `within_walk` is computed on iOS (the place detail, 8 km from the attendee); Android never sets it yet, so a
-  `within_walk` condition is false there.
-- Status pills: iOS reserves their height at the top of the list tabs (the list starts below them) and floats them
-  over the map; Android overlays them on every tab without taking space.
-- On-colours and containers: Android computes the WCAG on-colours and Material container colours from the theme;
-  iOS sets only the tint and the soft and highlight colours and leaves text on the tint to the system. The card wash
-  is a 12 % overlay on iOS, a 14 % (light) / 24 % (dark) mix over the surface on Android.
+- Containers: Android also fills Material's container colours (navigation indicators, selected chips) from the
+  theme, with readable text on them; SwiftUI has no such roles, so iOS has nothing to fill.

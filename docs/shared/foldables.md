@@ -122,6 +122,9 @@ fold: `span(containerWidth, fold, windowMidX, touchX)`:
 - The pane where the action was tapped (`touchX` left of the split → leading, right of it → trailing); otherwise the
   **leading** pane (the primary, which `PanePair` always places leading). The toast is centred there, above the
   floating buttons.
+- `touchX` is where the action was tapped: iOS records the heart's tap, Android the last pointer down anywhere.
+  Every other Undo source (Home's urgent card, the chat's proposals) sits in the primary pane, so both land in the
+  same pane.
 
 ## 8. Keeping state across fold / unfold
 

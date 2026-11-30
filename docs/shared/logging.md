@@ -67,12 +67,14 @@ Every message and string field is redacted where the record is made, and the ser
 - Never search, Ask or plan-request text in production: log its length (`query_len`). Dev builds may add the text
   (the server keeps text keys only from `reason: "dev"` uploads).
 - Never tokens, keys, push / Live Activity tokens, JWTs, emails, the device id or the support code. Keys naming one
-  (`sensitive_keys`, also as a word of the key: `apns_token`, `userEmail`) are dropped; keys about a length
-  (`*_len`, `*_count`, …) are kept. Free text (messages, exception messages, stack lines) has URL query strings,
+  (`sensitive_keys`, also as a word of the key: `apns_token`, `userEmail`) are dropped, and in production the
+  `text_keys` too; keys about a length (`*_len`, `*_count`, …) are kept. A message is cut to 2,000 characters, a
+  string field to 500. Free text (messages, exception messages, stack lines) has URL query strings,
   bearer tokens, JWTs, emails, UUIDs, long hex and `key=value` secrets masked.
 - `has_*` keys (`flag_prefixes`) are true / false flags (`has_push_token`): kept only when the value is a boolean,
   whatever the rest of the name looks like.
-- URLs and paths only as templates (ids → `{id}`), no host, query string or fragment.
+- URLs and paths only as templates (ids → `{id}`), no host, query string or fragment. API calls log the path
+  relative to the API root (`events/{id}/bundle/`; outside it the full path, `/api/app-status/`).
 - Coordinates rounded to 0.01° (2 decimals), or distances only.
 - Exception messages: the first line, ≤ 280 characters, never user text.
 
@@ -103,7 +105,7 @@ Every message and string field is redacted where the record is made, and the ser
 |-------|--------------------|----------|
 | Local build (Xcode Debug, Android `debug`) | `debug` and above | never |
 | Dev build (Dev configuration → TestFlight; Android dev → Play internal testing) | `debug` and above | everything, continuously (`reason: "dev"`), under one debug code per install |
-| Production | errors (`error`, `fault`) on disk; the last 50 records at `debug`+ in memory as breadcrumbs | each record at `warning`+ with its breadcrumbs (`reason: "error"`, §4) |
+| Production | errors (`error`, `fault`) on disk and in the system log; the last 50 records at `debug`+ in memory as breadcrumbs (every captured record gets its `seq`) | each record at `warning`+ with its breadcrumbs (`reason: "error"`, §4) |
 | Production in debug mode (10 minutes) | `debug` and above | everything from the moment it was turned on (`reason: "debug_mode"`) |
 
 Dev and local builds may log typed text (`query`); production never. Screenshot mode logs locally only: no uploads,
@@ -111,10 +113,11 @@ no `X-Diag-Session`, no perf counts.
 
 ### Request ids
 
-Every API call, and each retry of it, sends a new random `X-Request-Id` (hex) and logs it as `req_id` in
+Every API call, and each retry of it, sends a new random `X-Request-Id` (32 lower-case hex) and logs it as `req_id` in
 `net.request.started` (trace) / `net.request.finished` (debug: method, path template, status, ms, bytes, `cache`
 `304`/`etag`/`none`, attempt) / `net.request.failed` (warning: `error` = `timeout`/`offline`/`tls`/`dns`/`cancelled`/
-`decode`/`other`); a 401 re-attest logs `net.request.retry`. Every line logged while the call runs carries the same
+`decode`/`other`; `debug` when cancelled and `notice` when offline, so a venue without signal starts no error
+upload); a 401 re-attest logs `net.request.retry`. Every line logged while the call runs carries the same
 `req_id`. The server takes an id of 8–64 characters of `A-Z a-z 0-9 . _ : -` (else it makes a 16-hex one), uses it for
 its own lines and the request log, and returns it in the response's `X-Request-Id`, so app and server lines join on
 `req_id`. While a debug session uploads (dev builds, debug mode) every call also sends **`X-Diag-Session: D-XXXXX`**;
@@ -149,10 +152,20 @@ Body (gzip JSON):
   uploaded (a stored cursor), ≤ 500 entries per request, every ~10 s in debug mode and every ~30 s or 200 records in
   dev builds, and when the app goes to the background.
 - `reason` **`error`** (production outside debug mode): every record at `warning`+ (not the `logging` category, not a
-  crumb) is sent with up to 50 records before it, each marked `crumb: true`; no `session`, `anon_id` required. A burst
-  within a short debounce becomes one upload. At most **20 error uploads per hour** per install (counted on the
-  device across restarts, and per `anon_id` on the server). The server takes at most 51 entries in an error upload
-  (one trigger + 50 crumbs) and needs at least one non-crumb record at `warning`+.
+  crumb) is sent with up to 50 records before it, each marked `crumb: true`; no `session`, `anon_id` required. The
+  server takes at most **51 entries** in an error upload (one trigger + 50 crumbs; `413` otherwise) and needs at
+  least one non-crumb record at `warning`+. A burst within a short debounce is sent as **uploads of at most 51
+  entries**, oldest first, one after the other: each error with the crumbs before it (the oldest cut past 50), and
+  the next errors in the same upload while they fit whole, so every upload ends with an error. At most **20 error
+  uploads per hour** per install, and **each request counts as one** (counted on the device across restarts, and
+  per `anon_id` on the server): a busy burst can spend several. The hour is a sliding one (the send times of the
+  last 60 minutes), and an upload is spent when it is sent. The debounce is **2 s**, and at most 300 lines wait
+  (the newest kept). What the hour can't take is dropped with `logging.dropped` (`reason: "rate"`, `count` = the
+  lines left). A `400` / `413` drops that one upload with `logging.upload.failed` (`error: "rejected"`, warning in the
+  `logging` category, so it starts no upload itself); the rest of the burst still goes. A `429` / `503` sets a
+  not-before time from `Retry-After` and ends the burst (what comes before then is dropped like the hour's
+  overflow); a failed upload (no answer, another status) ends the burst too and is not retried: the error stays on
+  disk in "Recent logs", and the budget keeps a crash loop small. An accepted upload logs `logging.breadcrumbs`.
 - Every request: ≤ 256 KB as sent and ≤ 2 MB decompressed (`413`), per-IP caps, a debug session ≤ 20,000 entries per
   10 minutes, and the storage cap: all answered `429` + `Retry-After`, which the apps honour. A `413` means the batch is
   too large. A CI key gets the normal answer and nothing is stored.
@@ -237,8 +250,8 @@ Finding a user's problem: a production error has no debug code; search by `--sou
   private storage, excluded from backup; when the current file is full it becomes the previous one and the older half
   is dropped (`logging.ring.trimmed`). `seq` continues across launches (read from the last stored record). Every
   kept record also goes to the system log (`os.Logger` / logcat) under the category.
-- **Viewer** (Options → About & support): "Logs" in dev builds and local builds, "Recent logs" in production (what the
-  ring buffer kept, plus whatever a debug session captured); not in screenshot mode. Filters: errors only, level,
+- **Viewer** (Options → About & support): "Logs" in dev builds and local builds, "Recent logs" in production, debug
+  mode included (what the ring buffer kept, plus whatever a debug session captured); not in screenshot mode. Filters: errors only, level,
   category, text; newest first; tap a line for its fields. Share exports the filtered lines as a `.jsonl` file
   (`logging.export`).
 
@@ -246,7 +259,8 @@ Finding a user's problem: a production error has no debug code; search by `--sou
 
 - **Signposts / trace sections** (iOS `OSSignposter`, Android `android.os.Trace`) with one name each, also logged as
   `perf.signpost` (`name`, `ms`): `launch`, `bundle_fetch` (request → decoded), `bundle_apply`, `bundle_save`,
-  `search_index`, `planner` (the planner run), `map_first_render`. The record's `perf.hang` names the one running.
+  `search_index`, `planner` (the planner run), `map_first_render`; Android also times `bundle_decode` (the JSON decode
+  inside `bundle_fetch`). The record's `perf.hang` names the one running.
 - **Hang watchdog** (dev and local builds only): a background thread pings the main thread every 50 ms and logs
   `perf.hang` (warning: `ms`, `signpost`) for a stall over 100 ms.
 - **Perf counts** go with the anonymous usage batch (`POST events/<id>/usage/`) as metric names whose detail is a
@@ -260,9 +274,9 @@ Finding a user's problem: a production error has no debug code; search by `--sou
 | `perf_launch_warm` | back to the foreground → interactive | as cold |
 | `perf_bundle_fetch` | `GET bundle/` answered 200 (request start → decoded) | `<250ms` `<500ms` `<1s` `<2s` `<5s` `>=5s` |
 | `perf_bundle_304` | `GET bundle/` answered 304 | as fetch |
-| `perf_api_error` | an API call failed (diagnostics uploads excluded) | `4xx` `5xx` `timeout` `offline` |
+| `perf_api_error` | an API call failed (diagnostics uploads and the first 401, which re-attests and retries, excluded) | `4xx` `5xx` `timeout` `offline` |
 | `perf_push_refresh_delay` | `content_updated` push received → new bundle applied | `<5s` `<10s` `<15s` `<30s` `<60s` `>=60s` |
-| `perf_live_start_fail` | the Live Activity / Live Update didn't start | `disabled` `denied` `limit` `error` |
+| `perf_live_start_fail` | the Live Activity / Live Update didn't start | `disabled` `denied` (Android: notifications not allowed) `limit` (iOS: ActivityKit's limit) `error` |
 | `perf_planner_ms` | one planner run | `<100ms` `<250ms` `<500ms` `<1s` `<2s` `>=2s` |
 | `perf_map_first_render` | Map tab opened → first pins drawn | `<250ms` `<500ms` `<1s` `<2s` `<4s` `>=4s` |
 

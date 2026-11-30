@@ -55,7 +55,7 @@ hours); a nearby event without an end lasts until the end of its first day. Sear
     ("0.6 mi"; 9.96 → "10 mi"); whole miles above ("12 mi").
   - metric: metres under 1 km, nearest 10 m, at least 10 ("350 m"); km with one decimal under 10 ("1.2 km"); whole
     km above.
-  - The locale's decimal separator. Spoken forms for accessibility: "500 feet", "1 mile", "0.6 miles", "350 meters",
+  - The locale's decimal separator, and its grouping for whole numbers ("1,200 km", "1.200 km" in German). Spoken forms for accessibility: "500 feet", "1 mile", "0.6 miles", "350 meters",
     "1.2 kilometers".
 - **Distance**: haversine, R = 6,371,000 m. Under **20 m** the text is "Here" and there is no arrow.
 - **Arrow**: rotation = bearing (user → target, initial great-circle bearing, true north) − device heading (true
@@ -77,7 +77,8 @@ hours); a nearby event without an end lasts until the end of its first day. Sear
 - **Route on the map** (selected pin, with permission, within 8 km): the platform's walking route (never starts
   navigation; the Directions button opens the maps app for that) → the route line and "12 min walk · 0.6 mi". No
   route, offline, an error, or a route longer than **2.5 ×** the straight line (paths inside festival grounds aren't
-  mapped) → a dashed straight line and "about 8 min walk".
+  mapped) → a dashed straight line and "about 8 min walk". A route of length 0, without a time or with fewer than 2
+  points counts as no route; the straight line counts as at least 1 m.
 - **Cache**: one route per place, reused while the user is within **50 m** of where it was computed; failures aren't
   cached.
 - **A place's detail** shows a small non-interactive walking map (route or dashed line, the user, the place's pin,
@@ -108,12 +109,14 @@ hours); a nearby event without an end lasts until the end of its first day. Sear
 - **Badge** on the Updates tab: updates with a send time after the tab was last seen; every dated update when it was
   never seen; an update without a send time never counts. While the tab is visible, seen = max(now, newest send time)
   (a server clock ahead of the device doesn't leave updates unread). Stored per event.
-- **Banner**: the newest unread update (by send time, then id) sent less than **24 h** ago shows as a dismissible card
+- **Banner**: the newest unread update (by send time, then id) sent less than **24 h** ago (exactly 24 h is over) shows as a dismissible card
   above every other tab; dismissing stores its id per event.
 - **Urgent** announcements (API-011, `priority: urgent`; unknown priority = normal) are highlighted in the Updates
   list, the banner and the search detail (error colours, "Urgent", a warning icon). The newest urgent one sent within
-  **12 h** and not dismissed stays prominent beyond the badge (where, differs per app: see each app's glance doc);
-  dismissals are stored per event by id. The Lock Screen side is in [live-follow](live-follow.md).
+  **12 h** and not dismissed (a send time less than **5 min** in the future, clock skew, still counts) takes the
+  banner's place above every tab except Updates, in the error colours with its whole text (title 2 lines, body 4), and
+  is Home's urgent card where Home's layout has one (swiped away with Undo). Dismissing either hides both; dismissals
+  are stored per event by id, and the announcement stays in Updates. The Lock Screen side is in [live-follow](live-follow.md).
 
 ## 6. Hearts in the UI
 

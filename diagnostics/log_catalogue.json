@@ -1,6 +1,6 @@
 {
  "version": 2,
- "about": "The one logging contract for attnd-web, attnd-ios and attnd-android (API-013, record format v2). Edit this file, then run scripts/logging/gen.py (and scripts/logging/sync_apps.py) — never the generated files. docs/shared/logging.md explains it.",
+ "about": "The one logging contract for attnd-web, attnd-ios and attnd-android (API-013, record format v2). Edit this file, then run scripts/logging/gen.py --ios ../Attnd-iOS --android ../Attnd-Android — never the generated files. docs/shared/logging.md explains it.",
  "levels": {
   "trace": 0,
   "debug": 1,
@@ -938,7 +938,7 @@
     "to"
    ],
    "fields_doc": "`to` (`production`/`dev`)",
-   "when": "iOS TestFlight/Xcode installs: Options → Test server chose another server for the next launch",
+   "when": "Dev and local builds (TestFlight / Xcode, Play internal testing / debug): Options → Test server chose another server for the next launch",
    "sources": [
     "ios",
     "android"
@@ -1404,7 +1404,7 @@
     "entries"
    ],
    "fields_doc": "**`error`**, `status`, `entries`",
-   "when": "an upload failed (kept for the next try)",
+   "when": "an upload failed or was rejected (session uploads keep their lines for the next try; error uploads drop theirs)",
    "sources": [
     "ios",
     "android"
@@ -1796,7 +1796,7 @@
     "signpost"
    ],
    "fields_doc": "**`ms`**, `signpost` (the interval running, if any)",
-   "when": "Debug/Dev builds (iOS): the main thread didn't answer for > 100 ms",
+   "when": "Debug/Dev builds: the main thread didn't answer for > 100 ms",
    "sources": [
     "ios",
     "android"

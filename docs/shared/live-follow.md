@@ -23,7 +23,8 @@ America/Chicago, gates 10:00 AM): iOS `AttndTests/LiveFollowTests.swift` (`LiveF
 ## 1. The setting
 
 **Follow on Lock Screen** per event in Options, **on by default** (it starts on join). Leaving the event ends it.
-Reminders (§8) have their own rules per app (see the app docs).
+**Reminders** (§8) are their own per-event setting: the user's choice (the assistant's `reminders(on)` and its setting
+card), else the same as Follow on Lock Screen. The organizer's notifications are a separate switch.
 
 ## 2. What it follows
 
@@ -58,8 +59,9 @@ Now and Next are always filled while anything is on (`content`):
 - **Empty hint** while nothing is in My schedule and the day isn't complete: "Tap ♥ on anything and it shows here".
 - **No direction, distance or walk from the user's position**: the apps pass no position (it would freeze between app
   visits). The fields stay decodable for older content.
-- **Running late** ([assistant](assistant.md) §6): while following My schedule and Next is the late item, `leave_by`
-  and `late_state` (`leave_now` / `cant_make_it`) with the walk minutes: "Leave now" / "Running late".
+- **Running late** ([assistant](assistant.md) §6, from My schedule's day view and the user's last position): while
+  following My schedule and Next is the late item, `leave_by` and `late_state` (`leave_now` / `cant_make_it`) with
+  the walk minutes: "Leave now" / "Running late". Both apps.
 - **Organizer settings** (API-027): `buttons` (from `add`, `skip`, `map`; neither app draws `add`), `stale_text`
   (≤ 60 characters; null = "Open Attnd to update"), `urgent` (always true).
 - **Stale** (`staleDate` / `staleAt`): 1 min after the next change (Now ends, Next starts, gates open), else 1 h on.
@@ -100,11 +102,15 @@ geofence.
 ## 8. Reminders
 
 `reminders` (pure; the apps schedule them):
-- One per **schedule item in My schedule** at its own lead (`reminderMinutes`, default **15**, 0 = none) whose time is
+- One per **schedule item in My schedule** (minus the items skipped with **Skip**) at its own lead (`reminderMinutes`, default **15**, 0 = none) whose time is
   still ahead: title "Prairie Lights in 15 min · 8 min walk" (the walk from the last known position when it is ≥ 20 m
   and ≤ 8 km away, [glance](glance.md) §3), body "Main Stage · 7:30 PM" (just the time without a place).
 - One per **timed place** of My schedule: "Taco Row in 15 min · 3 min walk", body "In your schedule · 7:00 PM"; a tap
   opens the place.
 - Ids `attnd.reminder.<event>.<item>` / `attnd.reminder.<event>.p<place>`; soonest first (then item id, place id), at
   most **40**; recomputed whenever My schedule, the content or the setting change; none outside an event.
-- Only with the notification permission.
+- Only while reminders are on (§1) and with the notification permission.
+- **Delivered at its time** when it was waiting for it; one whose time had already passed when it appeared (an item
+  added 10 min before its start with a 15 min lead) is never shown. How exactly the time is kept is per app (iOS
+  schedules a local notification; Android shows it from an inexact alarm, up to 5 min early or, while its entry hasn't
+  started, up to 15 min late).

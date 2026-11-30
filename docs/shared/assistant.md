@@ -236,6 +236,10 @@ The model reads the turn and calls tools; it never writes block JSON. The tool s
   running), recorded, and run after the turn through the dispatcher (Undo, chip confirms; `plan_day` → a proposal);
 - `show(component, ids?, title?)`: a chat screen component, or a block from ids (card, carousel, list, map, timeline,
   now_next, countdown, gallery); unknown or empty → an error to the model.
+- **At most 4 tool calls a turn** (the instructions say so; past it the model is told "no more tool calls" and must
+  answer); two errors stop a tool. **Context overflow** (the model reports the prompt didn't fit): logged
+  (`assistant.error` `kind: context_window`), the turn runs once more with half the fresh budget; a second failure →
+  the router.
 
 **The prompt** (`AssistantModel.toolPrompt`): NOW (event time and zone), EVENT, EVENT INFO (≤ 400 characters,
 fresh context only), MY SCHEDULE (≤ 12 entries not ended + ≤ 6 saved places, or "empty"), SHOWN (≤ 8 remembered
@@ -263,7 +267,7 @@ works.
 
 **How the apps talk to the model differs** (each app's doc): iOS keeps one Foundation Models session per conversation
 with native tool calling; Android has no session or tool calling on ML Kit, so it re-sends the whole prompt each round
-with a JSON tool protocol (`{"tool":…,"args":…}` / `{"answer":…}`, ≤ 4 calls). The answer appears when the turn is
+with a JSON tool protocol (`{"tool":…,"args":…}` / `{"answer":…}`). The answer appears when the turn is
 done (no token streaming in the chat). The older block-JSON reply reader (`AssistantModel.parse` / `resolve` /
 `completeBlocks`) stays tested on both; the chat no longer asks the model for block JSON.
 
@@ -278,16 +282,21 @@ compare's "Use this version" and shared `/p/` links (Use this plan / Merge with 
 - `PlanPreview.of`: items every option removes are crossed out (a replace's item always); items every option moves
   are "Moves to 8:00 PM"; meals the same way; add / replace show each option's added rows as dashed suggested rows
   (≤ 4), a change shows option 1's; each row sits after the current plan's last item of that day starting at or
-  before it (a replace's on its day: after the replaced row). Pill: one option → the diff text, more → "Pick one of N".
+  before it (a replace's on its day: after the replaced row). Pill, for every kind (shared plans included): one option
+  → the diff text, more → "Pick one of N".
 - Diff text (`diffText`): "−2 items, +1 item, 1 moved, −1 lunch break, +1 dinner break, lunch break moved" in that
-  order (U+2212 minus), "No change" when empty.
+  order (items; then meals removed, added, moved, each by kind; "+2 lunch breaks"; U+2212 minus), "No change" when
+  empty.
 - Apply (an option row, the Apply button or a typed reply) dispatches the option as the person's own choice (source
   manual) and makes one Undo history entry; then the Undo card until the next turn. "undo" typed pops it too.
-- **`ProposalReply.parse(text, options)`** while a proposal shows: yes / yeah / yep / yup / sure / ok / okay / do it /
-  do that / apply (it) / go ahead / sounds good / please / yes please / that one / let's do it / perfect / great →
-  option 1; no / nope / nah / cancel / never mind / stop / forget it / no thanks / don't → cancel; "the second (one)",
-  "2nd", "option 3", "number 2", "#2", "the last one", "go with / take / pick / choose / use the first" → that option;
-  an out-of-range number or anything else is not a reply (the text runs as a new turn and the proposal is dropped).
+- **`ProposalReply.parse(text, options)`** while a proposal shows: yes / y / yeah / yep / yup / sure / ok / okay /
+  do it / do that / apply (it) / go ahead / sounds good / please / yes please / that one / this one / let's do it /
+  perfect / great / confirm → option 1; no / n / nope / nah / cancel / never mind / stop / forget it / not now / no
+  thanks / no thank you / don't / not that / leave it / keep it → cancel; "the second (one)", "2nd", "option 3",
+  "option two", "number 2", "#2", "2", "the last one", "go with / take / pick / choose / use the first" → that option;
+  an option that isn't there ("option 5" of 3, "fifth") → "There are only 3 options." ("There's only one
+  suggestion.") in the chat and the proposal stays; anything else is not a reply (the text runs as a new turn and the
+  proposal is dropped). Shared cases: `PlanProposalTests.testReplies` / `PlanProposalTest.replies`.
 - **Swap** (`swap` / `replace` / `change` <x> without with / for): "the next thing" → the next planned item; ≤ 4 of
   its alternatives (the planner's swap list) that haven't started and aren't planned, each a replace option ("Swap X
   for:"). Messages: "Nothing else is in your plan.", "X isn't in your plan.", "There's nothing to swap X for.".
@@ -311,7 +320,7 @@ a `compare` block of both.
 `DayRoutes` (`day_route`, the `plan` and `map` blocks, walking summaries): stops are the day's planned items in order
 whose place has coordinates, consecutive items at one place sharing a numbered stop; legs between stops start as the
 straight-line walking estimate ([`glance.md`](glance.md)) and are upgraded per leg by a real walking route only when
-it is ≤ 2.5 × the straight line; ≤ 25 stops; totals = the sum of the legs ("2.8 mi walking today"). The routing
+it has a time, a line of ≥ 2 points and is ≤ 2.5 × the straight line (the glance's route rule); ≤ 25 stops; totals = the sum of the legs ("2.8 mi walking today"). The routing
 service differs per app (MKDirections per leg on iOS, one Routes API call on Android).
 
 ## 11. Live help
@@ -333,7 +342,8 @@ already permitted; never a new permission prompt). All derived from My schedule 
 - **Organizer changes**: planned items whose fingerprint changed or that were removed.
 - **Recap** (today's planned items all ended, or asked): "You saw N things, added M and walked 1.2 mi."; chip
   "Tomorrow's plan is ready" when a later day is planned, else "Plan tomorrow" while the event continues.
-Chip labels are cut with "…" to fit 60 characters (`ChipText.fit`). Where hints show is each app's.
+Chip labels are cut with "…" to fit 60 characters (`ChipText.fit`). Both apps show running late, the recap, gap
+fillers and skipped chips (each dismissable) at the top of the chat; anywhere else they show is each app's.
 
 ## 12. Why not
 
@@ -350,7 +360,8 @@ planner. Chip "Swap it in" (`plan_edit add`) unless there is no plan or it is pl
 
 ## 13. Sharing and group plans
 
-- **Links** (API-015): `https://attnd.app/p/<EVENT_CODE>/<payload>`, payload = base64url without padding of the
+- **Links** (API-015): `https://attnd.app/p/<EVENT_CODE>/<payload>` (built for the server in use: `dev.attnd.app`
+  on the dev server; attnd.app, www.attnd.app and dev.attnd.app links are read), payload = base64url without padding of the
   compact JSON `{"v":1,"ids":[101,114],"d":"2026-11-14"}` (no spaces; `d` optional), ≤ 1,500 characters (ids dropped
   from the end until it fits), no personal data. Known payload: `{"v":1,"ids":[101,114],"d":"2026-11-14"}` →
   `eyJ2IjoxLCJpZHMiOlsxMDEsMTE0XSwiZCI6IjIwMjYtMTEtMTQifQ`. Decoding is lenient like the server's (padding and the
@@ -376,8 +387,11 @@ planner. Chip "Swap it in" (`plan_edit add`) unless there is no plan or it is pl
   open their detail on the chat's own back stack).
 - The last turn's chips are the **follow-up chips** above the composer. A pending proposal is a card (Apply per option,
   Cancel); after Apply the Undo card.
-- Before anything is asked the chat shows **Your Day** (`my_day`: My schedule's day as a timeline with walks). No
-  description text at the top.
+- Before anything is asked the chat shows **Your Day** (`my_day`: My schedule's day as a timeline with walks), with
+  no follow-up chips and no description text at the top.
+- **The floating button** shows a peek while there is a plan: "Now: X · Place" while a planned item runs, else
+  "Next: Juniper Lane · 11:00 AM · Main Stage" (another day: "Sun 7:00 PM"), else "Your plan is done · <summary>";
+  just the icon without a plan.
 - New lines are followed only while the person is at the bottom; sending always scrolls down.
 - Wide windows: the chat beside the last shown component, large (else Your Day); taller than wide → the chat alone.
 

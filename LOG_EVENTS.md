@@ -2,7 +2,7 @@
 
 <!-- GENERATED from attnd-web diagnostics/log_catalogue.json by scripts/logging/gen.py: do not edit. -->
 
-The one logging contract for attnd-web, attnd-ios and attnd-android (API-013, record format v2). Edit this file, then run scripts/logging/gen.py (and scripts/logging/sync_apps.py) — never the generated files. docs/shared/logging.md explains it.
+The one logging contract for attnd-web, attnd-ios and attnd-android (API-013, record format v2). Edit this file, then run scripts/logging/gen.py --ios ../Attnd-iOS --android ../Attnd-Android — never the generated files. docs/shared/logging.md explains it.
 
 How to log, query and extend it: `docs/shared/logging.md`.
 
@@ -164,7 +164,7 @@ Fields in **bold** are required.
 | `lifecycle.hang` | `lifecycle` | fault | ios/android | **`kind`**, `report_id`, `reason` | the server stored a hang report (iOS MetricKit) from `diagnostics/reports/`; `error` holds the exception type and the top frames |
 | `lifecycle.launch` | `lifecycle` | info | ios/android | **`kind`** (`cold`/`warm`), **`ms`** (to first event UI frame), `restored` (bool: bundle from disk) | the app is usable after a launch / return |
 | `lifecycle.memory_warning` | `lifecycle` | warning | ios/android | `level` (Android trim level) | memory warning / `onTrimMemory` |
-| `lifecycle.server_switch` | `lifecycle` | notice | ios/android | `to` (`production`/`dev`) | iOS TestFlight/Xcode installs: Options → Test server chose another server for the next launch |
+| `lifecycle.server_switch` | `lifecycle` | notice | ios/android | `to` (`production`/`dev`) | Dev and local builds (TestFlight / Xcode, Play internal testing / debug): Options → Test server chose another server for the next launch |
 | `lifecycle.terminate` | `lifecycle` | info | ios/android | — | the system says the app will terminate (when told) |
 | `lifecycle.update_prompt` | `lifecycle` | notice | ios/android | **`update`** (`none`/`available`/`required`), `min_version`, `latest_version` | `/api/app-status/` answered |
 
@@ -208,7 +208,7 @@ Fields in **bold** are required.
 | `logging.report.sent` | `logging` | info | ios/android | **`kind`**, **`count`**, **`status`** | crash/hang reports were uploaded |
 | `logging.ring.trimmed` | `logging` | trace | ios/android | **`bytes`** | the ring buffer was trimmed to ~2 MB |
 | `logging.upload` | `logging` | debug | ios/android | **`entries`**, **`bytes`**, **`status`**, `retry_after_s`, `preroll` (bool) | a log batch was uploaded (never logged into the batch it reports on twice) |
-| `logging.upload.failed` | `logging` | warning | ios/android | **`error`**, `status`, `entries` | an upload failed (kept for the next try) |
+| `logging.upload.failed` | `logging` | warning | ios/android | **`error`**, `status`, `entries` | an upload failed or was rejected (session uploads keep their lines for the next try; error uploads drop theirs) |
 
 ### mail
 
@@ -251,7 +251,7 @@ Fields in **bold** are required.
 | Event | Category | Level | Sources | Fields | When |
 |-------|----------|-------|---------|--------|------|
 | `perf.frame_drops` | `perf` | debug | ios/android | **`screen`**, **`dropped`**, `ms` | janky frames on a screen (when measured) |
-| `perf.hang` | `perf` | warning | ios/android | **`ms`**, `signpost` (the interval running, if any) | Debug/Dev builds (iOS): the main thread didn't answer for > 100 ms |
+| `perf.hang` | `perf` | warning | ios/android | **`ms`**, `signpost` (the interval running, if any) | Debug/Dev builds: the main thread didn't answer for > 100 ms |
 | `perf.metric` | `perf` | debug | ios/android | **`name`** (an API-014 metric, e.g. `perf_bundle_fetch`), **`bucket`** | a value went into the anonymous perf counts |
 | `perf.signpost` | `perf` | debug | ios/android | **`name`** (`launch`/`bundle_fetch`/`bundle_decode`/`bundle_apply`/`bundle_save`/`planner`/`map_first_render`/`search_index`), **`ms`** | an `OSSignposter` interval / Android `Trace` section ended |
 

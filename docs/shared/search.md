@@ -29,9 +29,10 @@ app doc lists where it differs.
 - Full height, its own back stack, a Close button, titled "Search". On open the field is focused with the keyboard
   up, except when a link or notification opened the sheet straight onto an item.
 - **Empty query → no results**; the sheet shows suggestions instead: a **My Schedule** entry once anything is
-  liked (it opens the list below; it is not a query word), then, when the event has a schedule, **Happening now**
-  (query `now`) and **Up next** (query `next`), then one per location category (the bundle's `categories`, else
-  the categories the locations use; the query is the category name).
+  liked (it opens the list below; it is not a query word), then **Happening now** (query `now`) while a schedule
+  item is in progress and **Up next** (query `next`) while one starts within 2 h, then one per location category
+  the locations use (in the bundle's `categories` order, then any others; the query is the category name). A
+  suggestion never leads to an empty list.
 - A query that matches nothing as typed is retried with its **keywords** (stop words such as "when", "is", "the"
   dropped, time words kept: "When is the mariachi?" → "mariachi"). The search itself never drops stop words.
 - No results: the platform's "no results for …" empty state.
@@ -45,7 +46,7 @@ From the current bundle only. Field weights: **3** high, **2** middle, **1** low
 | Schedule item | name | tags; location name (the item's `location_name`, else its location's name, else **"General"**); performer names and genres (`context`) | description; `context.about` and performer bios |
 | Location | name | tags; category; snippet; address | description |
 | Notification (organizer update) | title | | body |
-| Event | name; event code (Android weighs it 2) | address | description |
+| Event | name; event code | address | description |
 
 ## Matching
 
@@ -73,11 +74,19 @@ without a start never match a time word.
 | `tonight` | starts today at 17:00 or later |
 | `tomorrow` | starts tomorrow |
 | weekdays: `saturday`, `sat` (`sun`, `mon`, `tue`/`tues`, `wed`, `thu`/`thur`/`thurs`, `fri`) | starts on that weekday |
-| clock times: `3pm`, `3 pm`, `3:30pm`, `12am`, `15:00`, `3:30`, `noon` | in progress at that time, or starting within 30 min after it, on any of the event's days |
+| clock times: `3pm`, `3 pm`, `3p`, `3 p.m.`, `3:30pm`, `12am`, `15:00`, `3:30`, `noon`, `midnight` | in progress at that time (start ≤ t < end), or starting in `[t, t + 30 min)`, on any of the event's days |
 
-- An hour of 1–12 written with a colon and no am/pm means both halves of the day (`3:30` = 03:30 and 15:30). A
-  bare number (`7`) is not a time; `7 pm` is.
-- Event days: every day from the event's start date to its end date (at most 31), in the event's zone.
+- Day words look at the day an item **starts** on (a set from 23:30 to 00:45 is Saturday's, not Sunday's).
+- Weekday **abbreviations** are time words only when no indexed text (any field of any item) has them as a word,
+  so "sun stage" still finds the Sun Stage. Full weekday names always are.
+- An hour of 1–12 written with a colon and no am/pm means both halves of the day (`3:30` = 03:30 and 15:30,
+  `12:30` = 00:30 and 12:30). A bare number (`7`) is not a time; `7 pm`, `7p` and `7 p.m.` are.
+- **Combining**: time words of one kind are alternatives: `now` / `next` (either), the day words `today`,
+  `tomorrow` and weekdays (any), clock times (any). Every kind present must hold, and `tonight` is a kind of its
+  own: "now next" lists both, "saturday sunday" both days, "saturday 11:30pm" an item starting on Saturday that is
+  on at 11:30 PM.
+- Event days: every day from the event's start date to its end date (at most 31), plus every day a schedule item
+  starts on, in the event's zone.
 - Time words are recognised before punctuation is stripped (so `3:30` stays one time) and edge punctuation is
   ignored (`tonight?`).
 
@@ -85,7 +94,8 @@ without a start never match a time word.
 
 - Score + **8** for an item happening now, + **4** for next (starts within 2 h), **− 1000** for ended (end ≤ now):
   ended items still show, always last.
-- Ties: kind order **schedule item, location, update, event**, then title (normalised), then id.
+- Ties: kind order **schedule item, location, update, event**, then title (normalised: "Éclair" before "Eclipse"),
+  then id (as a number).
 - Each schedule item gets a label: **Now**, **Next** or **Ended** (none for later items).
 
 ## Result rows
@@ -101,7 +111,8 @@ typo the whole word); one line of inline info with absolute times in the event's
 | Event | dates · address | `Nov 14–15 · 100 Main St, Chicago` |
 
 Schedule items and locations carry a like (heart) button. Locations also show their distance badge
-([`glance.md`](glance.md); iOS only so far, see the Android doc).
+([`glance.md`](glance.md)). A schedule item's Now / Next / Ended label is a trailing caption (Now / Next in the
+accent colour, Ended secondary), not part of the line.
 
 ## My Schedule list
 
@@ -114,7 +125,7 @@ same result rows, without highlights. The rules for what is in My schedule are i
 
 - A tapped result pushes its detail on the **sheet's own back stack**: Back returns to the results, and items of
   tabs the organizer hid open too. A location ↔ schedule item link inside a detail pushes further. An update opens
-  the updates list scrolled to it and highlighted (Android: the single update); the event opens the event info.
+  the updates list scrolled to it and highlighted; the event opens the event info.
 - Links, notification taps and Live Activity / Live Update links open the item on **its own tab** (Schedule,
   Places, Map, Updates) when the layout shows that tab (updates scroll to the item and highlight it briefly),
   otherwise the search sheet with the item pushed.
@@ -148,14 +159,27 @@ Same cases on both sides with a fixed `now` and an event in America/Chicago over
 | Mixed ("music tonight") | `testMixed_MusicTonight` | `mixed_musicTonight` |
 | Ranking now > next > later > ended | `testRanking_NowNextLaterEnded` | `ranking_nowThenNextThenLaterThenEnded`, `ranking_endedItemsComeLastEvenWithBetterMatches` |
 | Weights and quality | `testRanking_ExactNameBeforeDescriptionMatch` | `scores_weightsQualityAndBoosts` |
-| Tie-break by kind | `testTieBreak_KindOrderThenTitle` | (covered by the ranking cases) |
+| Tie-break by kind | `testTieBreak_KindOrderThenTitle` | (covered by the ranking cases and `sharedTieBreak…`) |
 | Empty query | `testEmptyQuery_NoResults` | `emptyQuery_noResults` |
 | Item without location ("General") | `testItemWithoutLocation_General` | `itemsWithoutLocation_areSearchableAsGeneral`, `itemsWithoutLocation_showGeneral` |
 | Location without coordinates | `testLocationWithoutCoordinates_IsFound` | `locationsWithoutCoordinates_areSearchable` |
 | Update body match | `testNotificationBodyMatch` | `notifications_matchBody` |
 | Event by code | `testEventByCode` | `event_matchesNameCodeAndShowsDates` |
 | Inline info lines | `testSubtitles` | `detail_scheduleInEventTimeZone` |
-| Performers and genres | `testPerformerNamesAndGenresAreSearched` | (not yet) |
-| Location tags weigh 2 | (not yet) | `locationTags_matchWithWeight2_api010` |
+| Performers and genres | `testPerformerNamesAndGenresAreSearched` | `performerNamesAndGenresAreSearched` |
+| Location tags weigh 2 | `testLocationTagsWeighTwo` | `locationTags_matchWithWeight2_api010` |
 | Keywords of a question | `testKeywordsFromQuestion` | `parse_splitsTimeWordsFromText` |
-| Suggestions | (not yet) | `suggestions_forEmptyQuery` |
+| Suggestions | `testSharedSuggestions` | `suggestions_forEmptyQuery`, `sharedSuggestions` |
+
+The `shared…` cases use **one fixture and the same assertions on both sides** ("Night Fest", Sat Nov 14 10:00 –
+Sun Nov 15 22:00 in America/Chicago, now Sat 1:00 PM): copy a new case to both when you add one.
+
+| Case | iOS | Android |
+|---|---|---|
+| A weekday abbreviation that is a word ("sun stage") | `testSharedWeekdayAbbreviationThatIsAWord` | `sharedWeekdayAbbreviationThatIsAWord` |
+| Day words match the start day; `tonight`; day + clock | `testSharedDayWordsMatchTheStartDay` | `sharedDayWordsMatchTheStartDay` |
+| Time words of one kind are alternatives | `testSharedTimeWordsOfOneKindAreAlternatives` | `sharedTimeWordsOfOneKindAreAlternatives` |
+| `midnight`, `12:30`, `2p`, `2 p.m.`, window end, item days | `testSharedClockTimes` | `sharedClockTimes` |
+| Ties: normalised title, then numeric id | `testSharedTieBreakKindThenNormalisedTitleThenId` | `sharedTieBreakKindThenNormalisedTitleThenId` |
+| Event code weighs 3 | `testSharedEventCodeWeighsLikeTheName` | `sharedEventCodeWeighsLikeTheName` |
+| Suggestions only while something is on; used categories | `testSharedSuggestions` | `sharedSuggestions` |
