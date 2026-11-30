@@ -43,7 +43,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
 - **Always-ask actions** never run on the model's say-so. The call makes a waiting step (as before), then:
   - **Approval in the chat** (MCP elicitation, form mode) when the client declared `elicitation`
     (`form`, or a bare `{}`): the prompt is the confirm page's summary ("… wants Attnd to do this as you") and one
-    boolean `confirm` field (default true). 2026-07-28 clients get an `InputRequiredResult`
+    boolean `confirm` field (default false: only a ticked box runs it, so a client that auto-accepts defaults approves nothing). 2026-07-28 clients get an `InputRequiredResult`
     (`inputRequests.attnd_confirm` + a signed `requestState` naming the step, the grant and the tool, 1 h) and retry
     with the answer; stateless, any dyno. Handshake clients in a stateful session get `elicitation/create` on the
     call's SSE stream and have 45 s (Heroku cuts a silent response at 55 s). **accept** with `confirm` true runs it

@@ -178,8 +178,8 @@ APPROVAL_KEY = 'attnd_confirm'  # the inputRequests key (2026-07-28) for the one
 APPROVAL_SALT = 'mcp.approval'
 APPROVAL_MAX_AGE = 60 * 60  # seconds a signed requestState stays usable
 APPROVAL_SCHEMA = {'type': 'object', 'required': ['confirm'], 'properties': {
-    'confirm': {'type': 'boolean', 'title': 'Yes, do this now', 'default': True,
-                'description': 'Runs as you. Decline to leave it undone.'}}}
+    'confirm': {'type': 'boolean', 'title': 'Yes, do this now', 'default': False,
+                'description': 'Tick to run it as you. Left unticked or declined, nothing changes.'}}}
 DECLINED = 'Not done: declined in chat. Nothing was changed.'
 
 
