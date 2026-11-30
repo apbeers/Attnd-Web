@@ -1,0 +1,9 @@
+{% extends 'console/base.html' %}
+{% block title %}Playbook · Prospects{% endblock %}
+{% block content %}
+{% include 'prospects/_nav.html' %}
+<div class="stack">
+<p class="small muted">The sales playbook, from <span class="mono">docs/ops/go-to-market.md</span> in the deployed code (Claude reads the same text with the <span class="mono">sales_playbook</span> tool).</p>
+<pre class="code-block">{{ text }}</pre>
+</div>
+{% endblock %}

@@ -60,7 +60,8 @@ class SettingsForm(forms.ModelForm):
 
 def _filtered(request):
     qs = Prospect.objects.all()
-    f = {k: request.GET.get(k, '').strip() for k in ('q', 'status', 'min_fit', 'since', 'until', 'contacts', 'sort')}
+    f = {k: request.GET.get(k, '').strip() for k in ('q', 'status', 'min_fit', 'since', 'until', 'contacts', 'sort',
+                                                     'org')}
     if f['q']:
         q = f['q']
         from attnd.search import ids  # F3: full text + typo-tolerant trigram match
@@ -82,6 +83,8 @@ def _filtered(request):
         qs = qs.filter(start_date__lte=until)
     if f['contacts'] == '1':
         qs = qs.filter(contacts__isnull=False).distinct()
+    if f['org']:
+        qs = qs.filter(Q(organization__icontains=f['org']) | Q(organizer__icontains=f['org']))
     return qs.order_by(*SORTS.get(f['sort'], SORTS['fit'])), f
 
 
@@ -155,12 +158,27 @@ def _bulk(request):
     return redirect(back)
 
 
-@agent_action('save_prospect', "Save a prospect's status and notes.", fixed={'action': 'save'},
+@agent_action('save_prospect', "Save a prospect's status, notes and organization (a partner or organizer grouping "
+              'whose events list together).', fixed={'action': 'save'},
               params={'status': P('string', 'pipeline status', nullable=True,
                                   enum=['new', 'reviewing', 'test_event_created', 'contacted', 'interested', 'won',
                                         'lost', 'dismissed']),
-                      'notes': P('string', 'notes (replaces them)', nullable=True)},
+                      'notes': P('string', 'notes (replaces them)', nullable=True),
+                      'organization': P('string', 'partner organization / organizer grouping (e.g. a downtown '
+                                                  'association); empty clears it', nullable=True)},
               title='Saved a prospect', mcp=True)
+@agent_action('set_prospect_follow_up', "Set a prospect's next follow-up date (and a short note), or clear it. "
+              'log_pitch sets it by itself after a sent pitch.', fixed={'action': 'follow_up'},
+              params={'date': P('string', 'YYYY-MM-DD; empty or null clears the follow-up', nullable=True),
+                      'note': P('string', 'what to follow up on (≤ 200 characters)', nullable=True)},
+              title='Set a follow-up', mcp=True)
+@agent_action('hand_over_test_event', "Hand a prospect's testing-only event to its organizer: invites the email as "
+              'the owner (the event becomes theirs when they sign up or sign in with it; at once for an existing '
+              'account), clears testing-only, keeps it unpaid with the free phone limit, marks the prospect Claimed. '
+              'Attnd emails nobody: send them the sign-up link yourself.', confirm=True,
+              summary=S.hand_over_test_event, fixed={'action': 'handover'},
+              params={'email': P('string', "the organizer's email (the new owner)")},
+              title='Handed over a test event', mcp=True)
 @agent_action('create_test_event', 'Import one prospect as a testing-only event (AI import).', confirm=True,
               summary=S.create_test_event, fixed={'action': 'create_test_event'}, title='Started a test event import', mcp=True)
 @agent_action('toggle_prospect_contact_dnc', 'Mark a prospect contact do-not-contact (value "on"), or contactable '
@@ -182,12 +200,33 @@ def prospect_detail(request, pk):
                 prospect.status = status
                 ProspectActivity.objects.create(prospect=prospect, user=request.user,
                                                 text=f'Status: {prospect.get_status_display()}')
-            notes = request.POST.get('notes', '')[:10000]
+            notes = request.POST.get('notes', prospect.notes)[:10000]
             if notes != prospect.notes:
                 prospect.notes = notes
                 ProspectActivity.objects.create(prospect=prospect, user=request.user, text='Notes edited')
+            organization = request.POST.get('organization', prospect.organization).strip()[:256]
+            if organization != prospect.organization:
+                prospect.organization = organization
+                ProspectActivity.objects.create(prospect=prospect, user=request.user,
+                                                text=f'Organization: {organization or "none"}'[:512])
             prospect.save()
             messages.success(request, 'Saved.')
+        elif action == 'follow_up':
+            from prospects import followups
+            raw = (request.POST.get('date') or '').strip()
+            day = parse_date(raw) if raw else None
+            if raw and day is None:
+                messages.error(request, 'The follow-up date must be YYYY-MM-DD.')
+            else:
+                followups.set_follow_up(prospect, day, request.POST.get('note', ''), request.user)
+                messages.success(request, f'Follow up on {day:%b %-d, %Y}.' if day else 'Follow-up cleared.')
+        elif action == 'handover':
+            from prospects import handover
+            try:
+                _, text = handover.hand_over(prospect, request.POST.get('email', ''), request.user)
+                messages.success(request, text)
+            except handover.CannotHandOver as exc:
+                messages.error(request, str(exc))
         elif action == 'create_test_event':
             try:
                 job = testing.create_test_event(prospect, request.user, ProspectSettings.load().timezone)
@@ -203,6 +242,8 @@ def prospect_detail(request, pk):
             ProspectActivity.objects.create(
                 prospect=prospect, user=request.user,
                 text=f'{contact} marked {"do not contact" if contact.do_not_contact else "contactable"}')
+            from prospects import followups
+            followups.after_do_not_contact(prospect, request.user)
         elif action == 'delete_contact':
             contact = get_object_or_404(ProspectContact, pk=request.POST.get('contact'), prospect=prospect)
             ProspectActivity.objects.create(prospect=prospect, user=request.user, text=f'Contact removed: {contact}')
@@ -218,7 +259,7 @@ def prospect_detail(request, pk):
 
 @agent_action('draft_prospect_pitch', 'Draft an outreach email to a prospect\'s organizer offering the free test event '
               'Attnd made (with its join QR code). Only a draft: nothing is sent. CAN-SPAM: it names the sender, says '
-              'it is promotional, has an opt-out line and a mailing-address placeholder to fill in. Refused for '
+              'it is promotional and has an opt-out line (the mailing address once LEGAL_ADDRESS is set). Refused for '
               'do-not-contact contacts and for prospects without a test event.',
               params={'contact': P('integer', 'the contact id (default: the first contact with an email who isn\'t '
                                               'do-not-contact)', nullable=True),
@@ -237,8 +278,8 @@ def pitch(request, pk):
         return JsonResponse({'error': str(exc) or 'Not a contact id.'}, status=400)
     return JsonResponse({'draft': {'id': draft.pk, 'to': draft.to, 'subject': draft.subject, 'body': draft.body,
                                    **links, 'sent': False,
-                                   'note': 'Draft only: copy it into your own email, replace the mailing-address '
-                                           'placeholder, and send it yourself.'}})
+                                   'note': 'Draft only: send it yourself from your own email, then log it with '
+                                           'log_pitch (status sent).'}})
 
 
 @agent_action('mark_email_do_not_contact', 'Mark every prospect contact with this email address do not contact (e.g. '
@@ -258,7 +299,8 @@ def dnc_email(request):
 
 
 @agent_action('log_pitch', 'Log what happened to a pitch draft: sent (by hand), replied, declined or bounced, with '
-              'the date (default now).',
+              'the date (default now). Sent sets the next follow-up (+4 days, +10 after a second); replied, '
+              'declined or bounced clears it.',
               params={'status': P('string', 'the new status', enum=['draft', 'sent', 'replied', 'declined', 'bounced']),
                       'date': P('string', 'YYYY-MM-DD (default today)', nullable=True)},
               json=True, title='Logged a pitch', mcp=True)
@@ -283,8 +325,63 @@ def pitch_status(request, pitch_id):
     if status == PitchDraft.SENT and draft.prospect.status in ('new', 'reviewing', 'test_event_created'):
         draft.prospect.status = 'contacted'
         draft.prospect.save(update_fields=['status'])
+    from prospects import followups
+    followups.after_pitch(draft, request.user)
+    follow = draft.prospect.next_follow_up
     return JsonResponse({'pitch': {'id': draft.pk, 'status': status,
-                                   'date': draft.status_at.date().isoformat() if draft.status_at else None}})
+                                   'date': draft.status_at.date().isoformat() if draft.status_at else None},
+                         'next_follow_up': follow.isoformat() if follow else None})
+
+
+@agent_action('prospect_pipeline', 'The sales funnel (found → test event → pitched → replied → handed over → paid; '
+              'last 30 / 90 days and all time) and the follow-ups due today or overdue.', kind='read')
+@staff_required
+def pipeline(request):
+    from prospects import followups
+    due = list(Prospect.objects.filter(next_follow_up__lte=followups.today())
+               .exclude(status__in=[Prospect.LOST, Prospect.DISMISSED]).select_related('event')
+               .order_by('next_follow_up', 'name')[:100])
+    looked = list(Prospect.objects.filter(last_viewed_at__isnull=False).select_related('event')
+                  .order_by('-last_viewed_at')[:20])
+    return render(request, 'prospects/pipeline.html', {'tab': 'pipeline', 'due': due, 'looked': looked,
+                                                       'today': followups.today()})
+
+
+@agent_action('sales_playbook', 'The sales playbook (docs/ops/go-to-market.md): who we sell to, the offer, the daily '
+              'and weekly loop, the email rules. Read it first for prospecting and sales.', kind='read')
+@staff_required
+def playbook(request):
+    from prospects import playbook as book
+    return render(request, 'prospects/playbook.html', {'tab': 'playbook', 'text': book.text()})
+
+
+@agent_action('draft_event_recap', 'Draft a post-event recap email to an ended event\'s owner / organizer with its '
+              'real numbers (phones joined, interactions, most liked, notifications and reach), a next-year line '
+              '(copy / roll over) and the Studio offer. Only a draft: nothing is sent. Refused before the event ends '
+              'and for do-not-contact addresses.',
+              params={'event_id': P('integer', 'the event id'),
+                      'to': P('string', 'send to this address (default: the owner, or the prospect contact for a '
+                                        'test event)', nullable=True),
+                      'sender_name': P('string', 'the name to sign with (default: yours)', nullable=True)},
+              json=True, title='Drafted a recap', mcp=True)
+@staff_required
+@require_POST
+def recap(request):
+    from events.models import Event
+    from prospects import recap as recaps
+    raw = request.POST.get('event_id') or ''
+    event = Event.objects.for_user(request.user, 'events.view_event').filter(
+        pk=int(raw) if raw.isdigit() else 0).first()
+    if event is None:
+        return JsonResponse({'error': 'No such event, or you can\'t see it.'}, status=404)
+    try:
+        draft, links = recaps.draft(event, request.user, request.POST.get('to', ''),
+                                    request.POST.get('sender_name', ''))
+    except recaps.CannotDraft as exc:
+        return JsonResponse({'error': str(exc)}, status=400)
+    return JsonResponse({'draft': {'id': draft.pk, 'to': draft.to, 'subject': draft.subject, 'body': draft.body,
+                                   'numbers': draft.numbers, **links, 'sent': False,
+                                   'note': 'Draft only: send it yourself from your own email.'}})
 
 
 @agent_action('run_prospect_discovery', 'Start a prospect discovery run now (AI web search; costs up to the daily cap).',

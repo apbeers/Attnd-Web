@@ -2,17 +2,33 @@
 Attnd already made from their website, with its join QR code. Drafts only: nothing here sends mail.
 
 CAN-SPAM (FTC, 16 CFR 316) for a commercial email: accurate sender and subject, a clear statement that it is an
-advertisement, a valid physical postal address of the sender, and a working way to opt out that is honoured. The
-draft names the sender, says it is a promotional message, has an opt-out line and a mailing-address placeholder the
-person must fill in, and states where the address was found. It is never drafted for a contact marked do not
-contact, or when every contact with an email is."""
+advertisement, the sender's postal address, and a working way to opt out that is honoured. The draft names the
+sender, says it is a promotional message, has an opt-out line and states where the address was found. The mailing
+address line is added only when settings.LEGAL_ADDRESS is set (owner, Nov 30, 2026: no address in pitches until the
+LLC has one). It is never drafted for a contact marked do not contact, or when every contact with an email is."""
 
 from django.conf import settings
 from django.urls import reverse
 
 from attnd.links import app_link_origin, join_url
 
-ADDRESS_PLACEHOLDER = '[Your business mailing address: required before sending]'
+
+
+def address_lines():
+    """The sender's mailing address line, only when one is configured (settings.LEGAL_ADDRESS)."""
+    address = (getattr(settings, 'LEGAL_ADDRESS', '') or '').strip()
+    return [address] if address else []
+
+
+def footer(source, why=''):
+    """The promotional marking, where the address was found (or `why` they get it) and the opt-out (every outreach
+    draft ends with it)."""
+    return [
+        '—',
+        'This is a promotional message from Attnd.',
+        why or (f'I found your address at {source}.' if source else 'I found your address on your public website.'),
+        'If you’d rather not hear from us, reply “unsubscribe” and we won’t contact you again.',
+    ]
 
 
 class CannotDraft(Exception):
@@ -79,12 +95,9 @@ def draft(prospect, user, contact_id=None, sender_name=''):
         '',
         sender,
         f'Attnd · {settings.SITE_URL}',
-        ADDRESS_PLACEHOLDER,
+        *address_lines(),
         '',
-        '—',
-        'This is a promotional message from Attnd.',
-        f'I found your address at {source}.' if source else 'I found your address on your public website.',
-        'If you’d rather not hear from us, reply “unsubscribe” and we won’t contact you again.',
+        *footer(source),
     ])
     pitch = PitchDraft.objects.create(prospect=prospect, contact=contact, to=contact.email, subject=subject,
                                       body=body, created_by=user)

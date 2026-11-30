@@ -307,6 +307,15 @@ def create_test_event(ctx):
 
 
 @safe
+def hand_over_test_event(ctx):
+    from prospects.models import Prospect
+    p = Prospect.objects.select_related('event').get(pk=ctx.args['pk'])
+    name = p.event.name if p.event_id else p.name
+    return (f'Hand “{name}” to {ctx.args.get("email")} as its owner: it becomes theirs when they sign up or sign in '
+            'with that email. It stops being a test copy and stays unpaid (free phone limit). Attnd emails nobody.')
+
+
+@safe
 def studio_restore(ctx):
     return (f'Make a copy of website version {ctx.args.get("version")} the draft of {_name(ctx)}'
             ' (the live site stays as it is until you publish).')

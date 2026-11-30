@@ -29,6 +29,7 @@
       <option value="newest"{% if filters.sort == 'newest' %} selected{% endif %}>Newest found</option></select></label>
     <label class="field field--small"><span class="field__label">On or after</span><input type="date" name="since" value="{{ filters.since }}"></label>
     <label class="field field--small"><span class="field__label">Starts by</span><input type="date" name="until" value="{{ filters.until }}"></label>
+    <label class="field field--small"><span class="field__label">Organization</span><input name="org" value="{{ filters.org }}" placeholder="Partner or organizer"></label>
     <label class="field field--check"><input type="checkbox" name="contacts" value="1"{% if filters.contacts == '1' %} checked{% endif %}> Has contacts</label>
   </div>
   <div class="cluster"><button class="button button--primary">Filter</button><a class="button button--ghost" href="{% url 'prospects:list' %}">Clear</a></div>

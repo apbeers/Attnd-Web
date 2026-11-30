@@ -154,10 +154,9 @@ testing-only copy to show the organizer the app with their own event, offer the 
 build their website; they always keep the app). Outreach is by a person, CAN-SPAM compliant, do-not-contact honoured.
 Follow-ups:
 - "Refresh details" on one prospect (re-read its pages for new contacts and dates; today only new prospects are read).
-- A way to hand a testing-only event to the organizer once they say yes (transfer ownership, clear `testing_only`,
-  publish to nearby, turn on website watching), and a printable one-pager with the QR for the pitch.
-- Outreach templates (sender identity, physical address, opt-out line) and a log of who was contacted when; a
-  suppression list across prospects so do-not-contact follows the person, not one prospect row.
+- After a handover: list in nearby and turn on website watching when the organizer asks (today it stays unlisted,
+  not watched), and a printable one-pager with the QR for the pitch.
+- Verify the email at sign-up before an owner invitation (or a team invite) hands over an event.
 - More regions: several `ProspectSettings` profiles (Austin, Houston, …) instead of one row.
 - Robots.txt check before reading a prospect's pages (the shared fetch has none today).
 - Check the real cost of a full 40-event run on dev and tune `PROSPECT_DAILY_SPEND_CAP_USD` / per-run caps.

@@ -85,7 +85,11 @@ def approve(claim, staff):
     ClaimRequest.objects.filter(event=event, status=ClaimRequest.PENDING).exclude(pk=claim.pk).update(
         status=ClaimRequest.DECLINED, decided_by=staff, decided_at=timezone.now())
     if claim.prospect_id:
-        Prospect.objects.filter(pk=claim.prospect_id).update(status=Prospect.CLAIMED)
+        now = timezone.now()  # (a claim is a handover too: the funnel counts it)
+        Prospect.objects.filter(pk=claim.prospect_id).update(status=Prospect.CLAIMED, handed_over_at=now,
+                                                              handover_email=claim.email[:254],
+                                                              handover_accepted_at=now, next_follow_up=None,
+                                                              follow_up_note='')
         ProspectActivity.objects.create(prospect_id=claim.prospect_id, user=staff,
                                         text=f'Claimed by {claim.email} ({claim.role}); event handed over.')
     mail.send('claim_approved', [claim.user.email], f'{event.name} is yours on Attnd',

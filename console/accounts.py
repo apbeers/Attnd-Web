@@ -46,6 +46,17 @@ def claim_invites(user):
         return []
     joined = []
     for invite in EventInvite.objects.filter(email__iexact=user.email).select_related('event'):
+        if invite.role == EventInvite.ROLE_OWNER:  # a prospect handover (prospects/handover.py): the event is theirs
+            event = invite.event
+            if event.user_id != user.id:
+                EventMember.objects.filter(event=event, user=user).delete()
+                event.user = user
+                event.save(update_fields=['user'])
+                from prospects.handover import accepted
+                accepted(event, user)
+                joined.append(event)
+            invite.delete()
+            continue
         if invite.event.user_id != user.id:
             EventMember.objects.get_or_create(event=invite.event, user=user, defaults={'role': invite.role})
             joined.append(invite.event)

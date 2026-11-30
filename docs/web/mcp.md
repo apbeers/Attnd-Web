@@ -55,9 +55,13 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `show_billing_queue` (`billing_queue`: pending upgrade / remove-the-limit requests and the latest payments; platform
   admins). No Stripe reads or writes over MCP (Stripe reads wait for the LLC's live account).
   `list_prospects` (staff: each prospect's pk, status, fit, test event, contacts with their do-not-contact flag and no
-  details for those, `can_pitch`; `prospects/summary.py`); `delete_location` / `delete_schedule_item` always ask.
+  details for those, `can_pitch`, organization, next follow-up, test event views, handover; filters `q`, `status`,
+  `organizer`, `due`; `prospects/summary.py`); `delete_location` / `delete_schedule_item` always ask.
 - **Running the business** (`mcp_server/business.py`, read-only, per permission): `whats_new`
-  (since a time: new organizers, upgrade / remove-the-limit requests, joins per event, claims, failed AI jobs),
+  (since a time: new organizers, upgrade / remove-the-limit requests, joins per event, claims, failed AI jobs; for
+  staff with Prospects also `test_events_opened`, `handovers_accepted` and `follow_ups_due`), `sales_playbook`
+  (`docs/ops/go-to-market.md` as deployed, staff), `prospect_follow_ups` (due today or overdue) and
+  `prospect_funnel` (the funnel; card: `show_component` `prospect_funnel`), all in `docs/web/prospects.md`,
   `list_organizers` (accounts + events, unassigned events), `list_support_messages` ("Talk to a person" messages,
   now stored as `agent.SupportMessage` as well as emailed), `list_ai_reviews` (pending change sets with change ids),
   `list_do_not_contact` (the one list to check before any send, or `email` → blocked?), `task_status` (an AI job or
@@ -68,12 +72,17 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `start_website_from_scratch`, `bring_into_studio`, `retry_studio_run`, `run_prospect_discovery`,
   `mark_email_do_not_contact` (every contact with that address), `toggle_prospect_contact_dnc` (`value` on / off) and
   `log_pitch` (a `PitchDraft`'s status draft / sent / replied / declined / bounced with its date; sent moves the
-  prospect to Contacted).
+  prospect to Contacted and sets the next follow-up), `set_prospect_follow_up`, `hand_over_test_event` (always asks)
+  and `draft_event_recap`.
 - **Pitch drafts** (`prospects/pitch.py`, `draft_prospect_pitch` = `prospects:pitch`, also Ask Attnd): an email to a
   prospect's organizer offering its test event with the join link and its public QR (`/join/<code>/qr.svg`), signed
-  by the person, marked promotional, with an opt-out line, where the address was found and a mailing-address
-  placeholder (CAN-SPAM). Stored as `PitchDraft` (shown on the prospect, "not sent") and an activity line; refused for
-  do-not-contact contacts, prospects without a test event or dismissed / lost ones. Attnd never sends it.
+  by the person, marked promotional, with an opt-out line and where the address was found; the postal address only
+  when `LEGAL_ADDRESS` is set. Stored as `PitchDraft` (shown on the prospect, "not sent") and an activity line;
+  refused for do-not-contact contacts, prospects without a test event or dismissed / lost ones. Attnd never sends it.
+  Recaps (`draft_event_recap`) work the same way for ended events.
+- **Instructions** (`service.INSTRUCTIONS`, sent at initialize): for prospecting and sales, read `sales_playbook` first
+  and follow it, draft and ask before every email (the owner sends from his own Gmail), check `list_do_not_contact`
+  before drafting, and record pipeline state (follow-ups, pitch logs, handovers) with the tools.
 - **Prospects** (staff): the pipeline tools are `mcp=True` (status, notes, do-not-contact, test events and claim
   decisions; the last two always ask). Discovery runs and settings aren't offered yet; there is no send tool.
 - Tests: `mcp_server/tests.py` (the OAuth dance, rotation and reuse, the grant's end, metadata, the tool list,
