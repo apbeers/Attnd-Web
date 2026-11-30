@@ -40,7 +40,12 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   scope. One exception: a handshake-era client (≤ 2025-11-25) whose `initialize` declares `elicitation` gets a
   **stateful session with SSE responses** (a second SDK manager, sessions in this process's memory, each tied to the
   grant that opened it) so the server can ask it something mid-call; its later requests carry `Mcp-Session-Id`.
-- **Always-ask actions** never run on the model's say-so. The call makes a waiting step (as before), then:
+- **Always-ask actions** never run on the model's say-so. They are exactly Ask Attnd's always-ask set (registry
+  `confirm=True`, listed and pinned in docs/web/ask-attnd.md → Always ask; the same over MCP and in the chat): public
+  or customer-facing changes, anything reaching an outside person or moving money, access / security, permanent
+  deletes. Everything else (edits, undoable deletes of places, schedule items and scheduled notifications, applying AI
+  suggestions, restoring a version, test events, prospects and contacts, follow-ups) runs at once and returns its
+  result. For an always-ask action the call makes a waiting step (as before), then:
   - **Approval in the chat** (MCP elicitation, form mode) when the client declared `elicitation`
     (`form`, or a bare `{}`): the prompt is the confirm page's summary ("… wants Attnd to do this as you") and one
     boolean `confirm` field (default false: only a ticked box runs it, so a client that auto-accepts defaults approves nothing). 2026-07-28 clients get an `InputRequiredResult`
@@ -73,14 +78,15 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `io.modelcontextprotocol/ui`.
 - **Tools**: editing (`add_location`, `edit_location`, `add_schedule_item`, `edit_schedule_item`
   with performers / prices / links in the item's details, hide / show, `fill_in_details`, `find_music_links`), and
-  `send_notification`, `edit_scheduled_notification`, `publish_changes`, `publish_event`, which always ask, so they come
-  back as the confirmation link (that is the notification draft). Named card tools (`NAMED` in `service.py`):
+  `send_notification`, `edit_scheduled_notification`, `publish_changes`, `publish_event`, which always ask (approval
+  prompt or the confirmation link; that is the notification draft). Named card tools (`NAMED` in `service.py`):
   `show_event_usage` (`event_metrics` + `usage_answer`), `show_event_billing` (`event_billing`) and
   `show_billing_queue` (`billing_queue`: pending upgrade / remove-the-limit requests and the latest payments; platform
   admins). No Stripe reads or writes over MCP (Stripe reads wait for the LLC's live account).
   `list_prospects` (staff: each prospect's pk, status, fit, test event, contacts with their do-not-contact flag and no
   details for those, `can_pitch`, organization, next follow-up, test event views, handover; filters `q`, `status`,
-  `organizer`, `due`; `prospects/summary.py`); `delete_location` / `delete_schedule_item` always ask.
+  `organizer`, `due`; `prospects/summary.py`); `delete_location` / `delete_schedule_item` run at once (Undo brings
+  them back).
 - **Running the business** (`mcp_server/business.py`, read-only, per permission): `whats_new`
   (since a time: new organizers, upgrade / remove-the-limit requests, joins per event, claims, failed AI jobs; for
   staff with Prospects also `test_events_opened`, `handovers_accepted` and `follow_ups_due`), `sales_playbook`
@@ -92,7 +98,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `studio-<n>` build). Writes over MCP (registry `mcp=True`; the always-ask ones return the confirmation link):
   approve / decline upgrade requests, `save_event_overrides` (remove the phone limit), `record_payment`,
   `send_invoice` (new: `platform:send_invoice`, the open invoice or a new one, emailed with its PDF), `send_receipt`,
-  `mark_event_paid`, `assign_event_owner`, apply / discard AI changes, unpublish / archive, `design_website`,
+  `mark_event_paid`, `assign_event_owner`, apply AI changes (direct) / discard them (asks), unpublish / archive, `design_website`,
   `start_website_from_scratch`, `bring_into_studio`, `retry_studio_run`, `run_prospect_discovery`,
   `mark_email_do_not_contact` (every contact with that address), `toggle_prospect_contact_dnc` (`value` on / off) and
   `log_pitch` (a `PitchDraft`'s status draft / sent / replied / declined / bounced with its date; sent moves the
@@ -107,14 +113,16 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   when `LEGAL_ADDRESS` is set. Stored as `PitchDraft` (shown on the prospect, "not sent") and an activity line;
   refused for do-not-contact contacts, prospects without a test event or dismissed / lost ones. Attnd never sends it.
   Recaps (`draft_event_recap`) work the same way for ended events.
-- **Instructions** (`service.INSTRUCTIONS`, sent at initialize): always-ask actions show an approval prompt in the
+- **Instructions** (`service.INSTRUCTIONS`, sent at initialize): changes inside Attnd that Undo takes back run at
+  once; always-ask actions show an approval prompt in the
   chat where the client supports it, else a link the person opens (the assistant can't approve); a gap that needs the
   console is worth telling the owner; for prospecting and sales, read `sales_playbook` first
   and follow it, draft and ask before every email (the owner sends from his own Gmail), check `list_do_not_contact`
   before drafting, and record pipeline state (follow-ups, pitch logs, handovers) with the tools; for an event
   discovery missed: `find_prospect_duplicates` → `create_prospect` → `create_test_event` → `draft_prospect_pitch`.
 - **Prospects** (staff): the pipeline tools are `mcp=True` (status, notes, do-not-contact, test events, claim
-  decisions, prospects and contacts by hand; test events, handovers, claims, contact removal and deletes always ask). Discovery runs and settings aren't offered yet; there is no send tool.
+  decisions, prospects and contacts by hand; test events run at once; handovers, claim approvals, contact removal and
+  prospect deletes always ask). Discovery runs and settings aren't offered yet; there is no send tool.
 - Tests: `mcp_server/tests.py` (the OAuth dance, rotation and reuse, the grant's end, metadata, the tool list,
   confirm page, MCP App, Connected apps, the protocol over ASGI with the SDK, approval in the chat for both protocol
   eras with a direct ASGI driver that reads SSE mid-call).

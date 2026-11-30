@@ -18,8 +18,8 @@ hosts the site.
   importer, versions, publishing) behind registered Ask Attnd actions: **`design_website(instruction)`**
   (`studio:design`: a `StudioRun` in the background → `{"task": studio.views.run_task(run)}`, the chat's live task card;
   always offered to Studio users, `loop.ALWAYS_LOADED`, and the system prompt routes website requests to it),
-  **`publish_website`** / **`unpublish_website`** / **`publish_website_version`** / **`restore_website_version`**
-  (always ask; versions by POST `version`), **`bring_into_studio`** (JSON task), `delete_studio_asset` (POST `asset`),
+  **`publish_website`** / **`unpublish_website`** / **`publish_website_version`** (always ask; versions by POST
+  `version`), **`restore_website_version`** (runs at once: a new draft version, `undo_studio` takes it back), **`bring_into_studio`** (JSON task), `delete_studio_asset` (POST `asset`),
   `delete_studio_form_entry` (POST `entry`), plus the existing code / settings / flyer / undo actions. The console task
   feed lists Studio runs as tasks `studio-<id>` (`_studio_tasks`, `?ids=`); Retry = `studio:run_retry` (JSON task).
   **Components** (`console/components/catalog_website.py`, audience `studio` = `studio.access.has_studio_access`):

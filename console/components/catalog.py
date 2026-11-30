@@ -382,7 +382,7 @@ def location_row(user, event_id=None, location_id=None, event=None, location=Non
         'locked': bool(loc.locked_fields), 'summary': Truncator(loc.snippet or loc.address).chars(90),
         'tags': list(loc.tags or []), 'has_pin': loc.has_coordinates, 'likes': hearts, 'items': items,
         'actions': [{'name': 'toggle_location_hidden', 'label': 'Show' if loc.hidden else 'Hide'},
-                    {'name': 'delete_location', 'style': 'danger'}],
+                    {'name': 'delete_location', 'style': 'danger', 'confirm_text': 'Delete this location?'}],
     }
 
 
@@ -529,7 +529,7 @@ def schedule_item_row(user, event_id=None, item_id=None, event=None, item=None, 
         'day': day, 'time': time, 'tags': list(it.tags or []), 'hidden': it.hidden, 'locked': bool(it.locked_fields),
         'location': it.location.name if it.location_id else '', 'likes': hearts,
         'actions': [{'name': 'toggle_schedule_item_hidden', 'label': 'Show' if it.hidden else 'Hide'},
-                    {'name': 'delete_schedule_item', 'style': 'danger'}],
+                    {'name': 'delete_schedule_item', 'style': 'danger', 'confirm_text': 'Delete this item?'}],
     }
 
 
@@ -613,7 +613,8 @@ def notification_row(user, event_id=None, notification_id=None, event=None, noti
         'delivered': n.delivered_count, 'scheduled': scheduled, 'relative': relative, 'edit': edit,
         'group': 'sent' if n.sent else 'scheduled',
         'actions': [] if n.sent else [{'name': 'send_scheduled_notification', 'style': 'outline'},
-                                      {'name': 'delete_scheduled_notification', 'style': 'danger'}],
+                                      {'name': 'delete_scheduled_notification', 'style': 'danger',
+                                       'confirm_text': f'Delete “{n.title}”? It will not be sent.'}],
     }
 
 

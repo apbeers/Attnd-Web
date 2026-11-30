@@ -38,7 +38,9 @@ organizer contacts their own pages publish, and make testing-only copies of them
   when enabled and `interval_days` have passed since the last run started; off by default; a scheduled run stops
   after 8 minutes so it ends before the next scheduler dyno).
 - **Test events** (`prospects/testing.py`): "Create test event" (detail or bulk) queues the normal AI import
-  (`IngestJob`, `trigger='prospect'`, `testing_only=True`) owned by the staff member who clicked. The event is
+  (`IngestJob`, `trigger='prospect'`, `testing_only=True`) owned by the staff member who clicked. Ask Attnd and MCP
+  run `create_test_event` / `create_test_events` at once (testing-only, a few cents each; the list's bulk button keeps
+  its dialog). The event is
   published, `public=False`, `paid=False` (Demo) and `Event.testing_only=True`: never in `nearby` (`events.apis`),
   never website-watched (`refresh_schedule` off, `watch.due_events` excludes it), never brought into Studio; lookup by
   code / QR and join work. Console badge "Testing only". `testing_only` is not in the API (the contract is unchanged).

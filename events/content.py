@@ -288,6 +288,8 @@ def save_revision(event, summary, user=None):
 
 def restore(revision, user=None):
     """Replace the event's content with a revision's snapshot (itself saving a revision first)."""
+    from console import undo
+    undo.own_step()
     event = revision.event
     data = revision.snapshot
     with transaction.atomic():

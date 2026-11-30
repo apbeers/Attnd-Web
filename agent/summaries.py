@@ -85,6 +85,19 @@ def send_scheduled_notification(ctx):
 
 
 @safe
+def edit_notification(ctx):
+    from events.models import Notification
+    n = Notification.objects.get(pk=ctx.args['notification_id'], event_id=ctx.args['event_id'])
+    count = _audience(n.event, n.is_urgent)
+    changes = [f'{label} “{str(ctx.args[k])[:80]}”' for k, label in (('title', 'title'), ('body', 'text'),
+                                                                      ('send_time', 'send time'))
+               if ctx.args.get(k) not in (None, '')]
+    what = ', '.join(changes) or 'nothing'
+    return (f'Change the scheduled notification “{n.title}” of {_name(ctx)} ({what}). It goes to '
+            f'{_count(count, "attendee")} when it sends.')
+
+
+@safe
 def delete_notification(ctx):
     from events.models import Notification
     n = Notification.objects.get(pk=ctx.args['notification_id'], event_id=ctx.args['event_id'])

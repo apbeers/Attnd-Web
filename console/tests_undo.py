@@ -196,6 +196,44 @@ class CreateDeleteTests(UndoTestCase):
         self.undo(entry)
         self.assertTrue(ScheduledItem.objects.filter(pk=self.item.pk, name='Prairie Lights').exists())
 
+    def test_delete_scheduled_notification_then_undo(self):
+        # (Ask Attnd and MCP delete it without asking: Undo is what makes that safe.)
+        n = Notification.objects.create(event=self.event, title='Gates open late', body='At 11',
+                                        send_time=timezone.now() + timedelta(hours=2))
+        url = reverse('console:notification_action', args=[self.event.pk, n.pk])
+        entry = UndoEntry.objects.get(pk=int(self.client.post(url, {'action': 'delete'}, secure=True)['X-Attnd-Undo']))
+        self.assertFalse(Notification.objects.filter(pk=n.pk).exists())
+        self.assertTrue(self.undo(entry).json()['ok'])
+        back = Notification.objects.get(pk=n.pk)
+        self.assertEqual((back.title, back.sent), ('Gates open late', False))
+
+    def test_restore_version_then_undo_brings_the_content_back(self):
+        from events.content import save_revision
+        save_revision(self.event, 'Before', self.owner)
+        revision = self.event.revisions.latest('pk')
+        self.item.delete()
+        extra = ScheduledItem.objects.create(event=self.event, name='Late set', start_time=self.event.start_time)
+        response = self.client.post(reverse('console:history', args=[self.event.pk]), {'revision': revision.pk},
+                                    secure=True)
+        entry = UndoEntry.objects.get(pk=int(response['X-Attnd-Undo']))
+        self.assertTrue(ScheduledItem.objects.filter(event=self.event, name='Prairie Lights').exists())
+        self.assertFalse(ScheduledItem.objects.filter(pk=extra.pk).exists())
+        data = self.undo(entry).json()
+        self.assertTrue(data['ok'], data)
+        self.assertFalse(ScheduledItem.objects.filter(event=self.event, name='Prairie Lights').exists())
+        self.assertTrue(ScheduledItem.objects.filter(pk=extra.pk, name='Late set').exists())
+
+    def test_discard_unpublished_changes_then_undo(self):
+        from events import drafts
+        drafts.publish(self.event, self.owner)
+        self.rename('Hotel draft')
+        response = self.client.post(reverse('console:event_discard_changes', args=[self.event.pk]), secure=True)
+        entry = UndoEntry.objects.get(pk=int(response['X-Attnd-Undo']))
+        self.assertEqual(Location.objects.get(pk=self.stage.pk).name, 'The Nobleman Hotel')
+        data = self.undo(entry).json()
+        self.assertTrue(data['ok'], data)
+        self.assertEqual(Location.objects.get(pk=self.stage.pk).name, 'Hotel draft')
+
     def test_deleted_since_refuses(self):
         entry = self.rename('Hotel I')
         Location.objects.filter(pk=self.stage.pk).delete()

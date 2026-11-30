@@ -179,8 +179,8 @@ class ProposalTests(HarnessCase):
         self.assertEqual(again.status_code, 409)
 
     def test_always_ask_actions_and_other_events_are_refused(self):
-        changes = [{'tool': 'delete_location', 'label': 'x', 'arguments_json': json.dumps(
-            self.args('delete_location', event_id=self.event.pk, location_id=self.stage.pk))}]
+        changes = [{'tool': 'archive_event', 'label': 'x', 'arguments_json': json.dumps(
+            self.args('archive_event', event_id=self.event.pk))}]
         run, provider = self.run_with([[('propose_changes', {'event_id': self.event.pk, 'title': 'Clean up',
                                                              'changes': changes})],
                                        [('finish', {'summary': 'ok', 'suggest': None})]])

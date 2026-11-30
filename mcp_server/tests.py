@@ -230,10 +230,20 @@ class ServiceTests(McpTestCase):
         self.assertTrue(out['is_error'])
         self.assertTrue(Event.objects.filter(pk=self.event.pk).exists())
 
-    def test_an_always_ask_action_waits_for_the_browser(self):
+    def test_a_test_event_import_runs_directly(self):
+        # Owner, Nov 30, 2026: testing-only AI imports (a few cents) don't ask.
         from prospects.models import Prospect
+        from scrape.models import IngestJob
         prospect = Prospect.objects.create(name='Art Walk', urls=['https://art.example/'])
-        out = service.call(self.principal, 'create_test_event', {'prospect_id': prospect.pk, 'pk': prospect.pk})
+        with mock.patch('scrape.jobs._start_background'), self.captureOnCommitCallbacks(execute=True):
+            out = service.call(self.principal, 'create_test_event', {'prospect_id': prospect.pk, 'pk': prospect.pk})
+        self.assertFalse(out['is_error'], out['text'])
+        self.assertNotEqual((out['structured'] or {}).get('status'), 'waiting_for_confirmation')
+        self.assertFalse(AgentStep.objects.filter(confirm_state=AgentStep.CONFIRM_PENDING).exists())
+        self.assertTrue(IngestJob.objects.filter(testing_only=True).exists())
+
+    def test_an_always_ask_action_waits_for_the_browser(self):
+        out = service.call(self.principal, 'archive_event', {'event_id': self.event.pk})
         self.assertFalse(out['is_error'], out['text'])
         self.assertEqual(out['structured']['status'], 'waiting_for_confirmation')
         step = AgentStep.objects.get(confirm_state=AgentStep.CONFIRM_PENDING)
@@ -456,13 +466,17 @@ class McpToolsRoundThreeTests(McpTestCase):
         self.assertNotIn('email', dee)
         self.assertNotIn('dee@river.example', out['text'])
 
-    def test_deleting_a_schedule_item_waits_for_a_confirmation(self):
+    def test_deleting_a_schedule_item_runs_directly_and_undo_brings_it_back(self):
+        # Owner, Nov 30, 2026: Undo restores it, so MCP doesn't ask.
+        from console.models import UndoEntry
         from events.models import ScheduledItem
         item = ScheduledItem.objects.create(event=self.event, name='Test item', start_time=self.event.start_time)
         out = service.call(self.principal, 'delete_schedule_item', {'event_id': self.event.pk, 'item_id': item.pk})
         self.assertFalse(out['is_error'], out['text'])
-        self.assertEqual(out['structured']['status'], 'waiting_for_confirmation')
-        self.assertTrue(ScheduledItem.objects.filter(pk=item.pk).exists())
+        self.assertNotEqual((out['structured'] or {}).get('status'), 'waiting_for_confirmation')
+        self.assertFalse(ScheduledItem.objects.filter(pk=item.pk).exists())
+        step = AgentStep.objects.get(tool='delete_schedule_item')
+        self.assertTrue(UndoEntry.objects.filter(pk=step.undo_id).exists())
 
 
 class McpBusinessToolsTests(McpTestCase):
@@ -620,7 +634,13 @@ class ApprovalInChatTests(McpTestCase):
 
     def setUp(self):
         super().setUp()
+        from agent import registry
         from events.models import ScheduledItem
+        # delete_schedule_item stands in for any always-ask action (one row to check, an Undo entry to find); in
+        # real life it runs directly (Undo brings it back: agent.tests test_the_always_ask_set).
+        patcher = mock.patch.object(registry.registry()['writes']['delete_schedule_item'], 'confirm', True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
         self.token = self.connect()['access_token']
         self.principal = grants.principal(self.token)
         self.item = ScheduledItem.objects.create(event=self.event, name='Test item', start_time=self.event.start_time)

@@ -22,10 +22,14 @@ Every console view is either registered here (with ``@agent_action`` on the view
   current values like a browser does (True = the same URL, or a URL name with the same kwargs); ``json``: send
   ``Accept: application/json`` (the inline-JSON endpoints).
 * ``confirm=True``: always ask. The run pauses and the person sees ``summary(ctx)`` with Confirm / Cancel; nothing
-  runs until they click. Required for every button with ``data-confirm`` and for anything that reaches people
-  outside the team or can't be undone (tests check the ``data-confirm`` ones).
+  runs until they click (over MCP: the approval prompt in the chat, else the confirmation link). Only for what is
+  public or customer-facing, reaches someone outside Attnd or moves money, is security-sensitive, or can't be undone
+  (a permanent delete). The exact set is pinned in ``agent.tests.RegistryTests.test_the_always_ask_set``.
+* ``page_confirm=True``: the console's own button asks the person who clicks it (``data-confirm``), but Ask Attnd and
+  MCP run it directly: it stays inside Attnd and Undo / History (or a new draft version) takes it back. Every
+  ``data-confirm`` button's action is ``confirm`` or ``page_confirm`` (``test_every_data_confirm_button_…``).
 * ``mcp=True``: also offered to MCP clients (Claude through mcp_server/). Off by default: every tool an outside
-  assistant can run is chosen on purpose. Always-ask tools still wait for a Confirm in the browser.
+  assistant can run is chosen on purpose. Always-ask tools still wait for the person's approval.
 * ``audience``: who sees the tool / page: ``all`` (default for console and Studio-plan pages, the views' own checks
   still apply), ``studio`` (Studio access), ``staff`` (diagnostics, prospects, Studio reports), ``superuser``.
 """
@@ -118,6 +122,7 @@ class Action:
     description: str
     kind: str = 'write'
     confirm: bool = False
+    page_confirm: bool = False  # the page's button asks (data-confirm); the agent and MCP don't (undoable, internal)
     summary: object = None  # callable(ctx) -> str, the confirm card's text
     form: object = None  # a Django form class
     prefix: str = ''
@@ -153,6 +158,8 @@ def agent_action(name, description, kind='write', confirm=False, summary=None, *
         raise ValueError('kind must be read or write')
     if kind == 'read' and confirm:
         raise ValueError('reads never need a confirmation')
+    if confirm and options.get('page_confirm'):
+        raise ValueError('confirm already asks everywhere; page_confirm is for actions the agent runs directly')
     spec = Action(name=name, description=description, kind=kind, confirm=confirm, summary=summary, **options)
 
     def decorator(view):

@@ -88,7 +88,7 @@ def _filtered(request):
     return qs.order_by(*SORTS.get(f['sort'], SORTS['fit'])), f
 
 
-@agent_action('create_test_events', 'Import selected prospects as testing-only events (AI import).', confirm=True,
+@agent_action('create_test_events', 'Import selected prospects as testing-only events (AI import).', page_confirm=True,
               summary=S.create_test_events, fixed={'action': 'create_test_events'},
               params={'ids': P('array', 'prospect ids', items={'type': 'integer'})}, title='Started test event imports', mcp=True)
 @agent_action('dismiss_prospect', 'Dismiss prospects (status Dismissed): not a fit, gone, or not interested. They '
@@ -183,7 +183,7 @@ def _bulk(request):
               summary=S.hand_over_test_event, fixed={'action': 'handover'},
               params={'email': P('string', "the organizer's email (the new owner)")},
               title='Handed over a test event', mcp=True)
-@agent_action('create_test_event', 'Import one prospect as a testing-only event (AI import).', confirm=True,
+@agent_action('create_test_event', 'Import one prospect as a testing-only event (AI import).',
               summary=S.create_test_event, fixed={'action': 'create_test_event'}, title='Started a test event import', mcp=True)
 @agent_action('toggle_prospect_contact_dnc', 'Mark a prospect contact do-not-contact (value "on"), or contactable '
               'again ("off"); without a value it flips.', fixed={'action': 'dnc'},

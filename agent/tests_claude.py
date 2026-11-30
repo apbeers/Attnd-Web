@@ -221,6 +221,7 @@ class ClaudeProviderTests(AgentTestCase):
         self.assertNotIn('strict', client.requests[1]['tools'][0])
 
     def test_pause_and_resume_keeps_the_claude_conversation(self):
+        self.always_ask('delete_location')
         args = {k: None for k in registry.tool_schema(registry.registry()['writes']['delete_location'])['properties']}
         args.update(event_id=self.event.pk, location_id=self.booth.pk)
         run, client = self.run_claude([message(tool_use('delete_location', args))])
