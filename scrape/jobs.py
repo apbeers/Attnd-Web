@@ -2,15 +2,18 @@
 Running AI import / refresh jobs.
 
 Jobs are rows in IngestJob. They are picked up either by
-  * a background thread in the web dyno (INGEST_RUN_INLINE, the default — no extra dyno needed), or
+  * runner threads in the web dyno (INGEST_RUN_INLINE, the default — no extra dyno needed), at most ``MAX_RUNNING``
+    at once per process: the rest wait as queued and the runners take them in turn, so a batch of 21 imports never
+    asks the connection pool for 21 connections at once (Nov 30, 2026), or
   * ``python manage.py process_ingest_jobs`` running as a Heroku worker dyno.
-``python manage.py run_scheduled_tasks`` (Heroku Scheduler, every 10 minutes) re-queues jobs that were
-interrupted by a dyno restart and starts scheduled refreshes.
+``python manage.py run_scheduled_tasks`` (Heroku Scheduler, every 10 minutes) recovers jobs whose worker is gone
+(``recover_stale``) and starts scheduled refreshes; ``check()`` does the same when someone looks at their jobs.
 """
 
+import collections
 import logging
 import threading
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -25,7 +28,11 @@ from scrape.service import scrape_event
 logger = logging.getLogger(__name__)
 
 TRIAL_USERNAME = 'trialuser'
+# A running job with no sign of life (no new step, no heartbeat) for this long has lost its worker.
 STALE_AFTER = timedelta(minutes=15)
+# AI jobs running at once in one process (each needs a database connection between its long AI calls).
+MAX_RUNNING = 3
+CHECK_EVERY = timedelta(seconds=60)  # check(): the sweep at most once a minute per process
 
 
 def trial_user():
@@ -40,22 +47,98 @@ def trial_user():
 # Queueing
 # ---------------------------------------------------------------------------
 
+_lock = threading.Lock()
+_pending = collections.deque()  # job ids enqueued in this process, waiting for a free runner
+_current = set()  # job ids a runner of this process is running now
+_local = threading.local()
+_state = {'active': 0, 'one_off': False, 'checked': None, 'seq': 0}
+
+
+class one_off:
+    """A one-off dyno (the scheduler): its runners take only the jobs it enqueued itself, never the web dyno's queue
+    (the dyno exits after a few minutes)."""
+
+    def __enter__(self):
+        _state['one_off'] = True
+        return self
+
+    def __exit__(self, *exc):
+        _state['one_off'] = False
+
+
 def enqueue(job):
-    """Start the job after the current transaction commits."""
+    """Start the job after the current transaction commits (it waits as queued while MAX_RUNNING others run)."""
     if getattr(settings, 'INGEST_RUN_INLINE', True):
         transaction.on_commit(lambda: _start_background(job.pk))
     return job
 
 
 def _start_background(job_id):
-    threading.Thread(target=_thread_main, args=(job_id,), daemon=True, name=f'ingest-{job_id}').start()
+    with _lock:
+        _pending.append(job_id)
+    kick()
 
 
-def _thread_main(job_id):
-    close_old_connections()
+def kick(orphans=False):
+    """Start runner threads up to MAX_RUNNING for this process's waiting jobs (and, with `orphans`, one for queued
+    jobs nobody runs, e.g. after a restart). Returns how many started."""
+    started = 0
+    with _lock:
+        want = len(_pending) + (1 if orphans and not _state['one_off'] else 0)
+        while _state['active'] < MAX_RUNNING and started < want:
+            _state['active'] += 1
+            _state['seq'] += 1
+            started += 1
+            threading.Thread(target=_thread_main, daemon=True, name=f'ingest-{_state["seq"]}').start()
+    return started
+
+
+def _next_local():
+    with _lock:
+        return _pending.popleft() if _pending else None
+
+
+def _thread_main():
+    """One runner: this process's waiting jobs first, then (web dyno) queued jobs nobody runs, until none is left.
+    The connection goes back to the pool between steps and after every job."""
+    _local.background = True
     try:
-        run_job(job_id)
+        while True:
+            close_old_connections()
+            job_id, claimed = _next_local(), False
+            if job_id is None and not _state['one_off']:
+                try:
+                    job = claim_next()
+                except Exception:
+                    logger.exception('Could not take the next queued AI job')
+                    job = None
+                job_id, claimed = (job.pk if job else None), job is not None
+            if job_id is None:
+                with _lock:
+                    if _pending:
+                        continue
+                    _state['active'] -= 1
+                    return
+            with _lock:
+                _current.add(job_id)
+            try:
+                run_job(job_id, already_claimed=claimed)
+            except Exception:
+                # The job stays queued / running; recover_stale() or check() picks it up again.
+                logger.exception('AI job %s could not run', job_id)
+            finally:
+                with _lock:
+                    _current.discard(job_id)
+                connection.close()
     finally:
+        _local.background = False
+        connection.close()
+
+
+def _release_connection():
+    """In a runner thread: give the connection back to the pool between steps (the AI calls in between take
+    minutes and need none)."""
+    if getattr(_local, 'background', False) and not connection.in_atomic_block:
         connection.close()
 
 
@@ -85,21 +168,116 @@ def claim_next():
         return job
 
 
+def last_activity(job):
+    """When the job last showed it was alive: started, a step started, or a step's heartbeat."""
+    seen = [job.started_at or job.created_at]
+    for step in job.steps or []:
+        for key in ('at', 'beat'):
+            try:
+                seen.append(datetime.fromisoformat(step[key]))
+            except (KeyError, TypeError, ValueError):
+                continue  # Not logged: an older step without the key
+    return max(s for s in seen if s)
+
+
+def is_stale(job, now=None):
+    """Running, not in a runner of this process, and no sign of life for STALE_AFTER: its worker is gone."""
+    if job.status != IngestJob.RUNNING:
+        return False
+    with _lock:
+        if job.pk in _current:
+            return False
+    return last_activity(job) < (now or timezone.now()) - STALE_AFTER
+
+
+def _recover(job):
+    """A stale job: queued again once (runs here), failed the second time."""
+    if job.result.get('retried', False):
+        _fail(job, 'The job was interrupted twice (its worker stopped). Start it again with Try again '
+                   '(restart_import).', force=True)
+        return 'failed'
+    job.status = IngestJob.QUEUED
+    job.result = {**job.result, 'retried': True}
+    job.save(update_fields=['status', 'result'])
+    enqueue(job)
+    return 'requeued'
+
+
 def recover_stale():
-    """Re-queue jobs left 'running' by a restarted dyno (once), fail them the second time."""
-    cutoff = timezone.now() - STALE_AFTER
+    """Jobs whose worker is gone. A running job with no sign of life for STALE_AFTER is queued again once and failed
+    the second time; queued jobs nobody took for STALE_AFTER, while no job shows signs of life, start here (at most
+    MAX_RUNNING). Returns how many were recovered."""
+    now = timezone.now()
     count = 0
-    for job in IngestJob.objects.filter(status=IngestJob.RUNNING, started_at__lt=cutoff):
-        retried = job.result.get('retried', False)
-        if retried:
-            _fail(job, 'The job was interrupted. Please try again.')
-        else:
-            job.status = IngestJob.QUEUED
-            job.result = {**job.result, 'retried': True}
-            job.save(update_fields=['status', 'result'])
-            enqueue(job)
-        count += 1
+    running = list(IngestJob.objects.filter(status=IngestJob.RUNNING))
+    for job in running:
+        if is_stale(job, now):
+            _recover(job)
+            count += 1
+    if not any(not is_stale(j, now) for j in running):
+        waiting = list(IngestJob.objects.filter(status=IngestJob.QUEUED, created_at__lt=now - STALE_AFTER)
+                       .order_by('created_at').values_list('pk', flat=True)[:MAX_RUNNING])
+        for pk in waiting:
+            if getattr(settings, 'INGEST_RUN_INLINE', True):
+                transaction.on_commit(lambda pk=pk: _start_background(pk))
+            count += 1
     return count
+
+
+def check(job=None):
+    """When someone looks at jobs (the task tray, a job page, task_status): a stale job is recovered now instead of
+    at the next scheduler run, and queued jobs nobody runs get a runner in this process. The sweep runs at most once
+    a minute per process; the job looked at is always checked. Returns the job, fresh."""
+    if job is not None and is_stale(job):
+        _recover(job)
+        job.refresh_from_db()
+    if not getattr(settings, 'INGEST_RUN_INLINE', True) or _state['one_off']:
+        return job
+    now = timezone.now()
+    if _state['checked'] and now - _state['checked'] < CHECK_EVERY:
+        return job
+    _state['checked'] = now
+    recover_stale()
+    if IngestJob.objects.filter(status=IngestJob.QUEUED).exists():
+        transaction.on_commit(lambda: kick(orphans=True))
+    return job
+
+
+def restart(job, user, **changes):
+    """Stop a job if it is still queued or running (its old run is abandoned: nothing it finds is saved) and start a
+    copy, optionally with other inputs (`urls`, `text`, `instructions`, `result`). The prospect it was importing
+    follows the new job. Returns the new job."""
+    if job.status in (IngestJob.QUEUED, IngestJob.RUNNING):
+        _fail(job, f'Stopped by {user.get_username() if user else "Attnd"} and started again.', force=True)
+    keep = {k: v for k, v in (job.result or {}).items() if k in ('fallback_text', 'replaces_event_id')}
+    again = IngestJob.objects.create(
+        kind=job.kind, trigger=job.trigger if job.trigger != IngestJob.TRIGGER_WATCH else IngestJob.TRIGGER_CONSOLE,
+        event=job.event, created_by=job.created_by or user,
+        urls=changes.get('urls', job.urls), text=changes.get('text', job.text),
+        instructions=changes.get('instructions', job.instructions), timezone=job.timezone,
+        studio_import=job.studio_import, testing_only=job.testing_only, result=changes.get('result', keep))
+    from prospects.models import Prospect
+    Prospect.objects.filter(ingest_job=job).update(ingest_job=again, updated_at=timezone.now())
+    enqueue(again)
+    return again
+
+
+def stop(job, user, reason=''):
+    """Mark a queued / running job failed by hand (a stuck "Importing…"); its old run, if any, is abandoned.
+    Returns False when it had already finished."""
+    if job.status not in (IngestJob.QUEUED, IngestJob.RUNNING):
+        return False
+    _fail(job, reason or f'Stopped by {user.get_username() if user else "Attnd"}.', force=True)
+    return True
+
+
+class Abandoned(Exception):
+    """The job was stopped or restarted while this run was busy: nothing it found is saved."""
+
+
+def _still_ours(job):
+    if not IngestJob.objects.filter(pk=job.pk, status=IngestJob.RUNNING, started_at=job.started_at).exists():
+        raise Abandoned()
 
 
 # ---------------------------------------------------------------------------
@@ -117,7 +295,10 @@ class Steps:
     def _save(self):
         running = next((s['text'] for s in reversed(self.job.steps) if s['state'] == 'running'), '')
         self.job.progress = running[:256]
+        if self.job.steps:
+            self.job.steps[-1]['beat'] = timezone.now().isoformat()  # last_activity(): the worker is alive
         IngestJob.objects.filter(pk=self.job.pk).update(steps=self.job.steps, progress=self.job.progress)
+        _release_connection()
 
     def _close(self, state='done'):
         for step in self.job.steps:
@@ -159,7 +340,11 @@ def _progress(job, text, done=None):
     Steps(job)(text, done)
 
 
-def _fail(job, message):
+def _fail(job, message, force=False):
+    """Fail the job; a job someone already stopped or restarted (no longer queued / running) is left as it is."""
+    if not force and job.pk and not IngestJob.objects.filter(
+            pk=job.pk, status__in=(IngestJob.QUEUED, IngestJob.RUNNING)).exists():
+        return
     Steps(job).failed()
     job.status = IngestJob.FAILED
     job.error = message[:2000]
@@ -211,6 +396,8 @@ def _run_job(job):
             _run_details(job)
         else:  # e.g. an old 'tickets' draft job (ticketing is parked on git branch parked/tickets)
             raise ValueError('This kind of job is no longer supported.')
+    except Abandoned:
+        logger.warning('Ingest job %s was stopped while it ran: its result is dropped', job.pk)
     except ValueError as exc:
         logger.warning('Ingest job %s failed: %s', job.pk, exc)
         _fail(job, str(exc))
@@ -232,10 +419,24 @@ def _plural(n, word):
 
 def _run_create(job):
     steps = Steps(job)
-    data = scrape_event(
-        urls=job.urls, text=job.text, attachments=_attachments(job), instructions=job.instructions,
-        google_api_key=getattr(settings, 'GOOGLE_PLACES_API_KEY', ''), progress=steps,
-    )
+    key = getattr(settings, 'GOOGLE_PLACES_API_KEY', '')
+    fallback = (job.result or {}).get('fallback_text') or ''
+    used_fallback = False
+    try:
+        data = scrape_event(urls=job.urls, text=job.text, attachments=_attachments(job),
+                            instructions=job.instructions, google_api_key=key, progress=steps)
+    except ValueError as exc:
+        # A prospect's website that refuses the crawler (or shows no event): import from what Attnd knows about the
+        # prospect instead (prospects.testing.facts). An AI outage is not retried this way.
+        if not fallback or str(exc).startswith("The AI couldn't read"):
+            raise
+        logger.warning('Ingest job %s: the website gave nothing (%s); importing from the prospect\'s details', job.pk, exc)
+        steps('Couldn’t read the website: using the prospect’s details instead…',
+              done='Couldn’t read the website: used the prospect’s details instead')
+        data = scrape_event(text='\n\n'.join(filter(None, [job.text, fallback])), instructions=job.instructions,
+                            google_api_key=key, progress=steps)
+        used_fallback = True
+    _still_ours(job)  # stopped or restarted meanwhile: don't create a second event
     n_loc, n_items = len(data.get('locations') or []), len(data.get('schedule') or [])
     steps(f'Saving {_plural(n_loc, "location")} and {_plural(n_items, "schedule item")}…',
           done=f'Found {_plural(n_loc, "location")} and {_plural(n_items, "schedule item")}')
@@ -256,6 +457,12 @@ def _run_create(job):
         Event.objects.filter(pk=event.pk).update(testing_only=True, public=False, paid=False,
                                                  refresh_schedule=Event.REFRESH_OFF)
         event.refresh_from_db()
+    if job.trigger == IngestJob.TRIGGER_PROSPECT:
+        # The prospect's dates are the next edition: a website still showing last year's never leaves it in the past.
+        from prospects.testing import align_job_dates
+        moved = align_job_dates(job, event)
+        if moved:
+            notes.append(moved)
     from scrape import watch
     watch.sync_pages(event, discovered=data.get('source_pages', []))
     steps('Picking colours for the event…', done='Picked colours for the event')
@@ -274,6 +481,8 @@ def _run_create(job):
         'location_count': event.location_set.count(),
         'item_count': event.scheduleditem_set.count(),
         'notes': ' '.join(filter(None, [data.get('notes', '')] + notes)),
+        **({'source': 'prospect_details'} if used_fallback else {}),
+        **{k: v for k, v in (job.result or {}).items() if k == 'replaces_event_id'},
     }
     job.save()
     if job.created_by_id and job.trigger == IngestJob.TRIGGER_CONSOLE and not job.testing_only:

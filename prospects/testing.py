@@ -1,7 +1,16 @@
 """Testing-only events made from prospects (staff): the existing AI import (scrape.jobs, an IngestJob) reads the
 prospect's pages and creates the event, owned by the staff member who asked, published but unlisted
 (Event.testing_only: never in nearby search, never website-watched, never brought into Studio, a Demo event).
-Nobody else is invited or emailed: the prospect's organizer only hears about Attnd from a person."""
+Nobody else is invited or emailed: the prospect's organizer only hears about Attnd from a person.
+
+Sources (Nov 30, 2026): the prospect's website by default, or another URL (`source_url`), pasted text
+(`source_text`), or the prospect's own fields (`from_prospect_fields`: name, dates, city, venue, organizer, summary,
+notes, website). When the website can't be read (a site that refuses the crawler), the import falls back to the
+prospect's fields by itself (`facts`, kept on the job as `result.fallback_text`). The prospect's start / end date are
+the next edition: the AI is told so, and the new event and its schedule are moved to them afterwards
+(`align_dates`), so a website still showing last year never leaves the test event in the past."""
+
+from datetime import datetime, timedelta
 
 from django.db import transaction
 
@@ -11,6 +20,9 @@ from scrape.models import IngestJob
 
 INSTRUCTIONS = ('This is an internal test copy for Attnd staff. Import the event as it is published; '
                 'do not add contact details of people.')
+FACTS_NOTE = ('"About this event (Attnd\'s records)" comes from Attnd staff\'s sales records of public pages: use it '
+              'for facts about the event only (name, dates, place, what happens); never copy sales remarks.')
+MAX_TEXT = 50000
 
 
 class CannotCreate(ValueError):
@@ -22,32 +34,216 @@ def active_job(prospect):
     return job if job and job.status in (IngestJob.QUEUED, IngestJob.RUNNING) else None
 
 
-def create_test_event(prospect, user, timezone_name='America/Chicago'):
-    """Queue the AI import for one prospect. Returns the IngestJob; raises CannotCreate with the reason."""
+def _day(d):
+    return f'{d:%A, %B} {d.day}, {d.year}'
+
+
+def instructions(prospect):
+    """The import's instructions: the standard ones plus, with the prospect's dates, the next edition's dates."""
+    parts = [INSTRUCTIONS, FACTS_NOTE]
+    if prospect.start_date:
+        span = _day(prospect.start_date) + (f' to {_day(prospect.end_date)}' if prospect.end_date and
+                                            prospect.end_date != prospect.start_date else '')
+        parts.append(f'The next edition of this event is {span} (Attnd\'s records). Import that edition with these '
+                     'dates. If the sources show an earlier (or another year\'s) edition, move the event and every '
+                     'schedule item to the next edition\'s dates, keeping their times of day.')
+    return '\n'.join(parts)
+
+
+def facts(prospect):
+    """The prospect's own fields as a short text the import can read when there is no website to read."""
+    dates = ''
+    if prospect.start_date:
+        dates = _day(prospect.start_date) + (f' to {_day(prospect.end_date)}' if prospect.end_date and
+                                             prospect.end_date != prospect.start_date else '')
+    rows = [('Name', prospect.name), ('Organizer', prospect.organizer), ('Dates (next edition)', dates),
+            ('City', prospect.city), ('Venue or area', prospect.venue), ('Website', prospect.primary_url or ''),
+            ('Summary', prospect.summary), ('What it offers', ', '.join(prospect.fit_reasons or [])),
+            ('Staff notes', prospect.notes)]
+    lines = [f'{label}: {str(value).strip()}' for label, value in rows if str(value or '').strip()]
+    return 'About this event (Attnd\'s records)\n' + '\n'.join(lines)
+
+
+def _enough_facts(prospect):
+    return bool(prospect.start_date or prospect.city or prospect.venue or prospect.summary.strip()
+                or prospect.notes.strip())
+
+
+def inputs(prospect, source_url='', source_text='', from_prospect_fields=False):
+    """(urls, text, result) for a prospect's import. Raises CannotCreate when there is nothing to read."""
+    source_url = (source_url or '').strip()
+    if source_url and not source_url.startswith(('http://', 'https://')):
+        raise CannotCreate('source_url must start with http:// or https://.')
+    text = (source_text or '').strip()[:MAX_TEXT]
+    if from_prospect_fields:
+        urls = []
+    elif source_url:
+        urls = [source_url]
+    else:
+        urls = [u for u in prospect.urls if isinstance(u, str) and u.startswith(('http://', 'https://'))][:3]
+    use_facts = from_prospect_fields or (not urls and not text)
+    if use_facts and not text and not _enough_facts(prospect):
+        raise CannotCreate(f'{prospect.name} has no website and too few details (dates, city, venue, summary or '
+                           'notes) to import from. Add some with edit_prospect, or pass source_text.')
+    if use_facts:
+        text = '\n\n'.join(filter(None, [text, facts(prospect)]))
+    result = {} if use_facts else {'fallback_text': facts(prospect)}
+    return urls, text, result
+
+
+def _describe(urls, text, result):
+    from_facts = 'fallback_text' not in result
+    pasted = bool(text) and not text.startswith("About this event (Attnd's records)")
+    parts = [', '.join(urls) if urls else '', 'pasted text' if pasted else '',
+             "the prospect's details" if from_facts else '']
+    return 'from ' + ' and '.join(p for p in parts if p)
+
+
+def create_test_event(prospect, user, timezone_name='America/Chicago', *, source_url='', source_text='',
+                      from_prospect_fields=False, replace=False):
+    """Queue the AI import for one prospect. Returns the IngestJob; raises CannotCreate with the reason.
+    `replace`: import again for a prospect that has a test event (the new event takes over its join code when done,
+    the old one is archived); refused once handed over."""
+    replaces = None
     if prospect.event_id:
-        raise CannotCreate(f'{prospect.name} already has a test event.')
+        if not replace:
+            raise CannotCreate(f'{prospect.name} already has a test event (pass replace to import it again).')
+        if prospect.handed_over_at or prospect.status in (Prospect.CLAIMED, Prospect.WON) \
+                or not prospect.event.testing_only:
+            raise CannotCreate(f'{prospect.name}\'s test event was handed over: it is the organizer\'s now.')
+        replaces = prospect.event_id
     if active_job(prospect):
-        raise CannotCreate(f'{prospect.name} is already being imported.')
-    urls = [u for u in prospect.urls if isinstance(u, str) and u.startswith(('http://', 'https://'))][:3]
-    if not urls:
-        raise CannotCreate(f'{prospect.name} has no web address to import from.')
+        raise CannotCreate(f'{prospect.name} is already being imported (restart_import starts it again).')
+    urls, text, result = inputs(prospect, source_url, source_text, from_prospect_fields)
+    if replaces:
+        result['replaces_event_id'] = replaces
     with transaction.atomic():
         job = IngestJob.objects.create(kind=IngestJob.KIND_CREATE, trigger=IngestJob.TRIGGER_PROSPECT,
-                                       created_by=user, urls=urls, timezone=timezone_name, instructions=INSTRUCTIONS,
-                                       testing_only=True, studio_import=False)
+                                       created_by=user, urls=urls, text=text, timezone=timezone_name,
+                                       instructions=instructions(prospect), testing_only=True, studio_import=False,
+                                       result=result)
         prospect.ingest_job = job
         prospect.save(update_fields=['ingest_job', 'updated_at'])
-        ProspectActivity.objects.create(prospect=prospect, user=user, text='Test event import started')
+        ProspectActivity.objects.create(
+            prospect=prospect, user=user,
+            text=f'Test event import started {_describe(urls, text, result)}'
+                 + (' (replaces the current test event)' if replaces else ''))
         jobs.enqueue(job)
     return job
 
 
+def restart(job, user, *, source_url='', source_text='', from_prospect_fields=False):
+    """restart_import for a prospect's import: the same prospect, new sources when given (else the job's own)."""
+    prospect = Prospect.objects.filter(ingest_job=job).first()
+    if prospect is None or not (source_url or source_text or from_prospect_fields):
+        return jobs.restart(job, user)
+    urls, text, result = inputs(prospect, source_url, source_text, from_prospect_fields)
+    if 'replaces_event_id' in (job.result or {}):
+        result['replaces_event_id'] = job.result['replaces_event_id']
+    again = jobs.restart(job, user, urls=urls, text=text, instructions=instructions(prospect), result=result)
+    ProspectActivity.objects.create(prospect=prospect, user=user,
+                                    text=f'Test event import started again {_describe(urls, text, result)}')
+    return again
+
+
+# --- Dates ------------------------------------------------------------------------------------------------------
+
+def _shift(value, tz, days):
+    """The same wall-clock time `days` later in the event's time zone."""
+    if value is None:
+        return None
+    local = value.astimezone(tz).replace(tzinfo=None) + timedelta(days=days)
+    return local.replace(tzinfo=tz)
+
+
+def align_dates(event, start_date):
+    """Move the event and its schedule items so the event starts on `start_date` (the event's time zone, times of
+    day kept). Row by row, so a console request's History and Undo record it. Returns the days moved (0 = none)."""
+    from events.content import batch_changes
+    from scrape.diff import tz_or_utc
+    if not start_date or not event.start_time:
+        return 0
+    tz = tz_or_utc(event.timezone)
+    days = (start_date - event.start_time.astimezone(tz).date()).days
+    if not days:
+        return 0
+    with transaction.atomic(), batch_changes(event):
+        event.start_time = _shift(event.start_time, tz, days)
+        event.end_time = _shift(event.end_time, tz, days)
+        event.save(update_fields=['start_time', 'end_time'])
+        for item in event.scheduleditem_set.all():
+            item.start_time = _shift(item.start_time, tz, days)
+            item.end_time = _shift(item.end_time, tz, days)
+            item.save(update_fields=['start_time', 'end_time'])
+    return days
+
+
+def moved_text(days, start_date):
+    when = 'later' if days > 0 else 'earlier'
+    return (f'Moved the event and its schedule {abs(days)} day{"s" if abs(days) != 1 else ""} {when} to the next '
+            f'edition\'s dates ({_day(start_date)}, from the prospect).')
+
+
+def align_job_dates(job, event):
+    """After a prospect's import: the prospect's start date wins over the edition the website showed."""
+    prospect = Prospect.objects.filter(ingest_job=job).first()
+    if prospect is None or not prospect.start_date:
+        return ''
+    days = align_dates(event, prospect.start_date)
+    return moved_text(days, prospect.start_date) if days else ''
+
+
+def align_test_event(prospect, user):
+    """align_test_event_dates: move an existing test event to the prospect's dates. Returns the message."""
+    event = prospect.event
+    if event is None:
+        raise CannotCreate(f'{prospect.name} has no test event.')
+    if not event.testing_only:
+        raise CannotCreate(f'{prospect.name}\'s event was handed over: change its dates with edit_event.')
+    if not prospect.start_date:
+        raise CannotCreate(f'{prospect.name} has no start date: set it with edit_prospect first.')
+    days = align_dates(event, prospect.start_date)
+    if not days:
+        return f'{event.name} already starts on {_day(prospect.start_date)}.'
+    from events import drafts
+    if drafts.enabled(event) and drafts.published(event) is not None:
+        drafts.publish(event, user)  # a testing-only copy: Attnd's own fix goes straight to the phones
+    ProspectActivity.objects.create(prospect=prospect, user=user, text=moved_text(days, prospect.start_date))
+    return moved_text(days, prospect.start_date)
+
+
+# --- When the import is done ------------------------------------------------------------------------------------
+
+def _take_over(old_id, event):
+    """A re-import replaced the prospect's test event: the new one takes the old join code (links, QR codes and
+    pitch drafts keep working), the old one gets a new code and is archived (not deleted)."""
+    from events.models import Event, generate_event_code
+    old = Event.objects.filter(pk=old_id, testing_only=True).first()
+    if old is None or old.pk == event.pk:
+        return
+    with transaction.atomic():
+        code = old.event_code
+        old.event_code = generate_event_code()
+        old.status = Event.STATUS_ARCHIVED
+        old.save(update_fields=['event_code', 'status'])
+        event.event_code = code
+        event.save(update_fields=['event_code'])
+
+
 def job_finished(job):
     """Called by scrape.jobs when a testing-only import is done: link the event, move the status on."""
+    replaces = (job.result or {}).get('replaces_event_id')
+    if replaces:
+        _take_over(replaces, job.event)
+        job.result = {**job.result, 'event_code': job.event.event_code}
+        IngestJob.objects.filter(pk=job.pk).update(result=job.result)
     for prospect in Prospect.objects.filter(ingest_job=job):
         prospect.event = job.event
         if prospect.status in (Prospect.NEW, Prospect.REVIEWING):
             prospect.status = Prospect.TEST_EVENT
         prospect.save(update_fields=['event', 'status', 'updated_at'])
+        via = ' from the prospect\'s details (the website couldn\'t be read)' \
+            if (job.result or {}).get('source') == 'prospect_details' else ''
         ProspectActivity.objects.create(prospect=prospect, user=job.created_by,
-                                        text=f'Test event created: {job.event.name} ({job.event.event_code})')
+                                        text=f'Test event created{via}: {job.event.name} ({job.event.event_code})'
+                                             + (', replacing the previous one' if replaces else ''))

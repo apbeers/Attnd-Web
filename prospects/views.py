@@ -24,6 +24,7 @@ from console import paging
 
 staff_required = requires('prospects.view_prospect')  # the Staff role (attnd.permissions)
 from prospects import discover, manual, testing
+from scrape import jobs
 from prospects.models import Prospect, ProspectActivity, ProspectContact, ProspectRun, ProspectSettings
 
 SORTS = {'fit': ('-fit_score', 'start_date', 'id'), 'date': ('start_date', '-fit_score', 'id'),
@@ -88,9 +89,16 @@ def _filtered(request):
     return qs.order_by(*SORTS.get(f['sort'], SORTS['fit'])), f
 
 
-@agent_action('create_test_events', 'Import selected prospects as testing-only events (AI import).', page_confirm=True,
+@agent_action('create_test_events', 'Import selected prospects as testing-only events (AI import). Big batches '
+              'queue: a few import at a time, the rest wait (task_status shows each). A website that can\'t be read '
+              'falls back to the prospect\'s own details by itself; the prospect\'s start date is the next edition.',
+              page_confirm=True,
               summary=S.create_test_events, fixed={'action': 'create_test_events'},
-              params={'ids': P('array', 'prospect ids', items={'type': 'integer'})}, title='Started test event imports', mcp=True)
+              params={'ids': P('array', 'prospect ids', items={'type': 'integer'}),
+                      'from_prospect_fields': P('boolean', "true = import from each prospect's own details (name, "
+                                                'dates, city, venue, summary, notes) instead of its website',
+                                                nullable=True)},
+              title='Started test event imports', mcp=True)
 @agent_action('dismiss_prospect', 'Dismiss prospects (status Dismissed): not a fit, gone, or not interested. They '
               'stay in the list (so discovery doesn\'t add them again); delete_prospect is for mistakes only.',
               fixed={'action': 'dismiss'}, params={'ids': P('array', 'prospect ids', items={'type': 'integer'})},
@@ -136,13 +144,14 @@ def _bulk(request):
         started, problems = 0, []
         for prospect in chosen:
             try:
-                testing.create_test_event(prospect, request.user, tz)
+                testing.create_test_event(prospect, request.user, tz,
+                                          from_prospect_fields=bool(request.POST.get('from_prospect_fields')))
                 started += 1
             except testing.CannotCreate as exc:
                 problems.append(str(exc))
         if started:
-            messages.success(request, f'{started} test event import(s) started. They show up in Your events '
-                                      '(Testing only) when done.')
+            messages.success(request, f'{started} test event import(s) started, {jobs.MAX_RUNNING} at a time (the '
+                                      'rest wait their turn). They show up in Your events (Testing only) when done.')
         for p in problems[:5]:
             messages.warning(request, p)
     elif action in ('status', 'dismiss'):
@@ -183,8 +192,24 @@ def _bulk(request):
               summary=S.hand_over_test_event, fixed={'action': 'handover'},
               params={'email': P('string', "the organizer's email (the new owner)")},
               title='Handed over a test event', mcp=True)
-@agent_action('create_test_event', 'Import one prospect as a testing-only event (AI import).',
-              summary=S.create_test_event, fixed={'action': 'create_test_event'}, title='Started a test event import', mcp=True)
+@agent_action('create_test_event', 'Import one prospect as a testing-only event (AI import). Sources: its website '
+              '(default), or source_url, pasted source_text, or from_prospect_fields (its own name, dates, city, venue, '
+              'summary, notes); a website that can\'t be read falls back to its details by itself. The prospect\'s '
+              'start date is the next edition (the event is moved to it). replace = import again for a prospect that '
+              'has a test event (the new one keeps the join code; the old one is archived).',
+              summary=S.create_test_event, fixed={'action': 'create_test_event'},
+              params={'source_url': P('string', 'another page to import from instead of the website', nullable=True),
+                      'source_text': P('string', 'pasted text about the event (schedule, places, dates)',
+                                       nullable=True),
+                      'from_prospect_fields': P('boolean', "true = import from the prospect's own details",
+                                                nullable=True),
+                      'replace': P('boolean', 'true = replace its existing test event (not once handed over)',
+                                   nullable=True)},
+              title='Started a test event import', mcp=True)
+@agent_action('align_test_event_dates', "Move a prospect's test event and its schedule to the prospect's start date "
+              '(the next edition; times of day kept, in the event\'s time zone), e.g. when the import found last '
+              "year's dates. Undo reverses it.", fixed={'action': 'align_dates'},
+              title='Moved a test event to its next dates', mcp=True)
 @agent_action('toggle_prospect_contact_dnc', 'Mark a prospect contact do-not-contact (value "on"), or contactable '
               'again ("off"); without a value it flips.', fixed={'action': 'dnc'},
               params={'contact': P('integer', 'the contact id'),
@@ -235,9 +260,18 @@ def prospect_detail(request, pk):
                 messages.error(request, str(exc))
         elif action == 'create_test_event':
             try:
-                job = testing.create_test_event(prospect, request.user, ProspectSettings.load().timezone)
-                messages.success(request, 'Test event import started.')
+                job = testing.create_test_event(
+                    prospect, request.user, ProspectSettings.load().timezone,
+                    source_url=request.POST.get('source_url', ''), source_text=request.POST.get('source_text', ''),
+                    from_prospect_fields=bool(request.POST.get('from_prospect_fields')),
+                    replace=bool(request.POST.get('replace')))
+                messages.success(request, f'Test event import started (task {job.pk}).')
                 return redirect('console:job', job_id=job.pk)
+            except testing.CannotCreate as exc:
+                messages.error(request, str(exc))
+        elif action == 'align_dates':
+            try:
+                messages.success(request, testing.align_test_event(prospect, request.user))
             except testing.CannotCreate as exc:
                 messages.error(request, str(exc))
         elif action == 'dnc':

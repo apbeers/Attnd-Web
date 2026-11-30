@@ -161,9 +161,11 @@ def task_status(user, task_id):
     except (ValueError, IngestJob.DoesNotExist):
         return {'error': 'No such task.'}
     if job.created_by_id != user.pk and not (job.event_id and Event.objects.for_user(user, 'events.change_event')
-                                             .filter(pk=job.event_id).exists()):
+                                             .filter(pk=job.event_id).exists()) \
+            and not (job.trigger == IngestJob.TRIGGER_PROSPECT and user.has_perm('prospects.view_prospect')):
         return {'error': 'No such task.'}
-    return {'task': task_json(job)}
+    from scrape import jobs
+    return {'task': task_json(jobs.check(job))}  # a job whose worker is gone is recovered on sight
 
 
 def _obj(props=None, required=()):

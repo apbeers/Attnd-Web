@@ -316,7 +316,12 @@ def create_test_events(ctx):
 def create_test_event(ctx):
     from prospects.models import Prospect
     p = Prospect.objects.get(pk=ctx.args['pk'])
-    return f'Import “{p.name}” as a testing-only event (AI import from its website). Nobody is invited or emailed.'
+    a = ctx.args
+    source = ('its own details' if a.get('from_prospect_fields') else a.get('source_url') or
+              ('the pasted text' if a.get('source_text') else 'its website'))
+    again = ', replacing its current test event' if a.get('replace') else ''
+    return (f'Import “{p.name}” as a testing-only event (AI import from {source}{again}). Nobody is invited or '
+            'emailed.')
 
 
 @safe

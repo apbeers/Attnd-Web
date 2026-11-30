@@ -75,7 +75,10 @@ the do-not-contact list are saved as do not contact: never pitch them. Fix detai
 `delete_prospect` only for mistakes and duplicates (the owner confirms). Then the pipeline work below.
 
 **Pipeline work:** pick the best new prospects (`list_prospects`), create their test events
-(`create_test_event`), check them (`show_event_overview`), draft the pitch (`draft_prospect_pitch`), ask the owner to
+(`create_test_event`; a site that blocks the crawler falls back to the prospect's own details, or pass
+`source_url` / `source_text` / `from_prospect_fields`; a stuck or failed import: `restart_import` with the task id from
+`list_prospects`), check them (`show_event_overview`; wrong dates: `align_test_event_dates`, other fixes:
+`edit_event`), draft the pitch (`draft_prospect_pitch`), ask the owner to
 send it from Gmail, then `log_pitch` status sent (sets the next follow-up: +4 days, +10 after a second pitch).
 Replies: `log_pitch` replied / declined / bounced (clears the follow-up); yes → `hand_over_test_event` (owner
 approves in the chat's prompt, or through the confirmation link); not now → `set_prospect_follow_up`; stop → `mark_email_do_not_contact`.

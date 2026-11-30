@@ -21,6 +21,9 @@ TOOL_ONLY = {
                       'calls this tool.',
     'retry_studio_run': "The live task card's Retry for a failed Studio run (agent.js, from the task feed).",
     'retry_background_task': "The live task card's Retry for a failed import (agent.js, from the task feed).",
+    'restart_import': 'Asked for in Ask Attnd or over MCP for a stuck or failed import ("restart the import of '
+                      'X"); the task card\'s Retry covers failed ones, stuck ones recover by themselves.',
+    'stop_import': 'Asked for in Ask Attnd or over MCP for a stuck import; stuck ones also fail by themselves.',
     'set_chat_default': "The top bar's chat switch on every page (base.html), not a card.",
     'undo_last_change': 'The Undo in every toast and next to every chat step (base.html, agent.js), not a card.',
     'undo_change': 'The Undo in every toast and next to every chat step (base.html, agent.js), not a card.',

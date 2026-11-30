@@ -37,7 +37,7 @@ class HandEditsStayTests(TestCase):
         """The chat's change goes through the real view (Ask Attnd's internal request), like a card save."""
         run = AgentRun.objects.create(user=self.owner, goal='Move it to the 21st', event=self.event,
                                       session_key=self.client.session.session_key, host='testserver', secure=True)
-        for name, ids, start in (('update_event_details', {'event_id': self.event.pk}, '2026-11-21T17:00'),
+        for name, ids, start in (('edit_event', {'event_id': self.event.pk}, '2026-11-21T17:00'),
                                  ('edit_schedule_item', {'event_id': self.event.pk, 'item_id': self.item.pk},
                                   '2026-11-21T17:00')):
             action = registry.registry()['writes'][name]
