@@ -457,6 +457,8 @@ LINT_ALLOWED = {
     ('console/views_events.py', 'wrapper'): 'event_view: has_perm on the event right after',
     ('console/views_events.py', 'event_view'): 'event_view: has_perm on the event right after',
     ('console/views_events.py', 'job_detail'): 'created_by or can_edit on the job\'s event right after',
+    ('console/views_events.py', '_job_for'): 'created_by, can_edit on the job\'s event, or prospects.view_prospect '
+                                             'for a prospect import, right after',
     ('console/views_events.py', 'tasks_feed'): 'Q(created_by=user) | Q(event__in=for_user) as a positional Q',
     ('console/views_events.py', 'changeset_detail'): 'can_edit on the review\'s event right after',
     ('console/views_events.py', '_set_owner'): 'the event the team view already checked',

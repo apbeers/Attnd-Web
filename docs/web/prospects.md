@@ -40,7 +40,21 @@ organizer contacts their own pages publish, and make testing-only copies of them
 - **Test events** (`prospects/testing.py`): "Create test event" (detail or bulk) queues the normal AI import
   (`IngestJob`, `trigger='prospect'`, `testing_only=True`) owned by the staff member who clicked. Ask Attnd and MCP
   run `create_test_event` / `create_test_events` at once (testing-only, a few cents each; the list's bulk button keeps
-  its dialog). The event is
+  its dialog). Big batches queue
+  (3 at a time, `docs/web/background-work.md`). **Sources**: the prospect's website (≤ 3 of its `urls`), or
+  `source_url`, pasted `source_text`, or `from_prospect_fields` (its name, organizer, dates, city, venue, website,
+  summary, fit reasons and notes as a short "About this event (Attnd's records)" text; the AI is told to take only
+  event facts from it); a prospect with no website uses its details by itself. **Fallback**: when the website gives
+  nothing (a site refusing the crawler: no content, or no event found), the job reads the prospect's details instead
+  (kept on the job as `result.fallback_text`; the step and the activity say so; an AI outage is not retried this way).
+  **Dates**: the prospect's `start_date` / `end_date` are the next edition: the import's instructions say so, and when
+  the event is created it and every schedule item are moved by whole days so it starts on `start_date` (times of day
+  kept, in the event's time zone; `align_dates`), with a note. `align_test_event_dates` (`prospects:detail`
+  `action=align_dates`) does it for an existing test event (row by row: History / Undo; republished at once).
+  **Again**: `create_test_event` with `replace` imports a prospect that has a test event again (not once handed over /
+  Claimed / Won); when done the new event takes the old join code (links, QR codes, pitch drafts keep working) and
+  the old one gets a new code and is archived. `restart_import` restarts a stuck or failed import, with new sources
+  if given. `list_prospects` shows each prospect's latest import (`import.task_id`, status, error) and dates. The event is
   published, `public=False`, `paid=False` (Demo) and `Event.testing_only=True`: never in `nearby` (`events.apis`),
   never website-watched (`refresh_schedule` off, `watch.due_events` excludes it), never brought into Studio; lookup by
   code / QR and join work. Console badge "Testing only". `testing_only` is not in the API (the contract is unchanged).

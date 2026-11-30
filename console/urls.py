@@ -13,6 +13,7 @@ urlpatterns = [
     path('tasks/', v.tasks_feed, name='tasks'),
     path('log/', views_logs.browser_log, name='log'),  # log.js: the console's script errors and failed fetches
     path('tasks/<uuid:job_id>/retry/', v.task_retry, name='task_retry'),
+    path('tasks/<uuid:job_id>/restart/', v.task_restart, name='task_restart'),
     path('chat-default/', v.chat_default, name='chat_default'),
     path('undo/last/', views_undo.undo_last, name='undo_last'),
     path('assistant/', agent_views.assistant_page, name='assistant'),

@@ -16,7 +16,7 @@ def _iso(dt):
 def rows(user, q='', status='', limit=50, organizer='', due=False):
     if not user.has_perm('prospects.view_prospect'):
         raise PermissionError('Prospects are for staff only.')
-    qs = Prospect.objects.select_related('event').prefetch_related('contacts', 'pitch_drafts').order_by('-fit_score', 'name')
+    qs = Prospect.objects.select_related('event', 'ingest_job').prefetch_related('contacts', 'pitch_drafts').order_by('-fit_score', 'name')
     if status == 'open':
         qs = qs.exclude(status__in=['lost', 'dismissed'])
     elif status in STATUSES:
@@ -44,6 +44,12 @@ def rows(user, q='', status='', limit=50, organizer='', due=False):
         out.append({'pitches': pitches, 'pk': p.pk, 'name': p.name, 'organizer': p.organizer,
                     'organization': p.organization, 'city': p.city, 'status': p.status,
                     'fit': p.fit_score, 'test_event': p.event.event_code if p.event_id else None,
+                    'start_date': p.start_date.isoformat() if p.start_date else None,
+                    'end_date': p.end_date.isoformat() if p.end_date else None,
+                    # The latest test event import (restart_import / stop_import / task_status take its task_id).
+                    'import': {'task_id': str(p.ingest_job.pk), 'status': p.ingest_job.status,
+                               'progress': p.ingest_job.progress, 'error': p.ingest_job.error[:300],
+                               'created_at': _iso(p.ingest_job.created_at)} if p.ingest_job_id else None,
                     'contacts': contacts,
                     'next_follow_up': p.next_follow_up.isoformat() if p.next_follow_up else None,
                     'follow_up_note': p.follow_up_note,

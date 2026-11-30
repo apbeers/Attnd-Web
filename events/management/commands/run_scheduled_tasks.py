@@ -36,9 +36,13 @@ class Command(BaseCommand):
     help = 'Send due notifications, check watched event websites, recover stuck jobs, expire trials.'
 
     def handle(self, *args, **options):
+        import time
+
         from diagnostics import capture
+        self.started = time.monotonic()
         try:
-            self._handle()
+            with jobs.one_off():  # this dyno's AI job threads run only what it queued itself
+                self._handle()
         finally:
             capture.flush()  # this one-off dyno exits soon: write the task runs and records now
 
@@ -117,9 +121,10 @@ class Command(BaseCommand):
         if background.database_queue():
             call_command('run_tasks', once=True, max_seconds=240, stdout=self.stdout)
 
-        # Inline jobs run in daemon threads; give them a moment to finish in this one-off dyno.
+        # Inline jobs run in daemon threads; give them time to finish in this one-off dyno (Heroku stops a scheduler
+        # dyno by the next run, 10 minutes after it started).
         import threading
         import time
-        deadline = time.monotonic() + 240
+        deadline = max(self.started + 510, time.monotonic() + 60)
         while time.monotonic() < deadline and any(t.name.startswith('ingest-') for t in threading.enumerate()):
             time.sleep(2)

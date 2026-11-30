@@ -17,7 +17,8 @@ owns:
   `google.place_website(place_id)` (Place Details, `websiteUri` only), `google.geocode(address)` (Geocoding API). Server
   key `GOOGLE_PLACES_API_KEY`, 8 s timeout, one log line per call, no retries. Users: `scrape.service._geocode` /
   `_places_text_search` (imports, refreshes, paste imports, new locations from website changes), `console.places.search`
-  (the location form's Find), `events.place_images.venue_website`. Play Integrity, FCM and the browser's Maps JS /
+  (the location form's Find), `console.views_events._geocode_event` (an event's new address without new
+  coordinates: `edit_event` and the details form), `events.place_images.venue_website`. Play Integrity, FCM and the browser's Maps JS /
   Geolocation are separate.
 - **Caching per the Maps Platform terms** (Service Specific Terms + Places / Geocoding policies, checked Nov 21, 2026):
   place ids may be kept indefinitely (`Location.google_place_id`, with `google_place_key` = the name + address it was

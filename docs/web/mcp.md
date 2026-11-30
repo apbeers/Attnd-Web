@@ -76,7 +76,9 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   PNGs, every address is absolute (`SITE_URL`), and the event map is a static SVG of OpenStreetMap tiles with the
   pins; the resource's `_meta.ui.csp.resourceDomains` lists the image hosts. The server advertises
   `io.modelcontextprotocol/ui`.
-- **Tools**: editing (`add_location`, `edit_location`, `add_schedule_item`, `edit_schedule_item`
+- **Tools**: editing (`edit_event`: name, description, start / end, time zone, address with the map pin looked up
+  for a new address unless coordinates are given, flyer, colours, assistant details; History / Undo, no confirmation;
+  `add_location`, `edit_location`, `add_schedule_item`, `edit_schedule_item`
   with performers / prices / links in the item's details, hide / show, `fill_in_details`, `find_music_links`), and
   `send_notification`, `edit_scheduled_notification`, `publish_changes`, `publish_event`, which always ask (approval
   prompt or the confirmation link; that is the notification draft). Named card tools (`NAMED` in `service.py`):
@@ -95,7 +97,9 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `list_organizers` (accounts + events, unassigned events), `list_support_messages` ("Talk to a person" messages,
   now stored as `agent.SupportMessage` as well as emailed), `list_ai_reviews` (pending change sets with change ids),
   `list_do_not_contact` (the one list to check before any send, or `email` → blocked?), `task_status` (an AI job or
-  `studio-<n>` build). Writes over MCP (registry `mcp=True`; the always-ask ones return the confirmation link):
+  `studio-<n>` build; prospect imports for any staff member with Prospects; a job whose worker is gone is recovered
+  on sight). AI jobs: `restart_import` (`job_id`; prospect imports also `source_url`, `source_text`,
+  `from_prospect_fields`) and `stop_import` (`job_id`) for stuck or failed imports (`docs/web/background-work.md`). Writes over MCP (registry `mcp=True`; the always-ask ones return the confirmation link):
   approve / decline upgrade requests, `save_event_overrides` (remove the phone limit), `record_payment`,
   `send_invoice` (new: `platform:send_invoice`, the open invoice or a new one, emailed with its PDF), `send_receipt`,
   `mark_event_paid`, `assign_event_owner`, apply AI changes (direct) / discard them (asks), unpublish / archive, `design_website`,
@@ -121,8 +125,10 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   before drafting, and record pipeline state (follow-ups, pitch logs, handovers) with the tools; for an event
   discovery missed: `find_prospect_duplicates` → `create_prospect` → `create_test_event` → `draft_prospect_pitch`.
 - **Prospects** (staff): the pipeline tools are `mcp=True` (status, notes, do-not-contact, test events, claim
-  decisions, prospects and contacts by hand; test events run at once; handovers, claim approvals, contact removal and
-  prospect deletes always ask). Discovery runs and settings aren't offered yet; there is no send tool.
+  decisions, prospects and contacts by hand; `create_test_event(s)` take other sources (`source_url`, `source_text`,
+  `from_prospect_fields`, `replace`), `align_test_event_dates`; test events run at once; handovers, claim approvals,
+  contact removal and prospect deletes always ask). Discovery runs and settings aren't offered yet; there is no send
+  tool.
 - Tests: `mcp_server/tests.py` (the OAuth dance, rotation and reuse, the grant's end, metadata, the tool list,
   confirm page, MCP App, Connected apps, the protocol over ASGI with the SDK, approval in the chat for both protocol
   eras with a direct ASGI driver that reads SSE mid-call).

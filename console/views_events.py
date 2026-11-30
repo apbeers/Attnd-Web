@@ -251,6 +251,7 @@ def job_detail(request, job_id):
     job = get_object_or_404(IngestJob, pk=job_id)
     if not (job.created_by_id == request.user.id or (job.event and job.event.can_edit(request.user))):
         raise Http404
+    job = jobs.check(job)  # a job whose worker is gone is recovered on sight
     if request.GET.get('format') == 'json':
         data = {'status': job.status, 'progress': job.progress, 'error': job.error}
         if job.status == IngestJob.DONE:
@@ -366,12 +367,62 @@ def task_retry(request, job_id):
         raise Http404
     if not _retryable(job):
         return JsonResponse({'error': 'Attach the file again to try once more.'}, status=400)
-    again = IngestJob.objects.create(
-        kind=job.kind, trigger=job.trigger if job.trigger != IngestJob.TRIGGER_WATCH else IngestJob.TRIGGER_CONSOLE,
-        event=job.event, created_by=request.user, urls=job.urls, text=job.text, instructions=job.instructions,
-        timezone=job.timezone, studio_import=job.studio_import, testing_only=job.testing_only)
-    jobs.enqueue(again)
+    again = jobs.restart(job, request.user)  # (a prospect's import follows the new job)
     return JsonResponse({'task': task_json(again)}, status=202)
+
+
+def _job_for(user, job_id):
+    """A job the person may stop or restart: their own, one on an event they can edit, or (staff with Prospects) a
+    prospect's test event import."""
+    job = get_object_or_404(IngestJob.objects.select_related('event'), pk=job_id)
+    if job.created_by_id == user.pk or (job.event_id and job.event.can_edit(user)):
+        return job
+    if job.trigger == IngestJob.TRIGGER_PROSPECT and user.has_perm('prospects.view_prospect'):
+        return job
+    raise Http404
+
+
+@agent_action('restart_import', 'Start an AI import or update again: a stuck one ("Importing…" for a long time: it '
+              'is stopped first, its old run abandoned), a failed one, or a finished one. For a prospect\'s test '
+              'event import, new sources may be given (source_url, source_text, from_prospect_fields); the prospect '
+              'follows the new job. Returns the new task (task_status shows it).', fixed={'action': 'restart'},
+              params={'job_id': P('string', 'the task id (an AI import / update job)'),
+                      'source_url': P('string', 'prospect imports: another page to read instead', nullable=True),
+                      'source_text': P('string', 'prospect imports: pasted text about the event', nullable=True),
+                      'from_prospect_fields': P('boolean', "prospect imports: read the prospect's own details "
+                                                'instead of its website', nullable=True)},
+              json=True, title='Started an import again', mcp=True)
+@agent_action('stop_import', 'Stop a queued or running AI import or update that is stuck: it is marked failed (its '
+              'old run, if any, is abandoned and saves nothing). restart_import starts it again.',
+              fixed={'action': 'stop'}, params={'job_id': P('string', 'the task id')}, json=True,
+              title='Stopped an import', mcp=True)
+@signed_in
+@require_POST
+def task_restart(request, job_id):
+    """restart_import / stop_import: imports whose worker is gone (scrape.jobs.recover_stale does it by itself after
+    15 minutes without a sign of life) or that should read other sources."""
+    job = _job_for(request.user, job_id)
+    if request.POST.get('action') == 'stop':
+        if not jobs.stop(job, request.user):
+            return JsonResponse({'error': f'That task has already {"finished" if job.status == IngestJob.DONE else "failed"}.',
+                                 'task': task_json(job)}, status=400)
+        job.refresh_from_db()
+        return JsonResponse({'task': task_json(job), 'text': 'Stopped.'})
+    new_sources = any(request.POST.get(k) for k in ('source_url', 'source_text', 'from_prospect_fields'))
+    if not _retryable(job) and not new_sources:
+        return JsonResponse({'error': 'It read an attached file: attach it again with a new import.'}, status=400)
+    if job.trigger == IngestJob.TRIGGER_PROSPECT and job.kind == IngestJob.KIND_CREATE:
+        from prospects import testing
+        try:
+            again = testing.restart(job, request.user, source_url=request.POST.get('source_url', ''),
+                                    source_text=request.POST.get('source_text', ''),
+                                    from_prospect_fields=bool(request.POST.get('from_prospect_fields')))
+        except testing.CannotCreate as exc:
+            return JsonResponse({'error': str(exc)}, status=400)
+    else:
+        again = jobs.restart(job, request.user)
+    return JsonResponse({'task': task_json(again), 'replaces': str(job.pk),
+                         'text': f'Started again as task {again.pk}.'}, status=202)
 
 
 @agent_action('background_tasks', 'Running and recent background tasks (AI imports and updates).', kind='read')
@@ -396,6 +447,7 @@ def tasks_feed(request):
             continue
     if asked:
         wanted |= Q(pk__in=asked)
+    jobs.check()  # jobs whose worker is gone, and queued ones nobody runs (at most once a minute)
     qs = IngestJob.objects.filter(mine).filter(wanted).select_related('event').order_by('-created_at')[:20 + len(asked)]
     tasks = [task_json(j) for j in qs] + _studio_tasks(request.user, recent, asked_runs)
     return JsonResponse({'tasks': tasks, 'active': sum(t['status'] in ('queued', 'running') for t in tasks)})
@@ -465,8 +517,30 @@ def _studio_import_run(event, user):
             .order_by('-created_at').first())
 
 
-@agent_action('update_event_details', "Edit an event's details (name, description, times, address, flyer, assistant "
-              'details…). Only pass what should change.', form=EventForm, prefill=True, title='Edited event details')
+def _geocode_event(event, form):
+    """A new address without new coordinates (or an address without any): look the map pin up (attnd/google.py).
+    Not found: the old pin of another address is cleared rather than kept wrong. Returns a note or ''."""
+    changed = set(form.changed_data)
+    moved = 'address' in changed and not changed & {'latitude', 'longitude'}
+    missing = event.address and event.latitude is None and event.longitude is None
+    if not (moved or missing) or not event.address:
+        return ''
+    from attnd import google
+    found = google.geocode(event.address)
+    if found and not (abs(found['lat']) < 1e-6 and abs(found['lng']) < 1e-6):
+        event.latitude, event.longitude = round(found['lat'], 7), round(found['lng'], 7)
+        return ' The map pin moved to the new address.'
+    if moved and event.latitude is not None:
+        event.latitude = event.longitude = None
+        return ' The address wasn’t found on the map: its pin is cleared (set latitude / longitude by hand).'
+    return ''
+
+
+@agent_action('edit_event', "Edit an event's details: name, description, start / end (local time in its time zone), "
+              'time zone, address (the map pin follows a new address unless latitude / longitude are given), '
+              'flyer, accent colour, logo, assistant details. Only pass what should change. History / Undo record '
+              'it; a published event\'s attendees see it after publish_changes.', form=EventForm, prefill=True,
+              title='Edited event details', mcp=True)
 @agent_action('event_details_page', "An event's details form with the current values.", kind='read')
 @event_view
 def event_edit(request, event):
@@ -488,8 +562,11 @@ def event_edit(request, event):
     form = EventForm(request.POST or None, request.FILES or None, instance=event)
     if request.method == 'POST' and form.is_valid():
         mark_locked(event, form.changed_data)
-        form.save()
-        messages.success(request, 'Event details saved.')
+        event = form.save(commit=False)
+        note = _geocode_event(event, form)
+        event.save()
+        form.save_m2m()
+        messages.success(request, 'Event details saved.' + note)
         return redirect('console:event', event_id=event.pk)
     return render(request, 'console/event_edit.html', _ctx(event, 'details', form=form))
 

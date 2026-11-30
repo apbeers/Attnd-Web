@@ -145,7 +145,7 @@ class RegistryTests(AgentTestCase):
         item = registry.tool_schema(registry.registry()['writes']['add_schedule_item'])['properties']
         self.assertIn('0 = none', item['location']['description'])
         self.assertIn('YYYY-MM-DDTHH:MM', item['start_time']['description'])
-        event = registry.tool_schema(registry.registry()['writes']['update_event_details'])['properties']
+        event = registry.tool_schema(registry.registry()['writes']['edit_event'])['properties']
         self.assertNotIn('enum', event['timezone'])  # 400 time zones: a described string, not an enum
 
     def test_every_console_url_is_registered_or_excluded(self):
