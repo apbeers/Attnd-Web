@@ -258,6 +258,7 @@ RATE_LIMITS = {
     'otp_user': _rate('otp_user', '5/900'),           # wrong two-factor codes per account, 15 min
     'passkey_ip': _rate('passkey_ip', '20/900'),      # failed passkey sign-ins per IP, 15 min
     'email_code_user': _rate('email_code_user', '3/900'),  # sign-in codes emailed per account, 15 min
+    'email_confirm_user': _rate('email_confirm_user', '4/900'),  # email confirmation codes per account, 15 min
     'csp_report_ip': _rate('csp_report_ip', '60/60'),  # CSP violation reports logged per IP, 1 min
     'diagnostics_ip': _rate('diagnostics_ip', '600/600'),  # debug log uploads per IP, 10 min (API-013)
     'diagnostics_reports_ip': _rate('diagnostics_reports_ip', '60/3600'),  # crash/hang report uploads per IP
@@ -504,6 +505,9 @@ CHAT_DEFAULT_ON = os.getenv('CHAT_DEFAULT_ON', '1') not in ('0', 'false', 'False
 FREE_DEVICE_LIMIT = int(os.getenv('FREE_DEVICE_LIMIT', '20'))  # API-025: phones per unpaid event
 NEW_ACCOUNT_DAILY_IMPORTS = int(os.getenv('NEW_ACCOUNT_DAILY_IMPORTS', '3'))  # AI imports a day for new accounts
 SIGNUPS_OPEN = os.getenv('SIGNUPS_OPEN', '1').strip().lower() in ('1', 'true', 'yes', 'on')
+# Email confirmation (console/email_confirm.py). Off (owner, Nov 30, 2026): sign-up doesn't wait for a code, an email
+# change applies at once, and verifying the address is optional on the Account page. True turns both gates on.
+EMAIL_CONFIRM_REQUIRED = False
 # Studio is for admins (staff and superusers) only. These emails (comma-separated, default none) are an explicit
 # override that also get Studio.
 STUDIO_BETA_EMAILS = [e.strip().lower() for e in os.getenv('STUDIO_BETA_EMAILS', '').split(',') if e.strip()]

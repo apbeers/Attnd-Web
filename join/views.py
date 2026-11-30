@@ -55,11 +55,13 @@ def _not_found(request, code):
     return response
 
 
-def _count_open(event, kind, user_agent):
+def _count_open(event, kind, user_agent, request=None):
     # 'attnd-ci' marks the live integration tests (live_tests/), which must not inflate the DEMO stats.
     if kind != 'bot' and 'attnd-ci' not in user_agent.lower():
         from events import usage
         usage.record(event, 'link_open', detail=kind)
+        from prospects.looked import note_open  # a prospect test event: "the organizer looked" (not staff)
+        note_open(event, request=request)
 
 
 def _landing(request, event, kind, extra=None):
@@ -118,7 +120,7 @@ class JoinEventRedirect(View):
             return _not_found(request, code)
         user_agent = request.headers.get('User-Agent') or ''
         kind = client_kind(user_agent)
-        _count_open(event, kind, user_agent)
+        _count_open(event, kind, user_agent, request)
         return _landing(request, event, kind)
 
 
@@ -196,7 +198,7 @@ class SharedPlanRedirect(View):
             return _not_found(request, code)
         user_agent = request.headers.get('User-Agent') or ''
         kind = client_kind(user_agent)
-        _count_open(event, kind, user_agent)
+        _count_open(event, kind, user_agent, request)
         decoded = decode_share_payload(payload)
         if decoded is None:
             return _landing(request, event, kind)

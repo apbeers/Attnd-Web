@@ -1,0 +1,66 @@
+{% extends 'console/base.html' %}
+{% load console_tags %}
+{% block title %}{% if p %}Edit {{ p.name }}{% else %}Add prospect{% endif %} · Prospects{% endblock %}
+{% block content %}
+{% include 'prospects/_nav.html' %}
+<div class="stack">
+{% if p %}<a class="back-link" href="{% url 'prospects:detail' p.pk %}">← {{ p.name }}</a>{% else %}<a class="back-link" href="{% url 'prospects:list' %}">← All prospects</a>{% endif %}
+<h2 class="title-3">{% if p %}Edit prospect{% else %}Add prospect{% endif %}</h2>
+{% if not p %}<p class="muted small">An event discovery missed. Attnd checks the website and the name against the prospects it has and won't add the same event twice.</p>{% endif %}
+
+<form method="post" action="{% if p %}{% url 'prospects:edit' p.pk %}{% else %}{% url 'prospects:new' %}{% endif %}" class="panel stack">
+  {% csrf_token %}
+  <div class="grid grid--2">
+    <label class="field"><span class="field__label">Event name</span><input name="name" value="{{ p.name }}" required maxlength="256"></label>
+    <label class="field"><span class="field__label">Official website</span><input name="website" value="{{ p.primary_url }}" placeholder="https://"></label>
+    <label class="field"><span class="field__label">Organizer</span><input name="organizer" value="{{ p.organizer }}" maxlength="256"></label>
+    <label class="field"><span class="field__label">Organization</span><input name="organization" value="{{ p.organization }}" maxlength="256" placeholder="Partner or organizer grouping"></label>
+    <label class="field"><span class="field__label">City</span><input name="city" value="{{ p.city }}" maxlength="128"></label>
+    <label class="field"><span class="field__label">Venue or area</span><input name="venue" value="{{ p.venue }}" maxlength="256"></label>
+    <label class="field"><span class="field__label">Starts (next time)</span><input type="date" name="start_date" value="{{ p.start_date|date:'Y-m-d' }}"></label>
+    <label class="field"><span class="field__label">Ends</span><input type="date" name="end_date" value="{{ p.end_date|date:'Y-m-d' }}"></label>
+    <label class="field"><span class="field__label">Fit (0–100)</span><input type="number" name="fit_score" min="0" max="100" value="{{ p.fit_score|default_if_none:'' }}"></label>
+    <label class="field"><span class="field__label">Layout</span><select name="walkable">
+      <option value="">Not sure</option>
+      <option value="yes"{% if walkable == 'yes' %} selected{% endif %}>Walkable, several venues or stops</option>
+      <option value="no"{% if walkable == 'no' %} selected{% endif %}>One site</option></select></label>
+    <label class="field"><span class="field__label">Status</span><select name="status">
+      {% for value, label in statuses %}<option value="{{ value }}"{% if p.status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+  </div>
+  <label class="field"><span class="field__label">Summary</span><textarea name="summary" rows="2" maxlength="2000">{{ p.summary }}</textarea></label>
+  <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3">{{ p.notes }}</textarea></label>
+  <label class="field field--check"><input type="checkbox" name="allow_duplicate" value="on"> Add it even if a prospect with the same website or name exists (another event)</label>
+  <div class="cluster"><button class="button button--primary">{% if p %}Save{% else %}Add prospect{% endif %}</button></div>
+</form>
+
+{% if p %}
+<section class="panel stack">
+  <h2 class="title-4">Contacts</h2>
+  <p class="muted small">An email on the do-not-contact list is saved as do not contact. Remove contacts on the prospect's page.</p>
+  {% for c in contacts %}<details>
+    <summary class="strong">{{ c }}{% if c.do_not_contact %} <span class="badge badge--muted">Do not contact</span>{% endif %}</summary>
+    <form method="post" action="{% url 'prospects:contact' p.pk %}" class="stack stack--tight details-body">{% csrf_token %}
+      <input type="hidden" name="action" value="edit"><input type="hidden" name="contact" value="{{ c.pk }}">
+      {% include 'prospects/_contact_fields.html' %}
+      <div class="cluster"><button class="button button--outline button--small">Save contact</button></div>
+    </form>
+  </details>{% empty %}<p class="muted small">No contacts yet.</p>{% endfor %}
+  <form method="post" action="{% url 'prospects:contact' p.pk %}" class="stack stack--tight">{% csrf_token %}
+    <input type="hidden" name="action" value="add">
+    <h3 class="title-5">Add a contact</h3>
+    {% include 'prospects/_contact_fields.html' with c=None %}
+    <div class="cluster"><button class="button button--secondary button--small">{% icon "plus" %} Add contact</button></div>
+  </form>
+</section>
+
+<div class="panel panel--danger stack stack--tight">
+  <h2 class="title-4 tone-danger">Delete prospect</h2>
+  {% if cannot_delete %}<p class="small muted">{{ cannot_delete }}</p>{% else %}
+  <p class="small muted">For mistakes and duplicates; dismiss it otherwise. {% if p.event %}Its test event {{ p.event.event_code }} stays.{% endif %}</p>
+  <form method="post" action="{% url 'prospects:delete' p.pk %}">{% csrf_token %}
+    <button class="button button--danger button--small" data-confirm="Delete this prospect, its contacts and activity? This can't be undone.">Delete prospect</button>
+  </form>{% endif %}
+</div>
+{% endif %}
+</div>
+{% endblock %}

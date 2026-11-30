@@ -17,17 +17,18 @@ owns:
 - **Home page** (`home/views.home`, `home/templates/home/home.html` + `onboarding.css` + `home.js`; our own design and
   words): a greeting with the Attnd mark, the **composer** (`_composer.html`: typed placeholder examples, attach a
   flyer / PDF / spreadsheet checked by its first bytes, speak (Web Speech), **Build my event**), the chips (Import from a
-  website · Start from a flyer · Plan a festival · Plan a market · Just looking; they fill the composer and switch the
+  website · Start from a flyer · Just looking: the website and the flyer are the main way in; they fill the composer and switch the
   **live phone preview** beside the hero, `_phone.html`: HTML/CSS drawn from the showcase looks with their themes,
-  crossfades only without reduced motion), **See it live** (`_gallery.html`, `_card.html`: kind pills, Grid | Map (an
-  SVG of the pins), cards with cover or theme colours, dates, swatches and a join QR; phones get Open in Attnd), feature
+  crossfades only without reduced motion), **See it live** (`_gallery.html`, `_card.html`: kind pills over a grid (no
+  map view), cards with cover or theme colours, dates, swatches and a join QR; phones get Open in Attnd), feature
   sections, a second composer, SEO (`schema.org` JSON-LD with the nonce, Open Graph + Twitter card, `og.png` from
   `scripts/make_og_image.py`) and anonymous counts of its own taps (`home.HomeMetric` per day: chip, submit, qr_view,
   open_app, claim, gallery_filter; `POST /home/m/` by sendBeacon, no identifier). Works without JS. Light and dark mode follow
   the system (the shared tokens).
 - **The composer** (`POST /start/`, `home.onboarding.save_pending`, `pending_import_ip` 10/h): the text and file wait in
   a `home.PendingImport` (its id in the session; purged after a day by `run_scheduled_tasks`); signed out → sign-up
-  (`?building=1`) or sign-in; the console's dashboard then `consume`s it: an `IngestJob` (`trigger='home'`, a demo event
+  (`?building=1`) or sign-in; once the account’s email is confirmed (only when confirmation is required does a new account enter the emailed code first,
+  `console/email_confirm.py`; `consume` waits until then) the console's dashboard `consume`s it: an `IngestJob` (`trigger='home'`, a demo event
   they own) → the job page (steps) → the event in the full-screen chat with its QR. New accounts (< 7 days) start at most
   `NEW_ACCOUNT_DAILY_IMPORTS` (3) AI imports a day.
 - **Signed in with no events**: the dashboard shows the same hero, composer and gallery (`console/onboarding.html`, "Try
@@ -50,7 +51,7 @@ owns:
   nothing near → every card with the prospects region as the label (`clean_region`: first line, empty parts dropped).
   CSP `connect-src` has `https://*.googleapis.com` only with the key. No "Use my location" / `navigator.geolocation`.
   Owner task: enable the Geolocation API on the browser key (SETUP.md). Each card says **Is this your event? Claim it**
-  (`/claim/<code>/`, sign-in required): email, role, note → `prospects.ClaimRequest` with a domain hint (the email's
+  (`/claim/<code>/`, sign-in and a confirmed email required): email, role, note → `prospects.ClaimRequest` with a domain hint (the email's
   domain is the event's website or a contact's); staff decide in **Prospects → Claims** (`approve_event_claim` always
  asks, `decline_event_claim`): approving hands the event over (owner = them, no longer testing-only, still unpaid),
   the prospect → Claimed, History records it. Never automatic.

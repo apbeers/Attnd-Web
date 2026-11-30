@@ -10,18 +10,26 @@ from console import twofactor
 class TwoFactorMiddleware:
     """Signed in with the password but not past the second step yet (console/twofactor.py)? Then the
     console, the Django admin and the password-change pages send you to the code prompt, or, for staff
-    without an authenticator, to enrollment. Everything else (public site, API, sign-out, the two-factor
-    pages themselves) is unaffected."""
+    without an authenticator, to enrollment. A new account whose email isn't confirmed yet
+    (console/email_confirm.py) is sent to "Check your email" from those pages, an event claim and OAuth sign-in.
+    Everything else (public site, API, sign-out, the two-factor and confirm pages themselves) is unaffected."""
 
     def __init__(self, get_response):
         self.get_response = get_response
         self.protected = ('/console/', '/' + settings.ADMIN_URL_PATH, '/accounts/password_change/')
+        self.needs_confirmed_email = self.protected + ('/claim/', '/oauth/authorize/')
 
     def __call__(self, request):
-        if request.path.startswith(self.protected) and request.user.is_authenticated:
-            step = twofactor.pending_step(request)
+        if request.path.startswith(self.needs_confirmed_email) and request.user.is_authenticated:
+            step = twofactor.pending_step(request) if request.path.startswith(self.protected) else None
+            target = None
             if step is not None:
                 target = reverse('two_factor_verify' if step == 'verify' else 'two_factor_setup')
+            else:
+                from console.email_confirm import session_confirmed
+                if not session_confirmed(request):
+                    target = reverse('confirm_email')
+            if target is not None:
                 if request.method == 'GET':
                     target += '?' + urlencode({'next': request.get_full_path()})
                 return redirect(target)

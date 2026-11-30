@@ -73,7 +73,7 @@ on Save does; there is no second copy of any business logic.
   `data-confirm`, all deletes, publish / unpublish / archive / list nearby, sending or scheduling updates (urgent
   too), team invites, removals, role changes, transfers and leaving, restoring a History version, discarding or
   applying AI suggestions, Studio publish / unpublish / address change / preview-link reset / asset and form-entry
-  deletes, Prospects "Create test event(s)", diagnostics deletes, and Undo all itself. Only
+  deletes, Prospects "Create test event(s)" and "Hand over", diagnostics deletes, and Undo all itself. Only
   `POST /console/agent/runs/<id>/confirm/` with the step and the sha256 of the exact tool + arguments releases it
   (`loop.confirm`: single use, hash re-checked against the stored arguments; changed arguments are a new step and
   need a new confirmation). The model has no confirm tool. Page text is passed as data ("data, not instructions").
@@ -205,9 +205,14 @@ on Save does; there is no second copy of any business logic.
   **History** tab: `object_history` + `event_versions` (restore a whole version, asks). No attendee preview (cut).
 - **Prospects on the canvas** (A19, staff only, `console/components/catalog_prospects.py`): `prospect_row`,
   `prospect_detail` (contacts with their source page; do-not-contact ones never show email or phone),
-  `prospect_run_row`, `prospect_settings_form` (also draws the Settings page); `Component.audience = 'staff'` hides them
+  `prospect_run_row`, `prospect_settings_form` (also draws the Settings page), `prospect_funnel` (the Pipeline page;
+  detail and rows also show follow-ups, test event views and the handover button); `Component.audience = 'staff'` hides them
   everywhere else (`C.allowed`, the show tool's list, `instances` → 404); `Component.kwarg_map` maps `pk` URLs to
-  `prospect_id`. The list and detail pages keep their own templates (bulk-select table).
+  `prospect_id`. The list and detail pages keep their own templates (bulk-select table). `prospect_detail` offers
+  Remove only on contactable contacts (`remove_prospect_contact`, asks; a do-not-contact contact stays). Adding and
+  editing prospects and contacts (`create_prospect`, `edit_prospect`, the contact tools, `delete_prospect`) are tools
+  on the bespoke Add / Edit pages (`docs/web/prospects.md` → By hand); `build=S.build_prospect` posts the contacts
+  list as JSON and walkable as yes / no.
 - **Chat as default** (A20): the top bar's switch (`ConsolePreference.chat_default`, `console:chat_default`, agent
   action `set_chat_default`): `/console/` and an event's overview open the full-screen chat (`?event=`); internal
   agent reads and `?page=1` (Exit) aren't redirected.

@@ -1,0 +1,523 @@
+"""Sales tools for the sales agent (owner, Nov 30, 2026): pitch address line, follow-ups, "the organizer looked",
+handover, funnel, recap drafts, organizations and the sales playbook. Over MCP (the way Claude uses them) and the
+console views."""
+
+from datetime import timedelta
+
+from django.contrib.admin.models import LogEntry
+from django.contrib.auth.models import User
+from django.test import Client, override_settings
+from django.urls import reverse
+from django.utils import timezone
+
+from console.testing import TwoFactorClient
+from events.models import Event, EventInvite, Location
+from mcp_server import grants, service
+from mcp_server.tests import McpTestCase
+from prospects import followups
+from prospects.models import PitchDraft, Prospect, ProspectContact, RecapDraft
+
+
+class SalesBase(McpTestCase):
+    def setUp(self):
+        super().setUp()
+        self.principal = grants.principal(self.connect()['access_token'])
+        self.event.testing_only = True
+        self.event.status = Event.STATUS_PUBLISHED
+        self.event.save()
+        self.prospect = Prospect.objects.create(name='Riverside Fest', organizer='River Org', event=self.event,
+                                                status=Prospect.TEST_EVENT, urls=['https://river.example/'])
+        self.contact = ProspectContact.objects.create(prospect=self.prospect, name='Sam Lee', email='sam@river.example',
+                                                      source_url='https://river.example/team')
+
+    def call(self, name, args=None, ok=True):
+        out = service.call(self.principal, name, args or {})
+        if ok:
+            self.assertFalse(out['is_error'], out['text'])
+        return out
+
+    def staff_client(self):
+        client = TwoFactorClient()
+        client.force_login(self.staff)
+        return client
+
+
+class PitchAddressTests(SalesBase):
+    def test_no_address_line_unless_legal_address_is_set(self):
+        with override_settings(LEGAL_ADDRESS=''):
+            body = self.call('draft_prospect_pitch', {'pk': self.prospect.pk})
+            draft = PitchDraft.objects.get()
+        self.assertNotIn('mailing address', draft.body.lower())
+        self.assertNotIn('[', draft.body)  # no placeholder of any kind
+        for needed in ('promotional message', 'unsubscribe', 'I found your address at https://river.example/team'):
+            self.assertIn(needed, draft.body)
+        self.assertIn('log_pitch', body['text'])
+        with override_settings(LEGAL_ADDRESS='PO Box 1, Fort Worth, TX 76102'):
+            self.call('draft_prospect_pitch', {'pk': self.prospect.pk})
+        self.assertIn('PO Box 1, Fort Worth, TX 76102', PitchDraft.objects.first().body)
+
+    def test_do_not_contact_is_still_refused(self):
+        self.contact.do_not_contact = True
+        self.contact.save()
+        out = self.call('draft_prospect_pitch', {'pk': self.prospect.pk})
+        self.assertIn('do not contact', out['text'])
+        self.assertFalse(PitchDraft.objects.exists())
+
+
+class FollowUpTests(SalesBase):
+    def pitch(self):
+        return PitchDraft.objects.create(prospect=self.prospect, to='sam@river.example', subject='s', body='b')
+
+    def test_log_pitch_sets_and_clears_the_follow_up(self):
+        first = self.pitch()
+        self.call('log_pitch', {'pitch_id': first.pk, 'status': 'sent', 'date': '2026-11-20'})
+        self.prospect.refresh_from_db()
+        self.assertEqual(self.prospect.next_follow_up.isoformat(), '2026-11-24')  # + 4 days
+        second = self.pitch()
+        self.call('log_pitch', {'pitch_id': second.pk, 'status': 'sent', 'date': '2026-11-25'})
+        self.prospect.refresh_from_db()
+        self.assertEqual(self.prospect.next_follow_up.isoformat(), '2026-12-05')  # + 10 after a second
+        self.call('log_pitch', {'pitch_id': self.pitch().pk, 'status': 'sent', 'date': '2026-12-06'})
+        self.prospect.refresh_from_db()
+        self.assertIsNone(self.prospect.next_follow_up)  # none after a third
+        PitchDraft.objects.filter(pk=first.pk).update(status='draft')
+        self.call('log_pitch', {'pitch_id': second.pk, 'status': 'sent', 'date': '2026-11-25'})
+        self.prospect.refresh_from_db()
+        self.assertIsNotNone(self.prospect.next_follow_up)
+        self.call('log_pitch', {'pitch_id': second.pk, 'status': 'replied'})
+        self.prospect.refresh_from_db()
+        self.assertIsNone(self.prospect.next_follow_up)
+
+    def test_declined_bounced_and_do_not_contact_clear_it(self):
+        for status in ('declined', 'bounced'):
+            draft = self.pitch()
+            self.call('log_pitch', {'pitch_id': draft.pk, 'status': 'sent'})
+            self.prospect.refresh_from_db()
+            self.assertIsNotNone(self.prospect.next_follow_up)
+            self.call('log_pitch', {'pitch_id': draft.pk, 'status': status})
+            self.prospect.refresh_from_db()
+            self.assertIsNone(self.prospect.next_follow_up, status)
+            PitchDraft.objects.all().delete()
+        self.call('log_pitch', {'pitch_id': self.pitch().pk, 'status': 'sent'})
+        self.call('mark_email_do_not_contact', {'email': 'SAM@river.example'})
+        self.prospect.refresh_from_db()
+        self.assertIsNone(self.prospect.next_follow_up)
+
+    def test_set_by_hand_and_listed_when_due(self):
+        today = followups.today()
+        self.call('set_prospect_follow_up', {'pk': self.prospect.pk, 'date': (today - timedelta(days=2)).isoformat(),
+                                             'note': 'Call about the vendor map'})
+        self.prospect.refresh_from_db()
+        self.assertEqual(self.prospect.follow_up_note, 'Call about the vendor map')
+        later = Prospect.objects.create(name='Later Fest', next_follow_up=today + timedelta(days=3))
+        due = self.call('prospect_follow_ups')['structured']
+        self.assertEqual([p['pk'] for p in due['due']], [self.prospect.pk])
+        self.assertEqual(due['due'][0]['days_overdue'], 2)
+        self.assertNotIn(later.pk, [p['pk'] for p in self.call('list_prospects', {'due': True})['structured']['prospects']])
+        self.assertEqual(self.call('whats_new')['structured']['follow_ups_due'][0]['pk'], self.prospect.pk)
+        self.call('set_prospect_follow_up', {'pk': self.prospect.pk, 'date': ''})
+        self.prospect.refresh_from_db()
+        self.assertEqual((self.prospect.next_follow_up, self.prospect.follow_up_note), (None, ''))
+        self.assertIn('Follow-up cleared', self.prospect.activity.first().text)
+
+    def test_a_bad_date_is_refused(self):
+        out = self.call('set_prospect_follow_up', {'pk': self.prospect.pk, 'date': 'next tuesday'}, ok=False)
+        self.assertIn('YYYY-MM-DD', out['text'])
+
+
+class LookedTests(SalesBase):
+    def test_join_page_opens_count_but_not_staff_bots_or_other_events(self):
+        url = f'/join/{self.event.event_code}/'
+        iphone = 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)'
+        Client().get(url, HTTP_USER_AGENT=iphone, secure=True)
+        Client().get(url, HTTP_USER_AGENT=iphone, secure=True)
+        Client().get(url, HTTP_USER_AGENT='Slackbot-LinkExpanding', secure=True)
+        Client().get(url, HTTP_USER_AGENT='attnd-ci live tests', secure=True)
+        self.staff_client().get(url, HTTP_USER_AGENT=iphone, secure=True)
+        self.prospect.refresh_from_db()
+        self.assertEqual(self.prospect.view_count, 2)
+        self.assertIsNotNone(self.prospect.first_viewed_at)
+        self.assertGreaterEqual(self.prospect.last_viewed_at, self.prospect.first_viewed_at)
+        real = Event.objects.create(name='Real', event_code='REALEV', status=Event.STATUS_PUBLISHED,
+                                    start_time=timezone.now())
+        Prospect.objects.create(name='Real one', event=real)
+        Client().get('/join/REALEV/', HTTP_USER_AGENT=iphone, secure=True)
+        self.assertEqual(Prospect.objects.get(event=real).view_count, 0)  # not a test event: not looked up
+
+    def test_app_joins_count_but_not_ci_or_preview_phones(self):
+        from events.apis import register_device
+        from prospects.looked import note_open
+        register_device('dev-1', event=self.event, platform='ios', app_clip=True)
+        register_device('dev-1', event=self.event, platform='ios')  # (already in it: not a new join)
+        register_device('ci-1', event=self.event, platform='ios')
+        self.prospect.refresh_from_db()
+        self.assertEqual(self.prospect.view_count, 1)
+        device = register_device('dev-2', platform='ios')
+        device.preview_by = self.staff
+        self.assertEqual(note_open(self.event, device=device), 0)
+
+    def test_shown_in_list_detail_and_whats_new(self):
+        from prospects.looked import note_open
+        note_open(self.event)
+        row = self.call('list_prospects', {'q': 'riverside'})['structured']['prospects'][0]
+        self.assertEqual(row['test_event_views']['count'], 1)
+        feed = self.call('whats_new')['structured']
+        self.assertEqual(feed['test_events_opened'][0]['text'], 'The organizer of Riverside Fest opened their test event.')
+        page = self.staff_client().get(reverse('prospects:detail', args=[self.prospect.pk]), secure=True)
+        self.assertContains(page, 'Opened 1×')
+
+
+class HandoverTests(SalesBase):
+    def test_always_asks_over_mcp(self):
+        out = self.call('hand_over_test_event', {'pk': self.prospect.pk, 'email': 'sam@river.example'})
+        self.assertEqual(out['structured']['status'], 'waiting_for_confirmation')
+        self.assertIn('sam@river.example', out['structured']['summary'])
+        self.event.refresh_from_db()
+        self.assertTrue(self.event.testing_only)
+        self.assertFalse(EventInvite.objects.exists())
+
+    def test_hand_over_then_sign_up(self):
+        client = self.staff_client()
+        response = client.post(reverse('prospects:detail', args=[self.prospect.pk]),
+                               {'action': 'handover', 'email': 'Sam@River.example'}, secure=True)
+        self.assertEqual(response.status_code, 302)
+        self.event.refresh_from_db()
+        self.prospect.refresh_from_db()
+        self.assertFalse(self.event.testing_only)
+        self.assertFalse(self.event.paid)
+        self.assertEqual(self.event.user, self.staff)  # until they sign up
+        invite = EventInvite.objects.get(event=self.event)
+        self.assertEqual((invite.email, invite.role), ('sam@river.example', 'owner'))
+        self.assertEqual((self.prospect.status, self.prospect.handover_email), ('claimed', 'sam@river.example'))
+        self.assertIsNone(self.prospect.handover_accepted_at)
+        self.assertTrue(LogEntry.objects.filter(object_id=str(self.event.pk), content_type__model='event').exists())
+        from console.signups import is_invited
+        self.assertTrue(is_invited('sam@river.example'))  # may sign up while sign-ups are closed
+        sam = User.objects.create_user('sam', 'sam@river.example', 'pw-long-enough-7')
+        Client().force_login(sam)  # signing in claims the invitation (console.signals)
+        self.event.refresh_from_db()
+        self.prospect.refresh_from_db()
+        self.assertEqual(self.event.user, sam)
+        self.assertFalse(EventInvite.objects.exists())
+        self.assertIsNotNone(self.prospect.handover_accepted_at)
+        self.assertEqual(self.call('whats_new')['structured']['handovers_accepted'][0]['email'], 'sam@river.example')
+
+    def test_existing_account_gets_it_at_once_and_refusals(self):
+        from prospects import handover
+        sam = User.objects.create_user('sam', 'sam@river.example', 'pw-long-enough-7')
+        moved, text = handover.hand_over(self.prospect, 'sam@river.example', self.staff)
+        self.event.refresh_from_db()
+        self.assertTrue(moved)
+        self.assertEqual(self.event.user, sam)
+        self.assertIn('free phone limit', text)
+        with self.assertRaisesMessage(handover.CannotHandOver, 'already handed over'):
+            handover.hand_over(self.prospect, 'sam@river.example', self.staff)
+        other = Prospect.objects.create(name='Other', event=Event.objects.create(
+            name='Other', event_code='OTHER1', user=self.staff, testing_only=True, start_time=timezone.now()))
+        ProspectContact.objects.create(prospect=other, email='no@other.example', source_url='https://o.example/',
+                                       do_not_contact=True)
+        with self.assertRaisesMessage(handover.CannotHandOver, 'do-not-contact'):
+            handover.hand_over(other, 'no@other.example', self.staff)
+        with self.assertRaisesMessage(handover.CannotHandOver, 'email'):
+            handover.hand_over(other, 'not an email', self.staff)
+
+    def test_the_detail_card_offers_it_with_a_confirmation(self):
+        page = self.staff_client().get(reverse('prospects:detail', args=[self.prospect.pk]), secure=True)
+        self.assertContains(page, 'Hand over to sam@river.example')
+        self.assertContains(page, 'data-confirm="Hand this event to sam@river.example')
+
+
+class FunnelTests(SalesBase):
+    def test_counts_and_conversion(self):
+        old = Prospect.objects.create(name='Old', status='won', handed_over_at=timezone.now())
+        Prospect.objects.filter(pk=old.pk).update(created_at=timezone.now() - timedelta(days=120))
+        Prospect.objects.create(name='Fresh')
+        PitchDraft.objects.create(prospect=self.prospect, to='sam@river.example', subject='s', body='b', status='replied')
+        self.event.paid = True
+        self.event.save()
+        data = self.call('prospect_funnel')['structured']['windows']
+        stages = {s['key']: s for s in data['last_30_days']['stages']}
+        self.assertEqual([stages[k]['count'] for k in ('found', 'test_event', 'pitched', 'replied', 'handed_over',
+                                                         'paid')], [2, 1, 1, 1, 0, 1])
+        self.assertEqual((stages['test_event']['of_found'], stages['pitched']['of_previous']), (50, 100))
+        self.assertEqual({s['key']: s['count'] for s in data['all_time']['stages']}['handed_over'], 1)
+        self.assertEqual(sum(s['count'] for s in data['all_time']['statuses']), 3)
+
+    def test_the_component_and_the_page(self):
+        page = self.staff_client().get(reverse('prospects:pipeline'), secure=True)
+        self.assertContains(page, 'component--prospect_funnel')
+        out = self.call('show_component', {'component': 'prospect_funnel', 'items': [{}]})
+        self.assertIn('Last 90 days', out['structured']['html'])
+        organizer = TwoFactorClient()
+        organizer.force_login(self.organizer)
+        self.assertEqual(organizer.get(reverse('prospects:pipeline'), secure=True).status_code, 404)
+
+
+class RecapTests(SalesBase):
+    def ended(self, **kw):
+        org = User.objects.create_user('owner', 'owner@fest.example', 'pw-long-enough-8', first_name='Jo')
+        event = Event.objects.create(name='Fall Fest', event_code='FALLFS', user=org, status=Event.STATUS_PUBLISHED,
+                                     start_time=timezone.now() - timedelta(days=2),
+                                     end_time=timezone.now() - timedelta(days=1), **kw)
+        return event
+
+    def test_draft_with_real_numbers(self):
+        from events import usage
+        from events.models import Notification
+        event = self.ended()
+        loc = Location.objects.create(event=event, name='Main Stage')
+        usage.record(event, 'join', platform='ios', count=42)
+        usage.record(event, 'app_open', platform='ios', count=300)
+        usage.record(event, 'location_heart', detail=str(loc.pk), platform='ios', count=7)
+        Notification.objects.create(event=event, title='Gates open', body='Come in', send_time=timezone.now(),
+                                    sent=True, delivered_count=40, priority='urgent')
+        self.staff.is_superuser = True  # (any event Andrew can see)
+        self.staff.save()
+        out = self.call('draft_event_recap', {'event_id': event.pk})
+        recap = RecapDraft.objects.get()
+        self.assertEqual(recap.to, 'owner@fest.example')
+        for needed in ('Hi Jo,', '42 phones joined', '“Main Stage”', '1 notification (1 urgent), delivered 40 times',
+                       'next year', 'Attnd Studio', 'promotional message', 'unsubscribe'):
+            self.assertIn(needed, recap.body)
+        self.assertEqual(recap.numbers['phones_joined'], 42)
+        self.assertIn('Fall Fest', out['text'])
+
+    def test_refusals(self):
+        self.staff.is_superuser = True
+        self.staff.save()
+        out = self.call('draft_event_recap', {'event_id': self.event.pk}, ok=False)  # starts in 3 days
+        self.assertIn('hasn’t ended', out['text'])
+        event = self.ended()
+        ProspectContact.objects.create(prospect=self.prospect, email='owner@fest.example',
+                                       source_url='https://river.example/', do_not_contact=True)
+        out = self.call('draft_event_recap', {'event_id': event.pk}, ok=False)
+        self.assertIn('do-not-contact', out['text'])
+        self.staff.is_superuser = False
+        self.staff.save()
+        out = self.call('draft_event_recap', {'event_id': event.pk}, ok=False)  # not an event they can see
+        self.assertIn('Not found', out['text'])
+        self.assertFalse(RecapDraft.objects.exists())
+
+    def test_a_test_event_goes_to_the_prospect_contact(self):
+        Event.objects.filter(pk=self.event.pk).update(start_time=timezone.now() - timedelta(days=2),
+                                                      end_time=timezone.now() - timedelta(days=1))
+        self.call('draft_event_recap', {'event_id': self.event.pk})
+        recap = RecapDraft.objects.get()
+        self.assertEqual(recap.to, 'sam@river.example')
+        self.assertIn('Hi Sam,', recap.body)
+
+
+class OrganizationTests(SalesBase):
+    def test_set_and_filter_by_organizer(self):
+        self.call('save_prospect', {'pk': self.prospect.pk, 'organization': 'Downtown Dallas Inc.'})
+        self.prospect.refresh_from_db()
+        self.assertEqual(self.prospect.organization, 'Downtown Dallas Inc.')
+        self.assertEqual(self.prospect.status, 'test_event_created')  # status and notes kept
+        Prospect.objects.create(name='Holiday Lights', organization='Downtown Dallas Inc.')
+        Prospect.objects.create(name='Elsewhere', organizer='Someone else')
+        rows = self.call('list_prospects', {'organizer': 'downtown dallas'})['structured']['prospects']
+        self.assertEqual({r['name'] for r in rows}, {'Riverside Fest', 'Holiday Lights'})
+        self.assertEqual(rows[0]['organization'], 'Downtown Dallas Inc.')
+        page = self.staff_client().get(reverse('prospects:list') + '?org=downtown', secure=True)
+        self.assertContains(page, 'Holiday Lights')
+        self.assertNotContains(page, 'Elsewhere')
+
+
+class PlaybookTests(SalesBase):
+    def test_the_tool_serves_the_doc_without_front_matter(self):
+        from pathlib import Path
+
+        from django.conf import settings
+        out = self.call('sales_playbook')['structured']
+        doc = (Path(settings.BASE_DIR) / 'docs' / 'ops' / 'go-to-market.md').read_text()
+        self.assertTrue(out['text'].startswith('# Go to market'))
+        self.assertNotIn('read-when:', out['text'])
+        self.assertIn(out['text'].strip(), doc)
+        self.assertIn('sales_playbook', service.INSTRUCTIONS)
+        page = self.staff_client().get(reverse('prospects:playbook'), secure=True)
+        self.assertContains(page, 'Go to market')
+
+    def test_not_for_organizers(self):
+        names = {t['name'] for t in service.tools(self.organizer)}
+        for name in ('sales_playbook', 'prospect_funnel', 'prospect_follow_ups', 'list_prospects',
+                     'hand_over_test_event', 'draft_event_recap', 'set_prospect_follow_up'):
+            self.assertNotIn(name, names)
+        client = TwoFactorClient()
+        client.force_login(self.organizer)
+        self.assertEqual(client.get(reverse('prospects:playbook'), secure=True).status_code, 404)
+
+    def test_the_doc_ships(self):
+        from pathlib import Path
+
+        from django.conf import settings
+        ignore = Path(settings.BASE_DIR) / '.slugignore'
+        rules = ignore.read_text().split() if ignore.exists() else []
+        self.assertFalse(any(r.strip('/') in ('docs', 'docs/ops', 'docs/ops/go-to-market.md', '*.md') for r in rules))
+
+
+class ByHandTests(SalesBase):
+    """Prospects added and managed by hand (prospects/manual.py): create_prospect with its duplicate check,
+    find_prospect_duplicates, edit_prospect, the contact tools, dismiss_prospect and delete_prospect."""
+
+    def create(self, ok=True, **args):
+        base = {'name': 'Bishop Arts Holiday Stroll', 'website': 'https://www.bishoparts.example/stroll/',
+                'city': 'Dallas', 'venue': 'Bishop Arts District', 'start_date': '2027-03-06',
+                'end_date': '2027-03-07', 'fit_score': 85, 'walkable': True, 'organizer': 'Bishop Arts Assoc.',
+                'summary': 'A walk between 40 shops.', 'notes': 'Met at a mixer.', 'status': 'reviewing'}
+        return self.call('create_prospect', {**base, **args}, ok=ok)
+
+    def test_create_sets_keys_traits_contacts_and_activity(self):
+        from prospects import discover
+        out = self.create(contacts=[{'name': 'Ana Ruiz', 'role': 'Director', 'email': 'ana@bishoparts.example',
+                                     'organization': None, 'phone': None, 'website': None, 'profile_url': None,
+                                     'source_url': None}])
+        p = Prospect.objects.get(name='Bishop Arts Holiday Stroll')
+        self.assertIn(f'pk {p.pk}', out['text'])
+        self.assertEqual(p.urls, ['https://www.bishoparts.example/stroll/'])
+        self.assertEqual(p.url_key, discover.url_key('https://bishoparts.example/stroll'))
+        self.assertEqual(p.name_key, discover.name_key('The Bishop Arts Holiday Stroll', 2027))
+        self.assertEqual((p.fit_score, p.status, p.city, p.end_date.isoformat()), (85, 'reviewing', 'Dallas', '2027-03-07'))
+        self.assertEqual(p.traits, ['multiple_stops', 'walking'])
+        contact = p.contacts.get()
+        self.assertEqual((contact.email, contact.source_url, contact.do_not_contact),
+                         ('ana@bishoparts.example', p.urls[0], False))
+        self.assertTrue(p.activity.filter(text='Added by hand').exists())
+        self.assertIn(p.pk, [r['pk'] for r in self.call('list_prospects', {'q': 'stroll'})['structured']['prospects']])
+
+    def test_duplicates_by_website_and_by_name(self):
+        self.create()
+        before = Prospect.objects.count()
+        by_url = self.create(ok=False, name='Something else', website='http://bishoparts.example/stroll')
+        self.assertIn('\"error\"', by_url['text'])  # refused (a write's refusal is its result text)
+        self.assertIn('Already a prospect', by_url['text'])
+        self.assertIn('website', by_url['text'])
+        by_name = self.create(ok=False, name='The Bishop Arts Holiday Stroll 2027', website='https://other.example/')
+        self.assertIn('\"error\"', by_name['text'])
+        self.assertIn('same name', by_name['text'])
+        self.assertEqual(Prospect.objects.count(), before)
+        self.create(name='Something else', website='https://bishoparts.example/stroll/', allow_duplicate=True)
+        self.assertEqual(Prospect.objects.count(), before + 1)
+        found = self.call('find_prospect_duplicates', {'name': 'Bishop Arts Holiday Stroll'})['structured']
+        self.assertEqual([d['matched_by'] for d in found['duplicates']], ['name'])
+        found = self.call('find_prospect_duplicates', {'website': 'bishoparts.example/stroll'})['structured']
+        self.assertEqual(len(found['duplicates']), 2)
+        none = self.call('find_prospect_duplicates', {'name': 'Nothing Like It'})['structured']
+        self.assertEqual(none['duplicates'], [])
+        # The same name another year is another event
+        self.create(name='Bishop Arts Holiday Stroll', website='https://x.example/', start_date='2028-03-04',
+                    end_date=None)
+
+    def test_do_not_contact_carries_over(self):
+        self.contact.do_not_contact = True
+        self.contact.save()
+        out = self.create(contacts=[{'name': 'Sam Lee', 'email': 'SAM@river.example'}])
+        self.assertIn('do-not-contact list', out['text'])
+        p = Prospect.objects.get(name='Bishop Arts Holiday Stroll')
+        self.assertTrue(p.contacts.get().do_not_contact)
+        added = self.call('add_prospect_contact', {'pk': p.pk, 'name': 'Bo', 'email': 'bo@b.example'})
+        bo = p.contacts.get(name='Bo')
+        self.assertFalse(bo.do_not_contact)
+        self.assertIn(str(bo.pk), added['text'])
+        out = self.call('edit_prospect_contact', {'pk': p.pk, 'contact': bo.pk, 'email': 'sam@river.example'})
+        bo.refresh_from_db()
+        self.assertTrue(bo.do_not_contact)
+        self.assertIn('do-not-contact list', out['text'])
+
+    def test_edit_recomputes_keys_and_checks_duplicates(self):
+        from prospects import discover
+        self.create()
+        p = Prospect.objects.get(name='Bishop Arts Holiday Stroll')
+        self.call('edit_prospect', {'pk': p.pk, 'name': 'Bishop Arts Winter Walk', 'website': 'winterwalk.example',
+                                    'walkable': False, 'fit_score': 40})
+        p.refresh_from_db()
+        self.assertEqual(p.name_key, discover.name_key('Bishop Arts Winter Walk', 2027))
+        self.assertEqual((p.url_key, p.urls[0]), ('winterwalk.example', 'https://winterwalk.example'))
+        self.assertIn('https://www.bishoparts.example/stroll/', p.urls)  # the old link stays as a link
+        self.assertEqual((p.traits, p.fit_score, p.city), (['single_site'], 40, 'Dallas'))
+        self.assertTrue(p.activity.filter(text__startswith='Edited by hand').exists())
+        clash = self.call('edit_prospect', {'pk': p.pk, 'name': 'Riverside Fest', 'start_date': ''}, ok=False)
+        self.assertIn('\"error\"', clash['text'])
+        p.refresh_from_db()
+        self.assertEqual(p.name, 'Bishop Arts Winter Walk')
+        # save_prospect keeps working as before
+        self.call('save_prospect', {'pk': p.pk, 'status': 'contacted', 'notes': 'n'})
+        p.refresh_from_db()
+        self.assertEqual((p.status, p.notes), ('contacted', 'n'))
+
+    def test_contacts_add_edit_remove(self):
+        self.call('add_prospect_contact', {'pk': self.prospect.pk, 'name': 'Kim', 'role': 'Vendors',
+                                           'email': 'kim@river.example', 'phone': '214-555-0101'})
+        kim = self.prospect.contacts.get(name='Kim')
+        self.assertEqual(kim.source_url, 'https://river.example/')
+        dup = self.call('add_prospect_contact', {'pk': self.prospect.pk, 'name': 'K', 'email': 'KIM@river.example'},
+                        ok=False)
+        self.assertIn('\"error\"', dup['text'])
+        bad = self.call('add_prospect_contact', {'pk': self.prospect.pk, 'name': 'X', 'email': 'nope'}, ok=False)
+        self.assertIn('\"error\"', bad['text'])
+        self.call('edit_prospect_contact', {'pk': self.prospect.pk, 'contact': kim.pk, 'role': 'Director'})
+        kim.refresh_from_db()
+        self.assertEqual((kim.role, kim.email), ('Director', 'kim@river.example'))
+        out = self.call('remove_prospect_contact', {'pk': self.prospect.pk, 'contact': kim.pk})
+        self.assertEqual(out['structured']['status'], 'waiting_for_confirmation')  # always asks
+        client = self.staff_client()
+        client.post(reverse('prospects:detail', args=[self.prospect.pk]),
+                    {'action': 'delete_contact', 'contact': kim.pk}, secure=True)
+        self.assertFalse(ProspectContact.objects.filter(pk=kim.pk).exists())
+        self.contact.do_not_contact = True
+        self.contact.save()
+        client.post(reverse('prospects:detail', args=[self.prospect.pk]),
+                    {'action': 'delete_contact', 'contact': self.contact.pk}, secure=True)
+        self.assertTrue(ProspectContact.objects.filter(pk=self.contact.pk).exists())  # keeps the address blocked
+
+    def test_dismiss_and_delete(self):
+        self.call('dismiss_prospect', {'ids': [self.prospect.pk]})
+        self.prospect.refresh_from_db()
+        self.assertEqual(self.prospect.status, 'dismissed')
+        out = self.call('delete_prospect', {'pk': self.prospect.pk})
+        self.assertEqual(out['structured']['status'], 'waiting_for_confirmation')
+        self.assertIn('PRAIRIE', out['structured']['summary'])
+        self.assertTrue(Prospect.objects.filter(pk=self.prospect.pk).exists())
+        client = self.staff_client()
+        PitchDraft.objects.create(prospect=self.prospect, to='sam@river.example', subject='s', body='b', status='sent')
+        client.post(reverse('prospects:delete', args=[self.prospect.pk]), secure=True)
+        self.assertTrue(Prospect.objects.filter(pk=self.prospect.pk).exists())  # pitched: dismiss instead
+        PitchDraft.objects.all().delete()
+        response = client.post(reverse('prospects:delete', args=[self.prospect.pk]), secure=True)
+        self.assertEqual(response.status_code, 302)
+        self.assertFalse(Prospect.objects.filter(pk=self.prospect.pk).exists())
+        self.assertFalse(ProspectContact.objects.exists())
+        self.assertTrue(Event.objects.filter(pk=self.event.pk).exists())  # the test event stays
+
+    def test_pages(self):
+        client = self.staff_client()
+        self.assertContains(client.get(reverse('prospects:list'), secure=True), reverse('prospects:new'))
+        self.assertContains(client.get(reverse('prospects:new'), secure=True), 'Add prospect')
+        response = client.post(reverse('prospects:new'), {'name': 'Oak Cliff Art Walk', 'website': 'oakcliff.example',
+                                                          'walkable': 'yes', 'status': 'new', 'fit_score': ''},
+                               secure=True)
+        p = Prospect.objects.get(name='Oak Cliff Art Walk')
+        self.assertRedirects(response, reverse('prospects:detail', args=[p.pk]), fetch_redirect_response=False)
+        page = client.get(reverse('prospects:edit', args=[p.pk]), secure=True)
+        self.assertContains(page, 'Delete prospect')
+        self.assertContains(client.get(reverse('prospects:detail', args=[p.pk]), secure=True),
+                            reverse('prospects:edit', args=[p.pk]))
+        client.post(reverse('prospects:contact', args=[p.pk]), {'action': 'add', 'name': 'Lee', 'email': ''},
+                    secure=True)
+        self.assertTrue(p.contacts.filter(name='Lee', source_url='https://oakcliff.example').exists())
+
+    def test_staff_only(self):
+        names = {t['name'] for t in service.tools(self.staff)}
+        tools = {'create_prospect', 'edit_prospect', 'add_prospect_contact', 'edit_prospect_contact',
+                 'remove_prospect_contact', 'dismiss_prospect', 'delete_prospect', 'find_prospect_duplicates'}
+        self.assertTrue(tools <= names, tools - names)
+        self.assertFalse(tools & {t['name'] for t in service.tools(self.organizer)})
+        organizer = TwoFactorClient()
+        organizer.force_login(self.organizer)
+        for url in (reverse('prospects:new'), reverse('prospects:edit', args=[self.prospect.pk])):
+            self.assertEqual(organizer.get(url, secure=True).status_code, 404)
+        for url in (reverse('prospects:new'), reverse('prospects:delete', args=[self.prospect.pk]),
+                    reverse('prospects:contact', args=[self.prospect.pk])):
+            self.assertEqual(organizer.post(url, {'name': 'X', 'action': 'add'}, secure=True).status_code, 404)
+        self.assertTrue(Prospect.objects.filter(pk=self.prospect.pk).exists())
+        self.assertFalse(Prospect.objects.filter(name='X').exists())
+        self.assertIn('create_prospect', service.INSTRUCTIONS)

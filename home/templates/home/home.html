@@ -50,7 +50,7 @@
     <div class="onb-hero__main">
       <p class="onb-greeting"><span class="onb-mark" aria-hidden="true">a.</span> Hi! Tell me about your event.</p>
       <h1>Your event, live on every attendee’s phone in a minute.</h1>
-      <p class="lead muted">Paste your website, drop a flyer or just describe it. Attnd builds the map, the schedule and
+      <p class="lead muted">Paste your event’s website or drop its flyer. Attnd builds the map, the schedule and
         the updates, and you try it on your own phone right away.</p>
       {% for m in messages %}<p class="notice notice--{% if m.tags == 'error' %}error{% else %}info{% endif %} small" role="alert">{{ m }}</p>{% endfor %}
       {% include 'home/_composer.html' with cid='hero' %}
@@ -111,7 +111,7 @@
       <p class="muted">Every new event is a demo you can share with up to {{ free_limit }} phones: your team, a few friends, a dry run. When
         it’s time for everyone, ask us to take it live: no attendee limit, and listed for people nearby.</p></div>
     <div class="grid grid--3">
-      <div class="step"><div class="step__num">1</div><h3>Describe it</h3><p class="muted">A link, a flyer, a sentence. Attnd does the typing.</p></div>
+      <div class="step"><div class="step__num">1</div><h3>Share your website or flyer</h3><p class="muted">Paste the link or drop the flyer. Attnd does the typing.</p></div>
       <div class="step"><div class="step__num">2</div><h3>Try it on your phone</h3><p class="muted">Scan the code, change anything in the console, watch your phone update in seconds.</p></div>
       <div class="step"><div class="step__num">3</div><h3>Go live</h3><p class="muted">Tell us about your event and we lift the limit. Then print the poster.</p></div>
     </div>

@@ -381,7 +381,7 @@ class TeamAndOwnershipTests(ConsoleTests):
 class AccountPageTests(TestCase):
     def setUp(self):
         from console.accounts import create_account
-        self.user = create_account('Me@Example.com', 'old-password-123')
+        self.user = create_account('Me@Example.com', 'old-password-123', confirmed=True)
         self.client.force_login(self.user)
 
     def test_change_email_keeps_the_account(self):

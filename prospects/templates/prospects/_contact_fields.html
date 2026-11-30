@@ -1,0 +1,9 @@
+<div class="grid grid--2">
+  <label class="field field--small"><span class="field__label">Name</span><input name="name" value="{{ c.name }}" maxlength="256"></label>
+  <label class="field field--small"><span class="field__label">Role</span><input name="role" value="{{ c.role }}" maxlength="256"></label>
+  <label class="field field--small"><span class="field__label">Organization</span><input name="organization" value="{{ c.organization }}" maxlength="256"></label>
+  <label class="field field--small"><span class="field__label">Email</span><input type="email" name="email" value="{% if not c.do_not_contact %}{{ c.email }}{% endif %}"{% if c.do_not_contact %} placeholder="Hidden (do not contact)" disabled{% endif %}></label>
+  <label class="field field--small"><span class="field__label">Phone</span><input name="phone" value="{% if not c.do_not_contact %}{{ c.phone }}{% endif %}" maxlength="64"{% if c.do_not_contact %} disabled{% endif %}></label>
+  <label class="field field--small"><span class="field__label">Website</span><input name="website" value="{{ c.website }}" placeholder="https://"></label>
+  <label class="field field--small"><span class="field__label">Found on</span><input name="source_url" value="{{ c.source_url }}" placeholder="Default: the prospect's website"></label>
+</div>

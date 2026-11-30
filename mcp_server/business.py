@@ -1,11 +1,17 @@
 """Running the business from chat (owner, Nov 26, 2026): read-only MCP tools over the platform's own models. Every
 change still goes through the registered console actions (and their confirmation link when Attnd always asks).
 
-* `whats_new(since)`: new organizers, upgrade / remove-the-limit requests, joins, claims, failed AI jobs.
+* `whats_new(since)`: new organizers, upgrade / remove-the-limit requests, joins, claims, failed AI jobs, prospect
+  test events opened, handovers accepted and the follow-ups due (staff with Prospects).
+* `sales_playbook()`: docs/ops/go-to-market.md as deployed (prospects/playbook.py), read first for sales.
+* `prospect_follow_ups()` and `prospect_funnel()`: the sales follow-ups due today or overdue, and the funnel
+  (prospects/followups.py, prospects/funnel.py).
 * `list_organizers(q)`: accounts with their events, and the events without an owner (to reassign).
 * `list_support_messages()`: "Talk to a person" messages.
 * `list_ai_reviews()`: AI suggestions waiting for review, with the change ids apply_ai_changes takes.
 * `list_do_not_contact(email?)`: the one do-not-contact list to check before any send.
+* `find_prospect_duplicates(name?, website?, start_date?)`: existing prospects like this event, before
+  `create_prospect` (prospects/manual.py).
 * `task_status(task_id)`: a background task (AI import, Studio build) by the id an action returned.
 * The logs (mcp_server/logs_tools.py): search_logs, get_request, list_error_groups, get_error_group, slow_endpoints,
   event_timeline, log_stats.
@@ -64,6 +70,29 @@ def whats_new(user, since=''):
                     'status': c.status, 'when': _iso(c.created_at)} for c in claims],
         'failed_ai_jobs': [{'id': str(j.pk), 'event': j.event.name if j.event_id else '', 'kind': j.kind,
                             'error': (j.error or '')[:200], 'when': _iso(j.finished_at)} for j in failed],
+        **_prospects_news(user, start),
+    }
+
+
+def _prospects_news(user, start):
+    """The sales side of the feed (staff with Prospects): test events opened, handovers accepted, follow-ups due."""
+    if not user.has_perm('prospects.view_prospect'):
+        return {}
+    from prospects import followups
+    from prospects.models import Prospect
+    looked = Prospect.objects.filter(last_viewed_at__gte=start).select_related('event').order_by('-last_viewed_at')[:30]
+    accepted = (Prospect.objects.filter(handover_accepted_at__gte=start).select_related('event')
+                .order_by('-handover_accepted_at')[:30])
+    due = followups.due(user, limit=30)
+    return {
+        'test_events_opened': [
+            {'prospect': p.pk, 'name': p.name, 'event_code': p.event.event_code if p.event_id else None,
+             'opens': p.view_count, 'first': _iso(p.first_viewed_at), 'last': _iso(p.last_viewed_at),
+             'text': f'The organizer of {p.name} opened their test event'
+                     + (f' ({p.view_count} opens so far)' if p.view_count > 1 else '') + '.'} for p in looked],
+        'handovers_accepted': [{'prospect': p.pk, 'name': p.name, 'email': p.handover_email,
+                                'when': _iso(p.handover_accepted_at)} for p in accepted],
+        'follow_ups_due': due['due'],
     }
 
 
@@ -144,7 +173,8 @@ def _obj(props=None, required=()):
 STR = {'type': 'string'}
 TOOLS = [
     ('whats_new', STAFF, 'What changed since a time: new organizers, upgrade and remove-the-limit requests, phones '
-     'joined per event, event claims and failed AI jobs (the daily feed).',
+     'joined per event, event claims and failed AI jobs (the daily feed); for staff with Prospects also the prospect '
+     'test events opened ("the organizer looked"), handovers accepted and the follow-ups due.',
      _obj({'since': {'type': 'string', 'description': 'ISO date or date-time (default: the last 24 hours)'}}),
      lambda u, a: whats_new(u, a.get('since') or '')),
     ('list_organizers', ADMIN, 'Organizer accounts with their events (id, code, status, plan), and the events without '
@@ -160,6 +190,26 @@ TOOLS = [
      'every blocked address, or with `email` whether that one is blocked.',
      _obj({'email': {'type': 'string', 'description': 'Check this address'}}),
      lambda u, a: __import__('prospects.summary', fromlist=['x']).do_not_contact(u, str(a.get('email') or ''))),
+    ('find_prospect_duplicates', 'prospects.view_prospect', 'Before create_prospect: existing prospects that look '
+     'like this event, matched by website (normalized, as discovery does) or by name (+ start year). Each with its '
+     'pk, status, dates, website and what matched.',
+     _obj({'name': {'type': 'string', 'description': 'The event name'},
+           'website': {'type': 'string', 'description': 'The official website'},
+           'start_date': {'type': 'string', 'description': 'YYYY-MM-DD of the next occurrence (narrows the name '
+                                                           'match to that year)'}}),
+     lambda u, a: __import__('prospects.manual', fromlist=['x']).find(
+         u, str(a.get('name') or ''), str(a.get('website') or ''), str(a.get('start_date') or ''))),
+    ('sales_playbook', 'prospects.view_prospect', 'Read this first for prospecting and sales: the sales playbook '
+     '(who we sell to, the offer and pricing, the daily and weekly loop, the email rules), as the deployed code has it.',
+     _obj(), lambda u, a: __import__('prospects.playbook', fromlist=['x']).tool(u)),
+    ('prospect_follow_ups', 'prospects.view_prospect', 'Sales follow-ups due today or overdue (oldest first): each '
+     'prospect\'s pk, due date, note, last pitch, test event opens and whether anyone is still contactable. Check '
+     'list_do_not_contact before writing; log what you send with log_pitch.', _obj(),
+     lambda u, a: __import__('prospects.followups', fromlist=['x']).due(u)),
+    ('prospect_funnel', 'prospects.view_prospect', 'The sales funnel: found → test event → pitched → replied → handed '
+     'over → paid, counts and conversion for the last 30 days, 90 days and all time (prospects found in the window), '
+     'and the pipeline statuses. As a card: show_component prospect_funnel.', _obj(),
+     lambda u, a: __import__('prospects.funnel', fromlist=['x']).stats(u)),
     ('task_status', 'signed_in', 'A background task (AI import, colours, details, Studio site build) by the id an '
      'action returned (Studio builds: "studio-<n>"): status, steps and the result link.',
      _obj({'task_id': STR}, ['task_id']), lambda u, a: task_status(u, a.get('task_id'))),

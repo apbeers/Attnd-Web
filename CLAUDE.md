@@ -78,6 +78,7 @@ Read before working on:
 
 <!-- generated:read-before -->
 - `docs/assistant_eval/README.md`: changing the assistant or the DEMO event
+- `docs/ops/go-to-market.md`: working on prospecting, pitches, pricing, onboarding of new organizers, or the MCP tools Duet uses
 - `docs/ops/llc-migration.md`: adding an account, key, certificate, service, domain, store listing or legal text
 - `docs/ops/privacy-policy-draft.md`: changing what data is collected or shared
 - `docs/plans/event-ops.md`: planning event ops features

@@ -23,7 +23,7 @@ from attnd.permissions import requires
 from console import paging
 
 staff_required = requires('prospects.view_prospect')  # the Staff role (attnd.permissions)
-from prospects import discover, testing
+from prospects import discover, manual, testing
 from prospects.models import Prospect, ProspectActivity, ProspectContact, ProspectRun, ProspectSettings
 
 SORTS = {'fit': ('-fit_score', 'start_date', 'id'), 'date': ('start_date', '-fit_score', 'id'),
@@ -60,7 +60,8 @@ class SettingsForm(forms.ModelForm):
 
 def _filtered(request):
     qs = Prospect.objects.all()
-    f = {k: request.GET.get(k, '').strip() for k in ('q', 'status', 'min_fit', 'since', 'until', 'contacts', 'sort')}
+    f = {k: request.GET.get(k, '').strip() for k in ('q', 'status', 'min_fit', 'since', 'until', 'contacts', 'sort',
+                                                     'org')}
     if f['q']:
         q = f['q']
         from attnd.search import ids  # F3: full text + typo-tolerant trigram match
@@ -82,12 +83,18 @@ def _filtered(request):
         qs = qs.filter(start_date__lte=until)
     if f['contacts'] == '1':
         qs = qs.filter(contacts__isnull=False).distinct()
+    if f['org']:
+        qs = qs.filter(Q(organization__icontains=f['org']) | Q(organizer__icontains=f['org']))
     return qs.order_by(*SORTS.get(f['sort'], SORTS['fit'])), f
 
 
 @agent_action('create_test_events', 'Import selected prospects as testing-only events (AI import).', confirm=True,
               summary=S.create_test_events, fixed={'action': 'create_test_events'},
               params={'ids': P('array', 'prospect ids', items={'type': 'integer'})}, title='Started test event imports', mcp=True)
+@agent_action('dismiss_prospect', 'Dismiss prospects (status Dismissed): not a fit, gone, or not interested. They '
+              'stay in the list (so discovery doesn\'t add them again); delete_prospect is for mistakes only.',
+              fixed={'action': 'dismiss'}, params={'ids': P('array', 'prospect ids', items={'type': 'integer'})},
+              title='Dismissed prospects', mcp=True)
 @agent_action('set_prospects_status', 'Set the pipeline status of selected prospects.', fixed={'action': 'status'},
               params={'ids': P('array', 'prospect ids', items={'type': 'integer'}),
                       'status': P('string', 'the new status', enum=['new', 'reviewing', 'test_event_created',
@@ -155,12 +162,27 @@ def _bulk(request):
     return redirect(back)
 
 
-@agent_action('save_prospect', "Save a prospect's status and notes.", fixed={'action': 'save'},
+@agent_action('save_prospect', "Save a prospect's status, notes and organization (a partner or organizer grouping "
+              'whose events list together).', fixed={'action': 'save'},
               params={'status': P('string', 'pipeline status', nullable=True,
                                   enum=['new', 'reviewing', 'test_event_created', 'contacted', 'interested', 'won',
                                         'lost', 'dismissed']),
-                      'notes': P('string', 'notes (replaces them)', nullable=True)},
+                      'notes': P('string', 'notes (replaces them)', nullable=True),
+                      'organization': P('string', 'partner organization / organizer grouping (e.g. a downtown '
+                                                  'association); empty clears it', nullable=True)},
               title='Saved a prospect', mcp=True)
+@agent_action('set_prospect_follow_up', "Set a prospect's next follow-up date (and a short note), or clear it. "
+              'log_pitch sets it by itself after a sent pitch.', fixed={'action': 'follow_up'},
+              params={'date': P('string', 'YYYY-MM-DD; empty or null clears the follow-up', nullable=True),
+                      'note': P('string', 'what to follow up on (≤ 200 characters)', nullable=True)},
+              title='Set a follow-up', mcp=True)
+@agent_action('hand_over_test_event', "Hand a prospect's testing-only event to its organizer: invites the email as "
+              'the owner (the event becomes theirs when they sign up or sign in with it; at once for an existing '
+              'account), clears testing-only, keeps it unpaid with the free phone limit, marks the prospect Claimed. '
+              'Attnd emails nobody: send them the sign-up link yourself.', confirm=True,
+              summary=S.hand_over_test_event, fixed={'action': 'handover'},
+              params={'email': P('string', "the organizer's email (the new owner)")},
+              title='Handed over a test event', mcp=True)
 @agent_action('create_test_event', 'Import one prospect as a testing-only event (AI import).', confirm=True,
               summary=S.create_test_event, fixed={'action': 'create_test_event'}, title='Started a test event import', mcp=True)
 @agent_action('toggle_prospect_contact_dnc', 'Mark a prospect contact do-not-contact (value "on"), or contactable '
@@ -168,8 +190,10 @@ def _bulk(request):
               params={'contact': P('integer', 'the contact id'),
                       'value': P('string', 'on = do not contact, off = contactable', nullable=True, enum=['on', 'off'])},
               title='Changed do-not-contact', mcp=True)
-@agent_action('delete_prospect_contact', 'Remove a prospect contact.', confirm=True, fixed={'action': 'delete_contact'},
-              params={'contact': P('integer', 'the contact id')}, title='Removed a contact')
+@agent_action('remove_prospect_contact', 'Remove a prospect contact (typos, wrong person). Refused for a '
+              'do-not-contact contact: it is what keeps the address blocked.', confirm=True,
+              fixed={'action': 'delete_contact'}, params={'contact': P('integer', 'the contact id')},
+              title='Removed a contact', mcp=True)
 @agent_action('prospect_page', 'One prospect: details, contacts, activity.', kind='read')
 @staff_required
 def prospect_detail(request, pk):
@@ -182,12 +206,33 @@ def prospect_detail(request, pk):
                 prospect.status = status
                 ProspectActivity.objects.create(prospect=prospect, user=request.user,
                                                 text=f'Status: {prospect.get_status_display()}')
-            notes = request.POST.get('notes', '')[:10000]
+            notes = request.POST.get('notes', prospect.notes)[:10000]
             if notes != prospect.notes:
                 prospect.notes = notes
                 ProspectActivity.objects.create(prospect=prospect, user=request.user, text='Notes edited')
+            organization = request.POST.get('organization', prospect.organization).strip()[:256]
+            if organization != prospect.organization:
+                prospect.organization = organization
+                ProspectActivity.objects.create(prospect=prospect, user=request.user,
+                                                text=f'Organization: {organization or "none"}'[:512])
             prospect.save()
             messages.success(request, 'Saved.')
+        elif action == 'follow_up':
+            from prospects import followups
+            raw = (request.POST.get('date') or '').strip()
+            day = parse_date(raw) if raw else None
+            if raw and day is None:
+                messages.error(request, 'The follow-up date must be YYYY-MM-DD.')
+            else:
+                followups.set_follow_up(prospect, day, request.POST.get('note', ''), request.user)
+                messages.success(request, f'Follow up on {day:%b %-d, %Y}.' if day else 'Follow-up cleared.')
+        elif action == 'handover':
+            from prospects import handover
+            try:
+                _, text = handover.hand_over(prospect, request.POST.get('email', ''), request.user)
+                messages.success(request, text)
+            except handover.CannotHandOver as exc:
+                messages.error(request, str(exc))
         elif action == 'create_test_event':
             try:
                 job = testing.create_test_event(prospect, request.user, ProspectSettings.load().timezone)
@@ -203,10 +248,17 @@ def prospect_detail(request, pk):
             ProspectActivity.objects.create(
                 prospect=prospect, user=request.user,
                 text=f'{contact} marked {"do not contact" if contact.do_not_contact else "contactable"}')
+            from prospects import followups
+            followups.after_do_not_contact(prospect, request.user)
         elif action == 'delete_contact':
             contact = get_object_or_404(ProspectContact, pk=request.POST.get('contact'), prospect=prospect)
-            ProspectActivity.objects.create(prospect=prospect, user=request.user, text=f'Contact removed: {contact}')
-            contact.delete()
+            if contact.do_not_contact:  # the row is what keeps the address on the do-not-contact list
+                messages.error(request, f'{contact} is do not contact: the contact stays so the address stays '
+                                        'blocked (it never shows in lists or drafts). Mark it contactable first to '
+                                        'remove it.')
+            else:
+                ProspectActivity.objects.create(prospect=prospect, user=request.user, text=f'Contact removed: {contact}')
+                contact.delete()
         else:
             raise Http404
         return redirect('prospects:detail', pk=prospect.pk)
@@ -216,9 +268,163 @@ def prospect_detail(request, pk):
         'active_job': testing.active_job(prospect)})
 
 
+# --- Prospects by hand (prospects/manual.py): create, edit, contacts, delete ------------------------------------
+
+_STATUS = P('string', 'pipeline status', nullable=True, enum=[v for v, _ in Prospect.STATUS_CHOICES])
+_CONTACT_FIELDS = {
+    'name': 'person name', 'role': 'role or title', 'organization': 'organization', 'email': 'email address',
+    'phone': 'phone number', 'website': 'organization website', 'profile_url': 'social or profile page',
+    'source_url': 'where you found the contact (default: the prospect\'s website)'}
+_CONTACT_PARAMS = {name: P('string', text, nullable=True) for name, text in _CONTACT_FIELDS.items()}
+_CONTACT_ITEM = {'type': 'object', 'additionalProperties': False, 'required': list(_CONTACT_PARAMS),
+                 'properties': _CONTACT_PARAMS}
+_PROSPECT_PARAMS = {
+    'name': P('string', 'the event name (required to create)', nullable=True),
+    'organizer': P('string', 'organizing person or organization', nullable=True),
+    'organization': P('string', 'partner organization / organizer grouping whose events list together',
+                      nullable=True),
+    'city': P('string', 'city', nullable=True),
+    'venue': P('string', 'venue or area', nullable=True),
+    'start_date': P('string', 'next occurrence, YYYY-MM-DD ("" clears)', nullable=True),
+    'end_date': P('string', 'YYYY-MM-DD ("" clears)', nullable=True),
+    'website': P('string', 'the official website (the duplicate check and test event import use it)', nullable=True),
+    'fit_score': P('integer', 'fit 0-100 (outdoor, people walk between several stops, a schedule or map)',
+                   nullable=True),
+    'walkable': P('boolean', 'true = walkable, several venues or stops; false = one site; null = keep', nullable=True),
+    'traits': P('array', 'traits (replaces them; null keeps)', nullable=True,
+                items={'type': 'string', 'enum': manual.TRAITS}),
+    'summary': P('string', 'two sentences: what it is, how big, what people do', nullable=True),
+    'notes': P('string', 'notes (replaces them)', nullable=True),
+    'status': _STATUS,
+    'allow_duplicate': P('boolean', 'true only when a matching prospect is really another event (e.g. one '
+                                    'organizer site for several events)', nullable=True),
+}
+
+
+def _wants_json(request):
+    return 'application/json' in request.headers.get('Accept', '')
+
+
+def _answer(request, payload, status=200, back=None):
+    """JSON for Ask Attnd and MCP (json=True actions); a message and a redirect for the page's own forms."""
+    if _wants_json(request):
+        return JsonResponse(payload, status=status)
+    text = payload.get('text') or payload.get('error') or ''
+    (messages.success if status < 400 else messages.error)(request, text)
+    return redirect(back or 'prospects:list')
+
+
+def _duplicate_answer(request, found, back):
+    names = '; '.join(f'{d["name"]} (pk {d["pk"]}, {d["status"]}, same {d["matched_by"]})' for d in found[:5])
+    return _answer(request, {'error': f'Already a prospect: {names}. Not created: use edit_prospect on it, or pass '
+                                      'allow_duplicate if it is really another event.',
+                             'duplicate': True, 'existing': found}, status=409, back=back)
+
+
+@agent_action('create_prospect', 'Add a prospect by hand (an event discovery missed). Checks duplicates by website '
+              'and name first and refuses a match (returns the existing one). Contacts whose email is on the '
+              'do-not-contact list are saved as do not contact. Then: create_test_event, draft_prospect_pitch.',
+              params={**_PROSPECT_PARAMS, 'contacts': P('array', 'organizer contacts', nullable=True,
+                                                        items=_CONTACT_ITEM)},
+              build=S.build_prospect, json=True, title='Added a prospect', mcp=True)
+@agent_action('prospect_new_page', 'The Add prospect form.', kind='read')
+@staff_required
+def prospect_new(request):
+    if request.method == 'POST':
+        back = reverse('prospects:new')
+        try:
+            values = manual.parse(request.POST)
+            prospect, found, notes = manual.create(request.user, values,
+                                                   allow_duplicate=bool(request.POST.get('allow_duplicate')))
+        except manual.Invalid as exc:
+            return _answer(request, {'error': str(exc)}, status=400, back=back)
+        if prospect is None:
+            return _duplicate_answer(request, found, back)
+        text = ' '.join([f'Added {prospect.name} (pk {prospect.pk}).', *notes,
+                         'Next: create_test_event, then draft_prospect_pitch.' if prospect.primary_url else
+                         'Add its website (edit_prospect) before create_test_event.'])
+        return _answer(request, {'prospect': manual.as_data(prospect), 'text': text, 'similar': found},
+                       back=reverse('prospects:detail', args=[prospect.pk]))
+    return render(request, 'prospects/edit.html', {'tab': 'prospects', 'p': None, 'statuses': Prospect.STATUS_CHOICES,
+                                                   'traits': manual.TRAITS})
+
+
+@agent_action('edit_prospect', "Change a prospect's fields (null keeps a field). A new name or website is checked "
+              'for duplicates; the dedupe keys follow the name, website and start year.',
+              params=_PROSPECT_PARAMS, build=S.build_prospect, json=True, title='Edited a prospect', mcp=True)
+@agent_action('prospect_edit_page', "A prospect's edit form and contacts.", kind='read')
+@staff_required
+def prospect_edit(request, pk):
+    prospect = get_object_or_404(Prospect.objects.select_related('event'), pk=pk)
+    back = reverse('prospects:edit', args=[prospect.pk])
+    if request.method == 'POST':
+        try:
+            values = manual.parse(request.POST)
+            changed, found = manual.edit(prospect, values, request.user,
+                                         allow_duplicate=bool(request.POST.get('allow_duplicate')))
+        except manual.Invalid as exc:
+            return _answer(request, {'error': str(exc)}, status=400, back=back)
+        if found:
+            return _duplicate_answer(request, found, back)
+        text = f'Saved {prospect.name}: {", ".join(changed)}.' if changed else 'Nothing changed.'
+        return _answer(request, {'prospect': manual.as_data(prospect), 'changed': changed, 'text': text},
+                       back=reverse('prospects:detail', args=[prospect.pk]))
+    return render(request, 'prospects/edit.html', {
+        'tab': 'prospects', 'p': prospect, 'statuses': Prospect.STATUS_CHOICES, 'traits': manual.TRAITS,
+        'walkable': 'yes' if set(manual.WALKING) <= set(prospect.traits or []) else
+                    'no' if manual.SINGLE_SITE in (prospect.traits or []) else '',
+        'contacts': list(prospect.contacts.all()), 'cannot_delete': manual.cannot_delete(prospect)})
+
+
+@agent_action('add_prospect_contact', 'Add an organizer contact to a prospect. An email on the do-not-contact list '
+              'is saved as do not contact (never pitch it).', fixed={'action': 'add'}, params=_CONTACT_PARAMS,
+              build=S.build_prospect, json=True, title='Added a contact', mcp=True)
+@agent_action('edit_prospect_contact', "Change a prospect contact's fields (null keeps a field). A new email on the "
+              'do-not-contact list marks it do not contact.', fixed={'action': 'edit'},
+              params={'contact': P('integer', 'the contact id'), **_CONTACT_PARAMS}, build=S.build_prospect,
+              json=True, title='Edited a contact', mcp=True)
+@staff_required
+@require_POST
+def prospect_contact(request, pk):
+    prospect = get_object_or_404(Prospect, pk=pk)
+    back = reverse('prospects:edit', args=[prospect.pk])
+    raw = {k: request.POST[k] for k in _CONTACT_FIELDS if k in request.POST}
+    try:
+        if request.POST.get('action') == 'edit':
+            contact = get_object_or_404(ProspectContact, pk=request.POST.get('contact') or 0, prospect=prospect)
+            changed, note = manual.edit_contact(prospect, contact, raw, request.user)
+            text = ' '.join([f'Saved {contact}: {", ".join(changed)}.' if changed else 'Nothing changed.', note])
+        elif request.POST.get('action') == 'add':
+            contact, note = manual.add_contact(prospect, raw, request.user)
+            text = ' '.join([f'Added {contact} (contact {contact.pk}).', note])
+        else:
+            raise Http404
+    except manual.Invalid as exc:
+        return _answer(request, {'error': str(exc)}, status=400, back=back)
+    return _answer(request, {'contact': manual._contact_row(contact), 'text': text.strip()}, back=back)
+
+
+@agent_action('delete_prospect', 'Delete a prospect for good (a mistake or a duplicate; dismiss_prospect otherwise). '
+              'Its test event stays. Refused once handed over, claimed, won or pitched, and while it has a '
+              'do-not-contact contact.', confirm=True, summary=S.delete_prospect, json=True,
+              title='Deleted a prospect', mcp=True)
+@staff_required
+@require_POST
+def prospect_delete(request, pk):
+    prospect = get_object_or_404(Prospect.objects.select_related('event'), pk=pk)
+    name = prospect.name
+    try:
+        kept = manual.delete(prospect)
+    except manual.Invalid as exc:
+        return _answer(request, {'error': f'Not deleted: {exc}'}, status=400,
+                       back=reverse('prospects:edit', args=[pk]))
+    text = f'Deleted the prospect {name}.' + (f' Its test event {kept} stays.' if kept else '')
+    return _answer(request, {'deleted': pk, 'test_event_kept': kept or None, 'text': text})
+
+
 @agent_action('draft_prospect_pitch', 'Draft an outreach email to a prospect\'s organizer offering the free test event '
               'Attnd made (with its join QR code). Only a draft: nothing is sent. CAN-SPAM: it names the sender, says '
-              'it is promotional, has an opt-out line and a mailing-address placeholder to fill in. Refused for '
+              'it is promotional and has an opt-out line (the mailing address once LEGAL_ADDRESS is set). Refused for '
               'do-not-contact contacts and for prospects without a test event.',
               params={'contact': P('integer', 'the contact id (default: the first contact with an email who isn\'t '
                                               'do-not-contact)', nullable=True),
@@ -237,8 +443,8 @@ def pitch(request, pk):
         return JsonResponse({'error': str(exc) or 'Not a contact id.'}, status=400)
     return JsonResponse({'draft': {'id': draft.pk, 'to': draft.to, 'subject': draft.subject, 'body': draft.body,
                                    **links, 'sent': False,
-                                   'note': 'Draft only: copy it into your own email, replace the mailing-address '
-                                           'placeholder, and send it yourself.'}})
+                                   'note': 'Draft only: send it yourself from your own email, then log it with '
+                                           'log_pitch (status sent).'}})
 
 
 @agent_action('mark_email_do_not_contact', 'Mark every prospect contact with this email address do not contact (e.g. '
@@ -258,7 +464,8 @@ def dnc_email(request):
 
 
 @agent_action('log_pitch', 'Log what happened to a pitch draft: sent (by hand), replied, declined or bounced, with '
-              'the date (default now).',
+              'the date (default now). Sent sets the next follow-up (+4 days, +10 after a second); replied, '
+              'declined or bounced clears it.',
               params={'status': P('string', 'the new status', enum=['draft', 'sent', 'replied', 'declined', 'bounced']),
                       'date': P('string', 'YYYY-MM-DD (default today)', nullable=True)},
               json=True, title='Logged a pitch', mcp=True)
@@ -283,8 +490,63 @@ def pitch_status(request, pitch_id):
     if status == PitchDraft.SENT and draft.prospect.status in ('new', 'reviewing', 'test_event_created'):
         draft.prospect.status = 'contacted'
         draft.prospect.save(update_fields=['status'])
+    from prospects import followups
+    followups.after_pitch(draft, request.user)
+    follow = draft.prospect.next_follow_up
     return JsonResponse({'pitch': {'id': draft.pk, 'status': status,
-                                   'date': draft.status_at.date().isoformat() if draft.status_at else None}})
+                                   'date': draft.status_at.date().isoformat() if draft.status_at else None},
+                         'next_follow_up': follow.isoformat() if follow else None})
+
+
+@agent_action('prospect_pipeline', 'The sales funnel (found → test event → pitched → replied → handed over → paid; '
+              'last 30 / 90 days and all time) and the follow-ups due today or overdue.', kind='read')
+@staff_required
+def pipeline(request):
+    from prospects import followups
+    due = list(Prospect.objects.filter(next_follow_up__lte=followups.today())
+               .exclude(status__in=[Prospect.LOST, Prospect.DISMISSED]).select_related('event')
+               .order_by('next_follow_up', 'name')[:100])
+    looked = list(Prospect.objects.filter(last_viewed_at__isnull=False).select_related('event')
+                  .order_by('-last_viewed_at')[:20])
+    return render(request, 'prospects/pipeline.html', {'tab': 'pipeline', 'due': due, 'looked': looked,
+                                                       'today': followups.today()})
+
+
+@agent_action('sales_playbook', 'The sales playbook (docs/ops/go-to-market.md): who we sell to, the offer, the daily '
+              'and weekly loop, the email rules. Read it first for prospecting and sales.', kind='read')
+@staff_required
+def playbook(request):
+    from prospects import playbook as book
+    return render(request, 'prospects/playbook.html', {'tab': 'playbook', 'text': book.text()})
+
+
+@agent_action('draft_event_recap', 'Draft a post-event recap email to an ended event\'s owner / organizer with its '
+              'real numbers (phones joined, interactions, most liked, notifications and reach), a next-year line '
+              '(copy / roll over) and the Studio offer. Only a draft: nothing is sent. Refused before the event ends '
+              'and for do-not-contact addresses.',
+              params={'event_id': P('integer', 'the event id'),
+                      'to': P('string', 'send to this address (default: the owner, or the prospect contact for a '
+                                        'test event)', nullable=True),
+                      'sender_name': P('string', 'the name to sign with (default: yours)', nullable=True)},
+              json=True, title='Drafted a recap', mcp=True)
+@staff_required
+@require_POST
+def recap(request):
+    from events.models import Event
+    from prospects import recap as recaps
+    raw = request.POST.get('event_id') or ''
+    event = Event.objects.for_user(request.user, 'events.view_event').filter(
+        pk=int(raw) if raw.isdigit() else 0).first()
+    if event is None:
+        return JsonResponse({'error': 'No such event, or you can\'t see it.'}, status=404)
+    try:
+        draft, links = recaps.draft(event, request.user, request.POST.get('to', ''),
+                                    request.POST.get('sender_name', ''))
+    except recaps.CannotDraft as exc:
+        return JsonResponse({'error': str(exc)}, status=400)
+    return JsonResponse({'draft': {'id': draft.pk, 'to': draft.to, 'subject': draft.subject, 'body': draft.body,
+                                   'numbers': draft.numbers, **links, 'sent': False,
+                                   'note': 'Draft only: send it yourself from your own email.'}})
 
 
 @agent_action('run_prospect_discovery', 'Start a prospect discovery run now (AI web search; costs up to the daily cap).',

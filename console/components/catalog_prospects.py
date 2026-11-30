@@ -28,6 +28,10 @@ def _expand_prospects(user, **_):
     return [{'prospect_id': p.pk, 'prospect': p} for p in qs]
 
 
+def fmt_day(day):
+    return f'{day:%a %b %-d, %Y}' if day else ''
+
+
 def _dates(p):
     if not p.start_date:
         return ''
@@ -52,6 +56,8 @@ def prospect_row(user, prospect_id=None, prospect=None):
     return {'id': p.pk, 'name': p.name, 'organizer': p.organizer, 'dates': _dates(p), 'city': p.city,
             'venue': p.venue, 'fit': p.fit_score, 'status': p.get_status_display(), 'status_key': p.status,
             'contacts': p.n_contacts if hasattr(p, 'n_contacts') else p.contacts.count(), 'event_name': p.event.name if p.event_id else '',
+            'organization': p.organization, 'follow_up': fmt_day(p.next_follow_up), 'follow_up_note': p.follow_up_note,
+            'views': p.view_count,
             'url': reverse('prospects:detail', args=[p.pk]), 'actions': actions}
 
 
@@ -59,7 +65,8 @@ def prospect_row(user, prospect_id=None, prospect=None):
            '(each with the page it came from; do-not-contact honoured), activity, status and notes, Create test event.',
            ids=('prospect_id',), audience='staff', permission='prospects.view_prospect', kwarg_map=PK,
            actions=(('save_prospect', 'Save'), ('create_test_event', 'Create test event'),
-                    ('toggle_prospect_contact_dnc', 'Do not contact'), ('delete_prospect_contact', 'Remove')),
+                    ('toggle_prospect_contact_dnc', 'Do not contact'), ('remove_prospect_contact', 'Remove'),
+                    ('set_prospect_follow_up', 'Save follow-up'), ('hand_over_test_event', 'Hand over')),
            page=lambda ids: reverse('prospects:detail', args=[ids['prospect_id']]))
 def prospect_detail(user, prospect_id=None, prospect=None):
     from console.components import get, resolve_actions
@@ -68,7 +75,7 @@ def prospect_detail(user, prospect_id=None, prospect=None):
     p = prospect or Prospect.objects.filter(pk=prospect_id).select_related('event').first()
     if p is None:
         raise Http404
-    from prospects import testing
+    from prospects import followups, testing
     job = testing.active_job(p)
     ids = {'prospect_id': p.pk}
     contacts = []
@@ -79,15 +86,23 @@ def prospect_detail(user, prospect_id=None, prospect=None):
                'source': c.source_url, 'dnc': c.do_not_contact,
                'actions': [{'name': 'toggle_prospect_contact_dnc', 'style': 'outline',
                             'label': 'Contactable again' if c.do_not_contact else 'Do not contact',
-                            'fields': {'contact': c.pk}},
-                           {'name': 'delete_prospect_contact', 'style': 'danger', 'fields': {'contact': c.pk},
-                            'confirm_text': 'Remove this contact?'}]}
+                            'fields': {'contact': c.pk}}]}
+        if not c.do_not_contact:  # a do-not-contact contact stays: it keeps the address blocked
+            row['actions'].append({'name': 'remove_prospect_contact', 'style': 'danger', 'fields': {'contact': c.pk},
+                                   'confirm_text': 'Remove this contact?'})
         row['actions'] = [dict(a, **{k: v for k, v in r.items() if k != 'name'}) for a, r in
                           zip(row['actions'], resolve_actions(get('prospect_detail'), ids, row['actions']))]
         contacts.append(row)
     actions = [a for c in contacts for a in c['actions']]
     if not p.event_id and not job and p.urls:
         actions.append({'name': 'create_test_event', 'style': 'secondary', 'icon': 'plus'})
+    actions.append({'name': 'set_prospect_follow_up', 'style': 'outline'})
+    handover_to = next((c for c in contacts if c['email'] and not c['dnc']), None)
+    if p.event_id and p.event.testing_only and handover_to and p.status not in ('lost', 'dismissed'):
+        actions.append({'name': 'hand_over_test_event', 'style': 'primary', 'label': f'Hand over to {handover_to["email"]}',
+                        'fields': {'email': handover_to['email']},
+                        'confirm_text': f'Hand this event to {handover_to["email"]} as its owner? It stops being a '
+                                        'test copy; the free phone limit stays. Attnd emails nobody.'})
     with timezone.override(timezone.get_current_timezone()):
         activity = [{'when': fmt(a.created_at, 'M j, g:i A'), 'text': a.text, 'who': a.user.email if a.user_id else 'Attnd'}
                     for a in p.activity.select_related('user')[:12]]
@@ -108,7 +123,14 @@ def prospect_detail(user, prospect_id=None, prospect=None):
         'notes': p.notes, 'event_name': p.event.name if p.event_id else '',
         'event_url': reverse('console:event', args=[p.event_id]) if p.event_id else '',
         'save_url': reverse('prospects:detail', args=[p.pk]), 'contacts': contacts, 'activity': activity,
-        'pitches': pitches,
+        'pitches': pitches, 'organization': p.organization,
+        'follow_up': p.next_follow_up.isoformat() if p.next_follow_up else '',
+        'follow_up_label': fmt_day(p.next_follow_up), 'follow_up_note': p.follow_up_note,
+        'follow_up_due': bool(p.next_follow_up and p.next_follow_up <= followups.today()),
+        'views': {'count': p.view_count, 'first': fmt(p.first_viewed_at, 'M j, g:i A') if p.first_viewed_at else '',
+                  'last': fmt(p.last_viewed_at, 'M j, g:i A') if p.last_viewed_at else ''},
+        'handover': {'email': p.handover_email, 'when': fmt(p.handed_over_at, 'M j, g:i A'),
+                     'accepted': bool(p.handover_accepted_at)} if p.handed_over_at else None,
         'actions': actions,
     }
 
@@ -153,3 +175,21 @@ def prospect_settings_form(user, form=None):
     return {'name': 'Prospect settings', 'form': data, 'running': bool(discover.running_run()),
             'spent': f'{discover.spent_today():.2f}', 'cap': f'{discover._daily_cap():.2f}',
             'actions': [] if discover.running_run() else [{'name': 'run_prospect_discovery', 'style': 'primary'}]}
+
+
+@component('prospect_funnel', 'Sales funnel', 'The prospects funnel (staff only): found → test event → pitched → '
+           'replied → handed over → paid, as counts and conversion, for the last 30 days, 90 days and all time, and '
+           'the pipeline statuses.', ids=(), audience='staff', permission='prospects.view_prospect',
+           page=lambda ids: reverse('prospects:pipeline'))
+def prospect_funnel(user):
+    from prospects import funnel
+    _staff(user)
+    data = funnel.stats(user)
+    labels = {'last_30_days': 'Last 30 days', 'last_90_days': 'Last 90 days', 'all_time': 'All time'}
+    windows = [{'key': k, 'label': labels[k], **w} for k, w in data['windows'].items()]
+    for w in windows:
+        top = max((s['count'] for s in w['stages']), default=0) or 1
+        for s in w['stages']:
+            s['bar'] = round(100 * s['count'] / top)
+        w['statuses'] = [x for x in w['statuses'] if x['count']]
+    return {'name': 'Sales funnel', 'windows': windows, 'note': data['note'], 'url': reverse('prospects:pipeline')}

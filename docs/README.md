@@ -71,6 +71,7 @@ it, and link back here.
 
 | Doc | What it covers | Read when |
 |---|---|---|
+| [`go-to-market.md`](ops/go-to-market.md) | Who Attnd sells to, the offer and pricing ladder, the channels, and how Claude Duet runs prospecting with the owner approving. (plan) | working on prospecting, pitches, pricing, onboarding of new organizers, or the MCP tools Duet uses |
 | [`llc-migration.md`](ops/llc-migration.md) | Running list of every account, key, service, domain and listing to move to Attnd, LLC. (plan) | adding an account, key, certificate, service, domain, store listing or legal text |
 | [`privacy-policy-draft.md`](ops/privacy-policy-draft.md) | The privacy policy text and what it promises. (plan) | changing what data is collected or shared |
 

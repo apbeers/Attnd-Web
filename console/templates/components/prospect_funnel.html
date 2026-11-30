@@ -1,0 +1,10 @@
+{% load console_tags %}{# prospect_funnel: the sales funnel (staff only; Prospects → Pipeline). #}<div class="stack component component--prospect_funnel">
+  {% if surface == 'chat' %}<h3 class="title-3">{{ d.name }}</h3>{% endif %}
+  <div class="grid grid--3">{% for w in d.windows %}<section class="panel stack stack--tight">
+    <h{% if surface == 'chat' %}4{% else %}2{% endif %} class="eyebrow">{{ w.label }}</h{% if surface == 'chat' %}4{% else %}2{% endif %}>
+    <table class="data-table small"><thead><tr><th scope="col">Stage</th><th scope="col">Prospects</th><th scope="col">Of found</th><th scope="col">From the step before</th></tr></thead>
+      <tbody>{% for s in w.stages %}<tr><th scope="row">{{ s.label }}</th><td><meter min="0" max="100" value="{{ s.bar }}" aria-hidden="true"></meter> {{ s.count }}</td><td>{{ s.of_found }}%</td><td>{% if forloop.first %}–{% else %}{{ s.of_previous }}%{% endif %}</td></tr>{% endfor %}</tbody></table>
+    {% if w.statuses %}<p class="small muted">{% for x in w.statuses %}{{ x.label }} {{ x.count }}{% if not forloop.last %} · {% endif %}{% endfor %}</p>{% endif %}
+  </section>{% endfor %}</div>
+  <p class="small muted">{{ d.note }}</p>
+</div>

@@ -1750,6 +1750,10 @@ def team(request, event):
             if new_owner is None:
                 messages.error(request, f'No account uses {email}. They need to sign up first.')
                 return back
+            from console.email_confirm import is_confirmed
+            if not is_confirmed(new_owner):
+                messages.error(request, f'{email} hasn’t confirmed their email yet. Try again once they have.')
+                return back
             _set_owner(event, new_owner)
             messages.success(request, f'{display_name(new_owner)} now owns this event.')
             return back
@@ -1762,6 +1766,9 @@ def team(request, event):
             email = normalize_email(form.cleaned_data['email'])
             new_role = form.cleaned_data['role'] if is_owner else EventMember.ROLE_CONTRIBUTOR
             user = User.objects.filter(email__iexact=email).first()
+            from console.email_confirm import is_confirmed
+            if user is not None and user.id != event.user_id and not is_confirmed(user):
+                user = None  # an account that never confirmed this email: an invitation it claims once it does
             if user is not None and user.id == event.user_id:
                 messages.info(request, 'They already own this event.')
             elif user is not None:

@@ -51,6 +51,9 @@ def domain_hint(email, event, prospect):
 def request_claim(user, event, data):
     from attnd.ratelimit import RateLimit
     from prospects.models import ClaimRequest
+    from console.email_confirm import is_confirmed
+    if not is_confirmed(user):
+        return False, 'Confirm your email first: enter the code we sent you, then claim the event.'
     limit = RateLimit('claim_user')
     if limit.exceeded(user.pk):
         return False, 'You’ve sent a few claims today; we’ll look at them first.'
@@ -85,7 +88,11 @@ def approve(claim, staff):
     ClaimRequest.objects.filter(event=event, status=ClaimRequest.PENDING).exclude(pk=claim.pk).update(
         status=ClaimRequest.DECLINED, decided_by=staff, decided_at=timezone.now())
     if claim.prospect_id:
-        Prospect.objects.filter(pk=claim.prospect_id).update(status=Prospect.CLAIMED)
+        now = timezone.now()  # (a claim is a handover too: the funnel counts it)
+        Prospect.objects.filter(pk=claim.prospect_id).update(status=Prospect.CLAIMED, handed_over_at=now,
+                                                              handover_email=claim.email[:254],
+                                                              handover_accepted_at=now, next_follow_up=None,
+                                                              follow_up_note='')
         ProspectActivity.objects.create(prospect_id=claim.prospect_id, user=staff,
                                         text=f'Claimed by {claim.email} ({claim.role}); event handed over.')
     mail.send('claim_approved', [claim.user.email], f'{event.name} is yours on Attnd',

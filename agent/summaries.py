@@ -307,6 +307,45 @@ def create_test_event(ctx):
 
 
 @safe
+def hand_over_test_event(ctx):
+    from prospects.models import Prospect
+    p = Prospect.objects.select_related('event').get(pk=ctx.args['pk'])
+    name = p.event.name if p.event_id else p.name
+    return (f'Hand “{name}” to {ctx.args.get("email")} as its owner: it becomes theirs when they sign up or sign in '
+            'with that email. It stops being a test copy and stays unpaid (free phone limit). Attnd emails nobody.')
+
+
+@safe
+def delete_prospect(ctx):
+    from prospects.models import Prospect
+    p = Prospect.objects.select_related('event').get(pk=ctx.args['pk'])
+    kept = f' Its test event {p.event.event_code} stays.' if p.event_id else ''
+    return (f'Delete the prospect “{p.name}” with its {_count(p.contacts.count(), "contact")}, activity and pitch '
+            f'drafts? This can\'t be undone.{kept}')
+
+
+def build_prospect(args, ctx):
+    """create_prospect / edit_prospect / the contact tools: hand-written params as POST fields (contacts as JSON,
+    walkable as yes / no, allow_duplicate as on)."""
+    import json
+    out = {}
+    for key, value in args.items():
+        if key in ('pk', 'contact') and key not in ctx.action.params:
+            continue
+        if value is None:
+            continue
+        if key == 'contacts':
+            out[key] = json.dumps(value)
+        elif key == 'walkable':
+            out[key] = 'yes' if value else 'no'
+        elif isinstance(value, bool):
+            out[key] = 'on' if value else None
+        else:
+            out[key] = value
+    return out
+
+
+@safe
 def studio_restore(ctx):
     return (f'Make a copy of website version {ctx.args.get("version")} the draft of {_name(ctx)}'
             ' (the live site stays as it is until you publish).')

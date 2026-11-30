@@ -197,7 +197,8 @@ class RegistryTests(AgentTestCase):
         """Buttons the UI guards with data-confirm must be gated for the agent too (template → tool)."""
         expected = {
             ('prospects/list.html', 'create_test_events'): 'create_test_events',
-            ('prospects/detail.html', 'delete_contact'): 'delete_prospect_contact',
+            ('prospects/detail.html', 'delete_contact'): 'remove_prospect_contact',
+            ('prospects/edit.html', 'prospects:delete'): 'delete_prospect',
             ('diagnostics/report.html', 'delete'): 'delete_diagnostics_report',
             ('diagnostics/symbols.html', 'delete'): 'delete_symbol_mapping',
             ('diagnostics/session.html', ''): 'delete_diagnostics_session',

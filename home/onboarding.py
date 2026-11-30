@@ -28,18 +28,14 @@ NEAR_MILES = 150
 CHIPS = [
     {'key': 'website', 'label': 'Import from a website', 'prompt': 'https://', 'look': 'festival'},
     {'key': 'flyer', 'label': 'Start from a flyer', 'prompt': 'Here’s our flyer: ', 'look': 'market', 'attach': True},
-    {'key': 'festival', 'label': 'Plan a festival', 'look': 'festival',
-     'prompt': 'A two-day music festival downtown with three stages, food trucks and a kids’ area.'},
-    {'key': 'market', 'label': 'Plan a market', 'look': 'market',
-     'prompt': 'A Saturday farmers market in the park: 30 stalls, live music at noon, a cooking demo at 10.'},
     {'key': 'looking', 'label': 'Just looking', 'look': 'conference', 'href': '#see-it-live'},
 ]
 
 PLACEHOLDERS = [
     'Paste your event’s website…',
-    'A food truck rally on Main Street, Saturday 11–8…',
-    'Our conference: two days, four rooms, 40 talks…',
-    'Drop a flyer, a PDF program or a spreadsheet…',
+    'Drop your flyer: a photo, a PDF or a spreadsheet…',
+    'Your festival’s website, or the poster on the fence…',
+    'Attach the program or the vendor map…',
 ]
 
 
@@ -277,6 +273,9 @@ def consume(request):
     from scrape.models import IngestJob
     pending = pending_for(request)
     if pending is None:
+        return None, ''
+    from console.email_confirm import is_confirmed
+    if not is_confirmed(request.user):  # kept in the session until the new account confirms its email
         return None, ''
     from credit import ledger
     if not ledger.allowed(request.user):

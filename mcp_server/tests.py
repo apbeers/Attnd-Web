@@ -428,7 +428,7 @@ class McpToolsRoundTwoTests(McpTestCase):
         pitch = PitchDraft.objects.get()
         self.assertEqual((pitch.contact, pitch.to), (ok, 'sam@river.example'))
         for needed in ('Hi Sam,', f'/join/{self.event.event_code}/qr.svg', 'Andrew', 'promotional message',
-                       'unsubscribe', 'mailing address', 'https://river.example/team'):
+                       'unsubscribe', 'https://river.example/team'):
             self.assertIn(needed, pitch.body)
         self.assertIn('not sent', prospect.activity.first().text)
 

@@ -1,0 +1,23 @@
+{% extends 'console/base.html' %}
+{% load console_tags %}
+{% block title %}Pipeline · Prospects{% endblock %}
+{% block content %}
+{% include 'prospects/_nav.html' %}
+<div class="stack">
+{% component "prospect_funnel" %}
+
+<section class="stack stack--tight">
+  <h2 class="title-3">Follow-ups due ({{ due|length }})</h2>
+  <p class="small muted">Due today ({{ today|date:"M j" }}) or overdue. Logging a pitch as sent sets the next one; replied, declined, bounced or do not contact clears it.</p>
+  {% if due %}<ul class="list list--boxed">{% for p in due %}{% component "prospect_row" prospect=p %}{% endfor %}</ul>
+  {% else %}<p class="muted">Nothing due.</p>{% endif %}
+</section>
+
+<section class="stack stack--tight">
+  <h2 class="title-3">Test events opened</h2>
+  <p class="small muted">Join page / QR / App Clip opens and app joins of a prospect’s test event (not staff, not preview phones).</p>
+  {% if looked %}<ul class="list list--boxed">{% for p in looked %}{% component "prospect_row" prospect=p %}{% endfor %}</ul>
+  {% else %}<p class="muted">No test event has been opened yet.</p>{% endif %}
+</section>
+</div>
+{% endblock %}

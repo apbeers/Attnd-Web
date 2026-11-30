@@ -1,7 +1,7 @@
 {% comment %} "See it live": real events to try on a phone, right under the hero. First the instant App Clip in three steps,
 then "Happening near <place>" (prospect test events: near the visitor's approximate position when home.js could get one
 from Google's Geolocation API without a prompt, else every one with the prospects region as the label), then the
-showcase events and DEMO. Category pills and Grid | Map; works without JS (every card, grid). {% endcomment %}<section class="band gallery" id="see-it-live" data-gallery data-near-url="{% url 'home:near' %}"{% if geo_key %} data-geo-key="{{ geo_key }}"{% endif %}>
+showcase events and DEMO. Category pills over a grid of cards; works without JS (every card). {% endcomment %}<section class="band gallery" id="see-it-live" data-gallery data-near-url="{% url 'home:near' %}"{% if geo_key %} data-geo-key="{{ geo_key }}"{% endif %}>
   <div class="gutter">
     <div class="gallery__head">
       <div>
@@ -24,14 +24,8 @@ showcase events and DEMO. Category pills and Grid | Map; works without JS (every
         <button type="button" class="segmented__option is-on" data-kind-filter="" aria-pressed="true">All</button>{% for k in categories %}
         <button type="button" class="segmented__option" data-kind-filter="{{ k }}" aria-pressed="false" data-metric="gallery_filter" data-detail="{{ k|slugify }}">{{ k }}</button>{% endfor %}
       </div>
-      <span class="grow"></span>
-      <div class="segmented" role="group" aria-label="View">
-        <button type="button" class="segmented__option is-on" data-view="grid" aria-pressed="true">Grid</button>
-        <button type="button" class="segmented__option" data-view="map" aria-pressed="false">Map</button>
-      </div>
     </div>
     {% if showcase %}<ul class="event-grid" data-showcase-list>{% for c in showcase %}{% include 'home/_card.html' %}{% endfor %}</ul>
-    <div class="gallery__map" data-gallery-map hidden><svg viewBox="0 0 1000 560" role="img" aria-label="Where the events are"><defs><clipPath id="gallery-map-clip"><rect width="1000" height="560" rx="24"/></clipPath></defs><g clip-path="url(#gallery-map-clip)"><rect width="1000" height="560" class="gallery__map-bg"/></g></svg><p class="gallery__map-credit small muted">Map © <a href="https://www.openstreetmap.org/copyright" rel="noopener nofollow">OpenStreetMap</a> contributors</p></div>
     {% else %}<p class="muted">Showcase events appear here soon. Meanwhile, try yours: it takes about a minute.</p>{% endif %}
   </div>
 </section>

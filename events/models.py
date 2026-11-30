@@ -595,7 +595,9 @@ class EventInvite(models.Model):
     signs up or signs in with that email (console.accounts.claim_invites)."""
     event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='invites', db_index=False)
     email = models.EmailField()
-    role = models.CharField(max_length=16, choices=EventMember.ROLE_CHOICES, default=EventMember.ROLE_CONTRIBUTOR)
+    ROLE_OWNER = 'owner'  # a prospect handover (prospects/handover.py): the event becomes theirs
+    role = models.CharField(max_length=16, choices=EventMember.ROLE_CHOICES + [(ROLE_OWNER, 'Owner')],
+                            default=EventMember.ROLE_CONTRIBUTOR)
     invited_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     created_at = models.DateTimeField(default=dj_tz.now)
 

@@ -47,6 +47,8 @@ class SignInSecurity(models.Model):
       enough). Optional, made from the Account page; they work with any second factor.
     - Emailed codes: only an HMAC (keyed with SECRET_KEY) of the current 6-digit code and its expiry;
       a new code replaces the old one, and a used code is cleared.
+    - Email confirmation: the same for the code that confirms a new account's email or a new address
+      (console/email_confirm.py).
     """
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='sign_in_security')
     user_handle = models.CharField(max_length=64, unique=True)
@@ -58,6 +60,15 @@ class SignInSecurity(models.Model):
     # Browsers this account has signed in from (SHA-256 of their long-lived attnd_device cookie, newest last, ≤ 30):
     # a sign-in from any other one emails "New sign-in to Attnd" (console/user_sessions.py).
     known_devices = models.JSONField(default=list, blank=True)
+    # Confirming the email address (console/email_confirm.py). `email_unconfirmed`: a new account made by sign-up whose
+    # email hasn't been confirmed yet (nothing is attached to it until then). `pending_email`: a new address asked for
+    # on the Account page, waiting for its code (the old one keeps working). The code is stored like the emailed
+    # sign-in code: an HMAC of code + address, its expiry, single use.
+    email_unconfirmed = models.BooleanField(default=False)
+    email_confirmed_at = models.DateTimeField(null=True, blank=True)
+    pending_email = models.EmailField(blank=True)
+    confirm_code_hash = models.CharField(max_length=64, blank=True)
+    confirm_code_expires_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         verbose_name = 'sign-in settings'

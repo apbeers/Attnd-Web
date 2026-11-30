@@ -46,7 +46,9 @@ Set `APPLE_ATTEST_ENVIRONMENT=development` locally to accept sandbox attestation
 base64url (no padding) of `{"v":1,"ids":[…],"d":"YYYY-MM-DD"?}`, ≤ 1,500 chars (`join.views.encode_share_payload` /
 `decode_share_payload`). Same routing as `/join/` (`SharedPlanRedirect`); the landing page (`join/landing.html` with
 `shared_plan`) lists the items in the event's time zone with a QR of the link (`/p/<code>/<payload>/qr.svg`). Invalid
-payload → the plain join page; unknown event → the join 404; opens count as `link_open`.
+payload → the plain join page; unknown event → the join 404; opens count as `link_open`. An open of a prospect's
+testing-only event (and a new app join of one) also counts on the prospect ("the organizer looked",
+`prospects/looked.py`; not bots, `attnd-ci`, signed-in staff or CI devices).
 
 Link origin (`attnd/links.py`, Nov 20, 2026): join and shared-plan links (QR codes, posters, `join_url` in the API, share pages) are `https://attnd.app/...`, except on the dev server (`SITE_URL` https://dev.attnd.app), which makes `https://dev.attnd.app/...` links so a dev event opened in a browser reaches the dev server instead of production's 404. iOS lists both domains as associated domains; Android App Links are verified for attnd.app only, so dev links open in the browser on Android.
 

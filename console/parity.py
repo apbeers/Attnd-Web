@@ -15,6 +15,8 @@ from django.urls import NoReverseMatch, Resolver404, resolve
 TOOL_ONLY = {
     'draft_prospect_pitch': 'Asked for in Ask Attnd or over MCP ("draft a pitch for this prospect"); the drafts show '
                             'on prospect_detail.',
+    'draft_event_recap': 'Asked for in Ask Attnd or over MCP ("draft the recap for this event") once an event has '
+                         'ended; Attnd never sends it.',
     'design_website': 'Website changes are asked for in the chat (no design box on the card); Ask Attnd '
                       'calls this tool.',
     'retry_studio_run': "The live task card's Retry for a failed Studio run (agent.js, from the task feed).",

@@ -9,7 +9,11 @@ from prospects.models import Prospect
 STATUSES = {value for value, _ in Prospect.STATUS_CHOICES}
 
 
-def rows(user, q='', status='', limit=50):
+def _iso(dt):
+    return dt.isoformat(timespec='minutes') if dt else None
+
+
+def rows(user, q='', status='', limit=50, organizer='', due=False):
     if not user.has_perm('prospects.view_prospect'):
         raise PermissionError('Prospects are for staff only.')
     qs = Prospect.objects.select_related('event').prefetch_related('contacts', 'pitch_drafts').order_by('-fit_score', 'name')
@@ -17,8 +21,13 @@ def rows(user, q='', status='', limit=50):
         qs = qs.exclude(status__in=['lost', 'dismissed'])
     elif status in STATUSES:
         qs = qs.filter(status=status)
+    if organizer:  # a partner / organizer grouping: all their events together
+        qs = qs.filter(Q(organization__icontains=organizer) | Q(organizer__icontains=organizer))
+    if due:
+        from prospects import followups
+        qs = qs.filter(next_follow_up__lte=followups.today())
     if q:
-        qs = qs.filter(Q(name__icontains=q) | Q(organizer__icontains=q) | Q(city__icontains=q) |
+        qs = qs.filter(Q(name__icontains=q) | Q(organization__icontains=q) | Q(organizer__icontains=q) | Q(city__icontains=q) |
                        Q(contacts__name__icontains=q) | Q(contacts__organization__icontains=q)).distinct()
     total = qs.count()
     out = []
@@ -32,9 +41,16 @@ def rows(user, q='', status='', limit=50):
             contacts.append(row)
         pitches = [{'id': d.pk, 'to': d.to, 'status': d.status,
                     'date': (d.status_at or d.created_at).date().isoformat()} for d in p.pitch_drafts.all()[:5]]
-        out.append({'pitches': pitches, 'pk': p.pk, 'name': p.name, 'organizer': p.organizer, 'city': p.city, 'status': p.status,
+        out.append({'pitches': pitches, 'pk': p.pk, 'name': p.name, 'organizer': p.organizer,
+                    'organization': p.organization, 'city': p.city, 'status': p.status,
                     'fit': p.fit_score, 'test_event': p.event.event_code if p.event_id else None,
                     'contacts': contacts,
+                    'next_follow_up': p.next_follow_up.isoformat() if p.next_follow_up else None,
+                    'follow_up_note': p.follow_up_note,
+                    'test_event_views': {'count': p.view_count, 'first': _iso(p.first_viewed_at),
+                                         'last': _iso(p.last_viewed_at)},
+                    'handed_over': {'email': p.handover_email, 'at': _iso(p.handed_over_at),
+                                    'accepted': _iso(p.handover_accepted_at)} if p.handed_over_at else None,
                     'can_pitch': bool(p.event_id and p.status not in ('lost', 'dismissed') and
                                       any(c.email and not c.do_not_contact for c in p.contacts.all()))})
     return {'total': total, 'shown': len(out), 'prospects': out}
@@ -48,6 +64,8 @@ def block_email(email, user=None):
         c.do_not_contact = True
         c.save(update_fields=['do_not_contact'])
         ProspectActivity.objects.create(prospect=c.prospect, user=user, text=f'{c} marked do not contact'[:512])
+        from prospects import followups
+        followups.after_do_not_contact(c.prospect, user)
         changed += 1
     return changed
 

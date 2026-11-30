@@ -21,7 +21,7 @@ owns:
   RFC 8058 one-click unsubscribe (`List-Unsubscribe: <…/email/unsubscribe/<signed token>/>` + `List-Unsubscribe-Post`;
   the page asks on GET, a POST unsubscribes without a session, "Turn them back on" undoes it; Account → Email me when…
   lists the same kinds); **transactional** (invites, receipts, claim approved, website review), **security** (password
-  reset, sign-in codes, new sign-in) and **internal** (to `ADMINS`: upgrade requests, claims, help requests, platform
+  reset, sign-in codes, email confirmation codes, new sign-in) and **internal** (to `ADMINS`: upgrade requests, claims, help requests, platform
   alerts) can't be unsubscribed. A new email = a kind in `KINDS` + `mail.send`.
 - **Emails log** (`platform_admin.EmailLog`, Platform sub-tab **Emails**, `platform_admin.view_emaillog` = Staff): one
   row per recipient (to, kind, subject with 6-digit codes masked, status sent / logged / blocked (allow list) / skipped

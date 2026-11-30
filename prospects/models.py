@@ -114,6 +114,21 @@ class Prospect(models.Model):
                               help_text='The testing-only event made from it')
     ingest_job = models.ForeignKey('scrape.IngestJob', on_delete=models.SET_NULL, null=True, blank=True,
                                    related_name='prospects')
+    # A partner or organizer grouping (downtown association, tourism bureau, production company…): their events
+    # list together (list_prospects organizer filter). Set by hand.
+    organization = models.CharField(max_length=256, blank=True, db_index=True,
+                                    help_text='Partner organization or organizer grouping, to list their events together')
+    # Follow-ups (prospects/followups.py): log_pitch sets them, staff can set or clear them by hand.
+    next_follow_up = models.DateField(null=True, blank=True, db_index=True)
+    follow_up_note = models.CharField(max_length=200, blank=True)
+    # "The organizer looked" (prospects/signals.py): opens of the test event's join link / QR and app joins.
+    first_viewed_at = models.DateTimeField(null=True, blank=True)
+    last_viewed_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    view_count = models.PositiveIntegerField(default=0)
+    # Handover (prospects/handover.py): the test event offered to this email as its owner.
+    handed_over_at = models.DateTimeField(null=True, blank=True)
+    handover_email = models.EmailField(max_length=254, blank=True)
+    handover_accepted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(default=timezone.now)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -204,7 +219,7 @@ class ClaimRequest(models.Model):
 
 class PitchDraft(models.Model):
     """An outreach email drafted for a prospect (prospects/pitch.py). A draft only: Attnd never sends it; a person
-    copies it into their own mail and adds the business's mailing address (CAN-SPAM)."""
+    sends it from their own mail."""
     prospect = models.ForeignKey(Prospect, on_delete=models.CASCADE, related_name='pitch_drafts')
     contact = models.ForeignKey(ProspectContact, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     DRAFT, SENT, REPLIED, DECLINED, BOUNCED = 'draft', 'sent', 'replied', 'declined', 'bounced'
@@ -220,3 +235,21 @@ class PitchDraft(models.Model):
 
     class Meta:
         ordering = ['-created_at', '-id']
+
+
+class RecapDraft(models.Model):
+    """A post-event recap email for an event's owner / organizer (prospects/recap.py): real numbers from the usage
+    data, a next-year line and the Studio offer. A draft only: Attnd never sends it."""
+    event = models.ForeignKey(Event, on_delete=models.CASCADE, related_name='recap_drafts')
+    to = models.EmailField(max_length=254, blank=True)
+    subject = models.CharField(max_length=200)
+    body = models.TextField()
+    numbers = models.JSONField(default=dict, blank=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return self.subject
