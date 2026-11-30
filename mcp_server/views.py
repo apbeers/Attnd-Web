@@ -109,15 +109,14 @@ def confirm(request, step_id):
         AgentRun.objects.filter(pk=run.pk).update(session_key=request.session.session_key,
                                                   host=request.get_host(), secure=request.is_secure())
         run.refresh_from_db()
-        try:
-            if request.POST.get('decision') == 'confirm':
-                loop.confirm(run, step.pk, request.POST.get('hash', ''))
-            else:
-                loop.cancel(run, step.pk)
+        from mcp_server import service
+        decision = 'confirm' if request.POST.get('decision') == 'confirm' else 'cancel'
+        try:  # the same path as an approval in the chat (service.answer_from_chat)
+            service.settle(run, step.pk, decision, request.POST.get('hash', ''))
         except loop.GateError as exc:
             error = str(exc)
         else:
-            AgentRun.objects.filter(pk=run.pk).update(status=AgentRun.DONE)
+            service.note(step.tool, 'link', 'accept' if decision == 'confirm' else 'decline')
             return redirect('mcp:confirm', step_id=step.pk)
     step.refresh_from_db()
     return render(request, 'mcp_server/confirm.html', {

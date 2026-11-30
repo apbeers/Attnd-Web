@@ -31,13 +31,37 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
  so it outlives the browser (connect once). Checked on every call and refresh: active, `mcp_server.use_mcp`
   (Staff role), the session still theirs (a password change or sign-out everywhere ends it), younger than
   `MCP_GRANT_MAX_DAYS`; otherwise revoked. Platform admins have `mcp_server.manage_mcp` (everyone's connections).
+- **Standing rule**: anything the chat (Duet / MCP) can't do without opening the platform UI is
+  a gap: add it to the MCP server.
 - **`/mcp`** (`attnd/asgi.py` → `mcp_server.server.Router`, before Django's middleware; not served under WSGI): auth
   first (401 + `WWW-Authenticate: Bearer resource_metadata=…, scope="mcp"`), then the SDK's stateless Streamable HTTP
   handler with JSON responses (every protocol version the SDK serves), host / origin checks, Django work in worker
-  threads that give their connection back. The person reaches the handlers through a context variable.
-- **Always-ask actions** never run from MCP: the call returns a link to `/console/mcp/confirm/<step>/`, where the
-  person confirms or cancels in the browser (the chat's gate, `agent.loop.confirm`, as the browser's session, so
-  guarded actions get their recent sign-in there).
+  threads that give their connection back. The person reaches the handlers through a context variable and the ASGI
+  scope. One exception: a handshake-era client (≤ 2025-11-25) whose `initialize` declares `elicitation` gets a
+  **stateful session with SSE responses** (a second SDK manager, sessions in this process's memory, each tied to the
+  grant that opened it) so the server can ask it something mid-call; its later requests carry `Mcp-Session-Id`.
+- **Always-ask actions** never run on the model's say-so. The call makes a waiting step (as before), then:
+  - **Approval in the chat** (MCP elicitation, form mode) when the client declared `elicitation`
+    (`form`, or a bare `{}`): the prompt is the confirm page's summary ("… wants Attnd to do this as you") and one
+    boolean `confirm` field (default true). 2026-07-28 clients get an `InputRequiredResult`
+    (`inputRequests.attnd_confirm` + a signed `requestState` naming the step, the grant and the tool, 1 h) and retry
+    with the answer; stateless, any dyno. Handshake clients in a stateful session get `elicitation/create` on the
+    call's SSE stream and have 45 s (Heroku cuts a silent response at 55 s). **accept** with `confirm` true runs it
+    through `service.settle` (the confirm page's own path: `agent.loop.confirm` → the registry action, History /
+    Undo, the step marked done, the run done) as the grant's session, and returns the real result; **decline** (or
+    `confirm` false) cancels the step ("Not done: declined in chat"); **cancel** (dismissed) leaves the link valid and
+    returns it. A retry is checked against the signed state, this connection, the tool and the same arguments; a
+    used step only reports what happened. Actions that need a recent sign-in (`GUARDED_ACTIONS`) always use the link.
+  - **The link** otherwise (no capability, a stateless handshake call that can't send requests, a timeout or any
+    error), unchanged: `/console/mcp/confirm/<step>/`, where the person confirms or cancels in the browser (the same
+    `settle`, as the browser's session, so guarded actions get their recent sign-in there).
+  - The answer comes only from the client's prompt (an `ElicitResult`), never from tool arguments: no tool or
+    argument approves, and the confirm URL is EXCLUDED from the runner (`ApprovalInChatTests`). Each answer logs
+    `server.mcp.confirm` (`path` chat / link, `outcome` why).
+  - **Caveat**: handshake-era sessions live in one process. Dev and production run one web dyno with one worker, so
+    that holds; with more processes a session's requests could reach another one (the SDK answers 404, the client
+    starts a new session, and a prompt whose answer lands elsewhere times out into the link). 2026-07-28 clients
+    have no such limit. A restart ends the sessions the same way.
 - **MCP Apps**: `show_event_overview` (event_id) and `show_component` (any chat component the person may see, e.g.
   `event_tile`, `location_row`; ≤ 12 id sets) return the component's JSON as text and its HTML (the same template)
   for the `ui://attnd/card.html` app (`text/html;profile=mcp-app`, console.css inline; the old
@@ -83,11 +107,14 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   when `LEGAL_ADDRESS` is set. Stored as `PitchDraft` (shown on the prospect, "not sent") and an activity line;
   refused for do-not-contact contacts, prospects without a test event or dismissed / lost ones. Attnd never sends it.
   Recaps (`draft_event_recap`) work the same way for ended events.
-- **Instructions** (`service.INSTRUCTIONS`, sent at initialize): for prospecting and sales, read `sales_playbook` first
+- **Instructions** (`service.INSTRUCTIONS`, sent at initialize): always-ask actions show an approval prompt in the
+  chat where the client supports it, else a link the person opens (the assistant can't approve); a gap that needs the
+  console is worth telling the owner; for prospecting and sales, read `sales_playbook` first
   and follow it, draft and ask before every email (the owner sends from his own Gmail), check `list_do_not_contact`
   before drafting, and record pipeline state (follow-ups, pitch logs, handovers) with the tools; for an event
   discovery missed: `find_prospect_duplicates` → `create_prospect` → `create_test_event` → `draft_prospect_pitch`.
 - **Prospects** (staff): the pipeline tools are `mcp=True` (status, notes, do-not-contact, test events, claim
   decisions, prospects and contacts by hand; test events, handovers, claims, contact removal and deletes always ask). Discovery runs and settings aren't offered yet; there is no send tool.
 - Tests: `mcp_server/tests.py` (the OAuth dance, rotation and reuse, the grant's end, metadata, the tool list,
-  confirm page, MCP App, Connected apps, the protocol over ASGI with the SDK).
+  confirm page, MCP App, Connected apps, the protocol over ASGI with the SDK, approval in the chat for both protocol
+  eras with a direct ASGI driver that reads SSE mid-call).
