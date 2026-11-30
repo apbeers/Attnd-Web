@@ -222,6 +222,11 @@ class PagePerfTests(PerfBase):
                   # db_review: one aggregate for the phones a notification reaches, shared with the form component.
                   f'/console/events/{self.event.id}/notifications/': 13,
                   '/console/tasks/': 5}
+        # The stale-job sweep (scrape.jobs.check) runs at most once a minute per process: +2 queries on whichever
+        # request happens to trigger it. Count the pages as the other 59 seconds see them.
+        from django.utils import timezone as tz
+        from scrape import jobs
+        jobs._state['checked'] = tz.now()
         for url, most in bounds.items():
             with self.subTest(url=url):
                 with self.assertMaxQueries(most):
