@@ -17,7 +17,7 @@ owns:
 - **Home page** (`home/views.home`, `home/templates/home/home.html` + `onboarding.css` + `home.js`; our own design and
   words): a greeting with the Attnd mark, the **composer** (`_composer.html`: typed placeholder examples, attach a
   flyer / PDF / spreadsheet checked by its first bytes, speak (Web Speech), **Build my event**), the chips (Import from a
-  website · Start from a flyer · Plan a festival · Plan a market · Just looking; they fill the composer and switch the
+  website · Start from a flyer · Just looking: the website and the flyer are the main way in; they fill the composer and switch the
   **live phone preview** beside the hero, `_phone.html`: HTML/CSS drawn from the showcase looks with their themes,
   crossfades only without reduced motion), **See it live** (`_gallery.html`, `_card.html`: kind pills, Grid | Map (an
   SVG of the pins), cards with cover or theme colours, dates, swatches and a join QR; phones get Open in Attnd), feature
