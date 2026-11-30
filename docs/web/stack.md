@@ -1,0 +1,90 @@
+---
+kind: reference
+summary: Python/Django/Postgres stack, the Django apps and what each is for, the dependency policy, parked tickets.
+read-when: adding a dependency, a Django app or a top-level folder
+owns:
+  - "attnd/**"
+  - "templates/**"
+  - "manage.py"
+  - "pyproject.toml"
+  - "uv.lock"
+  - "app.json"
+  - "Procfile"
+  - ".python-version"
+  - "scripts/upgrade_deps.py"
+  - "scripts/longpoll_load.py"
+  - "scripts/runserver.command"
+  - ".github/dependabot.yml"
+  - ".github/workflows/upgrade-deps.yml"
+---
+# Web stack, structure and dependencies
+
+## System Overview
+
+Attnd is an event attendance app. This repo is the single backend for both mobile clients:
+
+- **[attnd-ios](https://github.com/apbeers/Attnd-iOS)** — SwiftUI app
+- **[attnd-android](https://github.com/apbeers/Attnd-Android)** — Kotlin/Compose app
+
+Current mobile apps use **API v2** (`/api/v2/`, see `API_V2.md`): one `bundle/` request returns the event, locations, schedule, notifications and the server-resolved **display config**. The v1 events API (`/api/v1/events/`) is retired (410, see API v1 below); `/api/v1/attest/` stays. There is no Django REST Framework — all API views are plain Django views returning `JsonResponse`.
+
+## Dependency policy
+
+Avoid third-party libraries. Use Django and the Python standard library first; the organizer console uses
+its own design system (`design/`, docs/web/design-system.md, see Console UX), inline SVG icons
+(`console_tags.icon`) and vanilla JS (`console.js`) — no CSS/JS frameworks or CDNs. The MCP server (`mcp_server/`, `docs/web/mcp-design.md`) uses the official MCP Python SDK
+`mcp` and `django-oauth-toolkit` (its OAuth server), approved exceptions, always the latest version, pinned in `uv.lock`, bumped with
+`scripts/upgrade_deps.py`. Existing server dependencies are kept where the standard
+library has no equivalent (Postgres driver, Pillow, the official Anthropic SDK `anthropic` (every AI call, stage C),
+the OpenAI SDK (Studio's images only), Google auth, HTTP/2 for APNs via
+`httpx[http2]`, CBOR for App Attest and passkeys; `cryptography`, installed with google-auth, verifies App Attest and passkey signatures). The Stripe SDK `stripe` is the one addition (billing, off until its keys exist). The public site (`home/`, `join/`) uses the same design system
+(its area file `home/static/home/site.css`) — no vendored frameworks, icon fonts or web fonts.
+Upgrade Python packages with `uv run python scripts/upgrade_deps.py` (also runs weekly in CI).
+
+## Tech Stack
+
+- **Python 3.15** managed with `uv` (`.python-version`; Heroku reads the same file)
+- **Django 6.1** (no DRF)
+- **PostgreSQL 18 everywhere**: Heroku Postgres (essential-0), CI (`postgres:18` service) and local dev/tests (`scripts/dev_db.sh`, Docker). No SQLite: without `DATABASE_URL` the settings point at the local `postgres://attnd:attnd@localhost:5432/attnd`
+- **Cloudinary** for media storage in production (falls back to local filesystem)
+- **Whitenoise** for static files
+- **Gunicorn** with its own **ASGI worker** (no extra dependency): `attnd/asgi.py` = Django's WSGI app on a
+  fixed pool of `WEB_THREADS` (4) threads (`attnd/wsgi_bridge.py`: the same middleware and views as under gthread)
+  behind `attnd/longpoll_asgi.py`, which lets the preview phones' `changes/` and Ask Attnd's `?wait=` long-polls wait
+  on the event loop (no thread, no DB connection; one poller per process checks every waiter in two queries every
+  0.5 s; ≤ 500 per process) and then hands them to Django marked as waited. `attnd/wsgi.py` still works (the views keep
+  their thread-based wait, ≤ 2). Numbers: `docs/archive/db-review.md` → Async server. Tests: `attnd/tests_asgi.py`.
+- **psycopg 3** with Django's connection pool (`psycopg[binary,pool]`, `DB_POOL` on by default, `DB_POOL_MAX` 8 per
+  process; essential-0 allows 20 connections in all); **database cache** (`django_cache` table `attnd_cache`, made by
+  `createcachetable` in the release phase) for rate limits and shared caches, `caches['local']` (LocMemCache) for
+  per-process rebuildable ones (the bundle, the diagnostics size)
+- **Heroku** (Cedar generation, `heroku-26` stack, Basic dynos) deployment via `Procfile`
+
+## Project Structure
+
+```
+attnd/          # Django project: settings, root urls.py, wsgi/asgi
+events/         # Core models + entire REST API (apis.py, urls.py)
+console/        # Organizer console (/console/): AI create, editors, review, layout, push, history, team; components/ (pieces drawn once for pages and the Ask Attnd chat)
+home/           # Marketing/landing pages
+join/           # /join/<code>/ redirect + AASA & assetlinks well-known files
+scrape/         # AI import/refresh: crawl + Claude extraction, jobs, diff/changesets
+attestation/    # Apple App Attest + Google Play Integrity + JWT issuance
+credit/         # AI credit: the AiSpend ledger, monthly limits, overrides, the staff AI spend page
+diagnostics/    # API-013/014: debug log uploads, crash reports, R8 retrace, request log middleware, staff panel
+studio/         # Attnd Studio (admins only): AI-designed event websites hosted on SITES_HOST, flyer art, app look
+prospects/      # Staff only: sales pipeline (web-search discovery of events that suit the app, organizer contacts, test events)
+agent/          # Ask Attnd: the console's AI agent (registry of console views, internal requests, run loop, panel)
+background/     # django.tasks on our own Postgres queue (F5): DatabaseBackend, QueuedTask, run_tasks
+public/         # Files served at root by Whitenoise (robots.txt, favicon.ico + icons + site.webmanifest from scripts/make_icons.py)
+brand/          # app-icon-1024.png: the source of every website icon (scripts/make_icons.py)
+```
+
+## Tickets: parked on git branch `parked/tickets`
+
+Attnd Tickets (API-017: Stripe Checkout + Connect, QR tokens, Wallet passes, door mode) was moved off `develop` on
+Nov 19, 2026. The whole `tickets/` app, its settings, URLs, console tools,
+Studio element, AI drafts, tests, CI steps and spec are on the git branch **`parked/tickets`** (cut from `develop`
+before the removal, tag `tickets-parked-2026-11-19` on the same commit). On `develop` the bundle's `event.tickets_url` and
+`bundle.tickets` stay in v2 and are always `null` (installed apps decode them; `events/tests_contract.py` checks it);
+the `tickets/` and `door/` endpoints are gone. Restore by merging or cherry-picking from that branch.

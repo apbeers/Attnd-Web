@@ -92,7 +92,8 @@ def send_apns(tokens, payload, push_type='alert', priority='10', collapse_id=Non
     if expiration is not None:
         headers['apns-expiration'] = str(int(expiration))
     body = json.dumps(payload)
-    with httpx.Client(http2=True, timeout=10) as client:
+    from diagnostics import log
+    with log.span('apns', push_type, tokens=len(tokens)) as span, httpx.Client(http2=True, timeout=10) as client:
         for token in tokens:
             try:
                 resp = client.post(f"{cfg['host']}/3/device/{token}", content=body, headers=headers)
@@ -113,6 +114,8 @@ def send_apns(tokens, payload, push_type='alert', priority='10', collapse_id=Non
                     result.invalid_tokens.append(token)
                 else:
                     logger.warning('APNs %s for token …%s: %s', resp.status_code, token[-6:], reason)
+        span.update(status=f'{result.delivered}/{len(tokens)}', ok=not result.failed or bool(result.delivered),
+                    delivered=result.delivered, failed=result.failed)
     return result
 
 
@@ -197,7 +200,8 @@ def send_fcm(tokens, data, notification=None, priority='high', collapse_key=None
         android['collapse_key'] = collapse_key
     if ttl is not None:
         android['ttl'] = f'{int(ttl)}s'
-    with httpx.Client(timeout=10) as client:
+    from diagnostics import log
+    with log.span('fcm', 'send', tokens=len(tokens)) as span, httpx.Client(timeout=10) as client:
         for token in tokens:
             message = {'token': token, 'data': {k: str(v) for k, v in data.items()},
                        'android': dict(android)}
@@ -218,6 +222,8 @@ def send_fcm(tokens, data, notification=None, priority='high', collapse_key=None
                     result.invalid_tokens.append(token)
                 else:
                     logger.warning('FCM %s: %s', resp.status_code, text[:200])
+        span.update(status=f'{result.delivered}/{len(tokens)}', ok=not result.failed or bool(result.delivered),
+                    delivered=result.delivered, failed=result.failed)
     return result
 
 

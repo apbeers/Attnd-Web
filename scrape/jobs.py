@@ -173,16 +173,30 @@ JOB_FEATURES = {IngestJob.KIND_CREATE: 'import', IngestJob.KIND_REFRESH: 'refres
 
 
 def run_job(job_id, already_claimed=False):
+    """One AI job (a task run `ingest:<kind>`, task context ingest:<id>; docs/shared/logging.md)."""
+    from diagnostics import log
+    with log.task_run('ingest', f'ingest:{job_id}') as task:
+        job = _run_job_traced(job_id, already_claimed, task)
+        return job
+
+
+def _run_job_traced(job_id, already_claimed, task):
     job = IngestJob.objects.get(pk=job_id) if already_claimed else claim(job_id)
     if job is None:
+        task.skip('already claimed')
         return None
+    task.event_id, task.user_id = job.event_id, job.created_by_id
     from credit import ledger
     feature = 'paste' if job.trigger == IngestJob.TRIGGER_PASTE else JOB_FEATURES.get(job.kind, 'import')
     background = job.trigger in (IngestJob.TRIGGER_WATCH, IngestJob.TRIGGER_SCHEDULE)
     exempt = job.trigger == IngestJob.TRIGGER_PROSPECT  # staff prospect test copies
     with ledger.spend_context(user=job.created_by, event=job.event, feature=feature, background=background,
                               exempt=exempt):
-        return _run_job(job)
+        job = _run_job(job)
+    task.detail = f'{job.kind} · {job.trigger}'
+    if job.status == IngestJob.FAILED:
+        task.fail(f'{job.kind}: {(job.error or "")[:200]}')
+    return job
 
 
 def _run_job(job):

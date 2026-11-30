@@ -1,0 +1,6 @@
+<div class="waterfall" role="list" aria-label="Spans">
+  {% for s in bars %}<div class="waterfall__row" role="listitem">
+    <span class="waterfall__label" title="{{ s.kind }} {{ s.op }}">{{ s.kind }} · {{ s.op }}</span>
+    <span class="waterfall__track"><span class="waterfall__bar waterfall__bar--span{% if not s.ok %} waterfall__bar--error{% endif %}" style="--start: {{ s.start_pct|stringformat:'s' }}%; --width: {{ s.width_pct|stringformat:'s' }}%" title="+{{ s.offset_ms }} ms, {{ s.ms }} ms{% if s.status %}, {{ s.status }}{% endif %}{% if s.cost_usd %}, ${{ s.cost_usd }}{% endif %}"></span></span>
+  </div>{% empty %}<p class="muted small">No spans (calls to outside services).</p>{% endfor %}
+</div>

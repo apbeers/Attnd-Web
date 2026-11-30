@@ -241,7 +241,7 @@ class PagePerfTests(PerfBase):
 
 
 class DbReviewTests(PerfBase):
-    """docs/db_review.md: the counts the notifications page shows, the JSON shape checks, a legacy order that no
+    """docs/archive/db-review.md: the counts the notifications page shows, the JSON shape checks, a legacy order that no
     longer blocks deleting its event."""
 
     def test_reach_in_one_query(self):

@@ -1,7 +1,12 @@
 {% load console_tags platform_tags %}
 {% platform_nav "diagnostics" %}
-<nav class="tabs diag-tabs" aria-label="Diagnostics">
-  <a class="tabs__tab" href="{% url 'diagnostics:overview' %}"{% if tab == 'sessions' %} aria-current="page"{% endif %}>Sessions</a>
+<nav class="tabs diag-tabs" aria-label="Logs and diagnostics">
+  <a class="tabs__tab" href="{% url 'diagnostics:logs' %}"{% if tab == 'logs' %} aria-current="page"{% endif %}>Search</a>
+  <a class="tabs__tab" href="{% url 'diagnostics:log_errors' %}"{% if tab == 'errors' %} aria-current="page"{% endif %}>Errors</a>
+  <a class="tabs__tab" href="{% url 'diagnostics:log_slow' %}"{% if tab == 'slow' %} aria-current="page"{% endif %}>Slow</a>
+  <a class="tabs__tab" href="{% url 'diagnostics:log_event' %}"{% if tab == 'event' %} aria-current="page"{% endif %}>Event timeline</a>
+  <a class="tabs__tab" href="{% url 'diagnostics:log_tasks' %}"{% if tab == 'tasks' %} aria-current="page"{% endif %}>Tasks</a>
+  <a class="tabs__tab" href="{% url 'diagnostics:overview' %}"{% if tab == 'sessions' %} aria-current="page"{% endif %}>Debug sessions</a>
   <a class="tabs__tab" href="{% url 'diagnostics:reports' %}"{% if tab == 'reports' %} aria-current="page"{% endif %}>Crash &amp; hang reports</a>
   <a class="tabs__tab" href="{% url 'diagnostics:endpoints' %}"{% if tab == 'endpoints' %} aria-current="page"{% endif %}>Endpoint timings</a>
   <a class="tabs__tab" href="{% url 'diagnostics:symbols' %}"{% if tab == 'symbols' %} aria-current="page"{% endif %}>Android mappings</a>

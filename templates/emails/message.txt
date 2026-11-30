@@ -15,4 +15,5 @@
 {% if category == 'optional' %}You get this email because “{{ kind_label }}” is on for your Attnd account.
 Turn these emails off in Account: {{ preferences_url }}{% if unsubscribe_url %}
 Unsubscribe: {{ unsubscribe_url }}{% endif %}{% elif category == 'security' %}A security email about your Attnd account.{% elif category == 'internal' %}An Attnd team email.{% else %}Attnd · {{ site_url }}{% endif %}
+Attnd is a service of {{ legal_name }}{% if legal_address %}, {{ legal_address }}{% endif %}.
 {% endautoescape %}

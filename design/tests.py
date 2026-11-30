@@ -1,4 +1,4 @@
-"""The design system's rules (docs/design_system.md), checked on every stylesheet and template the site serves.
+"""The design system's rules (docs/web/design-system.md), checked on every stylesheet and template the site serves.
 
 One set of tokens, one set of layout primitives and components, and per area (console, chat, public site, onboarding,
 the Architecture page) only what that area needs. These tests fail when something goes around that:

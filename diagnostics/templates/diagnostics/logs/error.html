@@ -1,0 +1,50 @@
+{% extends 'console/base.html' %}
+{% block title %}Error group #{{ group.id }} · Logs{% endblock %}
+{% block content %}
+{% include 'diagnostics/_nav.html' %}
+<div class="stack">
+<div class="cluster">
+  <h1 class="title-3 grow log-msg">{{ group.title|default:group.event }}</h1>
+  {% include 'diagnostics/logs/_copy.html' %}
+</div>
+<div class="panel">
+  <dl class="grid grid--4 log-facts">
+    <div><dt class="eyebrow">Status</dt><dd><span class="badge badge--{% if group.status == 'new' %}danger{% elif group.status == 'known' %}warning{% else %}success{% endif %}">{{ group.status }}</span>{% if group.fixed_release %} <span class="small muted">fixed in {{ group.fixed_release }}</span>{% endif %}</dd></div>
+    <div><dt class="eyebrow">Count</dt><dd>{{ group.count }} <span class="small muted">({{ group.hour_count }} this hour)</span></dd></div>
+    <div><dt class="eyebrow">Source</dt><dd>{{ group.source }} {{ group.env }}</dd></div>
+    <div><dt class="eyebrow">Event</dt><dd class="mono small">{{ group.event }}</dd></div>
+    <div><dt class="eyebrow">Where</dt><dd class="mono small">{{ group.where|default:"–" }}</dd></div>
+    <div><dt class="eyebrow">First seen</dt><dd class="small">{{ group.first_when }} · {{ group.first_release|default:"–" }}</dd></div>
+    <div><dt class="eyebrow">Last seen</dt><dd class="small">{{ group.last_when }} · {{ group.last_release|default:"–" }}</dd></div>
+    <div><dt class="eyebrow">Fingerprint</dt><dd class="mono small">{{ group.fingerprint|truncatechars:16 }}</dd></div>
+  </dl>
+  {% if perms.diagnostics.change_errorgroup %}
+  <div class="cluster">
+    {% for value, label in statuses %}{% if value != group.status %}
+    <form method="post" action="{% url 'diagnostics:log_error_status' group.id %}">{% csrf_token %}
+      <input type="hidden" name="status" value="{{ value }}">
+      <button class="button button--small {% if value == 'fixed' %}button--primary{% else %}button--secondary{% endif %}">Mark {{ label|lower }}</button>
+    </form>{% endif %}{% endfor %}
+  </div>{% endif %}
+</div>
+<div class="split">
+  <div class="split__main panel">
+    <h2 class="title-4">Affected events</h2>
+    <ul class="list">{% for e in events %}<li><a href="{% url 'diagnostics:logs' %}?event={{ e.id }}&amp;level=error">{{ e.name|default:e.id }}</a> <span class="mono small muted">{{ e.code }}</span> ×{{ e.n }}</li>{% empty %}<li class="muted">None named.</li>{% endfor %}</ul>
+  </div>
+  <div class="split__aside panel">
+    <h2 class="title-4">Releases</h2>
+    <ul class="list">{% for r in releases %}<li class="mono small">{{ r.release|default:"(none)" }} ×{{ r.n }}</li>{% empty %}<li class="muted">–</li>{% endfor %}</ul>
+    {% if task_runs %}<h2 class="title-4">Task runs</h2>
+    <ul class="list">{% for t in task_runs %}<li class="small"><a href="{% url 'diagnostics:log_task' t.id %}">{{ t.name }}</a> {{ t.outcome }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+</div>
+<h2 class="title-4">Latest occurrences</h2>
+{% for o in occurrences %}
+<section class="panel panel--flush" aria-label="Occurrence {{ forloop.counter }}">
+  <p class="small log-count"><span class="strong">{{ o.record.when }}</span> · the {{ o.before|length }} line{{ o.before|length|pluralize }} before it, then the error</p>
+  {% include 'diagnostics/logs/_records.html' with rows=o.rows %}
+</section>
+{% empty %}<p class="muted">No stored occurrences (older lines are purged first; the group keeps its counts).</p>{% endfor %}
+</div>
+{% endblock %}

@@ -1,0 +1,80 @@
+---
+kind: reference
+summary: OAuth, grants, the /mcp endpoint, which tools are offered, MCP Apps cards.
+read-when: changing MCP tools, OAuth or the MCP cards
+owns:
+  - "mcp_server/**"
+---
+# MCP server
+
+## MCP server (staff; `mcp_server/`, docs/web/mcp-design.md)
+
+Claude (web, Desktop, mobile, Cowork, Claude Code) and other assistants run Attnd's tools as a staff member over
+MCP. Dev (`https://dev.attnd.app/mcp`) and production (`https://attnd.app/mcp`; `MCP_ENABLED=1` on both, owner
+Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are separate servers with separate clients, tokens and data; everything derives from `SITE_URL`.
+- **Layers (no duplicated logic)**: the chat and MCP are parallel entry points over the same pieces. Tool definitions
+  live in `agent/tools.py` (`tools_for` for the chat, `mcp_tools_for` for MCP: the chat's reads, `search_everything`,
+  `get_component`, and registry writes marked `@agent_action(..., mcp=True)`); every MCP call runs through the chat's
+  own dispatcher (`agent.tools.run_tool` → `agent.loop._call` → `agent/internal.py` → the real views), as an Ask
+  Attnd run with `source='mcp'` (left out of the chat's lists; shown on Platform → Connected apps). A new MCP tool =
+  `mcp=True` on its registry action, nothing else. The protocol layer (`mcp_server/server.py`) only translates
+  between the SDK's types and `mcp_server/service.py` (plain sync Django).
+- **OAuth** (django-oauth-toolkit, `OAUTH2_PROVIDER` in settings): authorization code + PKCE S256 only, Client ID
+  Metadata Documents from `MCP_CIMD_HOSTS` (claude.ai, claude.com; no open registration), Claude's callback
+  `https://claude.ai/api/mcp/auth_callback` and Claude Code's loopback on any port, `resource` = `MCP_RESOURCE_URL`
+  only (RFC 8707), every RFC 9700 flag on (tokens stored as checksums, `iss` in the redirect). Access tokens 1 h;
+  refresh tokens rotate on every use with reuse protection (30 s grace) and expire after `MCP_GRANT_IDLE_DAYS` idle.
+  Endpoints: `/oauth/authorize/` (consent, staff only, 404 for others), `/oauth/token/` (rate limited),
+  `/oauth/revoke/`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource[/mcp]`.
+- **Grants** (`McpGrant`, `mcp_server/grants.py`): the code exchange (`oauth.Validator._create_refresh_token`) starts
+  one per connection with **its own Django session** signed in as the person (two-factor done, no recent sign-in),
+ so it outlives the browser (connect once). Checked on every call and refresh: active, `mcp_server.use_mcp`
+  (Staff role), the session still theirs (a password change or sign-out everywhere ends it), younger than
+  `MCP_GRANT_MAX_DAYS`; otherwise revoked. Platform admins have `mcp_server.manage_mcp` (everyone's connections).
+- **`/mcp`** (`attnd/asgi.py` → `mcp_server.server.Router`, before Django's middleware; not served under WSGI): auth
+  first (401 + `WWW-Authenticate: Bearer resource_metadata=…, scope="mcp"`), then the SDK's stateless Streamable HTTP
+  handler with JSON responses (every protocol version the SDK serves), host / origin checks, Django work in worker
+  threads that give their connection back. The person reaches the handlers through a context variable.
+- **Always-ask actions** never run from MCP: the call returns a link to `/console/mcp/confirm/<step>/`, where the
+  person confirms or cancels in the browser (the chat's gate, `agent.loop.confirm`, as the browser's session, so
+  guarded actions get their recent sign-in there).
+- **MCP Apps**: `show_event_overview` (event_id) and `show_component` (any chat component the person may see, e.g.
+  `event_tile`, `location_row`; ≤ 12 id sets) return the component's JSON as text and its HTML (the same template)
+  for the `ui://attnd/card.html` app (`text/html;profile=mcp-app`, console.css inline; the old
+  `ui://attnd/event-overview.html` still reads; read only: forms hidden, links open through the host in a new tab).
+  `mcp_server/cards.py` makes the HTML work in the client's sandboxed iframe (no cookies, no Attnd origin, Nov 25,
+  2026): the event's time zone is active while loading and drawing, the join / preview QR codes are inline `data:`
+  PNGs, every address is absolute (`SITE_URL`), and the event map is a static SVG of OpenStreetMap tiles with the
+  pins; the resource's `_meta.ui.csp.resourceDomains` lists the image hosts. The server advertises
+  `io.modelcontextprotocol/ui`.
+- **Tools**: editing (`add_location`, `edit_location`, `add_schedule_item`, `edit_schedule_item`
+  with performers / prices / links in the item's details, hide / show, `fill_in_details`, `find_music_links`), and
+  `send_notification`, `edit_scheduled_notification`, `publish_changes`, `publish_event`, which always ask, so they come
+  back as the confirmation link (that is the notification draft). Named card tools (`NAMED` in `service.py`):
+  `show_event_usage` (`event_metrics` + `usage_answer`), `show_event_billing` (`event_billing`) and
+  `show_billing_queue` (`billing_queue`: pending upgrade / remove-the-limit requests and the latest payments; platform
+  admins). No Stripe reads or writes over MCP (Stripe reads wait for the LLC's live account).
+  `list_prospects` (staff: each prospect's pk, status, fit, test event, contacts with their do-not-contact flag and no
+  details for those, `can_pitch`; `prospects/summary.py`); `delete_location` / `delete_schedule_item` always ask.
+- **Running the business** (`mcp_server/business.py`, read-only, per permission): `whats_new`
+  (since a time: new organizers, upgrade / remove-the-limit requests, joins per event, claims, failed AI jobs),
+  `list_organizers` (accounts + events, unassigned events), `list_support_messages` ("Talk to a person" messages,
+  now stored as `agent.SupportMessage` as well as emailed), `list_ai_reviews` (pending change sets with change ids),
+  `list_do_not_contact` (the one list to check before any send, or `email` → blocked?), `task_status` (an AI job or
+  `studio-<n>` build). Writes over MCP (registry `mcp=True`; the always-ask ones return the confirmation link):
+  approve / decline upgrade requests, `save_event_overrides` (remove the phone limit), `record_payment`,
+  `send_invoice` (new: `platform:send_invoice`, the open invoice or a new one, emailed with its PDF), `send_receipt`,
+  `mark_event_paid`, `assign_event_owner`, apply / discard AI changes, unpublish / archive, `design_website`,
+  `start_website_from_scratch`, `bring_into_studio`, `retry_studio_run`, `run_prospect_discovery`,
+  `mark_email_do_not_contact` (every contact with that address), `toggle_prospect_contact_dnc` (`value` on / off) and
+  `log_pitch` (a `PitchDraft`'s status draft / sent / replied / declined / bounced with its date; sent moves the
+  prospect to Contacted).
+- **Pitch drafts** (`prospects/pitch.py`, `draft_prospect_pitch` = `prospects:pitch`, also Ask Attnd): an email to a
+  prospect's organizer offering its test event with the join link and its public QR (`/join/<code>/qr.svg`), signed
+  by the person, marked promotional, with an opt-out line, where the address was found and a mailing-address
+  placeholder (CAN-SPAM). Stored as `PitchDraft` (shown on the prospect, "not sent") and an activity line; refused for
+  do-not-contact contacts, prospects without a test event or dismissed / lost ones. Attnd never sends it.
+- **Prospects** (staff): the pipeline tools are `mcp=True` (status, notes, do-not-contact, test events and claim
+  decisions; the last two always ask). Discovery runs and settings aren't offered yet; there is no send tool.
+- Tests: `mcp_server/tests.py` (the OAuth dance, rotation and reuse, the grant's end, metadata, the tool list,
+  confirm page, MCP App, Connected apps, the protocol over ASGI with the SDK).

@@ -417,7 +417,10 @@ def use_google_photo(location):
     if not location.google_place_id:
         return False
     location.google_photo = True
-    location.save(update_fields=['google_photo'])  # attendee-visible: the content version moves
+    try:
+        location.save(update_fields=['google_photo'])  # attendee-visible: the content version moves
+    except location.NotUpdated:  # deleted while we looked (a background task)
+        return False
     return True
 
 

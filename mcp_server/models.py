@@ -1,4 +1,4 @@
-"""MCP clients connected through OAuth (docs/mcp_plan.md).
+"""MCP clients connected through OAuth (docs/web/mcp-design.md).
 
 A grant is one connection of an MCP client (e.g. Claude) to a person's account: created when the client first
 exchanges its authorization code, kept across refresh-token rotations (one token family), ended by Revoke, by the

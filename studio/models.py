@@ -1,4 +1,4 @@
-"""Attnd Studio: AI-designed event websites hosted by Attnd (docs/specs/studio_spec.md)."""
+"""Attnd Studio: AI-designed event websites hosted by Attnd (docs/web/studio-spec.md)."""
 
 import re
 import secrets

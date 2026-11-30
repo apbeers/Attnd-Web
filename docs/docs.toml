@@ -1,0 +1,22 @@
+# Config for scripts/docs/check.py (see docs/README.md → Keeping docs true).
+[repo]
+name = "attnd-web"
+
+[budgets]
+claude_md_lines = 200   # Claude Code's guidance: CLAUDE.md under 200 lines
+doc_chars = 40000       # Claude Code cuts on-demand files (rules, nested docs) at 40,000 characters
+
+[coverage]
+# Every file matching include (and not exclude) must be owned by some doc's `owns`.
+include = ["**"]
+exclude = ["docs/**", "CLAUDE.md", "SETUP.md", "ROADMAP.md", ".gitignore", ".claude/**", "media/**", "**/__init__.py", "**/apps.py"]
+
+[paths]
+# Backticked names that aren't files in any repo on purpose (runtime files, files kept out of git).
+allow_missing = ["sitemap.xml", "mapping.txt", "index.html", "info-parking.html", "_attnd/qr.svg", "assistant-eval-ios-model.json", "icon-32/96/192/512.png", "raw/iphone-63/1-map.png", "4-locations.png"]
+
+[env]
+doc = "docs/web/env-vars.md"
+sources = ["attnd/settings.py"]
+pattern = "os\\.getenv\\('([A-Z][A-Z0-9_]+)'"
+ignore = []

@@ -388,7 +388,7 @@ class ContentSecurityPolicyTests(TestCase):
         nonce = re.search(r"'nonce-([^']+)'", policy).group(1)
         self.assertIn(f'nonce="{nonce}"', response.content.decode())
         for directive in ("default-src 'self'", "frame-ancestors 'none'", "base-uri 'self'",
-                          "form-action 'self'", "object-src 'none'"):
+                          "form-action 'self' https://checkout.stripe.com https://billing.stripe.com", "object-src 'none'"):
             self.assertIn(directive, policy)
         self.assertNotIn("'unsafe-inline'", re.search(r'script-src[^;]*', policy).group(0))
 

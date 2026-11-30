@@ -1454,6 +1454,7 @@
       }
       const data = await response.json();
       if (data.html) { setBody(card, data.html); return; }  // errors, in place
+      if (data.open && /^https:\/\/checkout\.stripe\.com\//.test(data.open)) { location.assign(data.open); return; }  // Pay now
       if (!data.saved) throw new Error(data.error || 'Not saved. Open the page to see why.');
       if (/\/theme\//.test(form.getAttribute('action') || '')) window.attndRefreshTheme?.();  // colours apply at once
       const savedLine = stepLine((data.messages || []).join(' ') || 'Saved', 'changed');
@@ -1531,7 +1532,7 @@
                   live_on_phone: 'Overview', needs_review: 'Overview', event_readiness: 'Overview', event_header: 'Overview', event_form: 'Overview',
                   object_history: 'History', location_row: 'Locations', location_form: 'Locations',
                   schedule_item_row: 'Schedule', schedule_item_form: 'Schedule', notification_row: 'Notifications',
-                  notification_form: 'Notifications', event_team: 'Team', event_metrics: 'Metrics', usage_answer: 'Metrics', website_analytics: 'Metrics',
+                  notification_form: 'Notifications', event_team: 'Team', event_billing: 'Billing', event_metrics: 'Metrics', usage_answer: 'Metrics', website_analytics: 'Metrics',
                   event_map: 'Overview', event_lifecycle: 'Overview', sharing_kit: 'Overview', event_exports: 'Overview', event_rollover: 'Overview',
                   changeset_review: 'Review', app_layout: 'Settings', website_watching: 'Settings', event_theme: 'Overview',
                   event_context_form: 'Settings', event_flyer: 'Settings', event_versions: 'History',
@@ -1552,7 +1553,7 @@
     badge.textContent = String(count);
     button.append(' ', badge);
   }
-  const ORDER = ['Events', 'Overview', 'Review', 'Locations', 'Schedule', 'Notifications', 'Team', 'Metrics', 'Settings',
+  const ORDER = ['Events', 'Overview', 'Review', 'Locations', 'Schedule', 'Notifications', 'Team', 'Billing', 'Metrics', 'Settings',
                  'Website', 'History', 'Platform'];
   const SECTION_ORDER = ['event_tile', 'event_overview', 'event_readiness', 'event_lifecycle', 'sharing_kit', 'event_exports',
                          'notification_form', 'notification_row', 'app_layout', 'website_watching',

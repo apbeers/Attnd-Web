@@ -223,9 +223,12 @@ class OpenAIProvider:
         if self.previous_id:
             kwargs['previous_response_id'] = self.previous_id
         try:
-            response = client.responses.create(
-                model=self.model, instructions=system, input=list(messages[self._sent:]),
-                tools=self._tools(tools), parallel_tool_calls=self.parallel_tool_calls, store=True, **kwargs)
+            from diagnostics import log
+            with log.span('openai', 'responses.create', model=self.model) as span:
+                response = client.responses.create(
+                    model=self.model, instructions=system, input=list(messages[self._sent:]),
+                    tools=self._tools(tools), parallel_tool_calls=self.parallel_tool_calls, store=True, **kwargs)
+                span['ref'] = str(getattr(response, 'id', '') or '')
         except (NotFoundError, BadRequestError) as exc:
             fallback = self.fallback_model
             if model_unavailable(exc) and fallback and self.model != fallback and not self.previous_id:
@@ -298,9 +301,12 @@ class AnthropicProvider:
         try:
             api = claude.client(timeout=600.0)
             extra = {k: body.pop(k) for k in ('fallbacks',) if k in body}
-            with api.messages.stream(**body, extra_body=extra,
-                                     extra_headers={'anthropic-beta': 'server-side-fallback-2026-07-01'}) as stream:
-                final = stream.get_final_message()
+
+            def call():
+                with api.messages.stream(**body, extra_body=extra,
+                                         extra_headers={'anthropic-beta': 'server-side-fallback-2026-07-01'}) as stream:
+                    return stream.get_final_message()
+            final = claude.traced('studio.messages.stream', body.get('model', ''), call)
         except anthropic.APIStatusError as exc:
             raise AIError(f'The AI request failed ({exc.status_code}): {str(getattr(exc, "message", exc))[:500]}') from exc
         except anthropic.APIError as exc:
@@ -368,12 +374,14 @@ def generate_image(prompt, size='portrait', references=()):
     last_error = None
     for model in dict.fromkeys(models):
         try:
-            if references:
-                response = client.images.edit(model=model, image=list(references), prompt=prompt[:4000],
-                                              size=IMAGE_SIZES.get(size, IMAGE_SIZES['portrait']))
-            else:
-                response = client.images.generate(model=model, prompt=prompt[:4000], n=1, quality='high',
+            from diagnostics import log
+            with log.span('openai', 'images.edit' if references else 'images.generate', model=model):
+                if references:
+                    response = client.images.edit(model=model, image=list(references), prompt=prompt[:4000],
                                                   size=IMAGE_SIZES.get(size, IMAGE_SIZES['portrait']))
+                else:
+                    response = client.images.generate(model=model, prompt=prompt[:4000], n=1, quality='high',
+                                                      size=IMAGE_SIZES.get(size, IMAGE_SIZES['portrait']))
         except (NotFoundError, BadRequestError) as exc:
             last_error = exc
             if model_unavailable(exc):

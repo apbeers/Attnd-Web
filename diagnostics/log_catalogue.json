@@ -1,0 +1,2588 @@
+{
+ "version": 2,
+ "about": "The one logging contract for attnd-web, attnd-ios and attnd-android (API-013, record format v2). Edit this file, then run scripts/logging/gen.py --ios ../Attnd-iOS --android ../Attnd-Android — never the generated files. docs/shared/logging.md explains it.",
+ "levels": {
+  "trace": 0,
+  "debug": 1,
+  "info": 2,
+  "notice": 3,
+  "warning": 4,
+  "error": 5,
+  "fault": 6
+ },
+ "sources": [
+  "ios",
+  "android",
+  "server",
+  "browser"
+ ],
+ "envelope": [
+  {
+   "key": "event",
+   "type": "string",
+   "required": true,
+   "set_by": "call",
+   "doc": "a name from `events`"
+  },
+  {
+   "key": "level",
+   "type": "level",
+   "required": true,
+   "set_by": "call",
+   "doc": "defaults to the event's level"
+  },
+  {
+   "key": "cat",
+   "type": "string",
+   "required": true,
+   "set_by": "catalogue",
+   "doc": "the event's category (may be overridden for error.caught)"
+  },
+  {
+   "key": "msg",
+   "type": "string",
+   "required": false,
+   "set_by": "call",
+   "doc": "short human text, redacted, ≤ 2,000 chars"
+  },
+  {
+   "key": "f",
+   "type": "object",
+   "required": false,
+   "set_by": "call",
+   "doc": "the event's fields, ≤ 4 KB"
+  },
+  {
+   "key": "error",
+   "type": "object",
+   "required": false,
+   "set_by": "call",
+   "doc": "errors only: {type, code, domain, where, stack (list of frames, ≤ 40), fingerprint (optional; the server computes one)}"
+  },
+  {
+   "key": "v",
+   "type": "int",
+   "required": true,
+   "set_by": "logger",
+   "doc": "2 (the server still accepts 1)"
+  },
+  {
+   "key": "ts",
+   "type": "datetime",
+   "required": true,
+   "set_by": "logger",
+   "doc": "UTC ISO 8601 with ms and Z"
+  },
+  {
+   "key": "mono_ms",
+   "type": "int",
+   "required": false,
+   "set_by": "logger",
+   "doc": "monotonic ms since process start"
+  },
+  {
+   "key": "seq",
+   "type": "int",
+   "required": false,
+   "set_by": "logger",
+   "doc": "per-install (app) / per-process (server) counter"
+  },
+  {
+   "key": "source",
+   "type": "enum:sources",
+   "required": true,
+   "set_by": "process",
+   "doc": "ios / android / server / browser"
+  },
+  {
+   "key": "env",
+   "type": "enum:prod,dev",
+   "required": true,
+   "set_by": "process",
+   "doc": "prod = App Store / Play production / attnd.app; dev = everything else"
+  },
+  {
+   "key": "app",
+   "type": "string",
+   "required": false,
+   "set_by": "process",
+   "doc": "app version / server git sha (short)"
+  },
+  {
+   "key": "build",
+   "type": "string",
+   "required": false,
+   "set_by": "process",
+   "doc": "app build number / Heroku release (v240)"
+  },
+  {
+   "key": "os",
+   "type": "string",
+   "required": false,
+   "set_by": "process",
+   "doc": "apps: \"iOS 27.2\" / \"Android 16\"; browser: user agent family"
+  },
+  {
+   "key": "model",
+   "type": "string",
+   "required": false,
+   "set_by": "process",
+   "doc": "apps: hardware model"
+  },
+  {
+   "key": "state",
+   "type": "enum:fg,bg",
+   "required": false,
+   "set_by": "context",
+   "doc": "apps"
+  },
+  {
+   "key": "net",
+   "type": "enum:wifi,cell,none,other",
+   "required": false,
+   "set_by": "context",
+   "doc": "apps"
+  },
+  {
+   "key": "event_id",
+   "type": "int",
+   "required": false,
+   "set_by": "context",
+   "doc": "the Attnd event (joined in the app; of the page/API call on the server)"
+  },
+  {
+   "key": "req_id",
+   "type": "string",
+   "required": false,
+   "set_by": "context",
+   "doc": "the API request this line belongs to (X-Request-Id), shared by app and server"
+  },
+  {
+   "key": "session_id",
+   "type": "string",
+   "required": false,
+   "set_by": "context",
+   "doc": "random per app launch / browser tab (16 hex)"
+  },
+  {
+   "key": "anon_id",
+   "type": "string",
+   "required": false,
+   "set_by": "context",
+   "doc": "apps only: random install code that changes every calendar month (16 hex); never the device id"
+  },
+  {
+   "key": "user_id",
+   "type": "int",
+   "required": false,
+   "set_by": "context",
+   "doc": "server and browser only: the signed-in console user"
+  },
+  {
+   "key": "diag",
+   "type": "string",
+   "required": false,
+   "set_by": "context",
+   "doc": "the debug code D-XXXXX of a debug session"
+  },
+  {
+   "key": "screen",
+   "type": "string",
+   "required": false,
+   "set_by": "context",
+   "doc": "app screen (\"schedule_detail\") / console URL name (\"console:event_billing\")"
+  },
+  {
+   "key": "task",
+   "type": "string",
+   "required": false,
+   "set_by": "context",
+   "doc": "server: the background task / job / run (\"ingest:412\", \"studio:88\", \"scheduler\")"
+  },
+  {
+   "key": "crumb",
+   "type": "bool",
+   "required": false,
+   "set_by": "logger",
+   "doc": "production apps: a line sent only as context before an error"
+  }
+ ],
+ "categories": {
+  "net": "API calls, image downloads, walking routes, reachability",
+  "push": "APNs / FCM tokens and messages",
+  "background": "Background refresh, BGTask / WorkManager / alarms, silent-push wakes",
+  "live": "Live Activity (iOS) / Live Update (Android), reminders, venue arrival",
+  "location": "Permission, position and heading sources (no coordinates beyond 0.01°)",
+  "map": "Map rendering, clustering, pins, routes",
+  "planner": "My plan: preference extraction, the planner run, swaps, plan edits and undo",
+  "assistant": "Siri / App Intents / Spotlight, Gemini AppFunctions, Ask (on-device model), the event assistant's turns, blocks and actions — \"CRI requests\"",
+  "search": "Local search",
+  "storage": "Bundle cache, image cache, preferences",
+  "ui": "Screens, sheets, tabs, banners, errors shown, share links",
+  "perf": "Signposts / trace sections and measured durations",
+  "auth": "App Attest / Play Integrity, JWT, 401 retries",
+  "lifecycle": "Launch, foreground/background, memory warnings, update prompt",
+  "logging": "The logging system itself: debug mode, uploads, the ring buffer",
+  "tickets": "My tickets and door mode (API-017): fetches, QR shown, manifest downloads, scans, check-in sync",
+  "server": "Server only: requests, captured log lines, errors (attnd-web)",
+  "task": "Server only: background tasks, the scheduler, AI jobs, Studio runs, website checks",
+  "ext": "Server only: calls to outside services (Anthropic, Stripe, Google, Mailgun, APNs, FCM, Cloudinary)",
+  "db": "Server only: slow SQL queries",
+  "mail": "Server only: emails sent (kind and status, never the body)",
+  "browser": "The organizer console in the browser: script errors, failed fetches"
+ },
+ "redaction": {
+  "sensitive_keys": [
+   "token",
+   "password",
+   "secret",
+   "authorization",
+   "api_key",
+   "apikey",
+   "email",
+   "device_id",
+   "deviceid",
+   "support_code",
+   "cookie",
+   "jwt"
+  ],
+  "text_keys": [
+   "query",
+   "text",
+   "prompt",
+   "q"
+  ],
+  "url_keys": [
+   "url",
+   "path",
+   "href",
+   "uri",
+   "link"
+  ],
+  "coord_keys": [
+   "lat",
+   "lng",
+   "lon",
+   "latitude",
+   "longitude"
+  ],
+  "rules": [
+   "Never search, Ask or plan-request text in production: log its length (`query_len`).",
+   "Never tokens, keys, push tokens, JWTs, emails, the device id or the support code.",
+   "URLs only as path templates (ids → {id}), no host or query string.",
+   "Coordinates rounded to 0.01°, or distances only.",
+   "Exception messages: first line, ≤ 280 chars, never user text.",
+   "Apps never send who someone is: anon_id changes monthly and is never linked to the device id.",
+   "Keys starting with `has_` are true/false flags (has_push_token), never values: they are kept even when the rest of the name looks sensitive."
+  ],
+  "flag_prefixes": [
+   "has_"
+  ]
+ },
+ "production_upload": {
+  "apps": "a record at warning or above is sent with the last 50 records before it (crumb: true); everything is sent during debug mode and from dev builds",
+  "breadcrumbs": 50,
+  "min_level": "warning"
+ },
+ "events": {
+  "assistant.action": {
+   "category": "assistant",
+   "level": "info",
+   "required": [
+    "name",
+    "result"
+   ],
+   "optional": [
+    "confirm"
+   ],
+   "fields_doc": "**`name`** (action registry name, e.g. `like`/`plan_edit`/`follow_lock_screen`/`share_plan`), **`result`** (`applied`/`confirmed`/`declined`/`undone`/`failed`), `confirm` (`none`/`chip`/`sheet`)",
+   "when": "an action was run from the assistant",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "assistant.answer": {
+   "category": "assistant",
+   "level": "debug",
+   "required": [
+    "ms",
+    "citations"
+   ],
+   "optional": [
+    "tool_calls",
+    "fallback"
+   ],
+   "fields_doc": "**`ms`**, **`citations`**, `tool_calls`, `fallback` (bool)",
+   "when": "the model answered (no text)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "assistant.block": {
+   "category": "assistant",
+   "level": "debug",
+   "required": [
+    "type",
+    "ids"
+   ],
+   "optional": [
+    "dropped"
+   ],
+   "fields_doc": "**`type`** (block type, e.g. `item_card`/`carousel`/`timeline`/`map`/`plan_diff`), **`ids`** (count), `dropped` (unknown ids dropped)",
+   "when": "a response block was rendered",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "assistant.error": {
+   "category": "assistant",
+   "level": "warning",
+   "required": [
+    "kind",
+    "error"
+   ],
+   "optional": [
+    "domain",
+    "code"
+   ],
+   "fields_doc": "**`kind`**, **`error`**, `domain`, `code`",
+   "when": "the model or an intent failed",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "assistant.index": {
+   "category": "assistant",
+   "level": "debug",
+   "required": [
+    "ms",
+    "entities"
+   ],
+   "optional": [
+    "action"
+   ],
+   "fields_doc": "**`ms`**, **`entities`**, `action` (`reindexed`/`removed`)",
+   "when": "Spotlight entities / shortcuts updated (Android dynamic shortcuts only; Spotlight removed on iOS Nov 19, 2026)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "assistant.model.download": {
+   "category": "assistant",
+   "level": "info",
+   "required": [
+    "state"
+   ],
+   "optional": [
+    "pct"
+   ],
+   "fields_doc": "**`state`** (`started`/`progress`/`finished`/`failed`), `pct`",
+   "when": "Gemini Nano download",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "assistant.model.status": {
+   "category": "assistant",
+   "level": "info",
+   "required": [
+    "status"
+   ],
+   "optional": [
+    "reason"
+   ],
+   "fields_doc": "**`status`** (`available`/`downloadable`/`downloading`/`unavailable`), `reason`",
+   "when": "Apple Intelligence / Gemini Nano availability",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "assistant.prompt_trimmed": {
+   "category": "assistant",
+   "level": "debug",
+   "required": [
+    "dropped"
+   ],
+   "optional": [
+    "tokens",
+    "budget"
+   ],
+   "fields_doc": "",
+   "when": "the on-device model prompt was trimmed to fit its token budget (`dropped` = turns / items left out)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "assistant.request": {
+   "category": "assistant",
+   "level": "info",
+   "required": [
+    "kind",
+    "name",
+    "ms",
+    "ok"
+   ],
+   "optional": [
+    "results",
+    "query_len"
+   ],
+   "fields_doc": "**`kind`** (`intent`/`appfunction`/`ask`/`spotlight`/`shortcut`), **`name`** (intent / function name), **`ms`**, **`ok`** (bool), `results`, `query_len`",
+   "when": "a Siri intent, AppFunction or Ask finished (`intent`/`spotlight`/`shortcut`: removed on iOS Nov 19, 2026)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "assistant.turn": {
+   "category": "assistant",
+   "level": "info",
+   "required": [
+    "path",
+    "intent",
+    "ms",
+    "blocks"
+   ],
+   "optional": [
+    "query_len",
+    "fallback",
+    "tool_calls"
+   ],
+   "fields_doc": "**`path`** (`model`/`rules`), **`intent`** (router intent, e.g. `search`/`plan_edit`/`like`/`why_not`/`question`), **`ms`**, **`blocks`**, `query_len`, `fallback` (bool: model output invalid → rules), `tool_calls`",
+   "when": "one assistant turn finished (event assistant, spec §3; never the text in production)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "auth.attest.failed": {
+   "category": "auth",
+   "level": "warning",
+   "required": [
+    "kind",
+    "error"
+   ],
+   "optional": [
+    "domain",
+    "code",
+    "status",
+    "retry_after_s"
+   ],
+   "fields_doc": "**`kind`**, **`error`**, `domain`, `code`, `status`, `retry_after_s`",
+   "when": "it failed (10-minute back-off on Android)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "auth.attest.finished": {
+   "category": "auth",
+   "level": "info",
+   "required": [
+    "kind",
+    "ms",
+    "ok"
+   ],
+   "optional": [
+    "status"
+   ],
+   "fields_doc": "**`kind`**, **`ms`**, **`ok`** (bool), `status`",
+   "when": "it finished (never the JWT)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "auth.attest.started": {
+   "category": "auth",
+   "level": "info",
+   "required": [
+    "kind"
+   ],
+   "optional": [],
+   "fields_doc": "**`kind`** (`app_attest`/`play_integrity`/`static_key`)",
+   "when": "attestation began",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "auth.token.expired": {
+   "category": "auth",
+   "level": "info",
+   "required": [
+    "reason"
+   ],
+   "optional": [],
+   "fields_doc": "**`reason`** (`401`/`expiry`)",
+   "when": "the stored JWT was dropped",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "background.refresh.expired": {
+   "category": "background",
+   "level": "warning",
+   "required": [
+    "task"
+   ],
+   "optional": [
+    "ms"
+   ],
+   "fields_doc": "**`task`**, `ms`",
+   "when": "the system ended it early (expiration handler / stopped worker)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "background.refresh.failed": {
+   "category": "background",
+   "level": "warning",
+   "required": [
+    "task",
+    "ms",
+    "error"
+   ],
+   "optional": [],
+   "fields_doc": "**`task`**, **`ms`**, **`error`**",
+   "when": "it failed",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "background.refresh.finished": {
+   "category": "background",
+   "level": "info",
+   "required": [
+    "task",
+    "ms"
+   ],
+   "optional": [
+    "result"
+   ],
+   "fields_doc": "**`task`**, **`ms`**, `result` (`new_data`/`no_data`)",
+   "when": "it finished",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "background.refresh.started": {
+   "category": "background",
+   "level": "info",
+   "required": [
+    "task"
+   ],
+   "optional": [
+    "reason"
+   ],
+   "fields_doc": "**`task`** (`bundle`/`live`/`reminders`/`images`), `reason`",
+   "when": "background work started",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "background.task.scheduled": {
+   "category": "background",
+   "level": "debug",
+   "required": [
+    "task",
+    "at"
+   ],
+   "optional": [
+    "window_s"
+   ],
+   "fields_doc": "**`task`**, **`at`** (ISO time), `window_s`",
+   "when": "the next wake (BGAppRefreshTask / `AlarmManager.setWindow`)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "background.wake": {
+   "category": "background",
+   "level": "info",
+   "required": [
+    "reason"
+   ],
+   "optional": [],
+   "fields_doc": "**`reason`** (`silent_push`/`app_refresh`/`alarm`/`geofence`/`boot`/`region`/`intent`)",
+   "when": "the system woke the app (`app_refresh`, `region`, `geofence`: Android only / removed on iOS Nov 19, 2026)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "browser.error": {
+   "category": "browser",
+   "level": "error",
+   "required": [
+    "message"
+   ],
+   "optional": [
+    "source",
+    "line",
+    "col",
+    "page"
+   ],
+   "fields_doc": "",
+   "when": "an uncaught script error in the console (window.onerror); `error.stack` when the browser gives one",
+   "sources": [
+    "browser"
+   ]
+  },
+  "browser.fetch_failed": {
+   "category": "browser",
+   "level": "warning",
+   "required": [
+    "path",
+    "status"
+   ],
+   "optional": [
+    "req_id",
+    "ms",
+    "page"
+   ],
+   "fields_doc": "",
+   "when": "a console fetch got no answer or a 5xx (`path` as a template)",
+   "sources": [
+    "browser"
+   ]
+  },
+  "browser.rejection": {
+   "category": "browser",
+   "level": "error",
+   "required": [
+    "message"
+   ],
+   "optional": [
+    "page"
+   ],
+   "fields_doc": "",
+   "when": "an unhandled promise rejection in the console",
+   "sources": [
+    "browser"
+   ]
+  },
+  "db.slow": {
+   "category": "db",
+   "level": "warning",
+   "required": [
+    "ms",
+    "sql"
+   ],
+   "optional": [
+    "rows"
+   ],
+   "fields_doc": "",
+   "when": "one SQL query over 300 ms (`sql` as a template: values replaced by ?)",
+   "sources": [
+    "server"
+   ]
+  },
+  "error.assertion": {
+   "category": "ui",
+   "level": "fault",
+   "required": [
+    "where"
+   ],
+   "optional": [
+    "detail"
+   ],
+   "fields_doc": "**`where`**, `detail`",
+   "when": "an internal invariant broke (dev builds also assert)",
+   "sources": [
+    "ios",
+    "android",
+    "server",
+    "browser"
+   ]
+  },
+  "error.caught": {
+   "category": "ui",
+   "level": "error",
+   "required": [
+    "domain",
+    "code",
+    "type"
+   ],
+   "optional": [
+    "where",
+    "pending",
+    "silent",
+    "detail"
+   ],
+   "fields_doc": "**`domain`** (Swift error domain / Kotlin exception class), **`code`**, **`type`**, `where` (function or screen), `pending`, `silent`, `detail`",
+   "when": "an unexpected error was caught. Log it in the category of the code that caught it (`net`, `storage`, … are all allowed); the panel groups by (`event`, `domain`, `code`, `type`)",
+   "sources": [
+    "ios",
+    "android",
+    "server",
+    "browser"
+   ]
+  },
+  "ext.call": {
+   "category": "ext",
+   "level": "debug",
+   "required": [
+    "service",
+    "op",
+    "ms"
+   ],
+   "optional": [
+    "status",
+    "ok",
+    "cost_usd",
+    "model",
+    "tokens_in",
+    "tokens_out",
+    "ref"
+   ],
+   "fields_doc": "",
+   "when": "a call to an outside service finished (warning when it failed); `ref` = the service's own id (request id, pi_…)",
+   "sources": [
+    "server"
+   ]
+  },
+  "lifecycle.anr": {
+   "category": "lifecycle",
+   "level": "fault",
+   "required": [
+    "kind"
+   ],
+   "optional": [
+    "report_id",
+    "reason"
+   ],
+   "fields_doc": "",
+   "when": "the server stored an ANR report (Android: the app stopped answering) from `diagnostics/reports/`; `error` holds the exception type and the top frames",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.background": {
+   "category": "lifecycle",
+   "level": "info",
+   "required": [],
+   "optional": [
+    "fg_s"
+   ],
+   "fields_doc": "`fg_s`",
+   "when": "the app went to the background",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.crash": {
+   "category": "lifecycle",
+   "level": "fault",
+   "required": [
+    "kind"
+   ],
+   "optional": [
+    "report_id",
+    "reason"
+   ],
+   "fields_doc": "",
+   "when": "the server stored a crash report (MetricKit / ApplicationExitInfo + the crash handler) from `diagnostics/reports/`; `error` holds the exception type and the top frames",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.deep_link": {
+   "category": "lifecycle",
+   "level": "info",
+   "required": [
+    "kind"
+   ],
+   "optional": [
+    "target"
+   ],
+   "fields_doc": "**`kind`** (`join`/`open`/`live`/`referrer`/`shortcut`), `target` (template, no code)",
+   "when": "the app was opened by a link",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.event.joined": {
+   "category": "lifecycle",
+   "level": "notice",
+   "required": [
+    "event_id"
+   ],
+   "optional": [
+    "via"
+   ],
+   "fields_doc": "**`event_id`**, `via` (`qr`/`link`/`search`/`nearby`/`referrer`/`rejoin`)",
+   "when": "an event was joined",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.event.left": {
+   "category": "lifecycle",
+   "level": "notice",
+   "required": [
+    "event_id"
+   ],
+   "optional": [
+    "reason"
+   ],
+   "fields_doc": "**`event_id`**, `reason` (`user`/`switch`/`404`)",
+   "when": "the event was left or forgotten",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.exit_reason": {
+   "category": "lifecycle",
+   "level": "notice",
+   "required": [
+    "reason"
+   ],
+   "optional": [
+    "status",
+    "importance"
+   ],
+   "fields_doc": "**`reason`** (Android `ApplicationExitInfo` reason name / iOS MetricKit kind), `status`, `importance`",
+   "when": "the previous run's exit, read at launch",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.foreground": {
+   "category": "lifecycle",
+   "level": "info",
+   "required": [],
+   "optional": [
+    "since_bg_s"
+   ],
+   "fields_doc": "`since_bg_s`",
+   "when": "the app came to the foreground",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.hang": {
+   "category": "lifecycle",
+   "level": "fault",
+   "required": [
+    "kind"
+   ],
+   "optional": [
+    "report_id",
+    "reason"
+   ],
+   "fields_doc": "",
+   "when": "the server stored a hang report (iOS MetricKit) from `diagnostics/reports/`; `error` holds the exception type and the top frames",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.launch": {
+   "category": "lifecycle",
+   "level": "info",
+   "required": [
+    "kind",
+    "ms"
+   ],
+   "optional": [
+    "restored"
+   ],
+   "fields_doc": "**`kind`** (`cold`/`warm`), **`ms`** (to first event UI frame), `restored` (bool: bundle from disk)",
+   "when": "the app is usable after a launch / return",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.memory_warning": {
+   "category": "lifecycle",
+   "level": "warning",
+   "required": [],
+   "optional": [
+    "level"
+   ],
+   "fields_doc": "`level` (Android trim level)",
+   "when": "memory warning / `onTrimMemory`",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.server_switch": {
+   "category": "lifecycle",
+   "level": "notice",
+   "required": [],
+   "optional": [
+    "to"
+   ],
+   "fields_doc": "`to` (`production`/`dev`)",
+   "when": "Dev and local builds (TestFlight / Xcode, Play internal testing / debug): Options → Test server chose another server for the next launch",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.terminate": {
+   "category": "lifecycle",
+   "level": "info",
+   "required": [],
+   "optional": [],
+   "fields_doc": "",
+   "when": "the system says the app will terminate (when told)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "lifecycle.update_prompt": {
+   "category": "lifecycle",
+   "level": "notice",
+   "required": [
+    "update"
+   ],
+   "optional": [
+    "min_version",
+    "latest_version"
+   ],
+   "fields_doc": "**`update`** (`none`/`available`/`required`), `min_version`, `latest_version`",
+   "when": "`/api/app-status/` answered",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.action": {
+   "category": "live",
+   "level": "info",
+   "required": [
+    "action"
+   ],
+   "optional": [],
+   "fields_doc": "**`action`** (`heart`/`unheart`/`skip`/`dismiss_urgent`/`show_on_map`/`open`)",
+   "when": "a button on it was used",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.arrival": {
+   "category": "live",
+   "level": "notice",
+   "required": [
+    "action"
+   ],
+   "optional": [
+    "radius_m"
+   ],
+   "fields_doc": "**`action`** (`entered`/`prompted`/`started`), `radius_m`",
+   "when": "the venue geofence (Android only, still off there; iOS `CLMonitor` removed Nov 19, 2026)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.checkoff": {
+   "category": "live",
+   "level": "info",
+   "required": [
+    "item_id",
+    "source",
+    "done"
+   ],
+   "optional": [
+    "minutes_near"
+   ],
+   "fields_doc": "**`item_id`**, **`source`** (`auto`/`tap`), **`done`** (bool), `minutes_near`",
+   "when": "a planned item was checked off (or un-checked)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.end": {
+   "category": "live",
+   "level": "notice",
+   "required": [
+    "reason"
+   ],
+   "optional": [],
+   "fields_doc": "**`reason`** (`day_over`/`user`/`unfollowed`/`left_event`/`system`)",
+   "when": "it ended",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.follow.changed": {
+   "category": "live",
+   "level": "notice",
+   "required": [
+    "on"
+   ],
+   "optional": [
+    "default"
+   ],
+   "fields_doc": "**`on`** (bool), `default` (bool)",
+   "when": "\"Follow on Lock Screen\" changed",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.push.received": {
+   "category": "live",
+   "level": "info",
+   "required": [
+    "kind"
+   ],
+   "optional": [],
+   "fields_doc": "**`kind`** (`urgent`)",
+   "when": "an ActivityKit push updated it (iOS, when the app sees it)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.reminder.scheduled": {
+   "category": "live",
+   "level": "debug",
+   "required": [
+    "count"
+   ],
+   "optional": [],
+   "fields_doc": "**`count`**",
+   "when": "reminders were (re)scheduled",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.reminder.shown": {
+   "category": "live",
+   "level": "info",
+   "required": [
+    "item_id"
+   ],
+   "optional": [
+    "walk_min"
+   ],
+   "fields_doc": "**`item_id`**, `walk_min`",
+   "when": "a reminder fired",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.running_late": {
+   "category": "live",
+   "level": "notice",
+   "required": [
+    "item_id",
+    "minutes_left"
+   ],
+   "optional": [
+    "walk_min",
+    "action"
+   ],
+   "fields_doc": "**`item_id`**, **`minutes_left`**, `walk_min`, `action` (`shown`/`left_now`/`swap_offered`/`swapped`/`dismissed`)",
+   "when": "the running-late check fired at departure time (assistant spec §6; no coordinates)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.start": {
+   "category": "live",
+   "level": "notice",
+   "required": [
+    "mode",
+    "source"
+   ],
+   "optional": [
+    "scheduled",
+    "items"
+   ],
+   "fields_doc": "**`mode`** (`before`/`active`/`end_of_day`/`urgent`), **`source`** (`plan`/`hearts`/`event`), `scheduled` (bool), `items`",
+   "when": "a Live Activity / Live Update started (or was scheduled)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.start.failed": {
+   "category": "live",
+   "level": "warning",
+   "required": [
+    "reason"
+   ],
+   "optional": [
+    "domain",
+    "code"
+   ],
+   "fields_doc": "**`reason`** (`disabled`/`denied`/`limit`/`error`), `domain`, `code`",
+   "when": "it could not start (also counted as `perf_live_start_fail`)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.token": {
+   "category": "live",
+   "level": "info",
+   "required": [
+    "action"
+   ],
+   "optional": [
+    "status"
+   ],
+   "fields_doc": "**`action`** (`received`/`sent`/`cleared`), `status`",
+   "when": "the ActivityKit push token (iOS; never the token)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.update": {
+   "category": "live",
+   "level": "debug",
+   "required": [
+    "mode"
+   ],
+   "optional": [
+    "changed",
+    "stale_at"
+   ],
+   "fields_doc": "**`mode`**, `changed` (list of keys), `stale_at`",
+   "when": "its content was updated",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "live.wake.scheduled": {
+   "category": "live",
+   "level": "debug",
+   "required": [
+    "at",
+    "reason"
+   ],
+   "optional": [
+    "window_s"
+   ],
+   "fields_doc": "**`at`**, **`reason`**, `window_s`",
+   "when": "the next recompute was scheduled",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "location.error": {
+   "category": "location",
+   "level": "warning",
+   "required": [
+    "error"
+   ],
+   "optional": [
+    "domain",
+    "code"
+   ],
+   "fields_doc": "**`error`**, `domain`, `code`",
+   "when": "location failed",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "location.fix": {
+   "category": "location",
+   "level": "trace",
+   "required": [
+    "accuracy_m"
+   ],
+   "optional": [
+    "age_s",
+    "lat",
+    "lng"
+   ],
+   "fields_doc": "**`accuracy_m`**, `age_s`, `lat`, `lng` (0.01°)",
+   "when": "a position fix (sampled, at most 1 per 30 s)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "location.heading.source": {
+   "category": "location",
+   "level": "debug",
+   "required": [
+    "source"
+   ],
+   "optional": [
+    "accuracy"
+   ],
+   "fields_doc": "**`source`** (`clheading`/`fused_orientation`/`rotation_vector`), `accuracy`",
+   "when": "which compass source is used",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "location.permission": {
+   "category": "location",
+   "level": "notice",
+   "required": [
+    "status",
+    "precision"
+   ],
+   "optional": [
+    "background",
+    "asked"
+   ],
+   "fields_doc": "**`status`** (`granted`/`denied`/`not_determined`/`restricted`), **`precision`** (`precise`/`approximate`), `background` (bool), `asked`",
+   "when": "permission changed or was asked",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "location.updates": {
+   "category": "location",
+   "level": "debug",
+   "required": [
+    "on"
+   ],
+   "optional": [
+    "heading",
+    "consumers"
+   ],
+   "fields_doc": "**`on`** (bool), `heading` (bool), `consumers`",
+   "when": "position/heading tracking started or stopped",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "logging.breadcrumbs": {
+   "category": "logging",
+   "level": "debug",
+   "required": [
+    "count"
+   ],
+   "optional": [],
+   "fields_doc": "",
+   "when": "production: the lines before an error, sent with it (each carries `crumb: true`)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "logging.debug_mode": {
+   "category": "logging",
+   "level": "notice",
+   "required": [
+    "on"
+   ],
+   "optional": [
+    "minutes",
+    "reason"
+   ],
+   "fields_doc": "**`on`** (bool), `minutes`, `reason` (`user`/`expired`/`restart`)",
+   "when": "debug mode started / ended (production)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "logging.dropped": {
+   "category": "logging",
+   "level": "warning",
+   "required": [
+    "count",
+    "reason"
+   ],
+   "optional": [],
+   "fields_doc": "**`count`**, **`reason`** (`ring_full`/`rate`/`cap`)",
+   "when": "records were dropped",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "logging.export": {
+   "category": "logging",
+   "level": "info",
+   "required": [
+    "entries"
+   ],
+   "optional": [],
+   "fields_doc": "**`entries`**",
+   "when": "the viewer exported a .jsonl",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "logging.report.sent": {
+   "category": "logging",
+   "level": "info",
+   "required": [
+    "kind",
+    "count",
+    "status"
+   ],
+   "optional": [],
+   "fields_doc": "**`kind`**, **`count`**, **`status`**",
+   "when": "crash/hang reports were uploaded",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "logging.ring.trimmed": {
+   "category": "logging",
+   "level": "trace",
+   "required": [
+    "bytes"
+   ],
+   "optional": [],
+   "fields_doc": "**`bytes`**",
+   "when": "the ring buffer was trimmed to ~2 MB",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "logging.upload": {
+   "category": "logging",
+   "level": "debug",
+   "required": [
+    "entries",
+    "bytes",
+    "status"
+   ],
+   "optional": [
+    "retry_after_s",
+    "preroll"
+   ],
+   "fields_doc": "**`entries`**, **`bytes`**, **`status`**, `retry_after_s`, `preroll` (bool)",
+   "when": "a log batch was uploaded (never logged into the batch it reports on twice)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "logging.upload.failed": {
+   "category": "logging",
+   "level": "warning",
+   "required": [
+    "error"
+   ],
+   "optional": [
+    "status",
+    "entries"
+   ],
+   "fields_doc": "**`error`**, `status`, `entries`",
+   "when": "an upload failed or was rejected (session uploads keep their lines for the next try; error uploads drop theirs)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "mail.sent": {
+   "category": "mail",
+   "level": "info",
+   "required": [
+    "kind",
+    "status"
+   ],
+   "optional": [
+    "recipients"
+   ],
+   "fields_doc": "",
+   "when": "an email was sent, logged, blocked or failed (never addresses or body)",
+   "sources": [
+    "server"
+   ]
+  },
+  "map.first_render": {
+   "category": "map",
+   "level": "info",
+   "required": [
+    "ms"
+   ],
+   "optional": [
+    "pins",
+    "clustered"
+   ],
+   "fields_doc": "**`ms`**, `pins`, `clustered` (bool)",
+   "when": "the Map tab drew its first pins (also `perf_map_first_render`)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "map.fit": {
+   "category": "map",
+   "level": "trace",
+   "required": [
+    "pins"
+   ],
+   "optional": [
+    "reason"
+   ],
+   "fields_doc": "**`pins`**, `reason` (`open`/`reselect`/`filter`)",
+   "when": "the camera fit the pins",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "map.pin.selected": {
+   "category": "map",
+   "level": "debug",
+   "required": [
+    "location_id"
+   ],
+   "optional": [],
+   "fields_doc": "**`location_id`**",
+   "when": "a pin was tapped",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "map.route.shown": {
+   "category": "map",
+   "level": "debug",
+   "required": [
+    "location_id",
+    "kind"
+   ],
+   "optional": [
+    "min"
+   ],
+   "fields_doc": "**`location_id`**, **`kind`** (`route`/`estimate`), `min`",
+   "when": "a walking route / estimate was drawn",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "map.tiles.error": {
+   "category": "map",
+   "level": "warning",
+   "required": [
+    "error"
+   ],
+   "optional": [],
+   "fields_doc": "**`error`**",
+   "when": "the map failed to load (e.g. a rejected Maps key)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.app_status": {
+   "category": "net",
+   "level": "debug",
+   "required": [
+    "status",
+    "ms"
+   ],
+   "optional": [],
+   "fields_doc": "**`status`**, **`ms`**",
+   "when": "`/api/app-status/`",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.bundle.applied": {
+   "category": "net",
+   "level": "info",
+   "required": [
+    "content_version"
+   ],
+   "optional": [
+    "previous_version",
+    "source",
+    "locations",
+    "items",
+    "notifications"
+   ],
+   "fields_doc": "**`content_version`**, `previous_version`, `source` (`join`/`foreground`/`poll`/`push`/`pull`), `locations`, `items`, `notifications`",
+   "when": "a new bundle replaced the shown one",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.bundle.not_modified": {
+   "category": "net",
+   "level": "debug",
+   "required": [
+    "content_version"
+   ],
+   "optional": [
+    "source"
+   ],
+   "fields_doc": "**`content_version`**, `source`",
+   "when": "a bundle refresh answered 304",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.device.registered": {
+   "category": "net",
+   "level": "info",
+   "required": [
+    "status"
+   ],
+   "optional": [
+    "has_push_token",
+    "subscribed",
+    "has_live_activity_token"
+   ],
+   "fields_doc": "**`status`**, `has_push_token`, `subscribed`, `has_live_activity_token`",
+   "when": "`POST devices/`",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.image.failed": {
+   "category": "net",
+   "level": "warning",
+   "required": [
+    "error"
+   ],
+   "optional": [
+    "status",
+    "kind",
+    "domain"
+   ],
+   "fields_doc": "**`error`**, `status`, `kind`, `domain`",
+   "when": "an image download failed",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.image.fetched": {
+   "category": "net",
+   "level": "debug",
+   "required": [
+    "ms"
+   ],
+   "optional": [
+    "bytes",
+    "status",
+    "kind"
+   ],
+   "fields_doc": "**`ms`**, `bytes`, `status`, `kind` (`location`/`logo`/`flyer`)",
+   "when": "an image download finished (no URL)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.offline_notice": {
+   "category": "net",
+   "level": "notice",
+   "required": [
+    "shown"
+   ],
+   "optional": [
+    "failures"
+   ],
+   "fields_doc": "**`shown`** (bool), `failures`",
+   "when": "the offline notice appeared / cleared",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.poll.scheduled": {
+   "category": "net",
+   "level": "trace",
+   "required": [
+    "interval_s"
+   ],
+   "optional": [
+    "has_push_token"
+   ],
+   "fields_doc": "**`interval_s`** (60 or 300), `has_push_token`",
+   "when": "the safety poll interval was (re)set",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.reachability": {
+   "category": "net",
+   "level": "info",
+   "required": [
+    "net"
+   ],
+   "optional": [
+    "constrained",
+    "expensive"
+   ],
+   "fields_doc": "**`net`** (`wifi`/`cell`/`none`/`other`), `constrained`, `expensive`",
+   "when": "the network path changed",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.request.failed": {
+   "category": "net",
+   "level": "warning",
+   "required": [
+    "method",
+    "path",
+    "req_id",
+    "ms",
+    "error"
+   ],
+   "optional": [
+    "domain",
+    "code"
+   ],
+   "fields_doc": "**`method`**, **`path`**, **`req_id`**, **`ms`**, **`error`** (`timeout`/`offline`/`tls`/`dns`/`cancelled`/`decode`/`other`), `domain`, `code`",
+   "when": "an API call got no HTTP answer, or the body didn't decode",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.request.finished": {
+   "category": "net",
+   "level": "debug",
+   "required": [
+    "method",
+    "path",
+    "status",
+    "ms",
+    "req_id"
+   ],
+   "optional": [
+    "bytes",
+    "cache",
+    "attempt"
+   ],
+   "fields_doc": "**`method`**, **`path`**, **`status`**, **`ms`**, **`req_id`**, `bytes`, `cache` (`304`/`etag`/`none`), `attempt`",
+   "when": "an API call got an HTTP answer (any status)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.request.retry": {
+   "category": "net",
+   "level": "info",
+   "required": [
+    "path",
+    "req_id",
+    "reason"
+   ],
+   "optional": [],
+   "fields_doc": "**`path`**, **`req_id`**, **`reason`** (`401`/`backoff`)",
+   "when": "the call is retried (after re-attesting on 401)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.request.started": {
+   "category": "net",
+   "level": "trace",
+   "required": [
+    "method",
+    "path",
+    "req_id"
+   ],
+   "optional": [],
+   "fields_doc": "**`method`**, **`path`**, **`req_id`**",
+   "when": "an API call is sent (`X-Request-Id` = `req_id`)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.route.fetched": {
+   "category": "net",
+   "level": "debug",
+   "required": [
+    "ms",
+    "ok"
+   ],
+   "optional": [
+    "fallback",
+    "m",
+    "legs"
+   ],
+   "fields_doc": "**`ms`**, **`ok`**, `fallback` (bool: dashed estimate), `m`, `legs`",
+   "when": "a walking route (MKDirections / Routes API)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "net.usage.flushed": {
+   "category": "net",
+   "level": "debug",
+   "required": [
+    "entries",
+    "status"
+   ],
+   "optional": [
+    "retry"
+   ],
+   "fields_doc": "**`entries`**, **`status`**, `retry` (bool)",
+   "when": "a usage batch was sent",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "perf.frame_drops": {
+   "category": "perf",
+   "level": "debug",
+   "required": [
+    "screen",
+    "dropped"
+   ],
+   "optional": [
+    "ms"
+   ],
+   "fields_doc": "**`screen`**, **`dropped`**, `ms`",
+   "when": "janky frames on a screen (when measured)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "perf.hang": {
+   "category": "perf",
+   "level": "warning",
+   "required": [
+    "ms"
+   ],
+   "optional": [
+    "signpost"
+   ],
+   "fields_doc": "**`ms`**, `signpost` (the interval running, if any)",
+   "when": "Debug/Dev builds: the main thread didn't answer for > 100 ms",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "perf.metric": {
+   "category": "perf",
+   "level": "debug",
+   "required": [
+    "name",
+    "bucket"
+   ],
+   "optional": [],
+   "fields_doc": "**`name`** (an API-014 metric, e.g. `perf_bundle_fetch`), **`bucket`**",
+   "when": "a value went into the anonymous perf counts",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "perf.signpost": {
+   "category": "perf",
+   "level": "debug",
+   "required": [
+    "name",
+    "ms"
+   ],
+   "optional": [],
+   "fields_doc": "**`name`** (`launch`/`bundle_fetch`/`bundle_decode`/`bundle_apply`/`bundle_save`/`planner`/`map_first_render`/`search_index`), **`ms`**",
+   "when": "an `OSSignposter` interval / Android `Trace` section ended",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "plan.edit": {
+   "category": "planner",
+   "level": "info",
+   "required": [
+    "ops",
+    "source"
+   ],
+   "optional": [
+    "applied",
+    "removed",
+    "added",
+    "moved",
+    "ms"
+   ],
+   "fields_doc": "**`ops`** (list of op names: `replace`/`remove`/`add`/`move`/`keep`/`unkeep`/`constraint`), **`source`** (`assistant`/`plan`/`live`/`siri`/`appfunction`), `applied` (bool), `removed`, `added`, `moved`, `ms`",
+   "when": "a plan edit was previewed or applied (assistant spec §4; never the typed text)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "plan.undo": {
+   "category": "planner",
+   "level": "info",
+   "required": [
+    "depth"
+   ],
+   "optional": [
+    "ok"
+   ],
+   "fields_doc": "**`depth`** (undo stack size after), `ok` (bool)",
+   "when": "the last plan edit was undone",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "planner.availability": {
+   "category": "planner",
+   "level": "info",
+   "required": [
+    "status"
+   ],
+   "optional": [
+    "reason"
+   ],
+   "fields_doc": "**`status`** (`available`/`downloadable`/`downloading`/`unavailable`), `reason`",
+   "when": "the on-device model's availability",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "planner.changed": {
+   "category": "planner",
+   "level": "notice",
+   "required": [
+    "removed",
+    "moved"
+   ],
+   "optional": [],
+   "fields_doc": "**`removed`**, **`moved`**",
+   "when": "a content update changed the plan (\"Your plan changed\")",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "planner.extract": {
+   "category": "planner",
+   "level": "info",
+   "required": [
+    "ms",
+    "ok"
+   ],
+   "optional": [
+    "model",
+    "liked_tags",
+    "disliked_tags",
+    "days"
+   ],
+   "fields_doc": "**`ms`**, **`ok`** (bool), `model` (`foundation_models`/`gemini_nano`/`rules`), `liked_tags`, `disliked_tags`, `days` (counts)",
+   "when": "preferences were extracted",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "planner.request": {
+   "category": "planner",
+   "level": "info",
+   "required": [
+    "query_len"
+   ],
+   "optional": [
+    "source"
+   ],
+   "fields_doc": "**`query_len`**, `source` (`card`/`ask`/`onboarding`/`example`)",
+   "when": "a plan was asked for (never the text)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "planner.run": {
+   "category": "planner",
+   "level": "info",
+   "required": [
+    "ms",
+    "items"
+   ],
+   "optional": [
+    "candidates",
+    "days",
+    "meals",
+    "pace"
+   ],
+   "fields_doc": "**`ms`**, **`items`**, `candidates`, `days`, `meals`, `pace`",
+   "when": "the planner made a plan (also `perf_planner_ms`)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "planner.swap": {
+   "category": "planner",
+   "level": "info",
+   "required": [
+    "item_id"
+   ],
+   "optional": [
+    "alternatives"
+   ],
+   "fields_doc": "**`item_id`**, `alternatives`",
+   "when": "Swap was used",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "push.dropped": {
+   "category": "push",
+   "level": "warning",
+   "required": [
+    "type",
+    "reason"
+   ],
+   "optional": [],
+   "fields_doc": "**`type`**, **`reason`**",
+   "when": "a push the app couldn't use (bad payload, no event)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "push.handled": {
+   "category": "push",
+   "level": "info",
+   "required": [
+    "type",
+    "action"
+   ],
+   "optional": [
+    "ms",
+    "delay_ms"
+   ],
+   "fields_doc": "**`type`**, **`action`** (`refreshed`/`skipped_not_newer`/`shown`/`ignored_other_event`/`urgent`), `ms`, `delay_ms` (the 0–10 s random delay)",
+   "when": "the app finished handling it",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "push.opened": {
+   "category": "push",
+   "level": "info",
+   "required": [
+    "type"
+   ],
+   "optional": [
+    "notification_id"
+   ],
+   "fields_doc": "**`type`**, `notification_id`",
+   "when": "the user tapped a notification",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "push.permission": {
+   "category": "push",
+   "level": "notice",
+   "required": [
+    "status"
+   ],
+   "optional": [
+    "asked"
+   ],
+   "fields_doc": "**`status`** (`granted`/`denied`/`provisional`/`not_determined`), `asked` (bool)",
+   "when": "notification permission changed or was asked",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "push.received": {
+   "category": "push",
+   "level": "info",
+   "required": [
+    "type"
+   ],
+   "optional": [
+    "priority",
+    "content_version",
+    "notification_id",
+    "state"
+   ],
+   "fields_doc": "**`type`** (`notification`/`content_updated`/`liveactivity`/`unknown`), `priority`, `content_version`, `notification_id`, `state`",
+   "when": "a push arrived (foreground or background)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "push.token": {
+   "category": "push",
+   "level": "info",
+   "required": [
+    "kind"
+   ],
+   "optional": [
+    "changed",
+    "length"
+   ],
+   "fields_doc": "**`kind`** (`apns`/`fcm`), `changed` (bool), `length`",
+   "when": "the system gave the app a push token (never the token)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "push.token.failed": {
+   "category": "push",
+   "level": "warning",
+   "required": [
+    "error"
+   ],
+   "optional": [
+    "domain",
+    "code"
+   ],
+   "fields_doc": "**`error`**, `domain`, `code`",
+   "when": "push registration failed",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "search.open": {
+   "category": "search",
+   "level": "debug",
+   "required": [
+    "kind",
+    "id"
+   ],
+   "optional": [],
+   "fields_doc": "**`kind`** (`schedule`/`location`/`notification`/`event`), **`id`**",
+   "when": "a result was opened",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "search.query": {
+   "category": "search",
+   "level": "debug",
+   "required": [
+    "query_len",
+    "results",
+    "ms"
+   ],
+   "optional": [
+    "time_words",
+    "source"
+   ],
+   "fields_doc": "**`query_len`**, **`results`**, **`ms`**, `time_words` (bool), `source` (`sheet`/`tab`/`suggestion`)",
+   "when": "a search settled (never the text, except dev builds: `query`)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "server.exception": {
+   "category": "server",
+   "level": "error",
+   "required": [
+    "logger"
+   ],
+   "optional": [
+    "func",
+    "line",
+    "module"
+   ],
+   "fields_doc": "",
+   "when": "an exception logged with its traceback (logger.exception, a 500, a failed task); `error` holds type, stack and fingerprint",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.log": {
+   "category": "server",
+   "level": "warning",
+   "required": [
+    "logger"
+   ],
+   "optional": [
+    "func",
+    "line",
+    "module"
+   ],
+   "fields_doc": "",
+   "when": "a Python log line at warning or above (Django, our code, libraries), with the context of its request or task",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.request": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "method",
+    "path",
+    "status",
+    "ms",
+    "req_id"
+   ],
+   "optional": [
+    "route",
+    "keep",
+    "event_id",
+    "user_id",
+    "db_ms",
+    "db_queries",
+    "ext_ms",
+    "bytes"
+   ],
+   "fields_doc": "**`method`**, **`path`**, **`status`**, **`ms`**, **`req_id`**",
+   "when": "the server handled a request it keeps (errors, slow, sampled, debug sessions); warning ≥ 400, error ≥ 500",
+   "sources": [
+    "server"
+   ]
+  },
+  "share.created": {
+   "category": "ui",
+   "level": "info",
+   "required": [
+    "target",
+    "items"
+   ],
+   "optional": [
+    "payload_len",
+    "via"
+   ],
+   "fields_doc": "**`target`** (`plan`/`item`), **`items`**, `payload_len`, `via` (`share_sheet`/`qr`/`copy`)",
+   "when": "a share link was made (API-015; never the link)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "share.opened": {
+   "category": "ui",
+   "level": "notice",
+   "required": [
+    "target",
+    "items",
+    "action"
+   ],
+   "optional": [
+    "known",
+    "joined"
+   ],
+   "fields_doc": "**`target`** (`plan`/`item`), **`items`**, `known` (ids found in the bundle), **`action`** (`viewed`/`use`/`merge`), `joined` (bool: the link joined the event)",
+   "when": "a shared plan link was opened in the app",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "storage.bundle.failed": {
+   "category": "storage",
+   "level": "error",
+   "required": [
+    "op",
+    "error"
+   ],
+   "optional": [],
+   "fields_doc": "**`op`** (`save`/`restore`), **`error`**",
+   "when": "reading or writing it failed",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "storage.bundle.restored": {
+   "category": "storage",
+   "level": "info",
+   "required": [
+    "bytes",
+    "ms",
+    "content_version"
+   ],
+   "optional": [
+    "age_s"
+   ],
+   "fields_doc": "**`bytes`**, **`ms`**, **`content_version`**, `age_s`",
+   "when": "the saved bundle was loaded at launch",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "storage.bundle.saved": {
+   "category": "storage",
+   "level": "debug",
+   "required": [
+    "bytes",
+    "ms",
+    "content_version"
+   ],
+   "optional": [],
+   "fields_doc": "**`bytes`**, **`ms`**, **`content_version`**",
+   "when": "the bundle was written to disk",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "storage.images.prefetch": {
+   "category": "storage",
+   "level": "debug",
+   "required": [
+    "total",
+    "fetched"
+   ],
+   "optional": [
+    "failed",
+    "ms"
+   ],
+   "fields_doc": "**`total`**, **`fetched`**, `failed`, `ms`",
+   "when": "an image prefetch round finished",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "storage.images.pruned": {
+   "category": "storage",
+   "level": "debug",
+   "required": [
+    "files",
+    "bytes"
+   ],
+   "optional": [],
+   "fields_doc": "**`files`**, **`bytes`**",
+   "when": "unreferenced images were deleted",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "storage.prefs.migrated": {
+   "category": "storage",
+   "level": "notice",
+   "required": [
+    "from",
+    "to"
+   ],
+   "optional": [],
+   "fields_doc": "**`from`**, **`to`**",
+   "when": "stored preferences were migrated",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "task.run": {
+   "category": "task",
+   "level": "info",
+   "required": [
+    "name",
+    "outcome",
+    "ms"
+   ],
+   "optional": [
+    "trigger",
+    "event_id",
+    "attempt",
+    "detail"
+   ],
+   "fields_doc": "",
+   "when": "a background task / scheduler step / AI job / Studio run finished (`outcome` ok/failed/skipped; failed = error)",
+   "sources": [
+    "server"
+   ]
+  },
+  "tickets.door.manifest": {
+   "category": "tickets",
+   "level": "info",
+   "required": [
+    "event_id",
+    "tickets",
+    "status"
+   ],
+   "optional": [
+    "ms",
+    "bytes",
+    "cache"
+   ],
+   "fields_doc": "**`event_id`**, **`tickets`**, **`status`**, `ms`, `bytes`, `cache`",
+   "when": "the door ticket list was downloaded (or `304`)",
+   "sources": [
+    "ios",
+    "android"
+   ],
+   "status": "parked"
+  },
+  "tickets.door.revocations": {
+   "category": "tickets",
+   "level": "debug",
+   "required": [
+    "count"
+   ],
+   "optional": [
+    "cursor"
+   ],
+   "fields_doc": "**`count`**, `cursor`",
+   "when": "revocations fetched",
+   "sources": [
+    "ios",
+    "android"
+   ],
+   "status": "parked"
+  },
+  "tickets.door.scan": {
+   "category": "tickets",
+   "level": "info",
+   "required": [
+    "result",
+    "offline"
+   ],
+   "optional": [
+    "kind",
+    "manual",
+    "ms"
+   ],
+   "fields_doc": "**`result`** (`ok`/`duplicate`/`revoked`/`void`/`invalid`/`wrong_day`/`unreadable`), **`offline`** (bool), `kind` (`in`/`out`), `manual` (bool), `ms`",
+   "when": "one scan, as the device judged it",
+   "sources": [
+    "ios",
+    "android"
+   ],
+   "status": "parked"
+  },
+  "tickets.door.signin": {
+   "category": "tickets",
+   "level": "info",
+   "required": [
+    "step"
+   ],
+   "optional": [
+    "events",
+    "error"
+   ],
+   "fields_doc": "**`step`**, `events` (count), `error`",
+   "when": "door mode sign-in",
+   "sources": [
+    "ios",
+    "android"
+   ],
+   "status": "parked"
+  },
+  "tickets.door.sync": {
+   "category": "tickets",
+   "level": "info",
+   "required": [
+    "sent",
+    "status"
+   ],
+   "optional": [
+    "flagged",
+    "queued",
+    "ms"
+   ],
+   "fields_doc": "**`sent`**, **`status`**, `flagged`, `queued`, `ms`",
+   "when": "a batch of check-ins was uploaded",
+   "sources": [
+    "ios",
+    "android"
+   ],
+   "status": "parked"
+  },
+  "tickets.mine.fetched": {
+   "category": "tickets",
+   "level": "info",
+   "required": [
+    "status",
+    "count"
+   ],
+   "optional": [
+    "ms",
+    "cache",
+    "offline"
+   ],
+   "fields_doc": "**`status`**, **`count`**, `ms`, `cache` (`304`/`none`), `offline` (bool)",
+   "when": "My tickets loaded (or shown from the stored copy)",
+   "sources": [
+    "ios",
+    "android"
+   ],
+   "status": "parked"
+  },
+  "tickets.mine.signin": {
+   "category": "tickets",
+   "level": "info",
+   "required": [
+    "step"
+   ],
+   "optional": [
+    "error"
+   ],
+   "fields_doc": "**`step`** (`code_sent`/`verified`/`failed`), `error`",
+   "when": "the email-code sign-in for My tickets",
+   "sources": [
+    "ios",
+    "android"
+   ],
+   "status": "parked"
+  },
+  "tickets.qr.shown": {
+   "category": "tickets",
+   "level": "debug",
+   "required": [
+    "event_id"
+   ],
+   "optional": [
+    "offline"
+   ],
+   "fields_doc": "**`event_id`**, `offline` (bool)",
+   "when": "a ticket's QR was shown",
+   "sources": [
+    "ios",
+    "android"
+   ],
+   "status": "parked"
+  },
+  "tickets.wallet.add": {
+   "category": "tickets",
+   "level": "info",
+   "required": [
+    "platform",
+    "ok"
+   ],
+   "optional": [
+    "error"
+   ],
+   "fields_doc": "**`platform`** (`apple`/`google`), **`ok`** (bool), `error`",
+   "when": "Add to Apple Wallet / Save to Google Wallet",
+   "sources": [
+    "ios",
+    "android"
+   ],
+   "status": "parked"
+  },
+  "ui.action": {
+   "category": "ui",
+   "level": "debug",
+   "required": [
+    "name"
+   ],
+   "optional": [
+    "id",
+    "event_id"
+   ],
+   "fields_doc": "**`name`** (`heart`/`unheart`/`refresh`/`share`/`directions`/`copy_support`/`tour`/…), `id`, `event_id`",
+   "when": "a user action worth seeing in a timeline",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "ui.banner": {
+   "category": "ui",
+   "level": "debug",
+   "required": [
+    "kind",
+    "shown"
+   ],
+   "optional": [],
+   "fields_doc": "**`kind`** (`update`/`urgent`/`offline`/`demo`/`ended`/`update_available`), **`shown`** (bool)",
+   "when": "a banner appeared / was dismissed",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "ui.error.shown": {
+   "category": "ui",
+   "level": "warning",
+   "required": [
+    "kind"
+   ],
+   "optional": [
+    "status"
+   ],
+   "fields_doc": "**`kind`** (`join`/`lookup`/`refresh`/`scan`/`other`), `status`",
+   "when": "an error message was shown to the user",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "ui.hang": {
+   "category": "ui",
+   "level": "warning",
+   "required": [
+    "ms"
+   ],
+   "optional": [],
+   "fields_doc": "**`ms`**",
+   "when": "the main thread was blocked > 250 ms (debug sessions only)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
+  "ui.screen": {
+   "category": "ui",
+   "level": "debug",
+   "required": [
+    "name"
+   ],
+   "optional": [
+    "id"
+   ],
+   "fields_doc": "**`name`** (`launch`/`map`/`locations`/`location`/`schedule`/`schedule_item`/`flyer`/`updates`/`options`/`search`/`plan`/`onboarding`/`update_required`), `id`",
+   "when": "a screen / tab / sheet appeared",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  }
+ }
+}

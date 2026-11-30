@@ -1,4 +1,4 @@
-"""Connected apps (Platform sub-tab, docs/mcp_plan.md): the MCP connections of Claude and other assistants.
+"""Connected apps (Platform sub-tab, docs/web/mcp-design.md): the MCP connections of Claude and other assistants.
 
 Staff see and revoke their own; platform admins (`mcp_server.manage_mcp`) see and revoke everyone's. The page also
 says how to connect, which tools an assistant gets, and what MCP clients did recently (their runs).

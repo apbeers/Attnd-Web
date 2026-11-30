@@ -100,7 +100,18 @@ def claim(worker, queues=None):
 
 
 def run(row, backend):
-    """Run one claimed task and store the outcome (exceptions are recorded, never raised)."""
+    """Run one claimed task and store the outcome (exceptions are recorded, never raised). A task run
+    `task:<path>` (docs/shared/logging.md)."""
+    from diagnostics import log
+    with log.task_run(f'task:{row.task_path.rsplit(".", 1)[-1]}'[:80], f'task:{row.id}', trigger='queue',
+                      attempt=len(row.worker_ids)) as handle:
+        status = _run(row, backend)
+        if status == TaskResultStatus.FAILED:
+            handle.fail(row.task_path)
+        return status
+
+
+def _run(row, backend):
     result = backend._result(row)
     task_started.send(type(backend), task_result=result)
     try:

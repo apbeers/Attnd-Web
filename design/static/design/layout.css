@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Layout primitives (docs/design_system.md → Layout). Pages are built from these, never from fixed widths:
+   Layout primitives (docs/web/design-system.md → Layout). Pages are built from these, never from fixed widths:
    the page always uses the whole screen, and extra width becomes more columns, never wider lines.
 
    page       the full-width page with side padding (--gutter); gutter = that side padding alone (a full-bleed band's content)

@@ -177,3 +177,4 @@ class SupportMessage(models.Model):
 
     class Meta:
         ordering = ['-created_at', '-id']
+        permissions = [('receive_support_messages', 'Get the "Talk to a person" emails')]

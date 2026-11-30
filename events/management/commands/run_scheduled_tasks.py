@@ -36,13 +36,31 @@ class Command(BaseCommand):
     help = 'Send due notifications, check watched event websites, recover stuck jobs, expire trials.'
 
     def handle(self, *args, **options):
-        sent = push.send_due_notifications()
-        recovered = jobs.recover_stale()
+        from diagnostics import capture
+        try:
+            self._handle()
+        finally:
+            capture.flush()  # this one-off dyno exits soon: write the task runs and records now
+
+    def _handle(self):
+        from diagnostics.log import task_run
+
+        def step(name, fn, guarded=True):
+            """One scheduler step as a task run `scheduler:<name>` (docs/shared/logging.md); guarded steps never stop the
+            others (their failure is a failed task run with its traceback)."""
+            with task_run(f'scheduler:{name}', trigger='scheduler', reraise=not guarded) as task:
+                result = fn()
+                if result not in (None, '', 0, False, {}, []):
+                    task.detail = str(result)[:300]
+                return result
+
+        sent = step('notifications', push.send_due_notifications, guarded=False)
+        recovered = step('recover_jobs', jobs.recover_stale, guarded=False)
         from studio.agent import recover_stale as recover_studio_runs
-        recover_studio_runs()  # Studio AI runs interrupted by a restart
+        step('recover_studio', recover_studio_runs, guarded=False)  # Studio AI runs interrupted by a restart
         from agent.loop import recover_stale as recover_agent_runs
-        recover_agent_runs()  # Ask Attnd runs interrupted by a restart; unanswered confirmations after a day
-        watched, queued = watch.check_watched_events()
+        step('recover_agent', recover_agent_runs, guarded=False)  # Ask Attnd runs interrupted by a restart; unanswered confirmations after a day
+        watched, queued = step('watch', watch.check_watched_events, guarded=False)
         from attestation.views import purge_expired_nonces
         purge_expired_nonces()
         from console.undo import purge as purge_undo
@@ -52,7 +70,7 @@ class Command(BaseCommand):
         from platform_admin.models import EmailLog
         EmailLog.purge()  # the Emails log keeps EMAIL_LOG_DAYS (90) days
         from events import showcase
-        showcase.refresh()  # the home page's showcase events stay happening now (dev only for now)
+        step('showcase', showcase.refresh, guarded=False)  # the home page's showcase events stay happening now (dev only for now)
         from home.onboarding import purge_pending
         purge_pending()  # home page composer submissions nobody signed up for, after a day  # signed-in sessions that have ended (Account → Signed in on other devices)
         # Privacy policy: device records unused for 12 months are deleted
@@ -63,55 +81,36 @@ class Command(BaseCommand):
         self.stdout.write(f'notifications sent: {sent}; stale jobs recovered: {recovered}; '
                           f'websites checked: {watched}; AI updates queued: {queued}')
 
-        # Diagnostics (API-013): retention (dev 7 d, debug 14 d, reports 30 d) and the 250 MB cap. Cheap when
-        # there is nothing to delete, so it runs every time (which also covers "nightly").
+        # Diagnostics (docs/shared/logging.md §6): retention per level, the 300 MB cap, bounded batches. Cheap when there is
+        # nothing to delete, so it runs every time.
         from diagnostics.purge import purge as purge_diagnostics
-        try:
-            purged = purge_diagnostics()
+        purged = step('purge_logs', purge_diagnostics)
+        if purged:
             self.stdout.write('diagnostics purged: ' + ', '.join(f'{k} {v}' for k, v in purged.items() if v))
-        except Exception:  # never stop the other housekeeping
-            import logging
-            logging.getLogger(__name__).exception('Diagnostics purge failed')
 
+        from attnd import indexnow
+        step('indexnow', indexnow.flush)  # IndexNow: the queued page changes, one POST per host (production only)
         # Idempotent and cheap: delete unclaimed trial events past their expiry
-        try:
-            from attnd import indexnow
-            indexnow.flush()  # IndexNow: the queued page changes, one POST per host (production only)
-        except Exception:
-            import logging
-            logging.getLogger(__name__).exception('IndexNow flush failed')
         call_command('expire_trial_events', stdout=self.stdout)
 
         # The demo event (store reviewers and sales demos use it) must always be happening now.
-        keep_demo_current(self.stdout)
+        step('demo', lambda: keep_demo_current(self.stdout), guarded=False)
 
         # The home page gallery's covers (events/covers.py) for test / showcase events that never got a look.
-        try:
-            from events import covers
-            covers.refresh_due(self.stdout)
-        except Exception:
-            import logging
-            logging.getLogger(__name__).exception('Event covers failed')
+        from events import covers
+        step('covers', lambda: covers.refresh_due(self.stdout))
 
         # Prospects (staff): a discovery run when its schedule is on and due (inline; never overlaps another run).
-        try:
-            from prospects.schedule import maybe_run
-            run = maybe_run()
-            if run is not None:
-                self.stdout.write(f'prospects run {run.pk}: {run.status}, {run.new} new, ${run.cost_usd:.4f}')
-        except Exception:
-            import logging
-            logging.getLogger(__name__).exception('Prospect discovery failed')
+        from prospects.schedule import maybe_run
+        run = step('prospects', maybe_run)
+        if run is not None:
+            self.stdout.write(f'prospects run {run.pk}: {run.status}, {run.new} new, ${run.cost_usd:.4f}')
 
         # API-021: "Plan your day" suggestions of events whose content changed (Claude Haiku 5.5; skipped without a key).
-        try:
-            from events.plan_suggestions import refresh_due
-            refreshed = refresh_due()
-            if refreshed:
-                self.stdout.write(f'plan suggestions refreshed: {refreshed}')
-        except Exception:
-            import logging
-            logging.getLogger(__name__).exception('Plan suggestions failed')
+        from events.plan_suggestions import refresh_due
+        refreshed = step('plan_suggestions', refresh_due)
+        if refreshed:
+            self.stdout.write(f'plan suggestions refreshed: {refreshed}')
 
         # F5: with the database task queue and no `tasks` dyno, drain what is due (≤ 4 minutes, before the next run).
         import background

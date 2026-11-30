@@ -12,7 +12,7 @@ Everything that decides "may this person do this" asks `user.has_perm(...)`:
   `attnd/tests_permissions.py` walks every URL pattern, component and Ask Attnd action so CI fails on a new
   undeclared one. Public pages stay `attnd.public.public()`.
 
-See CLAUDE.md → "Declaring permissions for new views" and docs/security_review_permissions.md.
+See CLAUDE.md → "Declaring permissions for new views" and docs/archive/permissions-review.md.
 """
 
 import logging
@@ -58,6 +58,7 @@ PLATFORM_ADMIN_GROUP = 'Platform admins'
 STAFF = frozenset({
     'prospects.view_prospect', 'prospects.change_prospect',  # the sales pipeline, claims, test events
     'diagnostics.view_diagnosticsession', 'diagnostics.delete_diagnosticsession',  # app logs, reports, symbols
+    'diagnostics.change_errorgroup',  # Platform → Logs: mark an error group known / fixed
     'credit.view_aispend', 'credit.change_ailimits',  # AI spend, limits, per-person overrides
     'studio.view_sitereport', 'studio.change_sitereport',  # Studio abuse reports, take down / restore
     'studio.review_site',  # approve / reject sites the pre-publish content scan held
@@ -65,13 +66,19 @@ STAFF = frozenset({
     'events.view_showcase',  # the "Showcase & demo" section of Your events
     'platform_admin.view_platformsettings',  # the Platform page (its sub-tabs ask their own permissions)
     'platform_admin.view_emaillog',  # the Emails log (who got which email, its status; never the body)
-    'mcp_server.use_mcp',  # connect Claude or another assistant through MCP (docs/mcp_plan.md)
+    'mcp_server.use_mcp',  # connect Claude or another assistant through MCP (docs/web/mcp-design.md)
 })
 PLATFORM_ADMIN = STAFF | {
     'platform_admin.change_platformsettings',  # the Platform admin: prices, customers, upgrades, overrides
     'events.assign_event_owner',  # hand an unassigned event to someone
     'events.view_all_usage',  # usage across every event
     'mcp_server.manage_mcp',  # everyone's MCP connections: see and revoke
+    # Internal emails go to a role, never fixed addresses (attnd.recipients.with_perm; docs/shared/logging.md §6).
+    'diagnostics.receive_alerts',  # new / reopened / spiking errors
+    'platform_admin.receive_upgrade_requests',  # Remove the limit / Upgrade to publish requests
+    'prospects.receive_claims',  # "Is this your event? Claim it"
+    'agent.receive_support_messages',  # "Talk to a person"
+    'credit.receive_spend_alerts',  # all AI spend passed the monthly alert
 }
 ROLES = {STAFF_GROUP: STAFF, PLATFORM_ADMIN_GROUP: PLATFORM_ADMIN}
 PLATFORM_PERMS = PLATFORM_ADMIN

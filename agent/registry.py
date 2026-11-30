@@ -56,6 +56,7 @@ EXCLUDED = {
     'console:service_worker': 'A static script for the browser, no content.',
     'console:walkthrough_skip': 'The chat\'s own "Skip" on the first-run walkthrough (a person\'s choice, no content).',
     'console:manifest': 'The web app manifest, no content.',
+    'console:log': "log.js posts the page's own script errors and failed fetches there; never a person or the agent.",
     'console:stripe_webhook': "Stripe's own server calls it (signed); never a person or the agent.",
     'console:event_qr': 'A PNG image of the join QR code (the overview has the join link).',
     'console:event_poster': 'A printable poster; the overview has the same join link and code.',
@@ -97,6 +98,7 @@ POST_EXCLUDED = {
     'console:location_fill': EXCLUDED['console:location_fill'],
     'console:walkthrough_skip': EXCLUDED['console:walkthrough_skip'],
     'console:stripe_webhook': EXCLUDED['console:stripe_webhook'],
+    'console:log': EXCLUDED['console:log'],
     'mcp:confirm': EXCLUDED['mcp:confirm'],
 }
 
@@ -131,7 +133,7 @@ class Action:
     permission: str = ''  # the permission it needs (default: what its view declares, attnd.permissions)
     exclude_fields: tuple = ()
     title: str = ''  # what the step list says ("Edited a location")
-    mcp: bool = False  # offered to MCP clients too (mcp_server/, docs/mcp_plan.md); off unless chosen
+    mcp: bool = False  # offered to MCP clients too (mcp_server/, docs/web/mcp-design.md); off unless chosen
     # Filled in by the registry:
     view: object = None
     route: str = ''

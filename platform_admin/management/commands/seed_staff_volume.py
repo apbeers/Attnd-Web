@@ -75,7 +75,7 @@ class Command(BaseCommand):
                 return code
 
     def diagnostics(self, rng, big):
-        from diagnostics.models import APP_CATEGORIES, DiagnosticEntry, DiagnosticSession
+        from diagnostics.models import APP_CATEGORIES, LogRecord, DiagnosticSession
         now = timezone.now()
         used = set(DiagnosticSession.objects.values_list('code', flat=True))
         names = ['net.request.started', 'net.request.finished', 'net.request.failed', 'lifecycle.foreground',
@@ -100,13 +100,13 @@ class Command(BaseCommand):
                 errors += level >= 5
                 name = 'error.caught' if level >= 5 else rng.choice(names[:-1])
                 ts = session.first_ts + timedelta(milliseconds=i * 600_000 // max(1, size))
-                rows.append(DiagnosticEntry(
+                rows.append(LogRecord(
                     session=session, received_at=ts, ts=ts, mono_ms=i * 30, seq=i, level=level,
                     cat=rng.choice(APP_CATEGORIES), name=name, msg=f'{name} {i}',
                     fields={'ms': rng.randint(5, 900), 'status': rng.choice([200, 200, 304, 404, 500]),
                             'req_id': f'{rng.getrandbits(64):016x}'},
                     state=rng.choice(['fg', 'bg']), net=rng.choice(['wifi', 'cell']), app_version=session.app_version))
-            DiagnosticEntry.objects.bulk_create(rows, batch_size=2000)
+            LogRecord.objects.bulk_create(rows, batch_size=2000)
             DiagnosticSession.objects.filter(pk=session.pk).update(error_count=errors)
             total += size
         return f'{len(sessions)}+{total}'

@@ -8,7 +8,7 @@
 #
 # LEAN MODE (early build-out, Nov 2026): the two integration jobs run only when the repository variable
 # CI_FULL is 'true' (they are skipped, costing no minutes, otherwise). Full pipeline + how to restore it:
-# docs/CI_PIPELINES.md.
+# docs/system/ci-pipelines.md.
 #
 # Setup: see SETUP.md. Uses only GitHub's own actions.
 name: Web

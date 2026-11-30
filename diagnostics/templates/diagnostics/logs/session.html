@@ -1,0 +1,22 @@
+{% extends 'console/base.html' %}
+{% block title %}Session {{ key }} · Logs{% endblock %}
+{% block content %}
+{% include 'diagnostics/_nav.html' %}
+<div class="stack">
+<div class="cluster">
+  <h1 class="title-3 grow">{% if info %}Debug session{% else %}App launch{% endif %} <span class="mono">{{ key }}</span></h1>
+  {% if info %}<a class="button button--small button--outline" href="{% url 'diagnostics:session' key %}">Timeline and waterfall</a>{% endif %}
+  {% include 'diagnostics/logs/_copy.html' %}
+</div>
+{% if info %}<div class="panel"><dl class="grid grid--4 log-facts">
+  <div><dt class="eyebrow">App</dt><dd class="small">{{ info.platform }} {{ info.app }} ({{ info.build }})</dd></div>
+  <div><dt class="eyebrow">Device</dt><dd class="small">{{ info.model }} {{ info.os }}</dd></div>
+  <div><dt class="eyebrow">Reason</dt><dd class="small">{{ info.reason }}</dd></div>
+  <div><dt class="eyebrow">Entries</dt><dd class="small">{{ info.entries }} · {{ info.errors }} errors</dd></div>
+</dl></div>{% endif %}
+<div class="panel panel--flush">
+  <p class="small muted log-count">{{ rows|length }} line{{ rows|length|pluralize }}, oldest first.</p>
+  {% include 'diagnostics/logs/_records.html' with empty="No lines." %}
+</div>
+</div>
+{% endblock %}

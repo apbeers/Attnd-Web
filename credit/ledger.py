@@ -246,7 +246,7 @@ def platform_total(since=None):
 
 
 def platform_alert():
-    """Email the owner (ADMIN_EMAILS) once a month when every AI call together passes the alert amount."""
+    """Email everyone with credit.receive_spend_alerts (else ADMIN_EMAILS) once a month when every AI call together passes the alert amount."""
     from credit.models import AiCreditNotice
     amount = Decimal(limits().platform_alert_usd)
     if not amount or platform_total() < amount:
@@ -254,7 +254,8 @@ def platform_alert():
     _, created = AiCreditNotice.objects.get_or_create(user=None, month=month_key(), level='platform')
     if not created:
         return
-    admins = [a[1] if isinstance(a, (list, tuple)) else a for a in getattr(settings, 'ADMINS', [])]
+    from attnd.recipients import with_perm
+    admins = with_perm('credit.receive_spend_alerts')
     if admins:
         _send(f'Attnd AI spend passed ${amount:.0f} this month',
               f'All AI calls together have cost ${platform_total():.2f} since the 1st. See the AI spend page.', admins,

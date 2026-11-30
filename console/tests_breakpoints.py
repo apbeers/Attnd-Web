@@ -26,6 +26,7 @@ UA_ALLOWED = {
     'console/static/console/passkeys.js',    # which passkey manager to name on Apple devices
     'console/passkeys.py', 'console/webauthn.py', 'console/views_auth.py', 'console/views.py',  # passkey names
     'console/user_sessions.py',              # "Safari on iPhone" in Account, new-device emails
+    'diagnostics/views_logs.py',             # a browser log record's `os`: "Chrome on Mac" (user_sessions.describe)
     'join/views.py',                         # /join/ and /p/: App Store, Google Play or the landing page
     'events/app_status.py',                  # a retired API version: the App Store or Google Play update link
 }

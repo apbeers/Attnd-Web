@@ -1,0 +1,24 @@
+{% extends 'console/base.html' %}
+{% block title %}Task run {{ task.id }} · Logs{% endblock %}
+{% block content %}
+{% include 'diagnostics/_nav.html' %}
+<div class="stack">
+<div class="cluster">
+  <h1 class="title-3 grow">Task run <span class="mono">{{ task.name }}</span></h1>
+  {% include 'diagnostics/logs/_copy.html' %}
+</div>
+<div class="panel"><dl class="grid grid--4 log-facts">
+  <div><dt class="eyebrow">Outcome</dt><dd><span class="badge badge--{% if task.outcome == 'failed' %}danger{% else %}success{% endif %}">{{ task.outcome }}</span>{% if task.group_id %} <a class="small" href="{% url 'diagnostics:log_error' task.group_id %}">error group</a>{% endif %}</dd></div>
+  <div><dt class="eyebrow">Started (UTC)</dt><dd class="small">{{ task.when }}</dd></div>
+  <div><dt class="eyebrow">Time</dt><dd>{{ task.ms }} ms <span class="small muted">db {{ task.db_ms }} ms / {{ task.db_queries }} queries</span></dd></div>
+  <div><dt class="eyebrow">Key</dt><dd class="mono small">{{ task.key|default:"–" }}</dd></div>
+  <div><dt class="eyebrow">Trigger</dt><dd class="small">{{ task.trigger|default:"–" }}{% if task.attempt %} · attempt {{ task.attempt }}{% endif %}</dd></div>
+  <div><dt class="eyebrow">Event</dt><dd>{% if task.event_id %}<a href="{% url 'diagnostics:log_event' %}?event={{ task.event_id }}&amp;around={{ task.ts|urlencode }}">#{{ task.event_id }}</a>{% else %}–{% endif %}</dd></div>
+  <div><dt class="eyebrow">Release</dt><dd class="mono small">{{ task.release|default:"–" }}</dd></div>
+  <div><dt class="eyebrow">Detail</dt><dd class="small log-msg">{{ task.detail|default:"–" }}</dd></div>
+</dl></div>
+<section class="panel"><h2 class="title-4">Spans</h2>{% include 'diagnostics/logs/_waterfall.html' %}</section>
+<section class="panel panel--flush"><h2 class="title-4 log-count">Lines</h2>
+  {% include 'diagnostics/logs/_records.html' with empty="No lines stored for this run." %}</section>
+</div>
+{% endblock %}

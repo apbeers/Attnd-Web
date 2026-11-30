@@ -1,0 +1,39 @@
+{% extends 'console/base.html' %}
+{% block title %}Logs{% endblock %}
+{% block content %}
+{% include 'diagnostics/_nav.html' %}
+<div class="stack">
+<div class="cluster">
+  <h1 class="title-3 grow">Search the logs</h1>
+  {% include 'diagnostics/logs/_copy.html' %}
+</div>
+<p class="muted small">Every source in one place: the server, the console in the browser, and the iOS and Android apps
+  (their error uploads and debug sessions). The same search as <span class="mono">manage.py logs search</span>.</p>
+<form method="get" class="panel">
+  <div class="grid grid--4">
+    <label class="field field--small"><span class="field__label">Event (code or id)</span><input name="event" value="{{ filters.event }}" placeholder="DEMO" autocomplete="off"></label>
+    <label class="field field--small"><span class="field__label">Level at least</span><select name="level">
+      <option value="">Any</option>{% for l in levels %}<option value="{{ l }}"{% if filters.level == l %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
+    <label class="field field--small"><span class="field__label">Source</span><select name="source">
+      <option value="">Any</option>{% for s in sources %}<option value="{{ s }}"{% if filters.source == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+    <label class="field field--small"><span class="field__label">Event name</span><input name="name" value="{{ filters.name }}" placeholder="net.* or error.caught" autocomplete="off"></label>
+    <label class="field field--small"><span class="field__label">Request id</span><input name="req" value="{{ filters.req }}" autocomplete="off"></label>
+    <label class="field field--small"><span class="field__label">Session (app launch or D-code)</span><input name="session" value="{{ filters.session }}" autocomplete="off"></label>
+    <label class="field field--small"><span class="field__label">Install code (anon_id)</span><input name="anon" value="{{ filters.anon }}" autocomplete="off"></label>
+    <label class="field field--small"><span class="field__label">Account (email or id)</span><input name="user" value="{{ filters.user }}" autocomplete="off"></label>
+    <label class="field field--small"><span class="field__label">Debug code</span><input name="diag" value="{{ filters.diag }}" placeholder="D-7K3QX" autocomplete="off"></label>
+    <label class="field field--small"><span class="field__label">Task</span><input name="task" value="{{ filters.task }}" placeholder="scheduler:watch" autocomplete="off"></label>
+    <label class="field field--small"><span class="field__label">Words in the message</span><input name="text" value="{{ filters.text }}" autocomplete="off"></label>
+    <label class="field field--small"><span class="field__label">Since</span><input name="since" value="{{ filters.since }}" placeholder="2h, 7d or 2026-11-29T14:00" autocomplete="off"></label>
+    <label class="field field--small"><span class="field__label">Until</span><input name="until" value="{{ filters.until }}" autocomplete="off"></label>
+  </div>
+  <div class="cluster"><button class="button button--primary">Search</button><a class="button button--ghost" href="{% url 'diagnostics:logs' %}">Clear</a></div>
+</form>
+{% if problem %}<p class="notice notice--error" role="alert">{{ problem }}</p>{% endif %}
+<div class="panel panel--flush">
+  {% if pager %}<p class="small muted log-count">{{ pager.paginator.count }} line{{ pager.paginator.count|pluralize }}, newest first.</p>{% endif %}
+  {% include 'diagnostics/logs/_records.html' with empty="No lines match." %}
+  {% if pager %}{% include 'console/_pager.html' with label='Log pages' newer='Newer' older='Older' %}{% endif %}
+</div>
+</div>
+{% endblock %}

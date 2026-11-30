@@ -141,7 +141,7 @@
 
 <footer class="site-footer">
   <div class="gutter site-footer__bar">
-    <span>&copy; Attnd {% now "Y" %}. All rights reserved.</span>
+    <span>{% include "legal/_line.html" %}</span>
     <span><a href="{% url 'home:privacy' %}">Privacy</a>{% if release %} · <span class="small">release {{ release }}</span>{% endif %}</span>
   </div>
 </footer>

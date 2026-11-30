@@ -64,6 +64,7 @@ class UpgradeRequest(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        permissions = [('receive_upgrade_requests', 'Get the emails about upgrade and remove-the-limit requests')]
 
     def __str__(self):
         return f'{self.get_kind_display()} for {self.event} ({self.status})'
@@ -128,6 +129,12 @@ class Invoice(models.Model):
     payment = models.OneToOneField(PaymentRecord, on_delete=models.SET_NULL, null=True, blank=True, related_name='invoice')
     stripe_session = models.CharField(max_length=255, blank=True)
     stripe_customer = models.CharField(max_length=255, blank=True)
+    # What Stripe actually charged (Managed Payments adds sales tax on top of the plan price) and its references.
+    stripe_payment_intent = models.CharField(max_length=255, blank=True)
+    stripe_charge = models.CharField(max_length=255, blank=True)
+    paid_method = models.CharField(max_length=40, blank=True)  # "Visa •••• 4242", "Cash App Pay"
+    tax_usd = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
+    total_paid_usd = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     note = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
 

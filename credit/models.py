@@ -40,6 +40,7 @@ class AiSpend(models.Model):
 
     class Meta:
         indexes = [models.Index(fields=['user', 'created_at']), models.Index(fields=['event', 'created_at'])]
+        permissions = [('receive_spend_alerts', 'Get the monthly AI spend alert')]
 
     def __str__(self):
         return f'{self.feature} ${self.cost_usd} ({self.user_id or self.visitor or "attnd"})'

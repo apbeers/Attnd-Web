@@ -33,6 +33,7 @@
       {% if form.non_field_errors %}
         <div class="notice notice--error notice--compact">{{ form.non_field_errors }}</div>
       {% endif %}
+      <p class="small muted">By signing up you agree that your account is with {{ LEGAL_NAME }}, which provides Attnd, and to our <a href="{% url 'home:privacy' %}">Privacy Policy</a>.</p>
       <button type="submit" class="button button--primary button--block">Sign Up</button>
     </form>
     {% if not signups_open %}

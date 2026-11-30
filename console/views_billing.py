@@ -33,6 +33,8 @@ def _invoice(event, number):
 @event_view(perm=MANAGE)
 def event_billing(request, event):
     from console.views_events import _ctx
+    if request.GET.get('paid'):  # back from Stripe Checkout: don't wait for the webhook
+        billing.reconcile(event)
     return render(request, 'console/event_billing.html', _ctx(event, 'billing'))
 
 
@@ -43,25 +45,34 @@ def event_billing(request, event):
 @require_POST
 def pay_now(request, event):
     kind = request.POST.get('plan') if request.POST.get('plan') in (plans.STANDARD, plans.STUDIO) else plans.STANDARD
-    wants_json = 'application/json' in request.headers.get('Accept', '')
+    wants_json = 'application/json' in request.headers.get('Accept', '') or bool(request.headers.get('X-Attnd-Component'))
     if not billing.stripe_enabled():
         text = "Payments aren't set up yet. Use Remove the limit / Upgrade and Attnd will invoice you."
         if wants_json:
-            return JsonResponse({'error': text}, status=409)
+            return JsonResponse({'error': text, 'saved': False}, status=409)
         messages.info(request, text)
         return redirect('console:event_billing', event_id=event.pk)
-    invoice = billing.open_invoice(event, kind) or billing.issue(event, kind, request.user)
+    billing.reconcile(event)  # a payment Stripe already took is recorded first, never paid twice
+    event.refresh_from_db()
+    invoice = billing.open_invoice(event, kind)
+    if invoice is None and plans.plan_of(event) in ((plans.STUDIO,) if kind == plans.STUDIO else (plans.STANDARD, plans.STUDIO)):
+        text = 'Already paid, thank you.'
+        if wants_json:
+            return JsonResponse({'error': text, 'saved': False}, status=409)
+        messages.success(request, text)
+        return redirect('console:event_billing', event_id=event.pk)
+    invoice = invoice or billing.issue(event, kind, request.user)
     back = request.build_absolute_uri(reverse('console:event_billing', args=[event.pk]))
     try:
         url = billing.checkout_url(invoice, success_url=back + '?paid=1', cancel_url=back)
     except Exception:
         text = 'Payments are unavailable right now. Please try again in a few minutes.'
         if wants_json:
-            return JsonResponse({'error': text}, status=502)
+            return JsonResponse({'error': text, 'saved': False}, status=502)
         messages.error(request, text)
         return redirect('console:event_billing', event_id=event.pk)
     if wants_json:
-        return JsonResponse({'url': url})
+        return JsonResponse({'url': url, 'saved': True, 'open': url})
     return redirect(url)
 
 

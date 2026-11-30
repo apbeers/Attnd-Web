@@ -1,3 +1,9 @@
+---
+kind: snapshot
+summary: Findings from the first iOS assistant eval run.
+read-when: only for history
+owns:
+---
 # Assistant eval: iOS, Nov 22, 2026 (router mode)
 
 Router mode matters even with Apple Intelligence: on iOS the router answers commands and is the fallback whenever the

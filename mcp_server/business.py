@@ -7,6 +7,8 @@ change still goes through the registered console actions (and their confirmation
 * `list_ai_reviews()`: AI suggestions waiting for review, with the change ids apply_ai_changes takes.
 * `list_do_not_contact(email?)`: the one do-not-contact list to check before any send.
 * `task_status(task_id)`: a background task (AI import, Studio build) by the id an action returned.
+* The logs (mcp_server/logs_tools.py): search_logs, get_request, list_error_groups, get_error_group, slow_endpoints,
+  event_timeline, log_stats.
 """
 
 from datetime import timedelta, timezone as dt_timezone
@@ -162,6 +164,14 @@ TOOLS = [
      'action returned (Studio builds: "studio-<n>"): status, steps and the result link.',
      _obj({'task_id': STR}, ['task_id']), lambda u, a: task_status(u, a.get('task_id'))),
 ]
+
+
+def _log_tools():
+    from mcp_server.logs_tools import TOOLS as LOG_TOOLS  # the logs (docs/shared/logging.md §7), on diagnostics/query.py
+    return LOG_TOOLS
+
+
+TOOLS += _log_tools()
 
 
 def allowed(user, perm):

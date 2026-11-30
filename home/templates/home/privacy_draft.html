@@ -6,7 +6,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="Privacy policy for Attnd.">
   <title>Privacy Policy | Attnd</title>
-  {# DRAFT (batch 7): not routed until the owner approves; docs/privacy_policy_draft.md #}
+  {# DRAFT (batch 7): not routed until the owner approves; docs/ops/privacy-policy-draft.md #}
   <link rel="canonical" href="{{ site_url }}/privacy/">
   {% stylesheets "site" %}
 </head>
@@ -31,7 +31,7 @@
     <li><strong>Your plan, likes and assistant stay on your phone.</strong> What you add to My schedule, your likes, your plan and your questions to the in-app assistant are kept on your device. The assistant uses the AI built into your phone (Apple Intelligence or Gemini Nano); what you ask is never sent to us or to any AI company. If you share your plan, the link contains only the event code and the ids of the items you chose.</li>
     <li><strong>App and device verification.</strong> The app uses Apple App Attest or Google Play Integrity so our server knows requests come from the genuine app. Apple or Google tell us whether the checks pass; we keep the result and a key identifier, not personal information.</li>
     <li><strong>Anonymous usage counts.</strong> The app tells us how often features are used ("the Map was opened", "a place was liked") so organizers can see how their app was used. These counts carry no identifier and are stored as 5-minute totals, so they can't be linked to you.</li>
-    <li><strong>Crash and performance reports</strong>, without any identifier: the app and system version, the phone model and where in our code a problem happened, plus anonymous timings. Used only to fix problems; deleted after 30 days.</li>
+    <li><strong>Crash, error and performance reports</strong>, sent automatically and anonymously when something goes wrong: what failed, the app and system version, the phone model and what the app was doing just before (screen, event, timings of its last requests). They carry only a random code the app replaces every month, never your app ID, push token or anything that identifies you or your phone, and never what you typed or your exact location. Used only to fix problems.</li>
     <li><strong>Debug logging, only if you turn it on</strong> (About &amp; support): for 10 minutes the app sends a technical log labelled with a random debug code it shows you, never your app ID, and never what you typed, your exact location or tokens. Deleted after 14 days. Our own test builds send these logs all the time and keep them 7 days.</li>
     <li><strong>Camera</strong>, only while you scan a QR code; scanning happens on the phone.</li>
     <li><strong>Images.</strong> Place photos come from our servers, or, when no other photo exists, straight from Google Maps (your phone loads them from Google, which sees your IP address like any website you visit).</li>
@@ -50,6 +50,7 @@
     <li><strong>Account:</strong> your email address and a secure hash of your password (never the password). If you add a passkey or an authenticator app we keep its public key or secret; recovery codes only as hashes.</li>
     <li><strong>Security:</strong> each sign-in records the browser and a random cookie that recognises it (so "Signed in on other devices" works and we can email you about a sign-in from a new browser). Your IP address is used briefly to limit repeated attempts. Session, security (CSRF) and time-zone cookies only; no tracking cookies.</li>
     <li><strong>Event content:</strong> everything you add: details, places, schedules, images, flyers, notifications, colours, layouts, your team and invites, and the websites, files and text you give our AI tools. Changes are kept in the event's history so you can undo them.</li>
+    <li><strong>Activity in the console</strong>, with your account: the pages you open, the changes you make, your browser's requests, their timings and errors. Used for support, security and improving Attnd.</li>
     <li><strong>Ask Attnd</strong> (the console's assistant): your requests and its answers, files you attach and short notes you ask it to remember, so the conversation continues across pages. They are sent to Anthropic to produce the answers.</li>
     <li><strong>AI credit:</strong> a record of each AI call's cost, so we can show your monthly credit.</li>
     <li><strong>Attendee statistics:</strong> you see counts only (joins, busy hours, popular places), never individual attendees.</li>
@@ -77,7 +78,7 @@
     <tbody>
       <tr><td>App ID record (and its push tokens)</td><td>deleted after 12 months without use; push tokens removed as soon as Apple or Google reports them invalid; a Live Activity token when it ends</td></tr>
       <tr><td>Anonymous usage counts</td><td>as long as the event's statistics are shown</td></tr>
-      <tr><td>Crash and performance reports</td><td>30 days</td></tr>
+      <tr><td>Crash, error and performance reports; console activity records</td><td>up to 90 days (routine records sooner)</td></tr>
       <tr><td>Debug logs</td><td>14 days (7 days from our test builds)</td></tr>
       <tr><td>Home page composer drafts</td><td>1 day</td></tr>
       <tr><td>Undo history</td><td>24 hours (the event's change history stays with the event)</td></tr>

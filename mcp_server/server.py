@@ -1,4 +1,4 @@
-"""The MCP protocol layer (official `mcp` SDK, docs/mcp_plan.md): one low-level server whose handlers only translate
+"""The MCP protocol layer (official `mcp` SDK, docs/web/mcp-design.md): one low-level server whose handlers only translate
 between the SDK's types and mcp_server/service.py, and the ASGI app attnd/asgi.py mounts at ``/mcp``.
 
 * Streamable HTTP, **stateless with JSON responses**: every POST is answered on its own (no SSE, no sessions), so

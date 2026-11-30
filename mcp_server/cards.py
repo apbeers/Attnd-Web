@@ -1,4 +1,4 @@
-"""Console components as MCP Apps (docs/mcp_plan.md): the same templates the console and the chat draw, made to
+"""Console components as MCP Apps (docs/web/mcp-design.md): the same templates the console and the chat draw, made to
 work inside a chat client's sandboxed iframe, which has no cookies and no Attnd origin (Nov 25, 2026, tested from a
 Claude chat on dev):
 

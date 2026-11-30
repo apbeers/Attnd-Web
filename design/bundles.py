@@ -1,4 +1,4 @@
-"""The stylesheets pages load, built from one set of layers (docs/design_system.md).
+"""The stylesheets pages load, built from one set of layers (docs/web/design-system.md).
 
 Every page gets exactly one bundle: the shared layers (tokens → base → layout → components → motion) followed by its
 area's own file. The bundles are generated files served under `design/` (design.finders.BundleFinder), so

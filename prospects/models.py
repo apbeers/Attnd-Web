@@ -196,6 +196,7 @@ class ClaimRequest(models.Model):
 
     class Meta:
         ordering = ['-created_at']
+        permissions = [('receive_claims', 'Get the emails about event claims')]
 
     def __str__(self):
         return f'{self.email} → {self.event_id} ({self.status})'

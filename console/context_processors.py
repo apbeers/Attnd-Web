@@ -15,3 +15,8 @@ def signups(request):
     """SIGNUPS_OPEN for templates (sign-up links become the invite-only notice while it is off)."""
     from console.signups import signups_open
     return {'SIGNUPS_OPEN': signups_open()}
+
+
+def legal(request):
+    """Who runs Attnd (LEGAL_NAME, e.g. "Attnd, LLC"), for every footer and legal line."""
+    return {'LEGAL_NAME': settings.LEGAL_NAME, 'LEGAL_ADDRESS': settings.LEGAL_ADDRESS, 'LEGAL_EMAIL': settings.LEGAL_EMAIL}
