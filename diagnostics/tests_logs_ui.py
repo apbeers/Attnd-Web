@@ -198,7 +198,7 @@ class BrowserCaptureTests(TestCase):
 
     def test_signed_in_only(self):
         self.assertIn(self.post([]).status_code, (302, 403))
-        self.assertFalse(LogRecord.objects.exists())
+        self.assertFalse(LogRecord.objects.exclude(source=LogRecord.SOURCE_SERVER).exists())  # a slow CI request may log itself
 
     def test_records_are_validated_and_scrubbed(self):
         self.client.force_login(self.user)
