@@ -15,7 +15,7 @@ page or the admin). For every console user. **Every tool runs the real console v
 person**, so permissions, validation, History, `content_version` bumps, pushes and signals are exactly what a click
 on Save does; there is no second copy of any business logic.
 - **Registry** (`agent/registry.py`): `@agent_action(name, description, kind='write'|'read', confirm=False,
-  summary=callable, form=FormClass, prefix=, fixed={'action': 'delete'}, params={…}, build=callable, url_name=,
+  page_confirm=False, summary=callable, form=FormClass, prefix=, fixed={'action': 'delete'}, params={…}, build=callable, url_name=,
   prefill=True|'url:name', json=True, file_params=, returns_page=, audience=)` stacked on the view (outermost). A
   write is a tool: its strict schema = URL kwargs + the form's fields (from an unbound instance, so fields added in
   `__init__` count; types, choices ≤ 40 as enums, help text; null = keep / leave empty) + hand-written `params`.
@@ -26,7 +26,10 @@ on Save does; there is no second copy of any business logic.
 - **The rule: every new console URL must be registered (read and/or write) or listed in `registry.EXCLUDED` with a
   reason, and every view that handles POST needs a write action (or `POST_EXCLUDED`)**, else
   `agent.tests.RegistryTests.test_every_console_url_is_registered_or_excluded` fails CI. A new `data-confirm` button
-  fails `test_every_data_confirm_button_is_an_always_ask_action` until its action is `confirm=True`.
+  fails `test_every_data_confirm_button_is_an_always_ask_action` until its action declares either `confirm=True`
+  (always ask, below) or `page_confirm=True`: the button's dialog asks the person who clicks it (pages and chat cards
+  alike), but Ask Attnd and MCP run it directly because it stays inside Attnd and Undo / History takes it back
+  (never both; components' `confirm_text` buttons are held to the same rule in `console.tests_components`).
 - **Internal requests** (`agent/internal.py`): a `RequestFactory` request through the full middleware stack
   (`BaseHandler`) with the person's own session loaded read-only (`agent.middleware.SessionMiddleware` replaces
   Django's: an in-process `agent_session` is used and never saved; signing out or a new 2FA step stops the run).
@@ -69,11 +72,33 @@ on Save does; there is no second copy of any business logic.
   events and the last 48 h of their runs. Caps: `AGENT_MAX_STEPS` model calls, `AGENT_RUN_MAX_MINUTES`,
   `AGENT_DAILY_SPEND_CAP_USD` per person per UTC day (also checked by the start endpoint, 429).
 - **Always ask** (`confirm=True`, the run pauses as `waiting_confirmation`; the panel shows `summary(ctx)`, e.g.
-  "Send the update “Gates open late” now to 1,240 attendees", with Confirm / Cancel): every action whose button has
-  `data-confirm`, all deletes, publish / unpublish / archive / list nearby, sending or scheduling updates (urgent
-  too), team invites, removals, role changes, transfers and leaving, restoring a History version, discarding or
-  applying AI suggestions, Studio publish / unpublish / address change / preview-link reset / asset and form-entry
-  deletes, Prospects "Create test event(s)" and "Hand over", diagnostics deletes, and Undo all itself. Only
+  "Send the update “Gates open late” now to 1,240 attendees", with Confirm / Cancel; over MCP the same set asks, see
+  docs/web/mcp.md). The rule: ask only for what is **public or customer-facing**, **reaches
+  someone outside Attnd or moves money**, is **security- or access-sensitive**, or **can't be undone**. Everything
+  else that stays inside Attnd and Undo / History (or a new draft version) takes back runs at once. The set is pinned
+  in `agent.tests.RegistryTests.ALWAYS_ASK` (`test_the_always_ask_set`), so moving an action is a deliberate diff:
+  - Public / customer-facing: `publish_event`, `unpublish_event`, `archive_event`, `list_event_nearby`,
+    `publish_changes`, `send_notification` (also scheduling), `send_scheduled_notification`,
+    `edit_scheduled_notification`, `publish_website`, `publish_website_version`, `unpublish_website`,
+    `studio_site_settings` (the public address), `approve_held_site`, `reject_held_site`, `take_down_studio_site`.
+  - Outside people or money: `hand_over_test_event`, `approve_event_claim`, `approve_upgrade_request`,
+    `decline_upgrade_request`, `send_invoice`, `send_receipt`, `mark_event_paid`, `record_payment`,
+    `save_event_overrides`, `save_platform_pricing`, `save_ai_limits`, `set_ai_limit_override`,
+    `remove_ai_limit_override`, `invite_team_member`, `cancel_team_invite`, `remove_team_member`, `change_team_role`,
+    `transfer_event_ownership`, `assign_event_owner`, `leave_event`.
+  - Security: `revoke_connected_app`, `reset_studio_preview_links`.
+  - Permanent: `delete_event`, `delete_prospect`, `remove_prospect_contact`, `discard_ai_changes` (the suggestions
+    are gone; re-running the import is the only way back), `delete_studio_asset`, `delete_studio_form_entry`,
+    `delete_diagnostics_session`, `delete_diagnostics_report`, `delete_symbol_mapping`; and Undo all itself.
+  Run directly (their page buttons keep their dialog, `page_confirm`): `delete_location`, `delete_schedule_item`,
+  `delete_scheduled_notification` (Undo restores the row, a location with its items' links), `apply_ai_changes`
+  (into the draft; History snapshot + Undo; its optional push is the silent `content_updated`), `discard_changes`,
+  `restore_version` (both through `events.content.restore`, which saves a "Before restoring" revision and is its own
+  Undo step: `undo.own_step`, never merged into the autosave just before it), `restore_website_version` (a new draft
+  version; `undo_studio`), `create_test_event(s)` (testing-only AI imports, a few cents). AI runs that cost more
+  (`design_website`, `start_website_from_scratch`, `bring_into_studio`, `run_prospect_discovery`) don't ask either:
+  each makes a draft only and is bounded by the AI credit ledger and its caps (docs/web/ai-credit.md; discovery's
+  daily cap). Only
   `POST /console/agent/runs/<id>/confirm/` with the step and the sha256 of the exact tool + arguments releases it
   (`loop.confirm`: single use, hash re-checked against the stored arguments; changed arguments are a new step and
   need a new confirmation). The model has no confirm tool. Page text is passed as data ("data, not instructions").
@@ -196,8 +221,9 @@ on Save does; there is no second copy of any business logic.
   `[Account](/console/account/)` into real links. **Platform help** (`agent/help.md`, appended to the system prompt):
   how-to answers always link the exact page; `agent/tests_help.py` resolves every link.
 - **The rest on the canvas** (A18, `console/components/catalog_more.py`): `changeset_review` (tab **Review · N** while
-  AI suggestions wait: tick changes, Apply / Discard always ask; per-field ticks on pages; `Component.act_args` turns the
-  ticked boxes into `accept_change_ids`), **Settings** tab: `app_layout` (autosave, `data-autosave`),
+  AI suggestions wait: tick changes; Apply posts the card's form to the review view with the page's dialog
+  (undoable), Discard all always asks; per-field ticks on pages; `Component.act_args` turns the ticked boxes into
+  `accept_change_ids` for the agent's own `apply_ai_changes`), **Settings** tab: `app_layout` (autosave, `data-autosave`),
   `website_watching`, `event_context_form` and `event_flyer` (a partial event form: only those fields, every other one
   posted hidden with its current value), Overview: `event_lifecycle` (publish / draft / end / list / delete, all ask),
   `sharing_kit` (code, link, QR PNG / SVG, poster and **table tent** in A4 or Letter: `console:event_poster?layout=tent&paper=a4`),
@@ -265,7 +291,8 @@ on Save does; there is no second copy of any business logic.
   model with the next message or reply). **Buttons and forms** in a card post to the **same views** with fetch
   (CSRF, header `X-Attnd-Component`): success → the card re-renders, validation errors → the view's page is answered
   with just the component (console.middleware) and the form redraws with its errors. **Always-ask** actions
-  (`confirm=True`) are never forms in the chat: `POST components/act/` (only actions the component offers right now;
+  (`confirm=True`) are never forms in the chat (`page_confirm` ones are: they post to the view after the button's
+  dialog): `POST components/act/` (only actions the component offers right now;
   a gated form such as sending an update is validated first) makes a `KIND_BUTTON` step waiting for Confirm, and
   only `agent:confirm` (`loop.confirm`: hash of exactly those arguments, single use) runs it, through the same
   internal request as the model's actions (no model call). **Stale copies**: every card knows the entities it shows

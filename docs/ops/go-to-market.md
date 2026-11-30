@@ -53,9 +53,12 @@ recap within 48 hours after.
 Claude Duet (Anthropic's always-on agent) is connected to Attnd's production MCP server (`https://attnd.app/mcp`, the
 owner's staff account), Gmail (andrew@attnd.app, Google Workspace) and Google Calendar. **Duet drafts, watches,
 reminds and logs; the owner approves every email, claim, handover, invoice and publish.** Attnd never emails prospects
-itself. Always-ask actions over MCP (test events, handovers, publishing, deletes…) wait for the owner: where the chat
-client supports it (MCP elicitation) he sees an approval prompt right in the chat and approves or declines there;
-otherwise the result is a confirmation link he opens in Attnd. Duet can't approve for him. Anything Duet can't do
+itself. Work that stays inside Attnd and can be undone runs straight away: test events (testing-only AI imports),
+prospect and contact edits, dismissals, follow-ups, pitch logs, fill-in-details, place and schedule edits (deletes
+too: Undo brings them back). Always-ask actions over MCP (handovers, claims, publishing, sending to attendees,
+invoices and payments, team changes, permanent deletes such as `delete_prospect` / `remove_prospect_contact`) wait for
+the owner: where the chat client supports it (MCP elicitation) he sees an approval prompt right in the chat and
+approves or declines there; otherwise the result is a confirmation link he opens in Attnd. Duet can't approve for him. Anything Duet can't do
 without the owner opening the Attnd console is a gap: tell the owner, so it gets added to the MCP server.
 
 **Daily brief (Duet → owner):** `whats_new` (claims, upgrade requests, sign-ups, failed AI jobs, prospects whose

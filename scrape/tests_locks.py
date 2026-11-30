@@ -88,20 +88,24 @@ class HandEditsStayTests(TestCase):
         self.assert_dates_kept()
 
     def test_the_chat_review_card_keeps_the_hand_edit(self):
+        # The card's Apply posts its form to the review view (undoable, so no confirm gate; the person's click gets
+        # the page's dialog), with the boxes ticked as drawn: hand-edited fields unticked.
+        from agent import pages
+        from console import components as C
         self.chat_moves_the_dates()
         cs = self.website_says_the_19th()
-        run = AgentRun.objects.create(user=self.owner, goal='Review', event=self.event,
-                                      session_key=self.client.session.session_key, host='testserver', secure=True)
-        post = {'run': run.pk, 'component': 'changeset_review', 'action': 'apply_ai_changes',
-                'ids': json.dumps({'event_id': self.event.pk, 'changeset_id': cs.pk})}
-        for ch in cs.changes.all():  # "Apply" with every change ticked, as the card posts it
-            post[f'accept_{ch.id}'] = 'on'
-        response = self.client.post(reverse('agent:component_act'), post, secure=True)
-        self.assertEqual(response.status_code, 200, response.content)
-        step = AgentStep.objects.get(kind=AgentStep.KIND_BUTTON)
-        ok = self.client.post(reverse('agent:confirm', args=[run.pk]), {'step': step.pk, 'hash': step.confirm_hash},
-                              secure=True)
-        self.assertEqual(ok.status_code, 200, ok.content)
+        html = C.render('changeset_review', C.load(self.owner, 'changeset_review',
+                                                   {'event_id': self.event.pk, 'changeset_id': cs.pk}), surface='chat')
+        self.assertNotIn('data-confirm-action', html)
+        self.assertIn('data-confirm="Apply the ticked changes?"', html)
+        action = reverse('console:changeset', args=[cs.pk])
+        form = next(f for f in pages.forms(html, action) if f['action'] == action)
+        post = {}
+        for name, value in form['fields']:
+            post.setdefault(name, []).append(value)
+        post.pop('notify_attendees', None)
+        response = self.client.post(action, post, HTTP_X_ATTND_COMPONENT='changeset_review', secure=True)
+        self.assertLess(response.status_code, 400, response.content[:300])
         self.assert_dates_kept()
         self.event.refresh_from_db()
         self.assertEqual(self.event.description, 'Art walk on South Main.')

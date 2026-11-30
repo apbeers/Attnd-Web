@@ -132,7 +132,8 @@ class ConsoleTests(DraftTestCase):
         self.assertEqual(drafts.changes(self.event), [])
         from agent import registry
         writes = registry.registry()['writes']
-        self.assertTrue(writes['publish_changes'].confirm and writes['discard_changes'].confirm)
+        self.assertTrue(writes['publish_changes'].confirm)
+        self.assertTrue(writes['discard_changes'].page_confirm and not writes['discard_changes'].confirm)  # undoable
 
     def test_autosave_edits_are_one_undo_step_and_one_history_entry(self):
         url = reverse('console:location_edit', args=[self.event.pk, self.stage.pk])

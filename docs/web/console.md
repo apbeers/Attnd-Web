@@ -63,6 +63,9 @@ shared:
   operation first and refuses cleanly: a sent update ("This update was already sent — it can’t be unsent."), a field
   changed again since (names who, from the newer entry), something deleted since or a row already back; then restores
   in one transaction with `save()` / `delete()` (signals: `content_version` bumps, pushes) and records the redo.
+  Saves of the same rows within 2 minutes merge into one step (autosave), except a request marked `undo.own_step()`
+  (`events.content.restore`: restoring a version, discarding unpublished changes), so Undo after a quick edit and a
+  discard brings the draft back instead of cancelling out.
   `POST /console/undo/last/` undoes the person's latest. Both are agent writes (`undo_change`, `undo_last_change`: "undo
   that"). Ask Attnd steps store `AgentStep.undo_id` (from the header) and the chat shows **Undo** next to every changing
   step, component form save (the next page's `data-undo-id`) and confirmed chat button (`step_json.undo` = id + state
@@ -81,7 +84,8 @@ shared:
   one lazily for an event without it, and the release phase runs `publish_snapshots`. **Bar** "N unpublished changes ·
   Review · Discard · Publish" sticky on every event page and the canvas (`console:event_changes?bar=1`, fetched by
   console.js, refreshed on `attnd:saved` and every 30 s), **Review** = the field rows (`unpublished_changes`
-  component), **Discard** restores the published copy (`discard_changes`, asks, undoable). Website watching in
+  component), **Discard** restores the published copy (`discard_changes`: the bar's dialog asks the person; Ask Attnd and MCP
+  run it at once, it is undoable). Website watching in
   **auto** mode publishes straight only while nobody has unpublished changes, else its changes join the draft (the
   task's step says so). The apps' contract is unchanged; ETags: attendees as before, preview phones end in `d`.
   **Autosave**: edit forms of places, schedule items and the event's details (`data-autosave-edit`) save ~1.5 s after

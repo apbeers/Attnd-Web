@@ -101,6 +101,7 @@ class ShowToolTests(AgentTestCase):
 class PanelEndpointTests(AgentTestCase):
     def setUp(self):
         super().setUp()
+        self.always_ask('delete_location')  # the gated-button stand-in (AgentTestCase.always_ask)
         self.run = self.make_run()
         self.run.status = AgentRun.DONE
         self.run.save()

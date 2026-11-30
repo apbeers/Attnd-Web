@@ -61,9 +61,18 @@ class Recorder:
         self.ops = {}  # (model, pk) -> {'op', 'before', 'related'}
         self.unsupported = False
         self.deleted_events = []  # serialized events deleted in this request (History only: not undoable)
+        self.own_step = False  # a wholesale change (restore, discard): never merged into an earlier autosave step
 
     def key(self, obj):
         return (_label(obj), str(obj.pk))
+
+
+def own_step():
+    """Mark this request's changes as one Undo step of their own (a restore or a discard swaps whole rows back;
+    merged into the autosave just before it, the two would cancel out and Undo would bring nothing back)."""
+    rec = _current.get()
+    if rec is not None:
+        rec.own_step = True
 
 
 class recording:
@@ -217,7 +226,7 @@ def _grouped(rec, operations, reverses):
     """The person's previous entry, when this save only updates the very rows it updated a moment ago (autosave
     while typing): merged into it (its `before`, the newest `after`), so one Undo takes the whole edit back."""
     from console.models import UndoEntry
-    if reverses is not None or any(o['op'] != 'update' for o in operations):
+    if reverses is not None or rec.own_step or any(o['op'] != 'update' for o in operations):
         return None
     prev = (UndoEntry.objects.filter(user=rec.user, used_at__isnull=True, reverses__isnull=True,
                                      created_at__gte=timezone.now() - timedelta(seconds=GROUP_SECONDS))

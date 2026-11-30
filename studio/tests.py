@@ -731,9 +731,10 @@ class DesignWebsiteTests(StudioTestCase):
         for name in ('design_website', 'publish_website', 'unpublish_website', 'restore_website_version',
                      'bring_into_studio'):
             self.assertIn(name, writes)
-        for name in ('publish_website', 'unpublish_website', 'restore_website_version'):
+        for name in ('publish_website', 'unpublish_website'):
             self.assertTrue(writes[name].confirm, name)
         self.assertFalse(writes['design_website'].confirm)
+        self.assertFalse(writes['restore_website_version'].confirm)  # a new draft version; undo_studio takes it back
         # "make the hero bigger" names no area: design_website is always among the tools for Studio users.
         run = type('R', (), {'goal': 'make the hero bigger', 'page_url': ''})()
         self.assertIn('design_website', {t['name'] for t in loop.tools_for(self.owner, run)})

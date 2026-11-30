@@ -244,7 +244,7 @@ def _version(site, request, version_id):
         raise Http404 from None
 
 
-@agent_action('restore_website_version', 'Make a copy of an earlier website version the draft.', confirm=True,
+@agent_action('restore_website_version', 'Make a copy of an earlier website version the draft.',
               summary=S.studio_restore, params={'version': P('integer', 'the version id')},
               title='Restored a website version')
 @studio_event_view

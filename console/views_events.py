@@ -881,7 +881,8 @@ def location_edit(request, event, location_id=None):
                                                                event_tags=_event_tags(event)))
 
 
-@agent_action('delete_location', 'Delete a location (its schedule items keep no location).', confirm=True,
+@agent_action('delete_location', 'Delete a location (its schedule items keep no location; Undo brings both back).',
+              page_confirm=True,
               summary=S.delete_location, fixed={'action': 'delete'}, title='Deleted a location', mcp=True)
 @agent_action('toggle_location_hidden', 'Hide a location from attendees, or show it again.',
               fixed={'action': 'toggle_hidden'}, title='Hid / showed a location', mcp=True)
@@ -1012,7 +1013,7 @@ def _event_tags(event, limit=30):
     return event_vocabulary(event)[:limit]
 
 
-@agent_action('delete_schedule_item', 'Delete a schedule item.', confirm=True, summary=S.delete_item,
+@agent_action('delete_schedule_item', 'Delete a schedule item (Undo brings it back).', page_confirm=True, summary=S.delete_item,
               fixed={'action': 'delete'}, title='Deleted a schedule item', mcp=True)
 @agent_action('toggle_schedule_item_hidden', 'Hide a schedule item from attendees, or show it again.',
               fixed={'action': 'toggle_hidden'}, title='Hid / showed a schedule item', mcp=True)
@@ -1076,10 +1077,12 @@ def notifications(request, event):
 
 @agent_action('send_scheduled_notification', 'Send a scheduled notification now.', confirm=True,
               summary=S.send_scheduled_notification, fixed={'action': 'send'}, title='Sent a scheduled notification')
-@agent_action('delete_scheduled_notification', 'Delete a scheduled (not yet sent) notification.', confirm=True,
+@agent_action('delete_scheduled_notification', 'Delete a scheduled (not yet sent) notification (Undo brings it back).',
+              page_confirm=True,
               summary=S.delete_notification, fixed={'action': 'delete'}, title='Deleted a scheduled notification')
 @agent_action('edit_scheduled_notification', "Change a scheduled (not yet sent) notification's title, text or send "
-              'time. Pass only what changes.', form=NotificationEditForm, fixed={'action': 'edit'},
+              'time. Pass only what changes.', confirm=True, summary=S.edit_notification, form=NotificationEditForm,
+              fixed={'action': 'edit'},
               title='Edited a scheduled notification', mcp=True)
 @event_view
 @require_POST
@@ -1200,7 +1203,7 @@ def event_publish_changes(request, event):
 
 
 @agent_action('discard_changes', "Throw away an event's unpublished changes: the draft goes back to what attendees "
-              "see (undoable).", confirm=True, summary=S.discard_changes, title='Discarded the unpublished changes')
+              "see (undoable).", page_confirm=True, summary=S.discard_changes, title='Discarded the unpublished changes')
 @event_view
 @require_POST
 def event_discard_changes(request, event):
@@ -1575,7 +1578,8 @@ def changesets(request, event):
 
 @agent_action('apply_ai_changes', "Apply some of the AI's suggested changes of a review. Fields the organizer "
               'edited by hand ("Your edit") are kept unless replace_my_edits is true (only when they asked to '
-              'replace their own edits).', confirm=True, summary=S.apply_changes, build=S.build_apply_changes,
+              'replace their own edits). They go into the draft (Publish shows them to attendees); Undo takes them back.',
+              page_confirm=True, summary=S.apply_changes, build=S.build_apply_changes,
               params={'accept_change_ids': P('array', 'ids of the changes to accept (from the review page)',
                                              items={'type': 'integer'}),
                       'replace_my_edits': P('boolean', 'Also take the AI value for fields edited by hand', nullable=True),
@@ -1680,7 +1684,7 @@ def _changes_for_review(cs):
 @agent_action('save_snapshot', "Save a snapshot of an event's content in History.", fixed={'action': 'snapshot'},
               params={'summary': P('string', 'what the snapshot is for', nullable=True)}, title='Saved a snapshot')
 @agent_action('restore_version', "Restore an event's content (details, locations, schedule) to a History version.",
-              confirm=True, summary=S.restore_version,
+              page_confirm=True, summary=S.restore_version,
               params={'revision': P('integer', 'the History revision id')}, title='Restored a version')
 @agent_action('history_page', "An event's History versions with their ids.", kind='read')
 @event_view

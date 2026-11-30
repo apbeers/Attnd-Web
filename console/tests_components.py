@@ -125,7 +125,7 @@ class RegistryTests(ComponentTestCase):
         writes = agent_registry.registry()['writes']
         data = C.load(self.owner, 'location_row', self.ids['location_row'])
         delete = next(a for a in data['actions'] if a['name'] == 'delete_location')
-        self.assertTrue(delete['confirm'])
+        self.assertFalse(delete['confirm'])  # Undo brings it back: the agent deletes directly (the page still asks)
         self.assertEqual(delete['confirm'], writes['delete_location'].confirm)
         self.assertEqual(delete['url'], reverse('console:location_action', args=[self.event.pk, self.stage.pk]))
         self.assertEqual(delete['fields'], {'action': 'delete'})
@@ -139,7 +139,8 @@ class RegistryTests(ComponentTestCase):
             for action in C.load(self.owner, name, ids).get('actions', []):
                 if action.get('confirm_text'):
                     guarded.add(action['name'])
-                    self.assertTrue(writes[action['name']].confirm, action['name'])
+                    self.assertTrue(writes[action['name']].confirm or writes[action['name']].page_confirm,
+                                    action['name'])
         self.assertTrue({'delete_location', 'delete_schedule_item', 'publish_event', 'delete_event',
                          'discard_ai_changes'} <= guarded, guarded)
 
@@ -306,11 +307,17 @@ class PageTests(ComponentTestCase):
         self.assertContains(response, '<html')
 
     def test_confirm_actions_never_post_from_the_chat(self):
+        data = C.load(self.owner, 'notification_row', self.ids['notification_row'])
+        html = C.render('notification_row', data, self.request(), surface='chat', uid='c1-')
+        self.assertIn('data-component-act="send_scheduled_notification"', html)
+        self.assertNotIn('value="send"', html)  # no form that posts the send directly
+        # page_confirm (undoable): posts to the view, still with the page's dialog for the person who clicks
         data = C.load(self.owner, 'location_row', self.ids['location_row'])
         html = C.render('location_row', data, self.request(), surface='chat', uid='c1-')
-        self.assertIn('data-component-act="delete_location"', html)
-        self.assertNotIn('value="delete"', html)  # no form that posts the delete directly
-        self.assertIn('value="toggle_hidden"', html)  # not gated: posts to the view
+        self.assertNotIn('data-component-act="delete_location"', html)
+        self.assertIn('value="delete"', html)
+        self.assertIn('data-confirm="Delete this location?"', html)
+        self.assertIn('value="toggle_hidden"', html)
 
 
 class ReadinessTests(ComponentTestCase):
