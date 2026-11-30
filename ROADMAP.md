@@ -156,7 +156,6 @@ Follow-ups:
 - "Refresh details" on one prospect (re-read its pages for new contacts and dates; today only new prospects are read).
 - After a handover: list in nearby and turn on website watching when the organizer asks (today it stays unlisted,
   not watched), and a printable one-pager with the QR for the pitch.
-- Verify the email at sign-up before an owner invitation (or a team invite) hands over an event.
 - More regions: several `ProspectSettings` profiles (Austin, Houston, …) instead of one row.
 - Robots.txt check before reading a prospect's pages (the shared fetch has none today).
 - Check the real cost of a full 40-event run on dev and tune `PROSPECT_DAILY_SPEND_CAP_USD` / per-run caps.

@@ -2,7 +2,8 @@
 
 The same outcome as an approved claim (prospects/claims.py), started by staff instead of the organizer:
 * the email is invited as the event's **owner** (`EventInvite` with role owner): the event moves to them when they
-  sign up or sign in with that email (`console.accounts.claim_invites`); an existing account gets it at once;
+  sign up and confirm that email, or sign in with it (`console.accounts.claim_invites`, console/email_confirm.py);
+  an existing account with that email confirmed gets it at once (an unconfirmed one only once it confirms);
 * the event stops being a staff test copy (`testing_only` cleared) and stays unpaid, so the free phone limit applies
   until Andrew lifts it (save_event_overrides / mark_event_paid);
 * the prospect → Claimed (`handed_over_at`, `handover_email`), its follow-up cleared, an activity line.
@@ -57,6 +58,9 @@ def hand_over(prospect, email, staff):
     email = check(prospect, email)
     event = prospect.event
     owner = User.objects.filter(email__iexact=email, is_active=True).first()
+    from console.email_confirm import is_confirmed
+    if owner is not None and not is_confirmed(owner):
+        owner = None  # signed up with this email but never confirmed it: it stays an invitation until they do
     event.testing_only = False
     if owner is not None:
         event.user = owner
@@ -77,8 +81,8 @@ def hand_over(prospect, email, staff):
     if owner is not None:
         text = f'{event.name} now belongs to {email} (their account already existed). The free phone limit stays.'
     else:
-        text = (f'{event.name} is offered to {email} as its owner: it becomes theirs when they sign up or sign in '
-                f'with that email ({url["sign_up"]}). The free phone limit stays.')
+        text = (f'{event.name} is offered to {email} as its owner: it becomes theirs when they sign up and confirm '
+                f'that email, or sign in with it ({url["sign_up"]}). The free phone limit stays.')
     ProspectActivity.objects.create(prospect=prospect, user=staff, text=f'Handed over to {email}'[:512])
     return owner is not None, text
 

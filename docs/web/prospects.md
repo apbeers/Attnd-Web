@@ -68,14 +68,15 @@ organizer contacts their own pages publish, and make testing-only copies of them
   (`test_events_opened`: "The organizer of X opened their test event").
 - **Handover** (`prospects/handover.py`, `hand_over_test_event`, always asks; the detail card's "Hand over to
   <first contactable email>" button, or any email through the tool): the email is invited as the event's owner
-  (`EventInvite` role `owner`; `console.accounts.claim_invites` moves the event to them when they sign up or sign in
-  with it, and an existing account gets it at once), `testing_only` is cleared, the event stays unpaid (the free phone
+  (`EventInvite` role `owner`; `console.accounts.claim_invites` moves the event to them once they sign up and confirm
+  that email with the emailed code, or sign in with it; an existing account with that email confirmed gets it at once,
+  an unconfirmed one when it confirms: `console/email_confirm.py`), `testing_only` is cleared, the event stays unpaid (the free phone
   limit stays until staff lift it with `save_event_overrides` / `mark_event_paid`), pending claims are declined, the
   prospect → Claimed (`handed_over_at`, `handover_email`; `handover_accepted_at` when it became theirs), the
   follow-up cleared. A console POST, so History and Undo record the event change and the invitation. Attnd emails
   nobody: the result names the sign-up link to send. Refused without a test event, once handed over, for lost /
-  dismissed prospects and for do-not-contact addresses. The owner invite lets them sign up while sign-ups are closed;
-  like team invites, the email isn't verified at sign-up. An approved home-page claim (`prospects/claims.py`) sets
+  dismissed prospects and for do-not-contact addresses. The owner invite lets them sign up while sign-ups are closed.
+  Claims (`request_claim`) need a confirmed email too. An approved home-page claim (`prospects/claims.py`) sets
   the same handover fields.
 - **Funnel** (`prospects/funnel.py`, MCP `prospect_funnel`, component `prospect_funnel` on Prospects → Pipeline,
   `prospects:pipeline` = read `prospect_pipeline`): for the prospects found in the last 30 days, 90 days and all

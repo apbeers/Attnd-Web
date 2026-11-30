@@ -9,6 +9,17 @@
   <div class="panel">
     <h2 class="title-4">Email</h2>
     <p class="small muted">Currently <strong>{{ user.email }}</strong></p>
+    {% if pending_email %}
+    <div class="notice notice--info notice--compact stack" role="status">
+      <p>We sent a code to <strong>{{ pending_email }}</strong>. You keep signing in with {{ user.email }} until you enter it.</p>
+      <div class="cluster">
+        <a class="button button--primary button--small" href="{% url 'confirm_email' %}?next={% url 'console:account' %}">Enter the code</a>
+        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="email_cancel">
+          <button class="button button--ghost button--small">Keep {{ user.email }}</button></form>
+      </div>
+    </div>
+    {% endif %}
+    <p class="small muted">We’ll email a code to the new address. It takes over once you enter the code.</p>
     <form method="post">{% csrf_token %}<input type="hidden" name="action" value="email">
       {% for field in email_form %}{% include 'console/_field.html' %}{% endfor %}
       <button class="button button--primary">Change email</button></form>

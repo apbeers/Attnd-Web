@@ -70,6 +70,7 @@ KINDS = {
     'site_review': ('Website review result', TRANSACTIONAL),
     'password_reset': ('Password reset', SECURITY),
     'sign_in_code': ('Sign-in code', SECURITY),
+    'email_confirm': ('Email confirmation code', SECURITY),
     'new_sign_in': ('New sign-in alert', SECURITY),
     'upgrade_request': ('Upgrade request (to the Attnd team)', INTERNAL),
     'claim_request': ('Event claim (to the Attnd team)', INTERNAL),

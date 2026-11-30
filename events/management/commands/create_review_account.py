@@ -32,7 +32,7 @@ class Command(BaseCommand):
         password = '-'.join(secrets.token_urlsafe(4) for _ in range(4))
         user = User.objects.filter(email__iexact=email).first()
         if user is None:
-            user = create_account(email, password)
+            user = create_account(email, password, confirmed=True)  # the store reviewers' account: no inbox to confirm
         else:
             user.set_password(password)
             user.is_active = True

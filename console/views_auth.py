@@ -27,6 +27,7 @@ RESET_IP = RateLimit('reset_ip')
 SIGNUP_IP = RateLimit('signup_ip')
 OTP_USER = RateLimit('otp_user')
 EMAIL_CODE_USER = RateLimit('email_code_user')
+EMAIL_CONFIRM_USER = RateLimit('email_confirm_user')
 
 PASSKEY_PROMPT = '_passkey_prompt'  # session: offer "Sign in faster with a passkey" after a password sign-in
 
@@ -36,6 +37,7 @@ RESET_LIMITED = 'Too many reset requests. Please wait an hour and try again.'
 SIGNUP_LIMITED = 'Too many sign-up attempts from your network. Please wait an hour and try again.'
 OTP_LIMITED = 'Too many wrong codes. Please wait 15 minutes and try again.'
 EMAIL_LIMITED = 'We’ve sent several codes already. Please wait 15 minutes, or use another way to sign in.'
+CONFIRM_LIMITED = 'We’ve sent several codes already. Please wait 15 minutes and try again.'
 
 
 class SignInView(auth_views.LoginView):
@@ -340,4 +342,100 @@ def confirm_identity(request):
         'code_help': ('Then enter ' + ' or '.join(kinds) + '.') if kinds else '',
         'has_passkeys': twofactor.has_passkeys(user), 'email_on': email_on,
         'email_minutes': twofactor.EMAIL_CODE_MINUTES, 'window_minutes': recent_auth.WINDOW // 60,
+    }, status=status)
+
+
+# ---------------------------------------------------------------------------
+# Check your email (console/email_confirm.py)
+# ---------------------------------------------------------------------------
+
+def send_confirm_code(request, user) -> str:
+    """Email a confirmation code, limited per account. Returns '' when sent, else what to tell the person."""
+    from console import email_confirm
+    if EMAIL_CONFIRM_USER.exceeded(user.pk):
+        return CONFIRM_LIMITED
+    EMAIL_CONFIRM_USER.hit(user.pk)
+    try:
+        email_confirm.send_code(user)
+    except Exception:  # mail.send logged the failure (mail.sent); the page offers "Email me a new code"
+        import logging
+        logging.getLogger(__name__).warning('Confirmation code could not be sent', exc_info=True)
+        return 'We couldn’t send the code just now. Wait a minute, then choose “Email me a new code”.'
+    return ''
+
+
+@signed_in
+def confirm_email(request):
+    """Check your email: the 6-digit code that confirms a new account's email (sign-up) or a new address (Account
+    page). A new account waits here (TwoFactorMiddleware sends it back) and can resend, use another address or sign
+    out; nothing is attached to its email until it confirms."""
+    from console import email_confirm
+    from console.accounts import email_in_use, normalize_email
+    from console.signups import may_sign_up
+    user = request.user
+    next_url = _next_url(request)
+    step = twofactor.pending_step(request)
+    if step is not None:
+        return redirect(_with_next('two_factor_verify' if step == 'verify' else 'two_factor_setup', next_url))
+    new_account = not email_confirm.is_confirmed(user)
+    address = email_confirm.address_to_confirm(user)
+    if not address:
+        return redirect(next_url)
+    error, status, notice = None, 200, None
+    action = request.POST.get('action') if request.method == 'POST' else None
+    if action == 'resend':
+        error = send_confirm_code(request, user) or None
+        status = 429 if error == CONFIRM_LIMITED else 200
+        notice = None if error else f'We sent a new code to {address}.'
+    elif action == 'change_email' and new_account:
+        new = normalize_email(request.POST.get('email', ''))
+        from django.core.exceptions import ValidationError
+        from django.core.validators import validate_email
+        try:
+            validate_email(new)
+        except ValidationError:
+            error = 'Enter a full email address, like name@example.com.'
+        if error is None and new == normalize_email(user.email):
+            error = 'That’s the address we already sent the code to.'
+        elif error is None and (email_in_use(new, exclude=user) or not may_sign_up(new)):
+            error = 'You can’t use that email for a new account. Try another one, or sign in instead.'
+        elif error is None and EMAIL_CONFIRM_USER.exceeded(user.pk):
+            error, status = CONFIRM_LIMITED, 429
+        elif error is None:
+            EMAIL_CONFIRM_USER.hit(user.pk)
+            try:
+                address = email_confirm.change_unconfirmed_email(user, new)
+                notice = f'We sent a code to {address}.'
+            except Exception:  # mail.send logged it; the address changed, so "Email me a new code" retries
+                import logging
+                logging.getLogger(__name__).warning('Confirmation code could not be sent', exc_info=True)
+                address = user.email
+                error = 'We couldn’t send the code just now. Wait a minute, then choose “Email me a new code”.'
+    elif request.method == 'POST':
+        if OTP_USER.exceeded(user.pk):
+            error, status = OTP_LIMITED, 429
+        else:
+            confirmed = email_confirm.check_code(user, request.POST.get('code', ''))
+            if confirmed:
+                OTP_USER.reset(user.pk)
+                try:
+                    joined = email_confirm.complete(user, confirmed)
+                except email_confirm.AddressTaken:  # Not logged: someone else took the address first; we tell them
+                    messages.error(request, f'Another account started using {confirmed} first, so your email '
+                                            f'stays {user.email}.')
+                    return redirect(next_url)
+                request.session[email_confirm.SESSION_KEY] = str(user.pk)
+                said = 'Thanks, your email is confirmed.' if new_account else f'You now sign in with {user.email}.'
+                if joined:
+                    names = ', '.join(e.name for e in joined[:3]) + (' and more' if len(joined) > 3 else '')
+                    said += f' You’re now on the team for {names}.'
+                messages.success(request, said)
+                return redirect(next_url)
+            OTP_USER.hit(user.pk)
+            error = 'That code didn’t work. Check the latest email from us and try again, or get a new code.'
+    from console.mail import email_enabled
+    return render(request, 'console/confirm_email.html', {
+        'next': next_url, 'error': error, 'notice': notice, 'address': address, 'new_account': new_account,
+        'code_minutes': email_confirm.CODE_MINUTES,
+        'dev_console_mail': settings.DEBUG and not email_enabled(),
     }, status=status)

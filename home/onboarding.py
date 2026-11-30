@@ -278,6 +278,9 @@ def consume(request):
     pending = pending_for(request)
     if pending is None:
         return None, ''
+    from console.email_confirm import is_confirmed
+    if not is_confirmed(request.user):  # kept in the session until the new account confirms its email
+        return None, ''
     from credit import ledger
     if not ledger.allowed(request.user):
         return None, ledger.limit_message(request.user)

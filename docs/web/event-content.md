@@ -18,7 +18,7 @@ shared:
 | `ScheduledItem` | name, description, start/end_time, tags, context (API-018), hidden, locked_fields — FK to Event, optional FK to Location |
 | `Notification` | title, body, send_time, priority (normal/urgent, API-011), sent, sent_at, delivered/failed counts — FK to Event |
 | `Device` | id (UUID string PK), platform (ios/android), app_clip (iOS App Clip, API-019), subscribed, push_token, live_activity_token (iOS, API-011; cleared on leave/switch), app_version, last_seen, event FK |
-| `EventMember` / `EventInvite` | team: admin or contributor; pending invites by email (an `owner` invite is a prospect handover: the event becomes theirs, `prospects/handover.py`) |
+| `EventMember` / `EventInvite` | team: admin or contributor; pending invites by email, claimed only by an account that confirmed that email (`console/email_confirm.py`; an `owner` invite is a prospect handover: the event becomes theirs, `prospects/handover.py`) |
 | `scrape.SourcePage` | a watched page: etag/last-modified, content hash, pending hash |
 | `EventRevision` | full content snapshot for rollback |
 | `scrape.IngestJob` / `ChangeSet` / `Change` | AI runs and the reviewable edits they propose |

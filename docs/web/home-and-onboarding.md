@@ -27,7 +27,8 @@ owns:
   the system (the shared tokens).
 - **The composer** (`POST /start/`, `home.onboarding.save_pending`, `pending_import_ip` 10/h): the text and file wait in
   a `home.PendingImport` (its id in the session; purged after a day by `run_scheduled_tasks`); signed out → sign-up
-  (`?building=1`) or sign-in; the console's dashboard then `consume`s it: an `IngestJob` (`trigger='home'`, a demo event
+  (`?building=1`) or sign-in; once the account's email is confirmed (a new account enters the emailed code first,
+  `console/email_confirm.py`; `consume` waits until then) the console's dashboard `consume`s it: an `IngestJob` (`trigger='home'`, a demo event
   they own) → the job page (steps) → the event in the full-screen chat with its QR. New accounts (< 7 days) start at most
   `NEW_ACCOUNT_DAILY_IMPORTS` (3) AI imports a day.
 - **Signed in with no events**: the dashboard shows the same hero, composer and gallery (`console/onboarding.html`, "Try
@@ -50,7 +51,7 @@ owns:
   nothing near → every card with the prospects region as the label (`clean_region`: first line, empty parts dropped).
   CSP `connect-src` has `https://*.googleapis.com` only with the key. No "Use my location" / `navigator.geolocation`.
   Owner task: enable the Geolocation API on the browser key (SETUP.md). Each card says **Is this your event? Claim it**
-  (`/claim/<code>/`, sign-in required): email, role, note → `prospects.ClaimRequest` with a domain hint (the email's
+  (`/claim/<code>/`, sign-in and a confirmed email required): email, role, note → `prospects.ClaimRequest` with a domain hint (the email's
   domain is the event's website or a contact's); staff decide in **Prospects → Claims** (`approve_event_claim` always
  asks, `decline_event_claim`): approving hands the event over (owner = them, no longer testing-only, still unpaid),
   the prospect → Claimed, History records it. Never automatic.

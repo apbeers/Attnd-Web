@@ -258,6 +258,7 @@ RATE_LIMITS = {
     'otp_user': _rate('otp_user', '5/900'),           # wrong two-factor codes per account, 15 min
     'passkey_ip': _rate('passkey_ip', '20/900'),      # failed passkey sign-ins per IP, 15 min
     'email_code_user': _rate('email_code_user', '3/900'),  # sign-in codes emailed per account, 15 min
+    'email_confirm_user': _rate('email_confirm_user', '4/900'),  # email confirmation codes per account, 15 min
     'csp_report_ip': _rate('csp_report_ip', '60/60'),  # CSP violation reports logged per IP, 1 min
     'diagnostics_ip': _rate('diagnostics_ip', '600/600'),  # debug log uploads per IP, 10 min (API-013)
     'diagnostics_reports_ip': _rate('diagnostics_reports_ip', '60/3600'),  # crash/hang report uploads per IP

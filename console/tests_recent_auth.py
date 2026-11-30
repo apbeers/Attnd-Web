@@ -41,8 +41,9 @@ class SessionMarkTests(RecentAuthTestCase):
         response = self.client.post(reverse('console:account'), {'action': 'email', 'email-email': 'new@example.com',
                                                                  'email-password': 'pw'})
         self.assertEqual(response.status_code, 302)
-        self.owner.refresh_from_db()
-        self.assertEqual(self.owner.email, 'new@example.com')
+        self.assertTrue(response['Location'].startswith(reverse('confirm_email')))
+        from console.email_confirm import pending_email
+        self.assertEqual(pending_email(self.owner), 'new@example.com')
 
     def test_password_alone_is_not_recent_with_a_second_factor(self):
         device = twofactor.start_setup(self.owner)

@@ -1,5 +1,6 @@
 import datetime
 import logging
+from urllib.parse import urlencode
 
 from attnd.permissions import signed_in
 from django.contrib import messages
@@ -12,13 +13,13 @@ from django.urls import reverse
 from django.utils import timezone
 from django.views import View
 
-from console.accounts import claim_invites, create_account, email_in_use
+from console.accounts import create_account, email_in_use
 from console.forms.signup import EmailChangeForm, SignUpForm
-from console import passkeys, twofactor, webauthn
+from console import email_confirm, passkeys, twofactor, webauthn
 from console.mail import email_enabled
 from console.models import Passkey
 from console.signups import INVITE_ONLY_MESSAGE, INVITE_ONLY_TITLE, may_sign_up, signups_open
-from console.views_auth import SIGNUP_LIMITED, account_two_factor_action, signup_limited
+from console.views_auth import CONFIRM_LIMITED, SIGNUP_LIMITED, account_two_factor_action, signup_limited
 from events.models import Event, generate_event_code
 
 logger = logging.getLogger(__name__)
@@ -60,13 +61,17 @@ class SignUpView(View):
             return self._render(request, form, form_open=True)
 
         try:
-            user = create_account(email, password)
+            user = create_account(email, password, confirmed=False)
         except IntegrityError:
             form.add_error('email', 'An account with this email already exists.')
             return self._render(request, form, form_open=True)
 
-        login(request, user)  # pending team invites for this email are claimed on login (console.signals)
-        return redirect('console:dashboard')
+        # Signed in, but held on "Check your email" until the emailed code confirms the address: only then are
+        # invitations, handovers and the home page's pending import attached to it (console/email_confirm.py).
+        login(request, user)
+        from console.views_auth import send_confirm_code
+        send_confirm_code(request, user)
+        return redirect('confirm_email')
 
 
 # Account changes that need a recent sign-in (console/recent_auth.py). Renaming a passkey and the email / Ask
@@ -109,11 +114,24 @@ def account(request):
     elif request.method == 'POST' and request.POST.get('action') == 'email':
         email_form = EmailChangeForm(request.user, request.POST, prefix='email')
         if email_form.is_valid():
-            request.user.email = email_form.cleaned_data['email']
-            request.user.save(update_fields=['email'])
-            claim_invites(request.user)
-            messages.success(request, f'You now sign in with {request.user.email}.')
-            return redirect('console:account')
+            # Nothing changes until the new address is confirmed with the code we email it (console/email_confirm.py).
+            from console.views_auth import EMAIL_CONFIRM_USER
+            if EMAIL_CONFIRM_USER.exceeded(request.user.pk):
+                messages.error(request, CONFIRM_LIMITED)
+                return redirect('console:account')
+            EMAIL_CONFIRM_USER.hit(request.user.pk)
+            try:
+                email_confirm.start_change(request.user, email_form.cleaned_data['email'])
+            except Exception:
+                logger.warning('Email change code could not be sent', exc_info=True)
+                email_confirm.cancel_change(request.user)
+                messages.error(request, 'We couldn’t send the code just now. Please try again in a minute.')
+                return redirect('console:account')
+            return redirect(reverse('confirm_email') + '?' + urlencode({'next': reverse('console:account')}))
+    elif request.method == 'POST' and action == 'email_cancel':
+        email_confirm.cancel_change(request.user)
+        messages.info(request, f'Cancelled. You still sign in with {request.user.email}.')
+        return redirect('console:account')
     elif request.method == 'POST' and request.POST.get('action') == 'password':
         password_form = PasswordChangeForm(request.user, request.POST, prefix='pw')
         if password_form.is_valid():
@@ -143,6 +161,7 @@ def account(request):
                 for r in user_sessions.live_sessions(user)]
     sessions.sort(key=lambda s: (not s['current'], -s['last_active'].timestamp()))
     return render(request, 'console/account.html', {
+        'pending_email': email_confirm.pending_email(user),
         'sign_in_sessions': sessions, 'other_sessions': any(not s['current'] for s in sessions),
         'agent_notes': notes,
         'notify_kinds': [{'key': k, 'label': v, 'on': chosen.get(k, True)} for k, v in KINDS.items()],

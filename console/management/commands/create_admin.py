@@ -28,5 +28,5 @@ class Command(BaseCommand):
         password = getpass.getpass('Password: ')
         if len(password) < 8 or password != getpass.getpass('Password (again): '):
             raise CommandError('Passwords must match and be at least 8 characters.')
-        create_account(email, password, is_superuser=True, is_staff=True)
+        create_account(email, password, confirmed=True, is_superuser=True, is_staff=True)
         self.stdout.write(self.style.SUCCESS(f'Admin {email} created. Sign in at /console/ with that email.'))
