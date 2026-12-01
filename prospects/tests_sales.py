@@ -539,8 +539,8 @@ class HomeFeaturedTests(SalesBase):
         event = Event.objects.create(
             name=f'Fort Worth Fest {self.n:02d}', event_code=f'FWF{self.n:03d}', user=self.staff,
             status=Event.STATUS_PUBLISHED, testing_only=True, timezone='America/Chicago', start_time=start,
-            end_time=start + timedelta(hours=8), latitude=lat, longitude=lng, address='Main St, Fort Worth, TX 76102',
-            home_featured=featured, **extra)
+            end_time=start + timedelta(hours=8), latitude=lat, longitude=lng,
+            **{'address': 'Main St, Fort Worth, TX 76102', 'home_featured': featured, **extra})
         if prospect:
             Prospect.objects.create(name=event.name, event=event, status=Prospect.TEST_EVENT)
         return event
@@ -668,3 +668,89 @@ class HomeFeaturedTests(SalesBase):
         self.assertFalse(far.home_featured)
         self.assertNotIn(far.name, [c['name'] for c in cached_gallery()[0][0]])
         self.assertContains(client.get(reverse('prospects:list'), secure=True), 'Show on home page')
+
+
+class HomeCardCityTests(SalesBase):
+    """set_home_card_cities (owner, Dec 1, 2026): staff override the city a home page card shows; one approval for
+    the batch; an empty city clears it."""
+
+    make_event = HomeFeaturedTests.make_event
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import caches
+        caches['local'].clear()
+        self.n = 0
+
+    def post_cities(self, labels):
+        import json
+        return self.staff_client().post(reverse('prospects:set_home_card_cities'), {'labels': json.dumps(labels)},
+                                        secure=True, HTTP_ACCEPT='application/json')
+
+    def test_sets_and_clears_the_override_and_says_the_label(self):
+        event = self.make_event(20, address='2401 University Drive')
+        plain = self.make_event(20, prospect=False)
+        out = self.post_cities([{'event_id': event.pk, 'city': '  Fort   Worth '}, {'event_id': plain.pk, 'city': 'X'},
+                                {'event_id': 999999, 'city': 'Y'}]).json()
+        self.assertEqual(out['events'], [{'event_id': event.pk, 'code': event.event_code, 'name': event.name,
+                                          'override': 'Fort Worth', 'city': 'Fort Worth', 'city_source': 'override'}])
+        self.assertEqual({r['event_id'] for r in out['refused']}, {plain.pk, 999999})
+        event.refresh_from_db()
+        self.assertEqual(event.home_city, 'Fort Worth')
+        self.assertTrue(event.prospects.get().activity.filter(text__contains='card city').exists())
+        out = self.post_cities([{'event_id': event.pk, 'city': ''}]).json()
+        self.assertEqual((out['events'][0]['city'], out['events'][0]['city_source']), ('', ''))
+        event.refresh_from_db()
+        self.assertEqual(event.home_city, '')
+        organizer = TwoFactorClient()
+        organizer.force_login(self.organizer)
+        self.assertEqual(organizer.post(reverse('prospects:set_home_card_cities'),
+                                        {'event_id': event.pk, 'city': 'Z'}, secure=True).status_code, 404)
+
+    def test_always_asks_over_mcp_with_one_summary_for_the_batch(self):
+        events = [self.make_event(20 + i) for i in range(3)]
+        labels = [{'event_id': e.pk, 'city': 'Arlington'} for e in events]
+        out = self.call('set_home_card_cities', {'labels': labels})
+        self.assertEqual(out['structured']['status'], 'waiting_for_confirmation')
+        self.assertIn('Change the city on 3 attnd.app home page cards', out['structured']['summary'])
+        self.assertFalse(Event.objects.exclude(home_city='').exists())
+        from agent import registry
+        action = registry.registry()['writes']['set_home_card_cities']
+        self.assertTrue(action.confirm and action.mcp)
+        self.assertNotIn('set_home_card_cities', {t['name'] for t in service.tools(self.organizer)})
+        from agent import summaries as S
+        import json
+        self.assertEqual(json.loads(S.build_set_home_card_cities({'labels': labels}, None)['labels']), labels)
+
+    def test_the_cached_gallery_and_preview_show_the_new_label_and_its_source(self):
+        from home.onboarding import cached_gallery
+        from mcp_server import business
+        event = self.make_event(20, address='Texas 76010')
+        prospect = event.prospects.get()
+        cards = {c['id']: c for c in cached_gallery()[0][0]}
+        self.assertEqual(cards[event.pk]['city'], '')
+        self.post_cities([{'event_id': event.pk, 'city': 'Arlington'}])
+        cards = {c['id']: c for c in cached_gallery()[0][0]}
+        self.assertEqual(cards[event.pk]['city'], 'Arlington')  # the cache was dropped
+        self.assertContains(self.client.get('/home/', secure=True), 'Arlington')
+        row = next(r for r in business.run(self.staff, 'preview_home_page', {})['near'] if r['event_id'] == event.pk)
+        self.assertEqual((row['city'], row['city_source']), ('Arlington', 'override'))
+        near = business.run(self.staff, 'preview_home_page', {'latitude': 32.75, 'longitude': -97.33})
+        self.assertEqual(near['near_title'], 'Happening near Arlington')
+        prospect.city = 'Arlington'
+        prospect.save()
+        self.post_cities([{'event_id': event.pk, 'city': ''}])
+        row = next(r for r in business.run(self.staff, 'preview_home_page', {})['near'] if r['event_id'] == event.pk)
+        self.assertEqual((row['city'], row['city_source']), ('Arlington', 'locality'))
+        listed = self.call('list_prospects', {'q': event.name})['structured']['prospects'][0]['home_page']
+        self.assertEqual((listed['card_city'], listed['city_source']), ('Arlington', 'locality'))
+        page = self.staff_client().get(reverse('prospects:detail', args=[prospect.pk]), secure=True)
+        self.assertContains(page, 'Card city override')
+        self.assertContains(page, 'the prospect’s city')
+        # The detail page's form (event_id + city) goes back to the prospect
+        response = self.staff_client().post(reverse('prospects:set_home_card_cities'),
+                                            {'event_id': event.pk, 'city': 'Pantego', 'prospect': prospect.pk},
+                                            secure=True)
+        self.assertRedirects(response, reverse('prospects:detail', args=[prospect.pk]), fetch_redirect_response=False)
+        event.refresh_from_db()
+        self.assertEqual(event.home_city, 'Pantego')

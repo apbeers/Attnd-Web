@@ -133,7 +133,9 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   decisions, prospects and contacts by hand; `create_test_event(s)` take other sources (`source_url`, `source_text`,
   `from_prospect_fields`, `replace`), `align_test_event_dates`; test events run at once; handovers, claim approvals,
   contact removal, prospect deletes and `feature_on_home` (`event_ids`, `featured`: prospect test events on the
-  attnd.app home page whatever their date; one approval per batch; refuses non-test events per event) always ask). `preview_home_page` (read, `latitude` / `longitude` optional) returns the home page gallery as that visitor sees it (`home.onboarding.preview`): the "Happening near" cards in order with name, dates, city, miles and featured, then the showcase cards. Discovery runs and settings aren't offered yet; there is no send
+  attnd.app home page whatever their date; one approval per batch; refuses non-test events per event) and
+  `set_home_card_cities` (`labels`: [{`event_id`, `city`}], an empty city clears; one approval per batch; per event the
+  card's label now and its source) always ask). `preview_home_page` (read, `latitude` / `longitude` optional) returns the home page gallery as that visitor sees it (`home.onboarding.preview`): the "Happening near" cards in order with name, dates, city and `city_source` (`override` / `locality` / `address`), miles and featured, then the showcase cards. Discovery runs and settings aren't offered yet; there is no send
   tool.
 - Tests: `mcp_server/tests.py` (the OAuth dance, rotation and reuse, the grant's end, metadata, the tool list,
   confirm page, MCP App, Connected apps, the protocol over ASGI with the SDK, approval in the chat for both protocol

@@ -365,3 +365,70 @@ def feature_on_home(ids, featured, user):
         parts.append('Refused: ' + '; '.join(f'{r.get("name") or r["event_id"]} ({r["reason"]})'
                                               for r in refused[:10]) + '.')
     return {'text': ' '.join(parts), 'featured': featured, 'events': rows, 'refused': refused}
+
+
+# --- The city on a home page card (set_home_card_cities, owner Dec 1, 2026) ---------------------------------------
+
+MAX_CITY_LABELS = 100
+
+
+def city_labels(value):
+    """[(event_id, city)] from the tool's `labels` (a list of {event_id, city}, or that list as JSON text); the last
+    one wins for a repeated event; order kept."""
+    import json
+    if isinstance(value, str):
+        try:
+            value = json.loads(value)
+        except ValueError:
+            return []
+    out = {}
+    for item in value if isinstance(value, list) else []:
+        if not isinstance(item, dict):
+            continue
+        pk = item.get('event_id')
+        if isinstance(pk, str) and pk.strip().isdigit():
+            pk = int(pk)
+        if not isinstance(pk, int) or isinstance(pk, bool):
+            continue
+        city = item.get('city')
+        out[pk] = ' '.join(str(city).split())[:60] if city is not None else ''
+    return list(out.items())[:MAX_CITY_LABELS]
+
+
+def set_home_card_cities(labels, user):
+    """Set (or, with an empty city, clear) the city the attnd.app home page card shows for each event
+    (Event.home_city). Only events the gallery can show (prospect test events, showcase events) take one. Each row
+    says the label the card shows now and where it comes from. Returns {'text', 'events': [...], 'refused': [...]}."""
+    from events.models import Event
+    from home import onboarding
+    found = {e.pk: e for e in Event.objects.filter(pk__in=[pk for pk, _ in labels]).prefetch_related('prospects')}
+    rows, refused, changed = [], [], 0
+    for pk, city in labels:
+        event = found.get(pk)
+        if event is None:
+            refused.append({'event_id': pk, 'reason': 'no such event'})
+            continue
+        prospects = list(event.prospects.all())
+        if city and not ((event.testing_only and prospects) or event.showcase or event.home_featured):
+            refused.append({'event_id': pk, 'code': event.event_code, 'name': event.name,
+                            'reason': 'not on the home page: only prospect test events and showcase events have a card'})
+            continue
+        if event.home_city != city:
+            event.home_city = city
+            event.save(update_fields=['home_city'])
+            changed += 1
+            for prospect in prospects:
+                ProspectActivity.objects.create(
+                    prospect=prospect, user=user,
+                    text=(f'Home page card city set to “{city}”' if city else 'Home page card city override cleared'))
+        label, source = onboarding.card_city(event)
+        rows.append({'event_id': pk, 'code': event.event_code, 'name': event.name, 'override': city,
+                     'city': label, 'city_source': source})
+    if changed:
+        onboarding.forget_gallery()
+    parts = [f'{len(rows)} home page card(s) ({changed} changed): '
+             + '; '.join(f'{r["name"]} → {r["city"] or "no city"}' for r in rows[:20]) + '.'] if rows else []
+    if refused:
+        parts.append('Refused: ' + '; '.join(f'{r.get("name") or r["event_id"]} ({r["reason"]})'
+                                              for r in refused[:10]) + '.')
+    return {'text': ' '.join(parts) or 'Nothing changed.', 'events': rows, 'refused': refused}

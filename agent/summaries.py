@@ -360,6 +360,24 @@ def build_feature_on_home(args, ctx):
 
 
 @safe
+def set_home_card_cities(ctx):
+    from prospects.testing import city_labels
+    from events.models import Event
+    labels = city_labels(ctx.args.get('labels') or [])
+    names = dict(Event.objects.filter(pk__in=[pk for pk, _ in labels]).values_list('pk', 'name'))
+    shown = [f'{names.get(pk, f"event {pk}")} → {city or "(automatic)"}' for pk, city in labels[:6]]
+    more = f' and {len(labels) - len(shown)} more' if len(labels) > len(shown) else ''
+    return (f'Change the city on {_count(len(labels), "attnd.app home page card")} (public): '
+            f'{"; ".join(shown)}{more}.')
+
+
+def build_set_home_card_cities(args, ctx):
+    """set_home_card_cities: labels as JSON text."""
+    import json
+    return {'labels': json.dumps(args.get('labels') or [])}
+
+
+@safe
 def delete_prospect(ctx):
     from prospects.models import Prospect
     p = Prospect.objects.select_related('event').get(pk=ctx.args['pk'])

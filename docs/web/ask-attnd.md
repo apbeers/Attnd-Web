@@ -72,8 +72,7 @@ on Save does; there is no second copy of any business logic.
   events and the last 48 h of their runs. Caps: `AGENT_MAX_STEPS` model calls, `AGENT_RUN_MAX_MINUTES`,
   `AGENT_DAILY_SPEND_CAP_USD` per person per UTC day (also checked by the start endpoint, 429).
 - **Always ask** (`confirm=True`, the run pauses as `waiting_confirmation`; the panel shows `summary(ctx)`, e.g.
-  "Send the update “Gates open late” now to 1,240 attendees", with Confirm / Cancel; over MCP the same set asks, see
-  docs/web/mcp.md). The rule: ask only for what is **public or customer-facing**, **reaches
+  "Send the update “Gates open late” now to 1,240 attendees", with Confirm / Cancel; MCP asks the same set). The rule: ask only for what is **public or customer-facing**, **reaches
   someone outside Attnd or moves money**, is **security- or access-sensitive**, or **can't be undone**. Everything
   else that stays inside Attnd and Undo / History (or a new draft version) takes back runs at once. The set is pinned
   in `agent.tests.RegistryTests.ALWAYS_ASK` (`test_the_always_ask_set`), so moving an action is a deliberate diff:
@@ -81,7 +80,7 @@ on Save does; there is no second copy of any business logic.
     `publish_changes`, `send_notification` (also scheduling), `send_scheduled_notification`,
     `edit_scheduled_notification`, `publish_website`, `publish_website_version`, `unpublish_website`,
     `studio_site_settings` (the public address), `approve_held_site`, `reject_held_site`, `take_down_studio_site`,
-    `feature_on_home`.
+    `feature_on_home`, `set_home_card_cities`.
   - Outside people or money: `hand_over_test_event`, `approve_event_claim`, `approve_upgrade_request`,
     `decline_upgrade_request`, `send_invoice`, `send_receipt`, `mark_event_paid`, `record_payment`,
     `save_event_overrides`, `save_platform_pricing`, `save_ai_limits`, `set_ai_limit_override`,

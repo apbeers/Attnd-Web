@@ -49,7 +49,17 @@ owns:
   doesn't count against the 8. At most 40 cards (`GALLERY_MAX`; up to 120 candidates, featured first), sorted by
   distance then name (alphabetical without a location). `gallery_status(event)` says whether one can show and why not
   (the tool's result, `list_prospects`, the prospect card). The page's own gallery is cached per process for 2 min
-  (`cached_gallery`, `home:gallery`); `feature_on_home` drops it (`forget_gallery`) so a change shows at once. With `GOOGLE_MAPS_BROWSER_KEY` set, `home.js` asks Google's **Geolocation API from the
+  (`cached_gallery`, `home:gallery`); `feature_on_home` and `set_home_card_cities` drop it (`forget_gallery`) so a
+  change shows at once. **The card's city** (`card_city`, also "Happening near <city>" via `near_place`): the staff
+  override `Event.home_city` (`set_home_card_cities`, `docs/web/prospects.md`) → source `override`; else the linked
+  prospect's city (discovery's own data; Attnd stores no geocoder locality: Google's terms keep only coordinates and
+  place ids) → `locality`; else `city_label(address)` → `address`; nothing rather than a wrong city. `city_label`:
+  split on commas (parentheses dropped), drop a trailing country (USA, US, United States, U.S.A.), then a trailing
+  state and / or ZIP part ("TX", "Texas", "TX 76107", "Texas 76010", "76107") and a ZIP / "TX 76107" left at the end
+  of the last part; the city is the last part left without "Downtown" / "Historic" in front, unless it looks like a
+  street (a digit, a street word at the end: St, Dr, Ave, Drive, …) or a venue / area (Center, Park, Square,
+  District, …): then ''. Tests: `home/tests_onboarding.py` `CityLabelTests` (every production test event's address).
+  With `GOOGLE_MAPS_BROWSER_KEY` set, `home.js` asks Google's **Geolocation API from the
   browser** (`POST https://www.googleapis.com/geolocation/v1/geolocate?key=…`, `{"considerIp": true}`; the browser, so
   Google sees the visitor's IP and not Heroku's) at most once a day per browser (`localStorage attnd.home.geo`, rounded), no permission
   prompt, rounded to 0.1° before `GET /home/near/?lat&lng` (`home_near_ip` 30 / 10 min; never stored or logged) picks the

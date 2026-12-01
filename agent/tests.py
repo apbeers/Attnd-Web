@@ -211,6 +211,7 @@ class RegistryTests(AgentTestCase):
         'publish_website_version': 'public site', 'unpublish_website': 'public site',
         'studio_site_settings': 'the public address', 'approve_held_site': 'public site',
         'feature_on_home': 'the public attnd.app home page',
+        'set_home_card_cities': 'public text on the attnd.app home page',
         'reject_held_site': "a customer's site stays offline", 'take_down_studio_site': "takes a customer's site down",
         # Reaches someone outside Attnd, or moves money.
         'hand_over_test_event': 'an outside organizer gets the event', 'approve_event_claim': 'an outside person',
@@ -246,6 +247,7 @@ class RegistryTests(AgentTestCase):
         expected = {
             ('prospects/list.html', 'feature_on_home'): 'feature_on_home',  # before create_test_events: same form
             ('prospects/list.html', 'create_test_events'): 'create_test_events',
+            ('components/prospect_detail.html', 'name="city"'): 'set_home_card_cities',
             ('prospects/detail.html', 'delete_contact'): 'remove_prospect_contact',
             ('prospects/edit.html', 'prospects:delete'): 'delete_prospect',
             ('diagnostics/report.html', 'delete'): 'delete_diagnostics_report',
