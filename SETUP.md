@@ -113,7 +113,8 @@ Do these steps once, in order. Each step says which values go where. For any sin
       `GOOGLE_MAPS_BROWSER_KEY`, referrer-restricted to attnd.app / dev.attnd.app). The browser calls it at most once a day
       for an approximate position from the visitor's IP (no prompt); billed per request after the monthly free usage,
       about $5 per 1,000. Without it the page shows the prospects region's cards instead (nothing breaks).
-- [ ] Later (before outside organizers or payments): move everything to a Texas LLC — `docs/ops/llc-migration.md`.
+- [x] Form the Texas LLC: Attnd, LLC is formed (owner, Dec 1, 2026).
+- [ ] Later (before outside organizers or payments): move everything to Attnd, LLC — `docs/ops/llc-migration.md`.
 - [x] Repos made public (Nov 19, 2026); history scan found old secrets: the OpenAI key in `_set_heroku_env.command`
       (revoked Apr 29, 2026) and the 2021 service-account keys `attnd-prod` (`bf9dce7d…`) and `attnd-742` (`73dbb440…`),
       deleted Nov 19, 2026. Heroku uses neither. To check: the two old Maps keys in history (`AIzaSyC_f5…` web 2021,

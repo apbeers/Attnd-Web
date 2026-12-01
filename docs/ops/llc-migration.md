@@ -6,7 +6,7 @@ owns:
 ---
 # Moving Attnd to an LLC (plan + running checklist)
 
-**Status:** not started (Nov 15, 2026). Today everything runs on Andrew's personal accounts. The plan is to finish
+**Status:** Attnd, LLC is formed (owner, Dec 1, 2026); moving the accounts and services below to it is next. Until each one moves, it runs on Andrew's personal accounts. The plan is to finish
 building first, then form a Texas LLC and move every account, service, domain, app listing and contract to it
 **before** Attnd takes outside organizers or any payments (Stripe, tickets). Until then the site stays invite-only
 (`SIGNUPS_OPEN` off).
@@ -165,6 +165,10 @@ Legal/policy surface (to re-issue in the LLC's name):
   `https://attnd.app/mcp`) as custom connectors on their own Claude accounts. Nothing to move but the people: when
   the LLC has a Claude organization, reconnect from it. No keys or client secrets (Claude uses a Client ID Metadata
   Document); grants live in each environment's database and can be revoked on Platform → Connected apps.
+
+- **Code license** (Dec 1, 2026): `LICENSE.md` + `README.md` in all three repos say Copyright © Attnd, LLC, all
+  rights reserved, proprietary (visible for reference only). The repos are public on GitHub for now; make them
+  private when ready (GitHub's terms let anyone view and fork a public repo; the license grants nothing else).
 
 ## 5. Order of operations (when it's time)
 1. Form the LLC, EIN, bank account, D-U-N-S, insurance (§1).
