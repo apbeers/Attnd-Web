@@ -20,7 +20,7 @@ owns:
   website · Start from a flyer · Just looking: the website and the flyer are the main way in; they fill the composer and switch the
   **live phone preview** beside the hero, `_phone.html`: HTML/CSS drawn from the showcase looks with their themes,
   crossfades only without reduced motion), **See it live** (`_gallery.html`, `_card.html`: kind pills over a grid (no
-  map view), cards with cover or theme colours, dates, swatches and a join QR; phones get Open in Attnd), feature
+  map view), cards with cover or theme colours, dates, swatches and a join QR top right beside the name on every screen size; phones also get Open in Attnd), feature
   sections, a second composer, SEO (`schema.org` JSON-LD with the nonce, Open Graph + Twitter card, `og.png` from
   `scripts/make_og_image.py`) and anonymous counts of its own taps (`home.HomeMetric` per day: chip, submit, qr_view,
   open_app, claim, gallery_filter; `POST /home/m/` by sendBeacon, no identifier). Works without JS. Light and dark mode follow

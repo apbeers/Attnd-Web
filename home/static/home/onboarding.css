@@ -92,23 +92,23 @@
 .event-card__cover img { width: 100%; height: 100%; object-fit: cover; }
 .event-card__kind { position: absolute; left: .7rem; top: .7rem; padding: .2rem .6rem; font-size: .75rem; font-weight: 700; color: var(--color-text);
   background: var(--color-overlay); border-radius: var(--radius-pill); }
-.event-card__body { display: flex; flex-direction: column; gap: .35rem; padding: .9rem 1rem 1rem; }
+.event-card__body { display: flex; flex: 1; align-items: flex-start; gap: .75rem; padding: .9rem 1rem 1rem; }
+.event-card__info { display: flex; flex: 1; flex-direction: column; align-items: flex-start; gap: .35rem; min-width: 0; }
 .event-card__name { margin: 0; font-size: 1.05rem; }
 .event-card__body p { margin: 0; }
 .event-card__swatches { display: flex; gap: 4px; }
 .event-card__swatches span { width: 16px; height: 16px; border-radius: 50%; background: var(--swatch); box-shadow: 0 0 0 1px var(--color-border); }
-.event-card__join { display: flex; align-items: center; gap: .75rem; margin-top: .35rem; }
-.event-card__qr { width: 104px; height: 104px; padding: 6px; background: var(--color-qr-plate); border-radius: var(--radius); border: 1px solid var(--color-border); }
-.event-card__open { display: none; }
-.event-card__claim { margin-top: .25rem; }
-.event-card__site { align-self: flex-start; font-weight: 600; color: var(--color-brand-text); text-decoration: none; }
+.event-card__qr { flex: none; width: 104px; height: 104px; padding: 6px; background: var(--color-qr-plate); border-radius: var(--radius); border: 1px solid var(--color-border); }
+.event-card__open { display: none; margin-top: .35rem; }
+.event-card__site { font-weight: 600; color: var(--color-brand-text); text-decoration: none; }
 .event-card__site:hover { text-decoration: underline; }
 .event-card__credit { position: absolute; right: .4rem; bottom: .35rem; max-width: calc(100% - .8rem); padding: .1rem .45rem; overflow: hidden;
   font-size: .65rem; line-height: 1.4; color: var(--on-scrim); text-overflow: ellipsis; white-space: nowrap; background: var(--scrim); border-radius: var(--radius-sm); }
-/* Phones: Open in Attnd instead of a code to scan (you can't scan your own screen) */
+/* Phones: Open in Attnd too (you can't scan your own screen); the code stays bottom right for showing someone else */
 @media (hover: none) and (pointer: coarse), (max-width: 600px) {
-  .event-card__qr, .event-card__scan { display: none; }
+  .event-card__scan { display: none; }
   .event-card__open { display: inline-flex; }
+  .event-card__qr { width: 96px; height: 96px; }
 }
 
 /* Below the fold: skipped by layout and paint until near the viewport (smooth scrolling on long pages). */
