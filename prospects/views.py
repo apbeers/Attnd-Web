@@ -456,6 +456,40 @@ def prospect_delete(request, pk):
     return _answer(request, {'deleted': pk, 'test_event_kept': kept or None, 'text': text})
 
 
+@agent_action('feature_on_home', 'Show prospect test events on the attnd.app home page gallery ("Happening near …", '
+              'with Claim it) whatever their start date (featured: true), or stop featuring them (false). Unfeatured '
+              'test events show only when they start within 120 days, the 8 nearest. Featured ones still need: '
+              'published, known dates, not over, a map pin, not claimed; a visitor whose location is known sees '
+              'those within 150 miles. Refuses events that aren\'t prospect test events; the result says per event '
+              'whether it shows now and why not. One approval for the whole batch.', confirm=True,
+              summary=S.feature_on_home, build=S.build_feature_on_home,
+              params={'event_ids': P('array', 'test event ids (list_prospects test_event_id)',
+                                     items={'type': 'integer'}),
+                      'featured': P('boolean', 'true = show on the home page, false = stop featuring')},
+              json=True, title='Changed the home page gallery', mcp=True)
+@staff_required
+@require_POST
+def feature_on_home(request):
+    """The prospect detail card's Show on / Take off the home page, the list's bulk buttons (prospect ids), and the
+    feature_on_home tool (event ids)."""
+    from urllib.parse import urlsplit
+    ids = testing.event_ids(request.POST.getlist('event_ids'))
+    prospect_ids = [int(i) for i in request.POST.getlist('ids') if i.isdigit()]
+    if prospect_ids:
+        ids += [pk for pk in Prospect.objects.filter(pk__in=prospect_ids, event__isnull=False)
+                .values_list('event_id', flat=True) if pk not in ids]
+    featured = request.POST.get('featured', '').strip().lower() in testing.YES
+    referer = urlsplit(request.headers.get('Referer', ''))
+    back = None
+    if referer.path.startswith(reverse('prospects:list')) and (not referer.netloc or
+                                                              referer.netloc == request.get_host()):
+        back = referer.path + (f'?{referer.query}' if referer.query else '')
+    if not ids:
+        return _answer(request, {'error': 'Give the test events (event_ids), or select prospects with a test '
+                                          'event.'}, status=400, back=back)
+    return _answer(request, testing.feature_on_home(ids[:testing.MAX_FEATURE_IDS], featured, request.user), back=back)
+
+
 @agent_action('draft_prospect_pitch', 'Draft an outreach email to a prospect\'s organizer offering the free test event '
               'Attnd made (with its join QR code). Only a draft: nothing is sent. CAN-SPAM: it names the sender, says '
               'it is promotional and has an opt-out line (the mailing address once LEGAL_ADDRESS is set). Refused for '

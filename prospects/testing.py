@@ -289,3 +289,79 @@ def job_finished(job):
                                         text=f'Test event created{via}: {job.event.name} ({job.event.event_code})'
                                              + (', replacing the previous one' if replaces else '')
                                              + (f'. {note}' if note else ''))
+
+
+# --- The attnd.app home page gallery (feature_on_home, owner Dec 1, 2026) -----------------------------------------
+
+MAX_FEATURE_IDS = 100
+YES = ('yes', 'on', 'true', '1')
+
+
+def event_ids(values):
+    """Event ids from POST values / tool arguments: ints, digit strings or comma-separated lists; order kept, no
+    repeats."""
+    out = []
+    for value in values if isinstance(values, (list, tuple)) else [values]:
+        for part in str(value).replace(' ', ',').split(','):
+            if part.strip().isdigit() and int(part) not in out:
+                out.append(int(part))
+    return out[:MAX_FEATURE_IDS]
+
+
+def feature_on_home(ids, featured, user):
+    """Show (featured=True) or stop showing prospect test events on the attnd.app home page gallery ("Happening
+    near …") whatever their start date. Only testing-only events made for a prospect can be featured; each one says
+    whether it actually shows now and why not. Returns {'text', 'featured', 'events': [...], 'refused': [...]}."""
+    from events.models import Event
+    from home import onboarding
+    from prospects.models import ClaimRequest
+    found = {e.pk: e for e in Event.objects.filter(pk__in=ids).prefetch_related('prospects')}
+    claimed = set(ClaimRequest.objects.filter(event_id__in=ids, status=ClaimRequest.APPROVED)
+                  .values_list('event_id', flat=True))
+    rows, refused, changed = [], [], 0
+    for pk in ids:
+        event = found.get(pk)
+        if event is None:
+            refused.append({'event_id': pk, 'reason': 'no such event'})
+            continue
+        prospects = list(event.prospects.all())
+        test_event = event.testing_only and prospects
+        if featured and not test_event:
+            refused.append({'event_id': pk, 'code': event.event_code, 'name': event.name, 'reason': (
+                'handed over: no longer a test event' if prospects else
+                'not a prospect test event: only testing-only events made for a prospect go on the home page')})
+            continue
+        if not featured and not (test_event or event.home_featured):
+            refused.append({'event_id': pk, 'code': event.event_code, 'name': event.name,
+                            'reason': 'not a prospect test event (and not featured)'})
+            continue
+        if event.home_featured != featured:
+            event.home_featured = featured
+            event.save(update_fields=['home_featured'])
+            changed += 1
+            for prospect in prospects:
+                ProspectActivity.objects.create(
+                    prospect=prospect, user=user,
+                    text=('Test event featured on the attnd.app home page' if featured else
+                          'Test event no longer featured on the attnd.app home page'))
+        status = onboarding.gallery_status(event, claimed=pk in claimed)
+        rows.append({'event_id': pk, 'code': event.event_code, 'name': event.name, 'home_featured': featured,
+                     'on_home_page': status['qualifies'], 'why_not': status['why_not']})
+    if changed:
+        onboarding.forget_gallery()
+    showing = [r for r in rows if r['on_home_page']]
+    hidden = [r for r in rows if not r['on_home_page']]
+    if featured:
+        parts = [f'Featured {len(rows)} test event(s) on the attnd.app home page ({changed} changed); '
+                 f'{len(showing)} show now (to a visitor whose location is known: within '
+                 f'{onboarding.NEAR_MILES} miles).']
+    else:
+        parts = [f'{len(rows)} test event(s) no longer featured ({changed} changed); {len(showing)} can still show '
+                 f'without it (they start within {onboarding.WINDOW_DAYS} days: the {onboarding.NEAR_OTHERS} nearest '
+                 'show).']
+    if featured and hidden:
+        parts.append('Not shown: ' + '; '.join(f'{r["name"]} ({", ".join(r["why_not"])})' for r in hidden[:10]) + '.')
+    if refused:
+        parts.append('Refused: ' + '; '.join(f'{r.get("name") or r["event_id"]} ({r["reason"]})'
+                                              for r in refused[:10]) + '.')
+    return {'text': ' '.join(parts), 'featured': featured, 'events': rows, 'refused': refused}

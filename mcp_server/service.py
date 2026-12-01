@@ -398,7 +398,8 @@ PROSPECTS_TOOL = {
     'name': 'list_prospects', 'title': 'Prospects',
     'description': 'Staff: the prospects pipeline as data: each prospect\'s pk (what the prospect tools such as '
                    'draft_prospect_pitch and save_prospect take), name, organizer, city, status, fit, its test event '
-                   'code, contacts (id, name, role, email; do-not-contact ones without their details), can_pitch, '
+                   'code and id (test_event_id: what feature_on_home takes), home_page (featured on the attnd.app '
+                   'home page, whether it can show there now and why not), contacts (id, name, role, email; do-not-contact ones without their details), can_pitch, '
                    'organization, next follow-up, test event opens ("the organizer looked") and the handover.',
     'inputSchema': {'type': 'object', 'additionalProperties': False, 'properties': {
         'q': {'type': 'string', 'description': 'Search name, organizer, organization, city or contact'},

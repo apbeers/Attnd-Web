@@ -68,6 +68,18 @@ organizer contacts their own pages publish, and make testing-only copies of them
   When the job is done the prospect links the event and moves to "Test event created". Nobody is invited or emailed.
   `fill_in_details` on a test event whose pages give nothing reads the prospect's details the same way (also
   `source_url` / `source_text`, `docs/web/content-pipeline.md`).
+- **On the attnd.app home page** (`feature_on_home`, `prospects:feature_on_home` POST, `testing.feature_on_home`;
+  always asks: it is public): published test events show in the home page's "Happening near …"
+  (`docs/web/home-and-onboarding.md`) when they start within 120 days, the 8 nearest. `feature_on_home(event_ids,
+  featured)` sets `Event.home_featured` so they show whatever their start date (`featured: false` stops it); one
+  approval for the batch (summary "Show 21 test events on the attnd.app home page …"). Only testing-only events
+  linked to a prospect can be featured: others are refused with a reason per event (`refused`); the result says per
+  event whether it shows now (`on_home_page`) and why not (`why_not`: dates unknown, over, no map pin, claimed, not
+  published; `home.onboarding.gallery_status`). An activity line on the prospect; the gallery cache is dropped so
+  the page shows it at once. The console: the detail card's **Show on the home page / Take off the home page** with
+  the status line, the list's bulk **Show on home page / Take off home page** (prospect ids → their test events), a
+  "Home page" badge on the list and the prospect rows. `list_prospects` rows carry `test_event_id` and `home_page`
+  (`featured`, `qualifies`, `why_not`).
 - **Outreach rules**: Attnd never emails prospects itself. People who reach out (the owner from his own Gmail, with
   Claude drafting and asking: `docs/ops/go-to-market.md`) identify the sender, mark it promotional, offer an easy
   opt-out that is honoured, and never contact a contact marked do not contact (the CSV leaves out their email, phone

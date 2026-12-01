@@ -1,8 +1,8 @@
 """Onboarding (owner, Nov 21, 2026): "Try it on your event" on the home page and the console's first screen.
 
 - ``gallery(request, near=None)``: the "See it live" cards: showcase events, the DEMO event, and first the published
-  prospect test events "Happening near you" (claimable). Each card: cover, title, type, dates, the theme's colours, a
-  QR code that joins (phones: Open in Attnd).
+  prospect test events "Happening near you" (claimable; staff-featured ones whatever their date). Each card:
+  cover, title, type, dates, the theme's colours, a QR code that joins (phones: Open in Attnd).
 - ``save_pending(request, …)`` / ``consume(request)``: the composer's text and file wait in a ``PendingImport`` (its id
   in the visitor's session) until they have an account; then it becomes their AI import (a demo event they own).
 - ``may_import(user)``: the daily cap of AI imports for new accounts.
@@ -132,8 +132,56 @@ def card(event, kind='', near=None, claimable=False):
     }
 
 
+# "Happening near …": prospect test events starting within WINDOW_DAYS, the NEAR_OTHERS nearest; plus every
+# featured one (Event.home_featured, feature_on_home) whatever its start date. At most GALLERY_MAX cards in all.
+WINDOW_DAYS = 120
+NEAR_OTHERS = 8
+GALLERY_MAX = 40
+CANDIDATES = 120
+
+
+def gallery_events():
+    """Prospect test events that may be in the gallery: published, testing-only, linked to a prospect, known dates,
+    not over, a map pin, no approved claim; featured or starting within WINDOW_DAYS. Featured first."""
+    from django.db.models import Q
+    from events.models import Event
+    now = timezone.now()
+    return (Event.objects.filter(status=Event.STATUS_PUBLISHED, testing_only=True, prospects__isnull=False,
+                                 dates_unknown=False, end_time__gte=now, latitude__isnull=False,
+                                 longitude__isnull=False)
+            .filter(Q(home_featured=True) | Q(start_time__lte=now + timedelta(days=WINDOW_DAYS)))
+            .exclude(claim_requests__status='approved').distinct().order_by('-home_featured', 'start_time', 'pk'))
+
+
+def gallery_status(event, claimed=None):
+    """Whether this event can be on the home page: {'featured', 'qualifies', 'why_not': [reasons]}. `qualifies`
+    means featured (always shown, within 150 miles of a located visitor) or one of the others (starts within
+    WINDOW_DAYS: shown when among the NEAR_OTHERS nearest). `claimed`: precomputed approved-claim flag."""
+    from events.models import Event
+    why = []
+    if not (event.testing_only and event.prospects.exists()):
+        why.append('not a prospect test event')
+    if event.status != Event.STATUS_PUBLISHED:
+        why.append('not published')
+    if event.dates_unknown:
+        why.append('dates unknown (set its dates: align_test_event_dates or edit_event)')
+    now = timezone.now()
+    if event.end_time is None or event.end_time < now:
+        why.append('already over' if event.end_time else 'no end time')
+    if event.latitude is None or event.longitude is None:
+        why.append('no map pin (geocode_event_address)')
+    if claimed if claimed is not None else event.claim_requests.filter(status='approved').exists():
+        why.append('claimed by its organizer')
+    if not why and not event.home_featured and event.start_time and \
+            event.start_time > now + timedelta(days=WINDOW_DAYS):
+        why.append(f'starts more than {WINDOW_DAYS} days out and isn’t featured')
+    return {'featured': event.home_featured, 'qualifies': not why, 'why_not': why}
+
+
 def gallery(near=None):
-    """(near_you, showcase): cards for the "See it live" section."""
+    """(near_you, showcase): cards for the "See it live" section. near_you: every featured event plus the
+    NEAR_OTHERS nearest others (within NEAR_MILES of a located visitor), nearest first (then by name), at most
+    GALLERY_MAX."""
     from events.apis import demo_event
     from events.models import Event
     live = Event.objects.filter(status=Event.STATUS_PUBLISHED)
@@ -141,17 +189,16 @@ def gallery(near=None):
     demo = demo_event()
     if demo is not None and not demo.showcase:
         showcase.append(card(demo, kind='Festival · the demo'))
-    near_you = []
-    soon = timezone.now() + timedelta(days=120)
-    candidates = (live.filter(testing_only=True, prospects__isnull=False, dates_unknown=False, end_time__gte=timezone.now(),
-                              start_time__lte=soon, latitude__isnull=False, longitude__isnull=False)
-                  .exclude(claim_requests__status='approved').distinct()[:40])
-    for e in candidates:
+    featured, others = [], []
+    for e in gallery_events()[:CANDIDATES]:
         c = card(e, kind='Near you', near=near, claimable=True)
         if near is None or (c['miles'] is not None and c['miles'] <= NEAR_MILES):
-            near_you.append(c)
-    near_you.sort(key=lambda c: (c['miles'] if c['miles'] is not None else 10 ** 6, c['name']))
-    near_you = near_you[:8]
+            (featured if e.home_featured else others).append(c)
+
+    def by_distance(c):
+        return c['miles'] if c['miles'] is not None else 10 ** 6, c['name']
+    others.sort(key=by_distance)
+    near_you = sorted(featured[:GALLERY_MAX] + others[:NEAR_OTHERS], key=by_distance)[:GALLERY_MAX]
     first = next((c for c in near_you + showcase if c['cover']), None)
     if first is not None:
         first['priority'] = True  # the first cover is the page's first content image
@@ -332,18 +379,28 @@ def looks():
 
 
 GALLERY_CACHE_SECONDS = 120
+GALLERY_CACHE_KEY = 'home:gallery'
 
 
 def cached_gallery():
     """The page's own gallery (no visitor location) for a couple of minutes per process: the home page is the
-    busiest public page, and the cards change only when the showcase events roll over or a test event is claimed."""
+    busiest public page, and the cards change only when the showcase events roll over, a test event is claimed or
+    staff feature one (forget_gallery)."""
     from django.core.cache import caches
     cache = caches['local']
-    data = cache.get('home:gallery')
+    data = cache.get(GALLERY_CACHE_KEY)
     if data is None:
         data = (gallery(None), region())
-        cache.set('home:gallery', data, GALLERY_CACHE_SECONDS)
+        cache.set(GALLERY_CACHE_KEY, data, GALLERY_CACHE_SECONDS)
     return data
+
+
+def forget_gallery():
+    """Drop the cached gallery so the next home page builds it again (feature_on_home). The cache is per process:
+    the web dyno's one worker handles the console and MCP too; any other process catches up within
+    GALLERY_CACHE_SECONDS."""
+    from django.core.cache import caches
+    caches['local'].delete(GALLERY_CACHE_KEY)
 
 
 def page_context(request, preview=False, near=None):

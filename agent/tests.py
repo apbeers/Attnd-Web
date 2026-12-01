@@ -210,6 +210,7 @@ class RegistryTests(AgentTestCase):
         'edit_scheduled_notification': 'what attendees will get', 'publish_website': 'public site',
         'publish_website_version': 'public site', 'unpublish_website': 'public site',
         'studio_site_settings': 'the public address', 'approve_held_site': 'public site',
+        'feature_on_home': 'the public attnd.app home page',
         'reject_held_site': "a customer's site stays offline", 'take_down_studio_site': "takes a customer's site down",
         # Reaches someone outside Attnd, or moves money.
         'hand_over_test_event': 'an outside organizer gets the event', 'approve_event_claim': 'an outside person',
@@ -243,6 +244,7 @@ class RegistryTests(AgentTestCase):
     def test_every_data_confirm_button_is_an_always_ask_action(self):
         """Buttons the UI guards with data-confirm are declared: always ask (confirm) or the page asks (page_confirm)."""
         expected = {
+            ('prospects/list.html', 'feature_on_home'): 'feature_on_home',  # before create_test_events: same form
             ('prospects/list.html', 'create_test_events'): 'create_test_events',
             ('prospects/detail.html', 'delete_contact'): 'remove_prospect_contact',
             ('prospects/edit.html', 'prospects:delete'): 'delete_prospect',

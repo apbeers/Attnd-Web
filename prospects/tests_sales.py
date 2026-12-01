@@ -521,3 +521,133 @@ class ByHandTests(SalesBase):
         self.assertTrue(Prospect.objects.filter(pk=self.prospect.pk).exists())
         self.assertFalse(Prospect.objects.filter(name='X').exists())
         self.assertIn('create_prospect', service.INSTRUCTIONS)
+
+
+class HomeFeaturedTests(SalesBase):
+    """feature_on_home (owner, Dec 1, 2026): staff show chosen prospect test events on the attnd.app home page's
+    "Happening near …" whatever their start date; one approval for the batch."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import caches
+        caches['local'].clear()
+        self.n = 0
+
+    def make_event(self, days=300, lat=32.75, lng=-97.33, featured=False, prospect=True, **extra):
+        self.n += 1
+        start = timezone.now() + timedelta(days=days)
+        event = Event.objects.create(
+            name=f'Fort Worth Fest {self.n:02d}', event_code=f'FWF{self.n:03d}', user=self.staff,
+            status=Event.STATUS_PUBLISHED, testing_only=True, timezone='America/Chicago', start_time=start,
+            end_time=start + timedelta(hours=8), latitude=lat, longitude=lng, address='Main St, Fort Worth, TX 76102',
+            home_featured=featured, **extra)
+        if prospect:
+            Prospect.objects.create(name=event.name, event=event, status=Prospect.TEST_EVENT)
+        return event
+
+    def names(self, near=None):
+        from home.onboarding import gallery
+        return [c['name'] for c in gallery(near)[0]]
+
+    def post(self, data):
+        return self.staff_client().post(reverse('prospects:feature_on_home'), data, secure=True,
+                                         HTTP_ACCEPT='application/json')
+
+    def test_a_featured_event_300_days_out_shows_an_unfeatured_one_does_not(self):
+        far = self.make_event(300)
+        self.assertNotIn(far.name, self.names())
+        far.home_featured = True
+        far.save()
+        self.assertIn(far.name, self.names())
+        from home.onboarding import gallery_status
+        self.assertEqual(gallery_status(far), {'featured': True, 'qualifies': True, 'why_not': []})
+        far.home_featured = False
+        self.assertIn('starts more than 120 days out', gallery_status(far)['why_not'][0])
+
+    def test_21_featured_all_show_beyond_the_8_and_others_stay_capped(self):
+        featured = [self.make_event(200 + i, featured=True) for i in range(21)]
+        others = [self.make_event(10 + i) for i in range(10)]
+        names = self.names((32.7, -97.3))
+        self.assertEqual(len(names), 29)  # every featured one + the 8 nearest others
+        self.assertTrue({e.name for e in featured} <= set(names))
+        self.assertEqual(len([e for e in others if e.name in names]), 8)
+        self.assertEqual(len(self.names()), 29)
+
+    def test_the_distance_filter_and_other_conditions_still_apply(self):
+        near = self.make_event(300, featured=True)
+        far = self.make_event(300, lat=40.7, lng=-74.0, featured=True)  # New York
+        unknown = self.make_event(300, featured=True, dates_unknown=True)
+        nopin = self.make_event(300, featured=True, lat=None, lng=None)
+        names = self.names((32.7, -97.3))
+        self.assertIn(near.name, names)
+        for e in (far, unknown, nopin):
+            self.assertNotIn(e.name, names)
+        self.assertIn(far.name, self.names())  # no visitor location: every qualifying card
+        out = self.post({'event_ids': [unknown.pk, nopin.pk], 'featured': 'yes'}).json()
+        why = {r['event_id']: ' '.join(r['why_not']) for r in out['events']}
+        self.assertIn('dates unknown', why[unknown.pk])
+        self.assertIn('no map pin', why[nopin.pk])
+
+    def test_refuses_events_that_are_not_prospect_test_events(self):
+        good = self.make_event(300)
+        plain = self.make_event(300, prospect=False)
+        response = self.post({'event_ids': [good.pk, plain.pk, 999999], 'featured': 'yes'})
+        self.assertEqual(response.status_code, 200)
+        out = response.json()
+        self.assertEqual([r['event_id'] for r in out['events']], [good.pk])
+        self.assertTrue(out['events'][0]['on_home_page'])
+        refused = {r['event_id']: r['reason'] for r in out['refused']}
+        self.assertIn('not a prospect test event', refused[plain.pk])
+        self.assertEqual(refused[999999], 'no such event')
+        plain.refresh_from_db()
+        good.refresh_from_db()
+        self.assertFalse(plain.home_featured)
+        self.assertTrue(good.home_featured)
+        self.assertIn('Refused', out['text'])
+        self.assertTrue(good.prospects.get().activity.filter(text__contains='home page').exists())
+        # Organizers can't reach it at all
+        organizer = TwoFactorClient()
+        organizer.force_login(self.organizer)
+        self.assertEqual(organizer.post(reverse('prospects:feature_on_home'), {'event_ids': good.pk}, secure=True)
+                         .status_code, 404)
+
+    def test_always_asks_over_mcp_with_one_summary_for_the_batch(self):
+        events = [self.make_event(300 + i) for i in range(21)]
+        ids = [e.pk for e in events]
+        out = self.call('feature_on_home', {'event_ids': ids, 'featured': True})
+        self.assertEqual(out['structured']['status'], 'waiting_for_confirmation')
+        self.assertIn('Show 21 test events on the attnd.app home page', out['structured']['summary'])
+        self.assertFalse(Event.objects.filter(home_featured=True).exists())
+        from agent import registry
+        action = registry.registry()['writes']['feature_on_home']
+        self.assertTrue(action.confirm and action.mcp)
+        self.assertNotIn('feature_on_home', {t['name'] for t in service.tools(self.organizer)})
+        from agent import summaries as S
+        self.assertEqual(S.build_feature_on_home({'event_ids': ids, 'featured': False}, None),
+                         {'event_ids': ids, 'featured': 'no'})
+        self.assertEqual(S.build_feature_on_home({'event_ids': str(ids[0]), 'featured': 'yes'}, None),
+                         {'event_ids': [ids[0]], 'featured': 'yes'})
+
+    def test_the_cached_gallery_is_refreshed_and_the_console_shows_it(self):
+        from home.onboarding import cached_gallery
+        far = self.make_event(300)
+        self.assertNotIn(far.name, [c['name'] for c in cached_gallery()[0][0]])
+        self.post({'event_ids': far.pk, 'featured': 'yes'})
+        self.assertIn(far.name, [c['name'] for c in cached_gallery()[0][0]])
+        self.assertContains(self.client.get('/home/', secure=True), far.name)
+        prospect = far.prospects.get()
+        row = self.call('list_prospects', {'q': far.name})['structured']['prospects'][0]
+        self.assertEqual((row['test_event_id'], row['home_page']['featured'], row['home_page']['qualifies']),
+                         (far.pk, True, True))
+        page = self.staff_client().get(reverse('prospects:detail', args=[prospect.pk]), secure=True)
+        self.assertContains(page, 'Featured, showing')
+        self.assertContains(page, 'Take off the home page')
+        # The list's bulk buttons take prospect ids; unfeaturing drops it from the page again
+        client = self.staff_client()
+        response = client.post(reverse('prospects:feature_on_home'), {'ids': [prospect.pk], 'featured': 'no'},
+                               secure=True, HTTP_REFERER='https://testserver/console/prospects/?status=open')
+        self.assertRedirects(response, '/console/prospects/?status=open', fetch_redirect_response=False)
+        far.refresh_from_db()
+        self.assertFalse(far.home_featured)
+        self.assertNotIn(far.name, [c['name'] for c in cached_gallery()[0][0]])
+        self.assertContains(client.get(reverse('prospects:list'), secure=True), 'Show on home page')

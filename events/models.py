@@ -160,6 +160,11 @@ class Event(CoordinatesMixin, models.Model):
     # Showcase events (manage.py load_showcase_events, dev only for now): the home page's "See it live" gallery. Kept
     # happening now like DEMO; exempt from the free limit (API-025), never in nearby search, no usage counts.
     showcase = models.BooleanField(default=False, help_text='Home page showcase event (gallery, kept happening now)')
+    # A prospect test event staff chose for the home page's "Happening near …" (feature_on_home, owner Dec 1, 2026):
+    # shown whatever its start date (the others only within 120 days) while it still qualifies. Not part of the API.
+    home_featured = models.BooleanField(
+        default=False, help_text='Staff only: a prospect test event shown on the attnd.app home page gallery '
+                                 'whatever its start date (feature_on_home)')
     # The home page gallery's card cover (events/covers.py), only for events with no flyer or place photo of their own:
     # a licensed Wikimedia Commons photo near the venue (credit shown on the card) or an AI-made picture. Never copied
     # from the organizer's website. Not part of the API.
