@@ -22,6 +22,7 @@ Everything here is pure logic with unit tests on both apps (the same cases):
 | Tabs | `TabLayoutTests` | `TabLayoutTest`, `DisplayConfigTest` |
 | Theme | `ComponentTests.testThemeDecoding`, `testThemeOnColorFollowsTheWCAGRule`, `LiveFollowTests` (Live Activity theme) | `ThemeTest` |
 | Swipe to dismiss, status pills, in-app banner | `DisplayLogicTests.testSwipeDismissRule` | `BannersTest` |
+| Countdowns (§5) | `CountdownTextTests` | `CountdownTextTest` |
 
 The server's side of the same rules: `events/tests_layout.py`.
 
@@ -150,6 +151,32 @@ added for a screen is a layout type. Needs are facts (§4); "always" = no needs.
   everywhere** for this event: one dismissed set per event shared by Home's card, the urgent banner and the Lock
   Screen's urgent block (either one's dismissal hides it in the others), and the newest-update banner leaves it too.
   It stays in Updates, and an Undo toast brings all of them back.
+- **Countdowns** (`CountdownText`): every countdown the apps draw themselves (Home's `countdown` to the event's
+  start, the item `countdown` on the item detail and in chat answers, Next on the tabletop glance) uses one format,
+  so a rodeo 45 days away reads "45 days", not "1082:19:04". The line under it already gives the start in the
+  event's zone. The time left is rounded **up** to whole seconds (`seconds(from:to:)`); 0 or less → no countdown
+  (the view hides it).
+
+  | Time left | Text (`format`) | Spoken (`accessibilityLabel`) | Changes |
+  |---|---|---|---|
+  | under 1 hour | `M:SS`: "14:05", "0:59" | "14 minutes 5 seconds", "59 seconds" | each second |
+  | 1 hour to under 1 day | `H:MM:SS`: "2:14:05" | "2 hours 14 minutes 5 seconds" | each second |
+  | 1 day to under 7 days | "3d 4h 12m" (seconds dropped, never rounded up) | "3 days 4 hours 12 minutes" | each minute |
+  | 7 days or more | whole days: "45 days" | "45 days" | each day |
+
+  Spoken units leave out zeros and say "1 day", "1 hour", "1 minute", "1 second" in the singular (86 400 s →
+  "1d 0h 0m", spoken "1 day"). The clock under a day is what iOS's system timer showed before (and what the
+  tabletop glance always showed). **`nextTick(from:to:)`**: when the text next changes, so views redraw only then:
+  with `s` the rounded-up seconds, the next value is `s − 1` under a day, `⌊s / 60⌋ · 60 − 1` from 1 day, and
+  `⌊s / 86 400⌋ · 86 400 − 1` from 7 days; the tick is at `to − next` (none once `s ≤ 0`). Shared test cases
+  (seconds → text / spoken): 0 and −5 → none; 1 → "0:01" / "1 second"; 59 → "0:59" / "59 seconds"; 845 → "14:05" /
+  "14 minutes 5 seconds"; 3 600 → "1:00:00" / "1 hour"; 8 045 → "2:14:05" / "2 hours 14 minutes 5 seconds";
+  86 399 → "23:59:59" / "23 hours 59 minutes 59 seconds"; 86 400 → "1d 0h 0m" / "1 day"; 86 460 → "1d 0h 1m" /
+  "1 day 1 minute"; 274 350 → "3d 4h 12m" / "3 days 4 hours 12 minutes"; 604 740 → "6d 23h 59m" / "6 days 23 hours
+  59 minutes"; 604 800 → "7 days"; 3 896 340 (45 d 2 h 19 m) → "45 days"; 34 560 000 → "400 days". Rounding:
+  0.3 s → 1, 10 s → 10, −0.5 s → 0. Ticks (from 0): to 8 045.5 s → 0.5 s; to 274 350 s → 31 s; to 3 896 340 s →
+  8 341 s; to 86 400 s → 1 s; to 0 → none. The Live Activity / Live Update keep the system's own ticking timer
+  (a widget or notification can't redraw custom text each second).
 - **`update_banner`** draws the newest unread update ([glance](glance.md)) where the organizer placed it; while Home's
   layout has one, the fixed banner above Home stays away. **`status`** draws nothing: the fixed status pills (§9) stay
   where they are whatever the layout says. Safety rules stay on the device: urgent shows for 12 h, the offline notice

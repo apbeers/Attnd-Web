@@ -103,7 +103,8 @@ When Home's container reports a tabletop fold (and not in screenshot mode):
 - **`TabletopGlance.of`**: Now and Next from My schedule first, else the event's own. Timed items only, ordered by
   start then id. Now: My schedule's item on now that **started last**, else the event's **earliest started**; Next:
   the first upcoming item of My schedule, else the event's first. `nowIsMine` / `nextIsMine` say which.
-- The countdown to Next reads "1:05:09" over an hour, "12:05", "0:09"; never negative.
+- The countdown to Next is [screens](screens.md) §5's `CountdownText`: "1:05:09" over an hour, "12:05", "0:09",
+  "3d 4h 12m" from a day; never negative.
 - `TabletopGlance.isLive`: between the event's start and end when both are set (end after start), else while an
   item is on or one starts within **2 h**; `shouldOffer` = live, not offered before and the mode not on (for iOS's At
   the Event offer, §8).
