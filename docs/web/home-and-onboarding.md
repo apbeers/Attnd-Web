@@ -42,8 +42,14 @@ owns:
   least 12 h left after a load; `_times`); the release phase loads them where `SHOWCASE_EVENTS` is on (default:
   dev.attnd.app and DEBUG only). `--images` asks Studio's image model for covers (stored as the flyer). DEMO is
   unchanged and is one more card.
-- **Happening near <place>** (`home.onboarding.gallery`): published prospect test events (`testing_only`, linked to a
-  prospect, not yet claimed, with known dates: never `dates_unknown`). With `GOOGLE_MAPS_BROWSER_KEY` set, `home.js` asks Google's **Geolocation API from the
+- **Happening near <place>** (`home.onboarding.gallery`, `gallery_events`): published prospect test events
+  (`testing_only`, linked to a prospect, not yet claimed, with known dates: never `dates_unknown`, not over, with a map
+  pin): those starting within 120 days (`WINDOW_DAYS`), the 8 nearest (`NEAR_OTHERS`), plus **every featured one**
+  (`Event.home_featured`, staff only: `feature_on_home` in `docs/web/prospects.md`) whatever its start date, which
+  doesn't count against the 8. At most 40 cards (`GALLERY_MAX`; up to 120 candidates, featured first), sorted by
+  distance then name (alphabetical without a location). `gallery_status(event)` says whether one can show and why not
+  (the tool's result, `list_prospects`, the prospect card). The page's own gallery is cached per process for 2 min
+  (`cached_gallery`, `home:gallery`); `feature_on_home` drops it (`forget_gallery`) so a change shows at once. With `GOOGLE_MAPS_BROWSER_KEY` set, `home.js` asks Google's **Geolocation API from the
   browser** (`POST https://www.googleapis.com/geolocation/v1/geolocate?key=…`, `{"considerIp": true}`; the browser, so
   Google sees the visitor's IP and not Heroku's) at most once a day per browser (`localStorage attnd.home.geo`, rounded), no permission
   prompt, rounded to 0.1° before `GET /home/near/?lat&lng` (`home_near_ip` 30 / 10 min; never stored or logged) picks the

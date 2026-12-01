@@ -333,6 +333,32 @@ def hand_over_test_event(ctx):
             'with that email. It stops being a test copy and stays unpaid (free phone limit). Attnd emails nobody.')
 
 
+def _featured(value):
+    from prospects.testing import YES
+    return value is True or str(value).strip().lower() in YES
+
+
+@safe
+def feature_on_home(ctx):
+    from events.models import Event
+    from prospects.testing import event_ids
+    ids = event_ids(ctx.args.get('event_ids') or [])
+    names = list(Event.objects.filter(pk__in=ids).order_by('name').values_list('name', flat=True)[:5])
+    more = f' and {len(ids) - len(names)} more' if len(ids) > len(names) else ''
+    listed = f': {", ".join(names)}{more}' if names else ''
+    if _featured(ctx.args.get('featured')):
+        return (f'Show {_count(len(ids), "test event")} on the attnd.app home page ("Happening near …", public, '
+                f'whatever their start date){listed}. Visitors see them and can claim them.')
+    return f'Stop featuring {_count(len(ids), "test event")} on the attnd.app home page{listed}.'
+
+
+def build_feature_on_home(args, ctx):
+    """feature_on_home: event_ids as repeated POST values, featured as yes / no (false must reach the view)."""
+    from prospects.testing import event_ids
+    return {'event_ids': event_ids(args.get('event_ids') or []),
+            'featured': 'yes' if _featured(args.get('featured')) else 'no'}
+
+
 @safe
 def delete_prospect(ctx):
     from prospects.models import Prospect

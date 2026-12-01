@@ -80,7 +80,8 @@ on Save does; there is no second copy of any business logic.
   - Public / customer-facing: `publish_event`, `unpublish_event`, `archive_event`, `list_event_nearby`,
     `publish_changes`, `send_notification` (also scheduling), `send_scheduled_notification`,
     `edit_scheduled_notification`, `publish_website`, `publish_website_version`, `unpublish_website`,
-    `studio_site_settings` (the public address), `approve_held_site`, `reject_held_site`, `take_down_studio_site`.
+    `studio_site_settings` (the public address), `approve_held_site`, `reject_held_site`, `take_down_studio_site`,
+    `feature_on_home`.
   - Outside people or money: `hand_over_test_event`, `approve_event_claim`, `approve_upgrade_request`,
     `decline_upgrade_request`, `send_invoice`, `send_receipt`, `mark_event_paid`, `record_payment`,
     `save_event_overrides`, `save_platform_pricing`, `save_ai_limits`, `set_ai_limit_override`,

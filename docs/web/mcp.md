@@ -89,7 +89,8 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `show_event_usage` (`event_metrics` + `usage_answer`), `show_event_billing` (`event_billing`) and
   `show_billing_queue` (`billing_queue`: pending upgrade / remove-the-limit requests and the latest payments; platform
   admins). No Stripe reads or writes over MCP (Stripe reads wait for the LLC's live account).
-  `list_prospects` (staff: each prospect's pk, status, fit, test event, contacts with their do-not-contact flag and no
+  `list_prospects` (staff: each prospect's pk, status, fit, test event (`test_event_id`, `home_page`: featured on
+  the attnd.app home page, whether it can show and why not), contacts with their do-not-contact flag and no
   details for those, `can_pitch`, organization, next follow-up, test event views, handover; filters `q`, `status`,
   `organizer`, `due`; `prospects/summary.py`); `delete_location` / `delete_schedule_item` run at once (Undo brings
   them back).
@@ -131,7 +132,8 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
 - **Prospects** (staff): the pipeline tools are `mcp=True` (status, notes, do-not-contact, test events, claim
   decisions, prospects and contacts by hand; `create_test_event(s)` take other sources (`source_url`, `source_text`,
   `from_prospect_fields`, `replace`), `align_test_event_dates`; test events run at once; handovers, claim approvals,
-  contact removal and prospect deletes always ask). Discovery runs and settings aren't offered yet; there is no send
+  contact removal, prospect deletes and `feature_on_home` (`event_ids`, `featured`: prospect test events on the
+  attnd.app home page whatever their date; one approval per batch; refuses non-test events per event) always ask). Discovery runs and settings aren't offered yet; there is no send
   tool.
 - Tests: `mcp_server/tests.py` (the OAuth dance, rotation and reuse, the grant's end, metadata, the tool list,
   confirm page, MCP App, Connected apps, the protocol over ASGI with the SDK, approval in the chat for both protocol

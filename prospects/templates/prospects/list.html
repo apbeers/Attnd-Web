@@ -43,6 +43,8 @@
     <select name="status" aria-label="New status"><option value="">Set status…</option>{% for value, label in statuses %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
     <button class="button button--outline button--small" name="action" value="status">Apply status</button>
     <button class="button button--ghost button--small" name="action" value="dismiss">{% icon "close" %} Dismiss</button>
+    <button class="button button--outline button--small" formaction="{% url 'prospects:feature_on_home' %}" name="featured" value="yes" data-confirm="Show the selected prospects' test events on the attnd.app home page (public, with Claim it), whatever their start date?">{% icon "globe" %} Show on home page</button>
+    <button class="button button--ghost button--small" formaction="{% url 'prospects:feature_on_home' %}" name="featured" value="no" data-confirm="Stop featuring the selected prospects' test events on the attnd.app home page?">Take off home page</button>
   </div>
   <div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
     <thead><tr><th><input type="checkbox" data-select-all aria-label="Select all"></th><th>Fit</th><th>Event</th><th>Dates</th><th>City</th><th>Top contact</th><th>Status</th><th>Test event</th></tr></thead>
@@ -54,7 +56,7 @@
       <td>{{ p.city|default:"–" }}</td>
       <td class="small">{% with c=p.top_contact %}{% if c %}{{ c.name|default:c.organization }}{% if c.email %}<br><span class="muted">{{ c.email }}</span>{% endif %}{% else %}<span class="muted">none</span>{% endif %}{% endwith %}{% if p.contact_count > 1 %} <span class="muted">+{{ p.contact_count|add:"-1" }}</span>{% endif %}</td>
       <td><span class="badge badge--neutral">{{ p.get_status_display }}</span></td>
-      <td>{% if p.event %}<a href="{% url 'console:event' p.event.pk %}" class="mono">{{ p.event.event_code }}</a>{% elif p.ingest_job and not p.ingest_job.is_finished %}<span class="muted small">Importing…</span>{% elif p.ingest_job.status == 'failed' %}<span class="badge badge--danger">Import failed</span>{% else %}–{% endif %}</td>
+      <td>{% if p.event %}<a href="{% url 'console:event' p.event.pk %}" class="mono">{{ p.event.event_code }}</a>{% if p.event.home_featured %} <span class="badge badge--success" title="Featured on the attnd.app home page">Home page</span>{% endif %}{% elif p.ingest_job and not p.ingest_job.is_finished %}<span class="muted small">Importing…</span>{% elif p.ingest_job.status == 'failed' %}<span class="badge badge--danger">Import failed</span>{% else %}–{% endif %}</td>
     </tr>{% empty %}<tr><td colspan="8" class="muted">No prospects yet. Press Run now (or turn on the schedule in Settings).</td></tr>{% endfor %}</tbody>
   </table></div></div>
   {% include 'console/_pager.html' with label='Prospect pages' %}

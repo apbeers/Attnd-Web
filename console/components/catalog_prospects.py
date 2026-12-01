@@ -53,11 +53,16 @@ def prospect_row(user, prospect_id=None, prospect=None):
     if p is None:
         raise Http404
     actions = [] if p.event_id else [{'name': 'create_test_event', 'style': 'outline'}]
+    home = {}
+    if p.event_id and p.event.home_featured:  # the attnd.app home page gallery (feature_on_home)
+        from home import onboarding
+        status = onboarding.gallery_status(p.event)
+        home = {'home_featured': True, 'home_showing': status['qualifies'], 'home_why_not': '; '.join(status['why_not'])}
     return {'id': p.pk, 'name': p.name, 'organizer': p.organizer, 'dates': _dates(p), 'city': p.city,
             'venue': p.venue, 'fit': p.fit_score, 'status': p.get_status_display(), 'status_key': p.status,
             'contacts': p.n_contacts if hasattr(p, 'n_contacts') else p.contacts.count(), 'event_name': p.event.name if p.event_id else '',
             'organization': p.organization, 'follow_up': fmt_day(p.next_follow_up), 'follow_up_note': p.follow_up_note,
-            'views': p.view_count,
+            'views': p.view_count, **home,
             'url': reverse('prospects:detail', args=[p.pk]), 'actions': actions}
 
 
@@ -66,7 +71,8 @@ def prospect_row(user, prospect_id=None, prospect=None):
            ids=('prospect_id',), audience='staff', permission='prospects.view_prospect', kwarg_map=PK,
            actions=(('save_prospect', 'Save'), ('create_test_event', 'Create test event'),
                     ('toggle_prospect_contact_dnc', 'Do not contact'), ('remove_prospect_contact', 'Remove'),
-                    ('set_prospect_follow_up', 'Save follow-up'), ('hand_over_test_event', 'Hand over')),
+                    ('set_prospect_follow_up', 'Save follow-up'), ('hand_over_test_event', 'Hand over'),
+                    ('feature_on_home', 'Show on the home page')),
            page=lambda ids: reverse('prospects:detail', args=[ids['prospect_id']]))
 def prospect_detail(user, prospect_id=None, prospect=None):
     from console.components import get, resolve_actions
@@ -103,6 +109,17 @@ def prospect_detail(user, prospect_id=None, prospect=None):
                         'fields': {'email': handover_to['email']},
                         'confirm_text': f'Hand this event to {handover_to["email"]} as its owner? It stops being a '
                                         'test copy; the free phone limit stays. Attnd emails nobody.'})
+    home = None
+    if p.event_id and (p.event.testing_only or p.event.home_featured):
+        from home import onboarding
+        home = onboarding.gallery_status(p.event)
+        on = not p.event.home_featured
+        actions.append({'name': 'feature_on_home', 'style': 'outline', 'icon': 'globe' if on else 'close',
+                        'label': 'Show on the home page' if on else 'Take off the home page',
+                        'fields': {'event_ids': p.event_id, 'featured': 'yes' if on else 'no'},
+                        'confirm_text': ('Show this test event on the attnd.app home page (public, with Claim it), '
+                                         'whatever its start date?' if on else
+                                         'Stop featuring this test event on the attnd.app home page?')})
     with timezone.override(timezone.get_current_timezone()):
         activity = [{'when': fmt(a.created_at, 'M j, g:i A'), 'text': a.text, 'who': a.user.email if a.user_id else 'Attnd'}
                     for a in p.activity.select_related('user')[:12]]
@@ -131,7 +148,7 @@ def prospect_detail(user, prospect_id=None, prospect=None):
                   'last': fmt(p.last_viewed_at, 'M j, g:i A') if p.last_viewed_at else ''},
         'handover': {'email': p.handover_email, 'when': fmt(p.handed_over_at, 'M j, g:i A'),
                      'accepted': bool(p.handover_accepted_at)} if p.handed_over_at else None,
-        'actions': actions,
+        'home': home, 'actions': actions,
     }
 
 

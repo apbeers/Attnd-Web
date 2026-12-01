@@ -43,7 +43,11 @@ recap within 48 hours after.
 ## Channels
 
 1. Personal outbound from Prospects: about 10–20 researched pitches a week, each with its own working test event.
-2. The home page gallery's **"Is this your event? Claim it"** (inbound); pitches can point at the event's card.
+2. The home page gallery's **"Is this your event? Claim it"** (inbound); pitches can point at the event's card. Test
+   events starting within 120 days show by themselves (the 8 nearest); `feature_on_home` (`event_ids` from
+   `list_prospects` `test_event_id`, `featured` true / false; the owner approves the batch) shows chosen ones whatever
+   their date. Its result says which actually show and why not (dates unknown, no map pin, over, claimed): fix those
+   with `align_test_event_dates`, `geocode_event_address` or `edit_event`. `list_prospects` `home_page` shows the state.
 3. Attendees: every App Clip user at a festival is a potential organizer, vendor or volunteer elsewhere.
 4. Partners (above).
 5. Showing up: walk DFW events with the test event on the phone; talk to the organizer at the info booth.

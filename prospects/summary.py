@@ -1,5 +1,6 @@
 """Prospects as plain data for tools (MCP `list_prospects`, owner Nov 26, 2026): each prospect's id (the pk the
-prospect tools take), name, status, fit, test event and contacts with their do-not-contact flag. Contact details of a
+prospect tools take), name, status, fit, test event (and whether it is featured on / can show on the attnd.app home
+page) and contacts with their do-not-contact flag. Contact details of a
 do-not-contact entry are never included (as on the prospect page and in the CSV)."""
 
 from django.db.models import Q
@@ -11,6 +12,11 @@ STATUSES = {value for value, _ in Prospect.STATUS_CHOICES}
 
 def _iso(dt):
     return dt.isoformat(timespec='minutes') if dt else None
+
+
+def _home(event, onboarding, claimed):
+    status = onboarding.gallery_status(event, claimed=claimed)
+    return {'featured': status['featured'], 'qualifies': status['qualifies'], 'why_not': status['why_not']}
 
 
 def rows(user, q='', status='', limit=50, organizer='', due=False):
@@ -31,7 +37,12 @@ def rows(user, q='', status='', limit=50, organizer='', due=False):
                        Q(contacts__name__icontains=q) | Q(contacts__organization__icontains=q)).distinct()
     total = qs.count()
     out = []
-    for p in qs[:max(1, min(limit, 200))]:
+    page = list(qs[:max(1, min(limit, 200))])
+    from home import onboarding
+    from prospects.models import ClaimRequest
+    claimed = set(ClaimRequest.objects.filter(event_id__in=[p.event_id for p in page if p.event_id],
+                                              status=ClaimRequest.APPROVED).values_list('event_id', flat=True))
+    for p in page:
         contacts = []
         for c in p.contacts.all():
             row = {'id': c.pk, 'name': c.name or c.organization or 'Contact', 'role': c.role,
@@ -44,6 +55,9 @@ def rows(user, q='', status='', limit=50, organizer='', due=False):
         out.append({'pitches': pitches, 'pk': p.pk, 'name': p.name, 'organizer': p.organizer,
                     'organization': p.organization, 'city': p.city, 'status': p.status,
                     'fit': p.fit_score, 'test_event': p.event.event_code if p.event_id else None,
+                    'test_event_id': p.event_id,
+                    # The attnd.app home page gallery (feature_on_home): featured, and whether it can show now.
+                    'home_page': _home(p.event, onboarding, p.event_id in claimed) if p.event_id else None,
                     'start_date': p.start_date.isoformat() if p.start_date else None,
                     'end_date': p.end_date.isoformat() if p.end_date else None,
                     # The latest test event import (restart_import / stop_import / task_status take its task_id).

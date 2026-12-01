@@ -3,6 +3,7 @@
     <a class="title-link grow row-link__target" href="{{ d.url }}"><strong>{{ d.name }}</strong></a>
     <span class="badge badge--{% if d.fit >= 70 %}success{% elif d.fit >= 40 %}info{% else %}neutral{% endif %}" title="Fit">{{ d.fit }}</span>
     <span class="badge badge--neutral">{{ d.status }}</span>
+    {% if d.home_featured %}<span class="badge badge--{% if d.home_showing %}success{% else %}warning{% endif %}" title="{% if d.home_showing %}Featured on the attnd.app home page{% else %}Featured, not showing: {{ d.home_why_not }}{% endif %}">Home page</span>{% endif %}
   </div>
   <div class="small muted">{{ d.dates }}{% if d.city %} · {{ d.city }}{% endif %}{% if d.organizer %} · {{ d.organizer }}{% endif %} · {{ d.contacts }} contact{{ d.contacts|pluralize }}{% if d.event_name %} · test event “{{ d.event_name }}”{% endif %}{% if d.organization %} · {{ d.organization }}{% endif %}</div>
   {% if d.follow_up or d.views %}<div class="small">{% if d.follow_up %}Follow up {{ d.follow_up }}{% if d.follow_up_note %} · {{ d.follow_up_note }}{% endif %}{% endif %}{% if d.follow_up and d.views %} · {% endif %}{% if d.views %}Test event opened {{ d.views }}×{% endif %}</div>{% endif %}
