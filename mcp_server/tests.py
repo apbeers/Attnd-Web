@@ -324,6 +324,34 @@ class ServiceTests(McpTestCase):
         self.assertEqual(organizer.get(reverse('platform:connected_apps'), secure=True).status_code, 404)
 
 
+class AnnotationTests(ServiceTests):
+    def test_reads_are_marked_read_only_and_writes_are_not(self):
+        """Clients allow read-only tools by default (owner, Dec 1, 2026); only the registry's writes may ask."""
+        from agent import registry
+        defs = {t['name']: t for t in service.tools(self.staff)}
+        writes = {a.name: a for a in registry.writes_for(self.staff).values() if a.mcp}
+        self.assertTrue(writes)
+        for name, tool in defs.items():
+            hints = tool['annotations']
+            if name in writes:
+                self.assertFalse(hints['readOnlyHint'], name)
+                self.assertEqual(hints['destructiveHint'], bool(writes[name].confirm), name)
+            else:
+                self.assertTrue(hints['readOnlyHint'], name)
+                self.assertFalse(hints['destructiveHint'], name)
+        for read in ('list_events', 'list_prospects', 'show_event_overview', 'show_component', 'search_logs',
+                     'sales_playbook', 'task_status'):
+            if read in defs:
+                self.assertTrue(defs[read]['annotations']['readOnlyHint'], read)
+
+    def test_the_protocol_carries_the_annotations(self):
+        from mcp import types as t
+        result = t.ListToolsResult.model_validate({'tools': service.tools(self.staff)})
+        wire = result.model_dump(by_alias=True, exclude_none=True)
+        tool = next(x for x in wire['tools'] if x['name'] == 'list_events')
+        self.assertTrue(tool['annotations']['readOnlyHint'])
+
+
 class ProtocolTests(McpTestCase):
     """The ASGI app at /mcp, as Claude talks to it."""
 
