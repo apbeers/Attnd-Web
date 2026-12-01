@@ -17,6 +17,7 @@ only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how th
   always does. Config vars read right after a `PATCH` can be a stale cached copy: read with `?t=<now>` and
   `Cache-Control: no-cache` and check the release list before retrying. Something on the owner's own machine or
   accounts: give a command to paste, not click-by-click steps.
+- **No Attnd MCP tools from Claude Code** (they spend the owner's AI credits): read production / dev logs and data through Heroku instead (log sessions on the Platform API, or a one-off `python manage.py logs …` dyno).
 - **`SETUP.md`** is the living setup checklist: record a step the owner reports done there. **At the start of each
   working session, remind the owner of the unchecked "Open owner tasks" in `SETUP.md`.**
 - **`ROADMAP.md`** lists agreed future work: add parked ideas, remove built ones.
