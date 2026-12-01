@@ -78,9 +78,12 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `io.modelcontextprotocol/ui`.
 - **Annotations** (`service.annotate`): every read tool says `readOnlyHint: true` (and not destructive, idempotent, closed world), so clients allow reads by default (Claude: "Always allow") and ask only about writes. Writes are the registry's `mcp=True` actions: `readOnlyHint: false`, `destructiveHint` = always-ask (`confirm=True`). Tests: `mcp_server.tests.AnnotationTests`.
 - **Tools**: editing (`edit_event`: name, description, start / end, time zone, address with the map pin looked up
-  for a new address unless coordinates are given, flyer, colours, assistant details; History / Undo, no confirmation;
+  for a new address unless different coordinates are given (the old pin sent back counts as none),
+  `geocode_event_address` (`event_id`: the current address looked up again, the pin moved, the place found or "not
+  found" reported; History / Undo, no confirmation), flyer, colours, assistant details; History / Undo, no confirmation;
   `add_location`, `edit_location`, `add_schedule_item`, `edit_schedule_item`
-  with performers / prices / links in the item's details, hide / show, `fill_in_details`, `find_music_links`), and
+  with performers / prices / links in the item's details, hide / show, `fill_in_details` (optional `source_url`, `source_text`; a test event
+  falls back to its prospect's details), `find_music_links`), and
   `send_notification`, `edit_scheduled_notification`, `publish_changes`, `publish_event`, which always ask (approval
   prompt or the confirmation link; that is the notification draft). Named card tools (`NAMED` in `service.py`):
   `show_event_usage` (`event_metrics` + `usage_answer`), `show_event_billing` (`event_billing`) and

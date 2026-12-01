@@ -34,6 +34,7 @@ def nearby_events(latitude, longitude, now=None):
         public=True,
         testing_only=False,  # staff test copies of prospects' events are never listed
         showcase=False,  # nor the home page's showcase events
+        dates_unknown=False,  # nor an import that found no date (its start is a placeholder)
         status=Event.STATUS_PUBLISHED,
         latitude__isnull=False,
         longitude__isnull=False,

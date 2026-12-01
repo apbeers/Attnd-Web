@@ -26,6 +26,7 @@ urlpatterns = [
 
     path('events/<int:event_id>/', v.event_overview, name='event'),
     path('events/<int:event_id>/edit/', v.event_edit, name='event_edit'),
+    path('events/<int:event_id>/geocode/', v.event_geocode, name='event_geocode'),
     path('events/<int:event_id>/import/', v.event_import, name='event_import'),
     path('walkthrough/skip/', v.walkthrough_skip, name='walkthrough_skip'),
     path('events/<int:event_id>/duplicate/', v.event_duplicate, name='event_duplicate'),

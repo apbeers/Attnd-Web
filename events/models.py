@@ -153,6 +153,10 @@ class Event(CoordinatesMixin, models.Model):
     # Staff test copies of prospects' events (prospects/): published (joinable by code / QR) but never listed in
     # nearby search, never website-watched, never brought into Studio automatically. Not part of the API.
     testing_only = models.BooleanField(default=False, help_text='Staff test copy: never listed or watched')
+    # An AI import found no date in its sources (Dec 1, 2026): start_time is only a placeholder (the import's day), so
+    # the event stays off every "upcoming" surface (nearby search, the home page's "Happening near you") until someone
+    # sets its dates (edit_event / the details form, align_test_event_dates clear it). Not part of the API.
+    dates_unknown = models.BooleanField(default=False, help_text='Imported without a date: start is a placeholder')
     # Showcase events (manage.py load_showcase_events, dev only for now): the home page's "See it live" gallery. Kept
     # happening now like DEMO; exempt from the free limit (API-025), never in nearby search, no usage counts.
     showcase = models.BooleanField(default=False, help_text='Home page showcase event (gallery, kept happening now)')

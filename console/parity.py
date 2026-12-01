@@ -23,6 +23,8 @@ TOOL_ONLY = {
     'retry_background_task': "The live task card's Retry for a failed import (agent.js, from the task feed).",
     'restart_import': 'Asked for in Ask Attnd or over MCP for a stuck or failed import ("restart the import of '
                       'X"); the task card\'s Retry covers failed ones, stuck ones recover by themselves.',
+    'geocode_event_address': 'Asked for in Ask Attnd or over MCP when a pin is wrong ("move the pin to the '
+                             'address"); on the page, saving a new address in the details form moves the pin.',
     'stop_import': 'Asked for in Ask Attnd or over MCP for a stuck import; stuck ones also fail by themselves.',
     'set_chat_default': "The top bar's chat switch on every page (base.html), not a card.",
     'undo_last_change': 'The Undo in every toast and next to every chat step (base.html, agent.js), not a card.',

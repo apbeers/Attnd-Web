@@ -8,7 +8,13 @@ Sources (Nov 30, 2026): the prospect's website by default, or another URL (`sour
 notes, website). When the website can't be read (a site that refuses the crawler), the import falls back to the
 prospect's fields by itself (`facts`, kept on the job as `result.fallback_text`). The prospect's start / end date are
 the next edition: the AI is told so, and the new event and its schedule are moved to them afterwards
-(`align_dates`), so a website still showing last year never leaves the test event in the past."""
+(`align_dates`), so a website still showing last year never leaves the test event in the past.
+
+Dates (Dec 1, 2026): every path that imports a prospect (create_test_event(s), replace, restart_import, the console's
+Retry, the website fallback) ends in `align_job_dates` and builds its instructions from the prospect's current dates.
+Without prospect dates nothing is invented: a source with no date leaves the event `dates_unknown` (off nearby search
+and the home page), and a source showing a past edition is kept as it is, with a note saying so ("source dates are
+from 2023: set the prospect's next date and run align_test_event_dates")."""
 
 from datetime import datetime, timedelta
 
@@ -135,8 +141,11 @@ def create_test_event(prospect, user, timezone_name='America/Chicago', *, source
 def restart(job, user, *, source_url='', source_text='', from_prospect_fields=False):
     """restart_import for a prospect's import: the same prospect, new sources when given (else the job's own)."""
     prospect = Prospect.objects.filter(ingest_job=job).first()
-    if prospect is None or not (source_url or source_text or from_prospect_fields):
+    if prospect is None:
         return jobs.restart(job, user)
+    if not (source_url or source_text or from_prospect_fields):
+        # The same sources, but the prospect's current dates (they may have been set since the first try).
+        return jobs.restart(job, user, instructions=instructions(prospect))
     urls, text, result = inputs(prospect, source_url, source_text, from_prospect_fields)
     if 'replaces_event_id' in (job.result or {}):
         result['replaces_event_id'] = job.result['replaces_event_id']
@@ -156,21 +165,29 @@ def _shift(value, tz, days):
     return local.replace(tzinfo=tz)
 
 
-def align_dates(event, start_date):
+def align_dates(event, start_date, end_date=None):
     """Move the event and its schedule items so the event starts on `start_date` (the event's time zone, times of
-    day kept). Row by row, so a console request's History and Undo record it. Returns the days moved (0 = none)."""
+    day kept). Row by row, so a console request's History and Undo record it. An event imported without any date
+    (`dates_unknown`) gets the prospect's dates as they are (start at 00:00, end at 23:59 of `end_date`, or of the
+    start day) and is no longer date-unknown. Returns the days moved (0 = none; check `dates_unknown` before)."""
     from events.content import batch_changes
     from scrape.diff import tz_or_utc
     if not start_date or not event.start_time:
         return 0
     tz = tz_or_utc(event.timezone)
     days = (start_date - event.start_time.astimezone(tz).date()).days
-    if not days:
+    if not days and not event.dates_unknown:
         return 0
     with transaction.atomic(), batch_changes(event):
         event.start_time = _shift(event.start_time, tz, days)
         event.end_time = _shift(event.end_time, tz, days)
-        event.save(update_fields=['start_time', 'end_time'])
+        fields = ['start_time', 'end_time']
+        if event.dates_unknown:
+            last = end_date if end_date and end_date >= start_date else start_date
+            event.end_time = datetime(last.year, last.month, last.day, 23, 59, tzinfo=tz)
+            event.dates_unknown = False
+            fields.append('dates_unknown')
+        event.save(update_fields=fields)
         for item in event.scheduleditem_set.all():
             item.start_time = _shift(item.start_time, tz, days)
             item.end_time = _shift(item.end_time, tz, days)
@@ -179,18 +196,39 @@ def align_dates(event, start_date):
 
 
 def moved_text(days, start_date):
+    if not days:
+        return f'Set the event\'s dates to the next edition\'s ({_day(start_date)}, from the prospect).'
     when = 'later' if days > 0 else 'earlier'
     return (f'Moved the event and its schedule {abs(days)} day{"s" if abs(days) != 1 else ""} {when} to the next '
             f'edition\'s dates ({_day(start_date)}, from the prospect).')
 
 
+def dates_warning(event, now=None):
+    """Without the prospect's dates: what the import's dates are worth ('' when they look current)."""
+    from django.utils import timezone
+    from scrape.diff import tz_or_utc
+    if event.dates_unknown:
+        return ("The sources give no date: the event's dates are unknown, so it stays off the home page. Set the "
+                "prospect's next date (edit_prospect start_date / end_date) and run align_test_event_dates.")
+    now = now or timezone.now()
+    if (event.end_time or event.start_time) < now:
+        year = event.start_time.astimezone(tz_or_utc(event.timezone)).year
+        return (f'The source dates are from {year} (a past edition): set the prospect\'s next date (edit_prospect '
+                'start_date / end_date) and run align_test_event_dates.')
+    return ''
+
+
 def align_job_dates(job, event):
-    """After a prospect's import: the prospect's start date wins over the edition the website showed."""
+    """After a prospect's import: the prospect's start date wins over the edition the website showed. Without one,
+    nothing is moved or invented; a past or unknown date is said instead. Returns the note ('' = nothing to say)."""
     prospect = Prospect.objects.filter(ingest_job=job).first()
-    if prospect is None or not prospect.start_date:
+    if prospect is None:
         return ''
-    days = align_dates(event, prospect.start_date)
-    return moved_text(days, prospect.start_date) if days else ''
+    if not prospect.start_date:
+        return dates_warning(event)
+    unknown = event.dates_unknown
+    days = align_dates(event, prospect.start_date, prospect.end_date)
+    return moved_text(0 if unknown else days, prospect.start_date) if days or unknown else ''
 
 
 def align_test_event(prospect, user):
@@ -202,14 +240,16 @@ def align_test_event(prospect, user):
         raise CannotCreate(f'{prospect.name}\'s event was handed over: change its dates with edit_event.')
     if not prospect.start_date:
         raise CannotCreate(f'{prospect.name} has no start date: set it with edit_prospect first.')
-    days = align_dates(event, prospect.start_date)
-    if not days:
+    unknown = event.dates_unknown
+    days = align_dates(event, prospect.start_date, prospect.end_date)
+    if not days and not unknown:
         return f'{event.name} already starts on {_day(prospect.start_date)}.'
     from events import drafts
     if drafts.enabled(event) and drafts.published(event) is not None:
         drafts.publish(event, user)  # a testing-only copy: Attnd's own fix goes straight to the phones
-    ProspectActivity.objects.create(prospect=prospect, user=user, text=moved_text(days, prospect.start_date))
-    return moved_text(days, prospect.start_date)
+    text = moved_text(0 if unknown else days, prospect.start_date)
+    ProspectActivity.objects.create(prospect=prospect, user=user, text=text)
+    return text
 
 
 # --- When the import is done ------------------------------------------------------------------------------------
@@ -244,6 +284,8 @@ def job_finished(job):
         prospect.save(update_fields=['event', 'status', 'updated_at'])
         via = ' from the prospect\'s details (the website couldn\'t be read)' \
             if (job.result or {}).get('source') == 'prospect_details' else ''
+        note = (job.result or {}).get('dates_note') or ''
         ProspectActivity.objects.create(prospect=prospect, user=job.created_by,
                                         text=f'Test event created{via}: {job.event.name} ({job.event.event_code})'
-                                             + (', replacing the previous one' if replaces else ''))
+                                             + (', replacing the previous one' if replaces else '')
+                                             + (f'. {note}' if note else ''))

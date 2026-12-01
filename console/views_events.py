@@ -310,6 +310,8 @@ def task_json(job):
                    else reverse('console:event', args=[job.event_id]))
         else:
             summary = f"{result.get('location_count', 0)} locations, {result.get('item_count', 0)} schedule items"
+            if result.get('dates_note'):  # a prospect's import: dates moved, past or unknown (prospects.testing)
+                summary += f". {result['dates_note']}"
             url = reverse('console:event', args=[job.event_id]) if job.event_id else None
     return {
         'id': str(job.pk), 'kind': job.kind, 'title': title, 'status': job.status,
@@ -367,7 +369,11 @@ def task_retry(request, job_id):
         raise Http404
     if not _retryable(job):
         return JsonResponse({'error': 'Attach the file again to try once more.'}, status=400)
-    again = jobs.restart(job, request.user)  # (a prospect's import follows the new job)
+    if job.trigger == IngestJob.TRIGGER_PROSPECT and job.kind == IngestJob.KIND_CREATE:
+        from prospects import testing  # the prospect follows the new job, with its current dates
+        again = testing.restart(job, request.user)
+    else:
+        again = jobs.restart(job, request.user)
     return JsonResponse({'task': task_json(again)}, status=202)
 
 
@@ -519,25 +525,71 @@ def _studio_import_run(event, user):
 
 def _geocode_event(event, form):
     """A new address without new coordinates (or an address without any): look the map pin up (attnd/google.py).
-    Not found: the old pin of another address is cleared rather than kept wrong. Returns a note or ''."""
+    Coordinates count as given only when they differ from the stored ones (EventForm's CoordinateField: the prefilled
+    6-decimal copy the page shows, or the same pin sent back, is not a change). Not found: the old pin of another
+    address is cleared rather than kept wrong. Returns a note or ''."""
     changed = set(form.changed_data)
     moved = 'address' in changed and not changed & {'latitude', 'longitude'}
     missing = event.address and event.latitude is None and event.longitude is None
     if not (moved or missing) or not event.address:
         return ''
-    from attnd import google
-    found = google.geocode(event.address)
-    if found and not (abs(found['lat']) < 1e-6 and abs(found['lng']) < 1e-6):
-        event.latitude, event.longitude = round(found['lat'], 7), round(found['lng'], 7)
-        return ' The map pin moved to the new address.'
+    found = _geocode(event.address)
+    if found:
+        event.latitude, event.longitude = found['lat'], found['lng']
+        return f' The map pin moved to {found["address"] or "the new address"}.'
     if moved and event.latitude is not None:
         event.latitude = event.longitude = None
         return ' The address wasn’t found on the map: its pin is cleared (set latitude / longitude by hand).'
     return ''
 
 
+def _geocode(address):
+    """attnd/google.py's geocode with (0, 0) as not found and the coordinates at 7 decimal places."""
+    from attnd import google
+    found = google.geocode(address)
+    if not found or (abs(found['lat']) < 1e-6 and abs(found['lng']) < 1e-6):
+        return None
+    return {**found, 'lat': round(found['lat'], 7), 'lng': round(found['lng'], 7)}
+
+
+@agent_action('geocode_event_address', "Look the event's current address up on the map again (Google geocoding) and "
+              'move its map pin there, e.g. when a changed address kept the old pin. Reports the place found, or '
+              'that it wasn\'t found (the pin is then left as it is). History / Undo record it.', json=True,
+              title='Moved the map pin to the address', mcp=True)
+@event_view
+@require_POST
+def event_geocode(request, event):
+    from attnd import google
+    if not event.address.strip():
+        return JsonResponse({'error': 'This event has no address: set one with edit_event first.'}, status=400)
+    if not google.key_configured():
+        return JsonResponse({'error': 'Map lookups aren’t set up on this server (no Google key).'}, status=400)
+    found = _geocode(event.address)
+    if found is None:
+        pin = (f'its pin stays at {float(event.latitude):.6f}, {float(event.longitude):.6f}'
+               if event.latitude is not None and event.longitude is not None else 'it has no pin')
+        return JsonResponse({'error': f'“{event.address}” wasn’t found on the map: {pin}. Try a fuller address '
+                                      '(street, city, state) with edit_event, or set latitude / longitude.'},
+                            status=400)
+    before = (event.latitude, event.longitude)
+    event.latitude, event.longitude = found['lat'], found['lng']
+    mark_locked(event, ['latitude', 'longitude'])
+    event.save()
+    moved = before[0] is None or abs(float(before[0]) - found['lat']) > 1e-6 \
+        or abs(float(before[1]) - found['lng']) > 1e-6
+    text = (f'The map pin {"moved" if moved else "stays"} at {found["address"] or event.address} '
+            f'({found["lat"]:.6f}, {found["lng"]:.6f}).')
+    if _wants_json(request):
+        return JsonResponse({'saved': True, 'message': text, 'moved': moved,
+                             'found': {'address': found['address'], 'latitude': found['lat'],
+                                       'longitude': found['lng']}})
+    messages.success(request, text)
+    return redirect('console:event_edit', event_id=event.pk)
+
+
 @agent_action('edit_event', "Edit an event's details: name, description, start / end (local time in its time zone), "
-              'time zone, address (the map pin follows a new address unless latitude / longitude are given), '
+              'time zone, address (the map pin follows a new address unless different latitude / longitude are '
+              'given; geocode_event_address looks the current one up again), '
               'flyer, accent colour, logo, assistant details. Only pass what should change. History / Undo record '
               'it; a published event\'s attendees see it after publish_changes.', form=EventForm, prefill=True,
               title='Edited event details', mcp=True)
@@ -564,6 +616,8 @@ def event_edit(request, event):
         mark_locked(event, form.changed_data)
         event = form.save(commit=False)
         note = _geocode_event(event, form)
+        if event.dates_unknown and {'start_time', 'end_time'} & set(form.changed_data):
+            event.dates_unknown = False  # someone set the dates an import couldn't find
         event.save()
         form.save_m2m()
         messages.success(request, 'Event details saved.' + note)
@@ -1576,19 +1630,36 @@ def event_theme_generate(request, event):
 
 @agent_action('fill_in_details', "Read the event's websites again and add \"Details for the assistant\" (performers, "
               'bios, prices, menus, hours, links) to every schedule item and place that has none; never touches what '
-              'a person wrote. Runs in the background (a task card).', json=True, title='Started filling in details', mcp=True)
+              'a person wrote. Runs in the background (a task card). When the website refuses the reader: source_url '
+              '(another page to read instead) and / or source_text (pasted text about the event); a test event '
+              "whose pages give nothing falls back to its prospect's details by itself.", json=True,
+              params={'source_url': P('string', 'another page to read instead of the event\'s websites',
+                                      nullable=True),
+                      'source_text': P('string', 'pasted text about the event (lineup, menus, bios, hours)',
+                                       nullable=True)},
+              title='Started filling in details', mcp=True)
 @event_view
 @require_POST
 @ai_credit_required
 def event_fill_details(request, event):
-    if not event.source_urls:
-        msg = 'This event has no website to read details from. Add its website first.'
+    from scrape import detail_fill
+    source_url = (request.POST.get('source_url') or '').strip()
+    text = (request.POST.get('source_text') or '').strip()[:detail_fill.MAX_SOURCE_TEXT]
+    msg = ''
+    if source_url and not source_url.startswith(('http://', 'https://')):
+        msg = 'source_url must start with http:// or https://.'
+    urls = [source_url] if source_url else list(event.source_urls or [])
+    fallback = detail_fill.prospect_facts(event)
+    if not msg and not (urls or text or fallback):
+        msg = 'This event has no website to read details from. Add its website first, or pass source_url / source_text.'
+    if msg:
         if _wants_json(request):
             return JsonResponse({'error': msg}, status=400)
         messages.error(request, msg)
         return redirect('console:event', event_id=event.pk)
     job = IngestJob.objects.create(kind=IngestJob.KIND_DETAILS, trigger=IngestJob.TRIGGER_CONSOLE, event=event,
-                                   created_by=request.user, timezone=event.timezone, urls=list(event.source_urls))
+                                   created_by=request.user, timezone=event.timezone, urls=urls, text=text,
+                                   result={'fallback_text': fallback} if fallback else {})
     jobs.enqueue(job)
     if _wants_json(request):
         return JsonResponse({'task': task_json(job)}, status=202)

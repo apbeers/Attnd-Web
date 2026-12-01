@@ -457,12 +457,14 @@ def _run_create(job):
         Event.objects.filter(pk=event.pk).update(testing_only=True, public=False, paid=False,
                                                  refresh_schedule=Event.REFRESH_OFF)
         event.refresh_from_db()
+    dates_note = ''
     if job.trigger == IngestJob.TRIGGER_PROSPECT:
         # The prospect's dates are the next edition: a website still showing last year's never leaves it in the past.
+        # Without them nothing is invented: a past or unknown date is said (prospects.testing.align_job_dates).
         from prospects.testing import align_job_dates
-        moved = align_job_dates(job, event)
-        if moved:
-            notes.append(moved)
+        dates_note = align_job_dates(job, event)
+        if dates_note:
+            notes.append(dates_note)
     from scrape import watch
     watch.sync_pages(event, discovered=data.get('source_pages', []))
     steps('Picking colours for the event…', done='Picked colours for the event')
@@ -482,6 +484,8 @@ def _run_create(job):
         'item_count': event.scheduleditem_set.count(),
         'notes': ' '.join(filter(None, [data.get('notes', '')] + notes)),
         **({'source': 'prospect_details'} if used_fallback else {}),
+        **({'dates_note': dates_note} if dates_note else {}),
+        **({'dates_unknown': True} if event.dates_unknown else {}),
         **{k: v for k, v in (job.result or {}).items() if k == 'replaces_event_id'},
     }
     job.save()
@@ -533,13 +537,16 @@ def _run_theme(job):
 
 
 def _run_details(job):
-    """"Fill in details" (batch 7 A1): read the event's websites again and give every item and place with an empty,
-    unlocked assistant context one (scrape.detail_fill); nothing a person wrote is touched."""
+    """"Fill in details" (batch 7 A1): read the event's websites again (or the page / pasted text fill_in_details was
+    given) and give every item and place with an empty, unlocked assistant context one (scrape.detail_fill); nothing
+    a person wrote is touched. A prospect's test event whose pages give nothing reads the prospect's details
+    (`result.fallback_text`, like the import's fallback)."""
     from scrape import detail_fill
     from scrape.service import gather_sources
     event = job.event
-    urls = job.urls or event.source_urls
-    if not urls:
+    urls = job.urls if (job.urls or job.text) else event.source_urls
+    fallback = (job.result or {}).get('fallback_text') or ''
+    if not (urls or job.text or fallback):
         raise ValueError('This event has no website to read details from. Add its website first.')
     steps = Steps(job)
     read = []
@@ -547,17 +554,27 @@ def _run_details(job):
     def on_page(url):
         read.append(url)
         steps.update(f'Reading web pages: {len(read)} so far…', done=f'Read {_plural(len(read), "web page")}')
-    steps('Reading the website…', done='Read the website')
-    content = gather_sources(urls, on_page=on_page)
+    content = ''
+    if urls:
+        steps('Reading the website…', done='Read the website')
+        content = gather_sources(urls, on_page=on_page)
+    content = '\n\n'.join(filter(None, [content.strip(), (job.text or '').strip()]))
+    used_fallback = False
+    if not content and fallback:
+        steps('Couldn’t read the website: using the prospect’s details instead…',
+              done='Couldn’t read the website: used the prospect’s details instead')
+        content, used_fallback = fallback, True
     if not content.strip():
-        raise ValueError('Could not read the website. Check that it is up and try again.')
+        raise ValueError('Could not read the website. Check that it is up and try again, or pass source_url / '
+                         'source_text.')
     steps('Adding details for the schedule and places…', done='Added details')
     done = detail_fill.fill_event(event, content, steps)
     steps.finish(detail_fill.done_text(done))
     job.status = IngestJob.DONE
     job.progress = ''
     job.finished_at = timezone.now()
-    job.result = {'event_id': event.pk, 'details_items': done['items'], 'details_places': done['places']}
+    job.result = {'event_id': event.pk, 'details_items': done['items'], 'details_places': done['places'],
+                  **({'source': 'prospect_details'} if used_fallback else {})}
     job.save()
 
 

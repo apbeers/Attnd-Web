@@ -17,7 +17,12 @@ TIMEZONE_CHOICES = [(tz, tz.replace('_', ' ')) for tz in sorted(available_timezo
 
 
 class CoordinateField(forms.DecimalField):
-    """Latitude/longitude compared at 7 decimal places, so re-saving a form never 'changes' them."""
+    """Latitude/longitude that count as changed only when they move by more than about 10 cm (1e-6°). Forms show
+    them at 6 decimal places (StyledFormMixin) while geocoded pins keep 7, so re-submitting the shown value (the
+    browser, or Ask Attnd / MCP prefilling the form) is not a change (Dec 1, 2026: it was, and a new address then kept
+    the old pin because it looked like coordinates had been given)."""
+
+    TOLERANCE = Decimal('0.000001')
 
     def __init__(self, **kwargs):
         kwargs.pop('max_digits', None)
@@ -34,7 +39,17 @@ class CoordinateField(forms.DecimalField):
         except forms.ValidationError:
             return True
         initial = round(Decimal(str(initial)), 7) if initial not in (None, '') else None
-        return initial != data
+        if initial is None or data is None:
+            return initial != data
+        return abs(initial - data) > self.TOLERANCE
+
+
+def keep_unchanged_coordinates(form):
+    """A form that didn't change the coordinates keeps the stored ones at their full precision (not the rounded
+    copy the page showed)."""
+    for f in ('latitude', 'longitude'):
+        if f in form.fields and f not in form.changed_data:
+            setattr(form.instance, f, form.initial.get(f))
 
 
 class StyledFormMixin:
@@ -142,6 +157,7 @@ class EventForm(AssistantContextMixin, StyledFormMixin, forms.ModelForm):
 
     def save(self, commit=True):
         self._save_context()
+        keep_unchanged_coordinates(self)
         return super().save(commit)
 
 
