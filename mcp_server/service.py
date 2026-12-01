@@ -101,6 +101,11 @@ def tools(user):
     return annotate(user, out + business.definitions(user))
 
 
+# Writes that end in the same state however often they run with the same arguments (set a value, not add one).
+IDEMPOTENT_PREFIXES = ('edit_', 'save_', 'set_', 'align_', 'geocode_', 'mark_', 'dismiss_', 'publish_', 'unpublish_')
+IDEMPOTENT_TOOLS = {'feature_on_home', 'archive_event', 'list_event_nearby'}
+
+
 def annotate(user, defs):
     """MCP tool annotations, so clients can allow reads by default (Claude: "Always allow" for read-only tools) and
     still ask about writes. Every tool is a read except the registry's writes offered over MCP (agent/registry.py,
@@ -113,7 +118,8 @@ def annotate(user, defs):
         if action is None:
             hints = {'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False}
         else:
-            hints = {'readOnlyHint': False, 'destructiveHint': bool(action.confirm), 'idempotentHint': False,
+            hints = {'readOnlyHint': False, 'destructiveHint': bool(action.confirm),
+                     'idempotentHint': d['name'].startswith(IDEMPOTENT_PREFIXES) or d['name'] in IDEMPOTENT_TOOLS,
                      'openWorldHint': False}
         d['annotations'] = {**d.get('annotations', {}), **hints}
     return defs

@@ -76,7 +76,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   PNGs, every address is absolute (`SITE_URL`), and the event map is a static SVG of OpenStreetMap tiles with the
   pins; the resource's `_meta.ui.csp.resourceDomains` lists the image hosts. The server advertises
   `io.modelcontextprotocol/ui`.
-- **Annotations** (`service.annotate`): every read tool says `readOnlyHint: true` (and not destructive, idempotent, closed world), so clients allow reads by default (Claude: "Always allow") and ask only about writes. Writes are the registry's `mcp=True` actions: `readOnlyHint: false`, `destructiveHint` = always-ask (`confirm=True`). Tests: `mcp_server.tests.AnnotationTests`.
+- **Annotations** (`service.annotate`): every read tool says `readOnlyHint: true` (and not destructive, idempotent, closed world), so clients allow reads by default (Claude: "Always allow") and ask only about writes. Writes are the registry's `mcp=True` actions: `readOnlyHint: false`, `destructiveHint` = always-ask (`confirm=True`), `idempotentHint` for set-a-value writes (`edit_`, `save_`, `set_`, … `IDEMPOTENT_PREFIXES`; never creates or sends). Claude reads the hints when the connector is added or reconnected. Tests: `mcp_server.tests.AnnotationTests`.
 - **Tools**: editing (`edit_event`: name, description, start / end, time zone, address with the map pin looked up
   for a new address unless different coordinates are given (the old pin sent back counts as none),
   `geocode_event_address` (`event_id`: the current address looked up again, the pin moved, the place found or "not

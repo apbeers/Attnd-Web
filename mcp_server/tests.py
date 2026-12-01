@@ -336,6 +336,10 @@ class AnnotationTests(ServiceTests):
             if name in writes:
                 self.assertFalse(hints['readOnlyHint'], name)
                 self.assertEqual(hints['destructiveHint'], bool(writes[name].confirm), name)
+                if name.startswith('edit_'):
+                    self.assertTrue(hints['idempotentHint'], name)
+                if name.startswith(('create_', 'send_', 'add_')):
+                    self.assertFalse(hints['idempotentHint'], name)
             else:
                 self.assertTrue(hints['readOnlyHint'], name)
                 self.assertFalse(hints['destructiveHint'], name)
