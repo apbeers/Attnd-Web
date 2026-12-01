@@ -212,10 +212,26 @@ TOOLS = [
      'over → paid, counts and conversion for the last 30 days, 90 days and all time (prospects found in the window), '
      'and the pipeline statuses. As a card: show_component prospect_funnel.', _obj(),
      lambda u, a: __import__('prospects.funnel', fromlist=['x']).stats(u)),
+    ('preview_home_page', 'prospects.view_prospect', 'The attnd.app home page gallery ("See it live") as a visitor '
+     'sees it: the "Happening near" cards in page order (name, dates, city, miles, featured) and the showcase cards. '
+     'Give latitude/longitude for a visitor there (Fort Worth: 32.75, -97.33; the page rounds to 0.1°, and only '
+     'events within 150 miles show); leave them out for a visitor whose location is unknown (no distance filter).',
+     _obj({'latitude': {'type': 'number'}, 'longitude': {'type': 'number'}}), lambda u, a: _home_preview(a)),
     ('task_status', 'signed_in', 'A background task (AI import, colours, details, Studio site build) by the id an '
      'action returned (Studio builds: "studio-<n>"): status, steps and the result link.',
      _obj({'task_id': STR}, ['task_id']), lambda u, a: task_status(u, a.get('task_id'))),
 ]
+
+
+def _home_preview(args):
+    from home import onboarding
+    lat, lng = args.get('latitude'), args.get('longitude')
+    near = None
+    if isinstance(lat, (int, float)) and isinstance(lng, (int, float)):
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180):
+            return {'error': 'latitude must be -90..90 and longitude -180..180'}
+        near = (round(float(lat), 1), round(float(lng), 1))
+    return onboarding.preview(near)
 
 
 def _log_tools():

@@ -205,6 +205,27 @@ def gallery(near=None):
     return near_you, showcase
 
 
+def preview(near=None):
+    """What a visitor sees in "See it live" (staff, the MCP tool preview_home_page): the "Happening near" cards in
+    page order with whether each is featured, then the showcase cards. `near` = (lat, lng) like the browser's
+    approximate position; None = a visitor whose position isn't known (no distance filter)."""
+    from events.models import Event
+    near_you, showcase = gallery(near)
+    featured = set(Event.objects.filter(pk__in=[c['id'] for c in near_you], home_featured=True)
+                   .values_list('pk', flat=True))
+
+    def row(i, c, section):
+        return {'position': i, 'section': section, 'event_id': c['id'], 'code': c['code'], 'name': c['name'],
+                'kind': c['kind'], 'dates': c['dates'], 'city': c['city'], 'miles': c['miles'],
+                'featured': c['id'] in featured, 'has_cover': bool(c['cover']), 'claimable': c['claimable']}
+    title = f'Happening near {near_place(near_you)}' if near and near_you else (
+        f'Happening near {region()}' if region() else 'Happening soon')
+    return {'visitor': {'latitude': near[0], 'longitude': near[1]} if near else 'location unknown (no distance filter)',
+            'near_title': title if near_you else '', 'near_count': len(near_you),
+            'near': [row(i + 1, c, 'near') for i, c in enumerate(near_you)],
+            'showcase': [row(i + 1, c, 'showcase') for i, c in enumerate(showcase)]}
+
+
 def categories(cards):
     seen = []
     for c in cards:

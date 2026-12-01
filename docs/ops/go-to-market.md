@@ -46,7 +46,7 @@ recap within 48 hours after.
 2. The home page gallery's **"Is this your event? Claim it"** (inbound); pitches can point at the event's card. Test
    events starting within 120 days show by themselves (the 8 nearest); `feature_on_home` (`event_ids` from
    `list_prospects` `test_event_id`, `featured` true / false; the owner approves the batch) shows chosen ones whatever
-   their date. Its result says which actually show and why not (dates unknown, no map pin, over, claimed): fix those
+   their date. Its result says which actually show and why not (dates unknown, no map pin, over, claimed); `preview_home_page` (Fort Worth: latitude 32.75, longitude -97.33) shows the gallery as a visitor there sees it. Fix those
    with `align_test_event_dates`, `geocode_event_address` or `edit_event`. `list_prospects` `home_page` shows the state.
 3. Attendees: every App Clip user at a festival is a potential organizer, vendor or volunteer elsewhere.
 4. Partners (above).

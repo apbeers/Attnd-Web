@@ -588,6 +588,23 @@ class HomeFeaturedTests(SalesBase):
         self.assertIn('dates unknown', why[unknown.pk])
         self.assertIn('no map pin', why[nopin.pk])
 
+    def test_preview_home_page_lists_the_cards_in_order(self):
+        from mcp_server import business
+        a = self.make_event(300, featured=True)
+        b = self.make_event(20, lat=32.9, lng=-97.0)
+        self.make_event(300)  # not featured, too far out: not on the page
+        far = self.make_event(300, featured=True, lat=40.7, lng=-74.0)
+        out = business.run(self.staff, 'preview_home_page', {'latitude': 32.75, 'longitude': -97.33})
+        self.assertEqual([r['name'] for r in out['near']], [a.name, b.name])
+        self.assertEqual([r['position'] for r in out['near']], [1, 2])
+        self.assertTrue(out['near'][0]['featured'])
+        self.assertFalse(out['near'][1]['featured'])
+        self.assertTrue(out['near_title'].startswith('Happening near'))
+        anywhere = business.run(self.staff, 'preview_home_page', {})
+        self.assertIn(far.name, [r['name'] for r in anywhere['near']])
+        self.assertIn('error', business.run(self.staff, 'preview_home_page', {'latitude': 100, 'longitude': 0}))
+        self.assertIn('preview_home_page', {t['name'] for t in business.definitions(self.staff)})
+
     def test_refuses_events_that_are_not_prospect_test_events(self):
         good = self.make_event(300)
         plain = self.make_event(300, prospect=False)
