@@ -9,7 +9,7 @@ doc_chars = 40000       # Claude Code cuts on-demand files (rules, nested docs) 
 [coverage]
 # Every file matching include (and not exclude) must be owned by some doc's `owns`.
 include = ["**"]
-exclude = ["docs/**", "CLAUDE.md", "SETUP.md", "ROADMAP.md", ".gitignore", ".claude/**", "media/**", "**/__init__.py", "**/apps.py"]
+exclude = ["docs/**", "CLAUDE.md", "LICENSE.md", "README.md", "SETUP.md", "ROADMAP.md", ".gitignore", ".claude/**", "media/**", "**/__init__.py", "**/apps.py"]
 
 [paths]
 # Backticked names that aren't files in any repo on purpose (runtime files, files kept out of git).
