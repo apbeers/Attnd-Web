@@ -490,6 +490,38 @@ def feature_on_home(request):
     return _answer(request, testing.feature_on_home(ids[:testing.MAX_FEATURE_IDS], featured, request.user), back=back)
 
 
+@agent_action('set_home_card_cities', 'Set the city a home page gallery card shows ("Happening near <city>" and '
+              'the card\'s place line) when the automatic one is wrong or missing: labels is a list of {event_id, '
+              'city}; an empty city clears the override (back to the prospect\'s city or the parsed address). Only '
+              'prospect test events and showcase events. The result says per event the label the card shows now and '
+              'its source (override / locality / address). One approval for the whole batch.', confirm=True,
+              summary=S.set_home_card_cities, build=S.build_set_home_card_cities,
+              params={'labels': P('array', 'one per event: event_id (list_prospects test_event_id or '
+                                           'preview_home_page event_id) and city ("" clears)',
+                                  items={'type': 'object', 'additionalProperties': False,
+                                         'required': ['event_id', 'city'],
+                                         'properties': {'event_id': {'type': 'integer'},
+                                                        'city': {'type': 'string', 'maxLength': 60}}})},
+              json=True, title='Changed home page card cities', mcp=True)
+@staff_required
+@require_POST
+def set_home_card_cities(request):
+    """The prospect detail card's home page city field (event_id + city) and the set_home_card_cities tool
+    (labels as JSON)."""
+    if request.POST.get('labels'):
+        labels = testing.city_labels(request.POST['labels'])
+    else:
+        labels = testing.city_labels([{'event_id': request.POST.get('event_id', ''),
+                                       'city': request.POST.get('city', '')}])
+    back = None
+    prospect = request.POST.get('prospect', '')
+    if prospect.isdigit():
+        back = reverse('prospects:detail', args=[int(prospect)])
+    if not labels:
+        return _answer(request, {'error': 'Give labels: a list of {event_id, city}.'}, status=400, back=back)
+    return _answer(request, testing.set_home_card_cities(labels, request.user), back=back)
+
+
 @agent_action('draft_prospect_pitch', 'Draft an outreach email to a prospect\'s organizer offering the free test event '
               'Attnd made (with its join QR code). Only a draft: nothing is sent. CAN-SPAM: it names the sender, says '
               'it is promotional and has an opt-out line (the mailing address once LEGAL_ADDRESS is set). Refused for '

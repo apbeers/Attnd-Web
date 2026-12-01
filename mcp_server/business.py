@@ -213,7 +213,9 @@ TOOLS = [
      'and the pipeline statuses. As a card: show_component prospect_funnel.', _obj(),
      lambda u, a: __import__('prospects.funnel', fromlist=['x']).stats(u)),
     ('preview_home_page', 'prospects.view_prospect', 'The attnd.app home page gallery ("See it live") as a visitor '
-     'sees it: the "Happening near" cards in page order (name, dates, city, miles, featured) and the showcase cards. '
+     'sees it: the "Happening near" cards in page order (name, dates, city with city_source: override / locality '
+     '(the prospect\'s city) / address, miles, featured) and the showcase cards. A wrong or missing city: '
+     'set_home_card_cities. '
      'Give latitude/longitude for a visitor there (Fort Worth: 32.75, -97.33; the page rounds to 0.1°, and only '
      'events within 150 miles show); leave them out for a visitor whose location is unknown (no distance filter).',
      _obj({'latitude': {'type': 'number'}, 'longitude': {'type': 'number'}}), lambda u, a: _home_preview(a)),

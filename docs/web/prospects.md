@@ -79,7 +79,15 @@ organizer contacts their own pages publish, and make testing-only copies of them
   the page shows it at once. The console: the detail card's **Show on the home page / Take off the home page** with
   the status line, the list's bulk **Show on home page / Take off home page** (prospect ids → their test events), a
   "Home page" badge on the list and the prospect rows. `list_prospects` rows carry `test_event_id` and `home_page`
-  (`featured`, `qualifies`, `why_not`).
+  (`featured`, `qualifies`, `why_not`, `card_city`, `city_source`).
+- **The card's city** (`set_home_card_cities`, `prospects:set_home_card_cities` POST, `testing.set_home_card_cities`;
+  always asks: public text): a card shows the prospect's city, else the address's city
+  (`home.onboarding.card_city`, `docs/web/home-and-onboarding.md`). `set_home_card_cities(labels: [{event_id, city}])`
+  sets `Event.home_city` (at most 60 characters) for wrong or missing ones; an empty city clears it. One approval for
+  the batch; only prospect test events and showcase / featured events (others refused per event). Per event the
+  result gives the label the card now shows (`city`) and its source (`override` / `locality` / `address`); an
+  activity line on the prospect; the gallery cache is dropped. The console: the detail card's "Card city" line and
+  **Card city override** field (pages only; in the chat, the tool).
 - **Outreach rules**: Attnd never emails prospects itself. People who reach out (the owner from his own Gmail, with
   Claude drafting and asking: `docs/ops/go-to-market.md`) identify the sender, mark it promotional, offer an easy
   opt-out that is honoured, and never contact a contact marked do not contact (the CSV leaves out their email, phone

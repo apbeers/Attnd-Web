@@ -469,3 +469,74 @@ class ShowcaseLocalHoursTests(TestCase):
                 self.assertEqual(event.end_time.astimezone(zone).hour, 22, spec['code'])
                 for item in event.scheduleditem_set.all():
                     self.assertTrue(10 <= item.start_time.astimezone(zone).hour <= 21, (spec['code'], item.start_time))
+
+
+class CityLabelTests(TestCase):
+    """The card's city (owner Dec 1, 2026): never the address's second-to-last part ("TX 76107"); '' when unsure.
+    The first cases are the production prospect test events' real addresses."""
+
+    CASES = [
+        ('Fort Worth, TX, USA', 'Fort Worth'),
+        ('Downtown Denton, Texas', 'Denton'),
+        ('329 S. Main Street #101, Fort Worth, TX 76104', 'Fort Worth'),
+        ('Historic Downtown Weatherford, Texas', 'Weatherford'),
+        ('Fort Worth Stockyards, Fort Worth, TX', 'Fort Worth'),
+        ('Main Street, Downtown Fort Worth, TX (between Weatherford Street and 9th Street)', 'Fort Worth'),
+        ('3400 Burnett Tandy Dr, Fort Worth, TX 76107, USA', 'Fort Worth'),
+        ('3400 Burnett Tandy Dr, Fort Worth, TX 76107', 'Fort Worth'),
+        ('Magnolia Avenue between 8th Avenue and S. Main Street, Near Southside, Fort Worth, Texas', 'Fort Worth'),
+        ('Southlake Town Square, Southlake, TX', 'Southlake'),
+        ('3401 W. Lancaster Ave., Fort Worth, TX 76110', 'Fort Worth'),
+        ('300-500 block East South Street, Arlington, Texas 76010, United States', 'Arlington'),
+        ('2401 University Drive, Fort Worth 76107', 'Fort Worth'),
+        ('North Texas Fairgrounds, 2217 North Carroll Blvd., Denton, Texas 76201', 'Denton'),
+        ('Historic Main Street District, Grapevine', 'Grapevine'),
+        ('Historic Main Street, Grapevine, TX 76051', 'Grapevine'),
+        ('Main Street, Grapevine, TX', 'Grapevine'),
+        ('Grapevine, Texas', 'Grapevine'),
+        ('The Heart of the Ranch at Clearfork, Fort Worth, TX', 'Fort Worth'),
+        ('West Main Street, Downtown Arlington, Arlington, TX', 'Arlington'),
+        ('Granbury, TX', 'Granbury'),
+        # Generic
+        ('Main St, Fort Worth, TX 76102', 'Fort Worth'),
+        ('Fort Worth TX 76107', 'Fort Worth'),
+        ('New York, NY 10001, U.S.A.', 'New York'),
+        ('Washington, DC, US', 'Washington'),
+        ('Texas 76010', ''),
+        ('TX 76107', ''),
+        ('2401 University Drive', ''),
+        ('Trinity Park', ''),
+        ('Will Rogers Memorial Center, TX', ''),
+        ('Historic Main Street District', ''),
+        ('Texas', ''),
+        ('', ''),
+        (None, ''),
+    ]
+
+    def test_real_and_generic_addresses(self):
+        from home.onboarding import city_label
+        for address, city in self.CASES:
+            with self.subTest(address=address):
+                self.assertEqual(city_label(address), city)
+
+    def test_a_prospect_city_is_already_a_city(self):
+        from home.onboarding import city_label
+        self.assertEqual(city_label('Highland Park', venues=False), 'Highland Park')
+        self.assertEqual(city_label('Highland Park, TX'), '')  # as an address: unsure
+
+    def test_the_card_prefers_the_override_then_the_prospect_city_then_the_address(self):
+        from home.onboarding import card, near_place
+        from prospects.models import Prospect
+        start = timezone.now() + timedelta(days=10)
+        event = Event.objects.create(name='Mayfest', event_code='MAYF1', status=Event.STATUS_PUBLISHED,
+                                     testing_only=True, start_time=start, end_time=start + timedelta(hours=6),
+                                     address='2401 University Drive')
+        self.assertEqual((card(event)['city'], card(event)['city_source']), ('', ''))
+        event.address = '2401 University Drive, Fort Worth 76107'
+        self.assertEqual((card(event)['city'], card(event)['city_source']), ('Fort Worth', 'address'))
+        Prospect.objects.create(name='Mayfest', city='Fort Worth, TX', event=event)
+        self.assertEqual((card(event)['city'], card(event)['city_source']), ('Fort Worth', 'locality'))
+        event.home_city = 'Trinity Park, Fort Worth'
+        c = card(event)
+        self.assertEqual((c['city'], c['city_source']), ('Trinity Park, Fort Worth', 'override'))
+        self.assertEqual(near_place([{'city': ''}, c]), 'Trinity Park, Fort Worth')

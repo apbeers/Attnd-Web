@@ -72,7 +72,7 @@ def prospect_row(user, prospect_id=None, prospect=None):
            actions=(('save_prospect', 'Save'), ('create_test_event', 'Create test event'),
                     ('toggle_prospect_contact_dnc', 'Do not contact'), ('remove_prospect_contact', 'Remove'),
                     ('set_prospect_follow_up', 'Save follow-up'), ('hand_over_test_event', 'Hand over'),
-                    ('feature_on_home', 'Show on the home page')),
+                    ('feature_on_home', 'Show on the home page'), ('set_home_card_cities', 'Save city')),
            page=lambda ids: reverse('prospects:detail', args=[ids['prospect_id']]))
 def prospect_detail(user, prospect_id=None, prospect=None):
     from console.components import get, resolve_actions
@@ -120,6 +120,9 @@ def prospect_detail(user, prospect_id=None, prospect=None):
                         'confirm_text': ('Show this test event on the attnd.app home page (public, with Claim it), '
                                          'whatever its start date?' if on else
                                          'Stop featuring this test event on the attnd.app home page?')})
+        city, source = onboarding.card_city(p.event)  # the card's city (set_home_card_cities overrides it)
+        home = {**home, 'city': city, 'city_source': source, 'city_override': p.event.home_city}
+        actions.append({'name': 'set_home_card_cities', 'style': 'outline', 'fields': {'event_id': p.event_id}})
     with timezone.override(timezone.get_current_timezone()):
         activity = [{'when': fmt(a.created_at, 'M j, g:i A'), 'text': a.text, 'who': a.user.email if a.user_id else 'Attnd'}
                     for a in p.activity.select_related('user')[:12]]

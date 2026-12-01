@@ -48,6 +48,8 @@ recap within 48 hours after.
    `list_prospects` `test_event_id`, `featured` true / false; the owner approves the batch) shows chosen ones whatever
    their date. Its result says which actually show and why not (dates unknown, no map pin, over, claimed); `preview_home_page` (Fort Worth: latitude 32.75, longitude -97.33) shows the gallery as a visitor there sees it. Fix those
    with `align_test_event_dates`, `geocode_event_address` or `edit_event`. `list_prospects` `home_page` shows the state.
+   A card with a wrong or no city (`preview_home_page` `city` / `city_source`): `set_home_card_cities` (`labels`:
+   [{`event_id`, `city`}], "" clears; the owner approves the batch).
 3. Attendees: every App Clip user at a festival is a potential organizer, vendor or volunteer elsewhere.
 4. Partners (above).
 5. Showing up: walk DFW events with the test event on the phone; talk to the organizer at the info booth.

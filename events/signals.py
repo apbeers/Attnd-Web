@@ -11,7 +11,7 @@ _EVENT_BOOKKEEPING = {'content_version', 'content_updated_at', 'last_refreshed_a
                       'locked_fields', 'source_urls', 'source_text', 'refresh_schedule',
                       'update_mode', 'sources_checked_at', 'plan',
                       'theme_web', 'cover', 'cover_credit', 'cover_source', 'cover_checked_at',
-                      'cover_cost_usd', 'home_featured'}  # (theme_web: the website only; the apps' theme_apps does change the bundle)
+                      'cover_cost_usd', 'home_featured', 'home_city'}  # (theme_web: the website only; the apps' theme_apps does change the bundle)
 
 
 @receiver(pre_save, sender=Event)
