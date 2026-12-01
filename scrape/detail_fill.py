@@ -2,7 +2,8 @@
 
 The main extraction reads the whole site in one call and, on big events, leaves most schedule items and places
 without "Details for the assistant" (API-018 context): 2VLQITGR had them on 2 of 43 items. After it (imports and
-refreshes, and on its own from "Fill in details"), every item / place whose context is empty gets a second, focused
+refreshes, and on its own from "Fill in details", which may read another page (`source_url`), pasted text
+(`source_text`) and, for a prospect's test event whose pages give nothing, the prospect's details), every item / place whose context is empty gets a second, focused
 look: batches of `BATCH` entities, each with only the source text that mentions it (windows around its name in the
 full, untruncated crawl; the whole crawl trimmed when nothing mentions it), Claude Haiku structured output asking for
 the context only. What comes back is normalised like every context (`events.context.normalize`) and only ever fills an
@@ -18,6 +19,18 @@ WINDOW = 900           # characters either side of a mention
 PER_ENTITY = 3500      # source text per entity
 FALLBACK_CHARS = 12000  # when nothing mentions any of a batch, this much of the crawl
 MAX_ENTITIES = 150     # per run (cost)
+MAX_SOURCE_TEXT = 50000  # pasted source_text (fill_in_details)
+
+
+def prospect_facts(event):
+    """A prospect's test event: the prospect's own details as text (prospects.testing.facts), the fallback when the
+    event's pages give nothing; '' for any other event."""
+    if not event.testing_only:
+        return ''
+    from prospects.models import Prospect
+    from prospects.testing import facts
+    prospect = Prospect.objects.filter(event=event).first()
+    return facts(prospect) if prospect else ''
 
 SYSTEM = (
     "You add attendee details for an event app. For each entry, read ONLY its source excerpts and fill the context "

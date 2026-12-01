@@ -22,8 +22,15 @@ owns:
    empty context gets a focused second look in batches of 15 with only the text that mentions it (Claude Haiku,
    context only, `events.context.normalize`; step "Added details for 38 schedule items"); **Fill in details**
    (`console:event_fill_details`, Ask Attnd `fill_in_details`, a background task card, `IngestJob` kind `details`) runs
-   it alone on the event's rows: only empty, unlocked contexts. The readiness / attention checks say "Details on 2 of
+   it alone on the event's rows: only empty, unlocked contexts; `source_url` reads another page instead of the event's
+   websites and `source_text` adds pasted text (for a site that refuses the reader), and a prospect's test event whose
+   pages give nothing reads the prospect's details (`detail_fill.prospect_facts`, `result.fallback_text`; the step says so). The readiness / attention checks say "Details on 2 of
    43 schedule items" (and places) with that button. Tests: `scrape/tests_crawler.py`.
+   **Dates** (`scrape.diff.create_event_from_extraction`): the event's start from the sources, else the first schedule
+   item's (even a past one), never an invented one: with no date at all the start is a placeholder (00:00 of the
+   import's day in the event's zone, no end) and `Event.dates_unknown` is set, which keeps the event out of nearby
+   search (`events.apis.nearby_events`) and the home page's "Happening near you" until someone sets its start or end
+   (`edit_event` / the details form) or a prospect's dates align it; the job's notes say so.
 2. **Manual management** — the organizer console (`/console/`) edits everything. Any field a person edits is added to that row's `locked_fields`. An event has an owner plus a team (`EventMember`: admins manage the team and settings, contributors edit content); invites by email work before the person has an account (`EventInvite`, claimed on sign-up/sign-in).
 3. **Website watching + AI refresh** — `scrape/watch.py` fingerprints the event's pages (conditional GET + hash of visible text/JSON-LD; every 10 min during the event, hourly the week before, 6-hourly earlier) and runs the AI only on pages that changed, with a minimum gap and daily cap (`WATCH_MIN_AI_GAP_MINUTES`, `WATCH_MAX_AI_RUNS_PER_DAY`). `update_mode` review/minor/auto decides what applies itself (removals and locked fields always wait). Manual "Check for updates now" re-crawls everything. The AI re-reads the sources *with the current data* and returns its view; `scrape/diff.py` turns that into a `ChangeSet` of field-level `Change`s. Locked fields become conflicts (unticked), empty AI values never blank data, removals need cited evidence.
 4. **Review** — the organizer accepts per change / per field; `apply_changeset` applies atomically, snapshots an `EventRevision` first (rollback from History), and bumps `content_version` once.

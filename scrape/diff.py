@@ -17,7 +17,7 @@ Rules:
   onto the current one key by key (keys the AI left empty keep their value), and the review shows what changed.
 """
 
-from datetime import datetime, timedelta
+from datetime import datetime
 from decimal import Decimal
 from difflib import SequenceMatcher
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -570,12 +570,21 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
     tz = tz_or_utc(tz_name)
     start = parse_local(data.get('start_time'), tz)
     notes = []
+    dates_unknown = False
     if start is None:
-        # Fall back to the first schedule item, then to "a week from now" and flag it for the organizer
+        # Fall back to the first schedule item (a date the sources state, even a past one). Never invent a date: with
+        # none at all, the start is a placeholder (midnight at the start of the import's day, in the event's zone) and
+        # the event is marked dates_unknown, which keeps it off nearby search and the home page until dates are set.
         item_starts = [parse_local(i.get('start_time'), tz) for i in data.get('schedule', [])]
         item_starts = [s for s in item_starts if s]
-        start = min(item_starts) if item_starts else timezone.now() + timedelta(days=7)
-        notes.append("The start time wasn't in the sources — please check it.")
+        if item_starts:
+            start = min(item_starts)
+            notes.append("The start time wasn't in the sources: it is the first schedule item's — please check it.")
+        else:
+            start = timezone.now().astimezone(tz).replace(hour=0, minute=0, second=0, microsecond=0)
+            dates_unknown = True
+            notes.append("The sources give no date: the event's dates are unknown (a placeholder until you set "
+                         'them).')
 
     with transaction.atomic():
         event = Event.objects.create(
@@ -586,7 +595,8 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
             latitude=data.get('latitude'),
             longitude=data.get('longitude'),
             start_time=start,
-            end_time=parse_local(data.get('end_time'), tz),
+            end_time=None if dates_unknown else parse_local(data.get('end_time'), tz),
+            dates_unknown=dates_unknown,
             timezone=tz.key,
             status=status,
             public=public,

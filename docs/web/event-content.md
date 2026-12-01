@@ -26,7 +26,11 @@ shared:
 - `status`: `draft` (invisible to every API) → `published` → `archived` (still viewable, apps show "ended").
 - `paid=False` means demo/trial — mobile clients must show a "Demo Event" banner.
 - `public` = listed in nearby search. Prospect test events and showcase events are published but unlisted, reachable by code/QR.
-- Coordinates are nullable; `null` means unknown (never `0,0`).
+- Coordinates are nullable; `null` means unknown (never `0,0`). The console forms show them at 6 decimals and
+  count them as changed only beyond 1e-6° (`console.forms.event_forms.CoordinateField`), so a re-submitted form
+  keeps the stored pin and a new address alone is looked up on the map.
+- `dates_unknown`: an AI import found no date; `start_time` is a placeholder, so the event is never in nearby search
+  or the home page gallery until its dates are set (`docs/web/content-pipeline.md`). Not in the API.
 - Times are stored in UTC; `Event.timezone` is the IANA zone used for entry and display.
 - **Context** (API-018): `context` JSON on events, locations and items holds what the on-device assistants answer from
   offline (about, FAQ, amenities, policies, getting there, weather plan; menus, hours, age limits; performers with bios

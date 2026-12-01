@@ -50,7 +50,14 @@ organizer contacts their own pages publish, and make testing-only copies of them
   **Dates**: the prospect's `start_date` / `end_date` are the next edition: the import's instructions say so, and when
   the event is created it and every schedule item are moved by whole days so it starts on `start_date` (times of day
   kept, in the event's time zone; `align_dates`), with a note. `align_test_event_dates` (`prospects:detail`
-  `action=align_dates`) does it for an existing test event (row by row: History / Undo; republished at once).
+  `action=align_dates`) does it for an existing test event (row by row: History / Undo; republished at once). Every
+  import path (create_test_event(s), `replace`, `restart_import`, the task card's Retry, the website fallback) builds
+  its instructions from the prospect's current dates and ends in `align_job_dates`. **Without prospect dates nothing
+  is invented**: the dates the source states are kept even when past, and a past edition is said in the result
+  (`result.dates_note`, the task card's summary, the activity: "The source dates are from 2023 (a past edition): set
+  the prospect's next date … and run align_test_event_dates"); a source with no date at all leaves the event
+  `dates_unknown` (`docs/web/content-pipeline.md`: off the home page and nearby search) with a note saying so, and
+  aligning to the prospect's dates later sets them (start 00:00, end 23:59 of `end_date`) and clears the flag.
   **Again**: `create_test_event` with `replace` imports a prospect that has a test event again (not once handed over /
   Claimed / Won); when done the new event takes the old join code (links, QR codes, pitch drafts keep working) and
   the old one gets a new code and is archived. `restart_import` restarts a stuck or failed import, with new sources
@@ -59,6 +66,8 @@ organizer contacts their own pages publish, and make testing-only copies of them
   never website-watched (`refresh_schedule` off, `watch.due_events` excludes it), never brought into Studio; lookup by
   code / QR and join work. Console badge "Testing only". `testing_only` is not in the API (the contract is unchanged).
   When the job is done the prospect links the event and moves to "Test event created". Nobody is invited or emailed.
+  `fill_in_details` on a test event whose pages give nothing reads the prospect's details the same way (also
+  `source_url` / `source_text`, `docs/web/content-pipeline.md`).
 - **Outreach rules**: Attnd never emails prospects itself. People who reach out (the owner from his own Gmail, with
   Claude drafting and asking: `docs/ops/go-to-market.md`) identify the sender, mark it promotional, offer an easy
   opt-out that is honoured, and never contact a contact marked do not contact (the CSV leaves out their email, phone

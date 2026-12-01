@@ -143,7 +143,7 @@ def gallery(near=None):
         showcase.append(card(demo, kind='Festival · the demo'))
     near_you = []
     soon = timezone.now() + timedelta(days=120)
-    candidates = (live.filter(testing_only=True, prospects__isnull=False, end_time__gte=timezone.now(),
+    candidates = (live.filter(testing_only=True, prospects__isnull=False, dates_unknown=False, end_time__gte=timezone.now(),
                               start_time__lte=soon, latitude__isnull=False, longitude__isnull=False)
                   .exclude(claim_requests__status='approved').distinct()[:40])
     for e in candidates:

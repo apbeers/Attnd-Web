@@ -93,6 +93,11 @@ shared:
   errors under their field and nothing invalid saved, Cmd/Ctrl+S saves now, leaving with a save pending asks; saves of
   the same rows within 2 minutes are one Undo step and one History entry (`undo._grouped`, `history.regroup`).
   Creating stays explicit (Add / Save & add another), as do always-ask actions. Tests: `events/tests_drafts.py`.
+- **Event details and the map pin** (`console.views_events.event_edit`): a new address without different coordinates
+  is looked up on the map (`_geocode_event`; latitude / longitude count as changed only beyond 1e-6°, so the
+  6-decimal copy the form shows, or Ask Attnd / MCP prefilling it, never pins the old place; unchanged ones keep their
+  stored precision); setting the start or end clears `dates_unknown`. `event_geocode` (`geocode_event_address`, JSON
+  only, no page button) looks the current address up again. Tests: `prospects/tests_imports.py`.
 - **Theme**: a soft lavender tint on a light base, large rounded cards (`--radius-lg`
   18px, soft violet shadows), pill buttons, badges and chips (`.chip`), bold section titles (system font stack, no web
   fonts), tabs as text with an underline indicator, breadcrumbs with a back arrow on event pages (`.crumbs` in
