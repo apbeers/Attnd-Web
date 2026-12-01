@@ -22,7 +22,7 @@ America/Chicago, gates 10:00 AM): iOS `AttndTests/LiveFollowTests.swift` (`LiveF
 
 ## 1. The setting
 
-**Follow on Lock Screen** per event in Options, **on by default** (it starts on join). Leaving the event ends it.
+**Follow on Lock Screen** per event in Options, **on by default** (on from join; it appears from `startAt`, §2). Leaving the event ends it.
 **Reminders** (§8) are their own per-event setting: the user's choice (the assistant's `reminders(on)` and its setting
 card), else the same as Follow on Lock Screen. The organizer's notifications are a separate switch.
 
@@ -36,12 +36,17 @@ card), else the same as Follow on Lock Screen. The organizer's notifications are
   follow.
 - **The source** that day: My schedule's items and timed places when one of them hasn't ended ("mine"), else every
   item of the day. The day's every item is kept as well for the "At the event" fallback below.
-- **Start time** `startAt` = **2 h** before the first followed entry or the gates (the event's start when it falls on
+- **Start time** `startAt` = **3 h** before the first followed entry or the gates (the event's start when it falls on
   that day), whichever is first; `endAt` = the last followed end.
-- **Decision**: nothing when there is no day or now ≥ `endAt`; **start now** from `startAt` on (or at once when the
-  user asked, on today's day: Options' start, a "tap to follow" notification); else **schedule** at `startAt` when it
-  is ≤ **36 h** ahead, else nothing yet. While the app is in the foreground it starts at once even for a day ahead
-  (see the app docs for how each app starts from the background).
+- **Decision**: nothing when there is no day or now ≥ `endAt`; **start now** from `startAt` on; else **schedule** at
+  `startAt` when it is ≤ **36 h** ahead, else nothing yet (a later app open schedules it). **Nothing starts by itself
+  before `startAt`**, in the foreground too: opening the app a day (or an hour) early schedules it, it doesn't show it.
+  One already up stays for its day (the start can move later when My schedule changes).
+- **Asked by the user** (`forced`): an explicit request starts it at once before `startAt`, but only when the followed
+  day is today (the user's choice that day); a day ahead it stays scheduled. iOS has Options' Start Now (shown only
+  then) and the "tap to follow" notification; Android has neither (no explicit start, see its doc).
+  Tests: 3 h 1 min before the first entry → scheduled; exactly 3 h before → starts; a day ahead → scheduled, forced too.
+  (See the app docs for how each app starts from the background.)
 
 ## 3. Content
 
