@@ -98,7 +98,25 @@ def tools(user):
     if user.has_perm('prospects.view_prospect'):
         out.append(PROSPECTS_TOOL)
     from mcp_server import business
-    return out + business.definitions(user)
+    return annotate(user, out + business.definitions(user))
+
+
+def annotate(user, defs):
+    """MCP tool annotations, so clients can allow reads by default (Claude: "Always allow" for read-only tools) and
+    still ask about writes. Every tool is a read except the registry's writes offered over MCP (agent/registry.py,
+    `mcp=True`); those say whether they're destructive (always-ask: public, outside people, money, permanent) and
+    that they stay inside Attnd. Reads never change anything, so they're also idempotent."""
+    from agent import registry
+    writes = {a.name: a for a in registry.writes_for(user).values() if a.mcp}
+    for d in defs:
+        action = writes.get(d['name'])
+        if action is None:
+            hints = {'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False}
+        else:
+            hints = {'readOnlyHint': False, 'destructiveHint': bool(action.confirm), 'idempotentHint': False,
+                     'openWorldHint': False}
+        d['annotations'] = {**d.get('annotations', {}), **hints}
+    return defs
 
 
 def _run(principal, name, args):
