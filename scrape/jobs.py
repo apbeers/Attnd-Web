@@ -23,7 +23,7 @@ from django.utils import timezone
 from events.models import Event
 from scrape import diff
 from scrape.models import Change, ChangeSet, IngestJob
-from scrape.service import scrape_event
+from scrape.service import NoContent, scrape_event
 
 logger = logging.getLogger(__name__)
 
@@ -379,7 +379,9 @@ def _run_job_traced(job_id, already_claimed, task):
                               exempt=exempt):
         job = _run_job(job)
     task.detail = f'{job.kind} · {job.trigger}'
-    if job.status == IngestJob.FAILED:
+    if job.status == IngestJob.FAILED and (job.result or {}).get('no_content'):
+        task.skip(f'{job.kind}: the sources gave no text')  # an expected outcome (_no_content), not an error
+    elif job.status == IngestJob.FAILED:
         task.fail(f'{job.kind}: {(job.error or "")[:200]}')
     return job
 
@@ -398,6 +400,8 @@ def _run_job(job):
             raise ValueError('This kind of job is no longer supported.')
     except Abandoned:
         logger.warning('Ingest job %s was stopped while it ran: its result is dropped', job.pk)
+    except NoContent:  # Not logged here: _no_content logs task.ingest.no_content (an expected outcome)
+        _no_content(job)
     except ValueError as exc:
         logger.warning('Ingest job %s failed: %s', job.pk, exc)
         _fail(job, str(exc))
@@ -405,6 +409,39 @@ def _run_job(job):
         logger.exception('Ingest job %s crashed', job.pk)
         _fail(job, f'Something went wrong while reading your event: {exc}')
     return IngestJob.objects.get(pk=job.pk)
+
+
+def no_content_message(job):
+    """What a person reads when the sources gave no text: what happened and what to do instead."""
+    why = 'it may block automated readers, need a sign-in or be down'
+    if job.kind == IngestJob.KIND_REFRESH and job.trigger == IngestJob.TRIGGER_WATCH:
+        return (f'The pages that changed gave no text this time ({why}). Nothing was changed: Attnd checks them again '
+                'later, less often while they stay unreadable.')
+    if job.kind == IngestJob.KIND_REFRESH:
+        return (f'Couldn’t read the event’s websites: they gave no text ({why}). Nothing was changed. Check that the '
+                'website is up and try again, or paste the new details or upload a flyer instead.')
+    if job.kind == IngestJob.KIND_DETAILS:
+        return (f'Couldn’t read the website: it gave no text ({why}). Nothing was changed. Try another page of the '
+                'site (source_url) or paste the details as text (source_text).')
+    prospect = (' For a prospect’s test event, import from the prospect’s details instead (from_prospect_fields).'
+                if job.trigger == IngestJob.TRIGGER_PROSPECT else '')
+    return (f'Couldn’t read anything at that website: it gave no text ({why}). Try another page of the site (its '
+            f'schedule or event page), paste the event’s details as text, or upload a flyer or PDF.{prospect}')
+
+
+def _no_content(job):
+    """The sources gave no text (NoContent): an expected outcome, not an error. The job ends failed with a message
+    saying what to do, its task run is `skipped` and `task.ingest.no_content` (warning) is logged, so no error group
+    opens; a watched refresh backs those pages off (scrape.watch.read_failed). Exceptions in our own code still go
+    through the error path."""
+    from diagnostics import log
+    log.warning('task.ingest.no_content', f'{job.kind} ({job.trigger}): the sources gave no text', kind=job.kind,
+                trigger=job.trigger, job_id=job.pk, pages=len(job.urls or []))
+    if job.kind == IngestJob.KIND_REFRESH and job.trigger == IngestJob.TRIGGER_WATCH and job.event_id:
+        from scrape import watch
+        watch.read_failed(job.event, job.urls or [])
+    job.result = {**(job.result or {}), 'no_content': True}
+    _fail(job, no_content_message(job))
 
 
 def _attachments(job):
@@ -565,8 +602,7 @@ def _run_details(job):
               done='Couldn’t read the website: used the prospect’s details instead')
         content, used_fallback = fallback, True
     if not content.strip():
-        raise ValueError('Could not read the website. Check that it is up and try again, or pass source_url / '
-                         'source_text.')
+        raise NoContent('The website gave no text.')
     steps('Adding details for the schedule and places…', done='Added details')
     done = detail_fill.fill_event(event, content, steps)
     steps.finish(detail_fill.done_text(done))

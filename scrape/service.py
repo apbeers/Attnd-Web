@@ -21,6 +21,12 @@ from bs4 import BeautifulSoup
 
 logger = logging.getLogger(__name__)
 
+
+class NoContent(ValueError):
+    """The sources gave no text at all (a site that blocks readers, needs a sign-in or is down, an empty page): an
+    expected outcome the job explains, not a bug (scrape.jobs: `task.ingest.no_content`, no error group)."""
+
+
 # ---------------------------------------------------------------------------
 # JSON schema for Claude's structured output (attnd/claude.structured)
 # ---------------------------------------------------------------------------
@@ -621,7 +627,7 @@ def scrape_event(url: str = "", google_api_key: str = "", *, urls: list | None =
     if text:
         content = (content + "\n\n---\n\n## Source: organizer notes\n\n" + text).strip()
     if not content.strip() and not attachments:
-        raise ValueError("No content could be retrieved from that URL.")
+        raise NoContent("No content could be retrieved from that URL.")
 
     if found:
         say(f'Reading {_n(len(found), "file")} from the website (schedules, maps, menus)…',

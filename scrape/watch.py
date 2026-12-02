@@ -10,7 +10,9 @@ How it stays cheap:
    minimum gap and a daily cap per event. A page's new hash is recorded as read only after the AI
    run succeeds, so a failed run is retried on the next check.
 
-How often a page is checked depends on how close the event is (see `check_interval`).
+How often a page is checked depends on how close the event is (see `check_interval`). A page that can't be fetched,
+or whose change the AI run couldn't read (the site gave no text, `read_failed`), backs off: it is checked again after
+30 minutes, then 1, 2, 4… hours, at most a day apart (`backoff`), until it is read again.
 """
 import hashlib
 import logging
@@ -27,6 +29,7 @@ from scrape.models import ChangeSet, IngestJob, SourcePage
 logger = logging.getLogger(__name__)
 
 MAX_PAGES_PER_EVENT = 25
+READ_FAILED = 'gave no text'  # SourcePage.last_status after a watched refresh got no text from the page
 _VOLATILE = [
     re.compile(r'"date(?:Modified|Published|Created)"\s*:\s*"[^"]*"'),   # JSON-LD bookkeeping dates
     re.compile(r'\b(?:updated|posted|published)\s+\d+\s+\w+\s+ago\b', re.I),  # "updated 5 minutes ago"
@@ -56,6 +59,18 @@ def check_interval(event, now):
     if now >= event.start_time - timedelta(days=7):
         return timedelta(hours=1)
     return timedelta(hours=6)
+
+
+def backoff(page):
+    """How long a page that keeps failing (fetch errors, or changes the AI couldn't read) waits between checks: none
+    after a success, then 30 min, 1 h, 2 h… at most a day."""
+    if not page.failures:
+        return timedelta(0)
+    return min(timedelta(minutes=30) * 2 ** min(page.failures - 1, 6), timedelta(days=1))
+
+
+def page_due(page, now):
+    return not page.checked_at or now - page.checked_at >= backoff(page) - timedelta(minutes=1)
 
 
 def fingerprint(response):
@@ -105,6 +120,7 @@ def check_page(client, page, now):
     if page.last_modified:
         headers['If-Modified-Since'] = page.last_modified
     page.checked_at = now
+    previous_status = page.last_status
     try:
         response = client.get(page.url, headers=headers)
     except httpx.HTTPError as exc:  # Not logged: kept on the page (failures, last_status) and shown to staff
@@ -114,14 +130,14 @@ def check_page(client, page, now):
         return 'error'
     page.last_status = str(response.status_code)
     if response.status_code == 304:
-        page.failures = 0
+        if not page.has_pending_change:
+            page.failures = 0
         page.save(update_fields=['checked_at', 'failures', 'last_status'])
         return 'changed' if page.has_pending_change else 'unchanged'
     if response.status_code >= 400:
         page.failures += 1
         page.save(update_fields=['checked_at', 'failures', 'last_status'])
         return 'error'
-    page.failures = 0
     page.etag = response.headers.get('etag', '')[:256]
     page.last_modified = response.headers.get('last-modified', '')[:64]
     digest = fingerprint(response)
@@ -129,16 +145,22 @@ def check_page(client, page, now):
     if not page.content_hash:
         page.content_hash = digest  # first look: the event already reflects this page
         page.pending_hash = ''
+        page.failures = 0
         page.save(update_fields=fields + ['content_hash', 'pending_hash'])
         return 'baseline'
     if digest != page.content_hash:
+        # A change counts as a success only once the AI has read it (mark_read): a page whose changes keep coming
+        # back unreadable (read_failed) keeps backing off.
         if digest != page.pending_hash:
             page.changed_at = now
             fields.append('changed_at')
+        if page.failures and previous_status == READ_FAILED:
+            page.last_status = READ_FAILED  # still unread: the Website watching card keeps saying why
         page.pending_hash = digest
         page.save(update_fields=fields + ['pending_hash'])
         return 'changed'
     page.pending_hash = ''
+    page.failures = 0
     page.save(update_fields=fields + ['pending_hash'])
     return 'unchanged'
 
@@ -169,7 +191,7 @@ def check_event(event, now=None, client=None):
     client = client or httpx.Client(headers={'User-Agent': 'Mozilla/5.0 (compatible; AttndBot/1.0; +https://attnd.app)'},
                                     timeout=10, follow_redirects=True)
     try:
-        results = {page.url: check_page(client, page, now) for page in event.source_pages.all()}
+        results = {page.url: check_page(client, page, now) for page in event.source_pages.all() if page_due(page, now)}
     finally:
         if own_client:
             client.close()
@@ -224,7 +246,17 @@ def check_watched_events(now=None):
 def mark_read(event, urls):
     """The AI has read these pages: their pending fingerprints become current."""
     for page in SourcePage.objects.filter(event=event, url__in=urls):
-        if page.pending_hash:
-            page.content_hash = page.pending_hash
+        if page.pending_hash or page.failures:
+            page.content_hash = page.pending_hash or page.content_hash
             page.pending_hash = ''
-            page.save(update_fields=['content_hash', 'pending_hash'])
+            page.failures = 0
+            page.save(update_fields=['content_hash', 'pending_hash', 'failures'])
+
+
+def read_failed(event, urls):
+    """A watched refresh got no text from these changed pages (the site blocks readers or is down): the change stays
+    pending, and the page backs off (`backoff`) instead of queueing an AI update on every check."""
+    for page in SourcePage.objects.filter(event=event, url__in=urls):
+        page.failures = min(page.failures + 1, 1000)
+        page.last_status = READ_FAILED
+        page.save(update_fields=['failures', 'last_status'])

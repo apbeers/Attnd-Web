@@ -2355,6 +2355,38 @@
     "server"
    ]
   },
+  "task.ingest.no_content": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "kind",
+    "trigger"
+   ],
+   "optional": [
+    "job_id",
+    "pages"
+   ],
+   "fields_doc": "",
+   "when": "an AI import, refresh or Fill in details got no text from its sources (a site that blocks readers, needs a sign-in or is down): an expected outcome, not an error. The job ends with a message saying what to do (another page, pasted text, a flyer); its task run is `skipped`; a watched refresh backs off those pages",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.scheduler.db_wait": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "attempts",
+    "ms",
+    "ok"
+   ],
+   "optional": [],
+   "fields_doc": "",
+   "when": "the scheduler needed more than one try to reach the database before its steps (`ok` true: info) or gave up (`ok` false: this run is skipped, the next one 10 minutes later does the work)",
+   "sources": [
+    "server"
+   ]
+  },
   "tickets.door.manifest": {
    "category": "tickets",
    "level": "info",

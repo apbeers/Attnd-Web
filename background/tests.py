@@ -112,3 +112,48 @@ class QueueTests(TestCase):
             call_command('run_tasks', once=True, stdout=StringIO())
         find.assert_called_once()
         self.assertEqual(QueuedTask.objects.get().return_value, 'none')
+
+
+@override_settings(DIAGNOSTICS_CAPTURE='sync')
+class SchedulerDatabaseTests(TestCase):
+    """Dec 1, 2026 (dev): the scheduler's first connection timed out while the database stalled and the whole run
+    stopped with an error. It now waits for the database, and skips the run (a warning, no error group) when it
+    doesn't answer."""
+
+    def test_wait_for_database_retries_then_answers(self):
+        from django.db import OperationalError
+
+        from events.management.commands import run_scheduled_tasks as cmd
+        pauses = []
+        cursor = mock.MagicMock()
+        cursor.return_value.__enter__.side_effect = [OperationalError("couldn't get a connection after 20.00 sec"),
+                                                     mock.MagicMock()]
+        with mock.patch('django.db.connection.cursor', cursor):
+            ok, tries, _ms = cmd.wait_for_database(attempts=3, pause=7, sleep=pauses.append)
+        self.assertEqual((ok, tries, pauses), (True, 2, [7]))
+
+    def test_a_database_that_never_answers_skips_the_run_without_an_error(self):
+        from diagnostics.models import ErrorGroup, LogRecord, TaskRun
+        from events.management.commands import run_scheduled_tasks as cmd
+        out = StringIO()
+        with mock.patch.object(cmd, 'wait_for_database', return_value=(False, 3, 80000)), \
+                mock.patch('events.push.send_due_notifications') as send:
+            call_command('run_scheduled_tasks', stdout=out)
+        send.assert_not_called()
+        self.assertIn('run skipped', out.getvalue())
+        record = LogRecord.objects.get(name='task.scheduler.db_wait')
+        self.assertEqual((record.level, record.fields['ok'], record.fields['attempts']), (4, False, 3))
+        self.assertFalse(ErrorGroup.objects.exists())
+        self.assertFalse(TaskRun.objects.filter(outcome='failed').exists())
+
+    def test_a_run_after_a_wait_says_so_and_does_its_steps(self):
+        from diagnostics.models import LogRecord
+        from events.management.commands import run_scheduled_tasks as cmd
+        with mock.patch.object(cmd, 'wait_for_database', return_value=(True, 2, 21000)), \
+                mock.patch('events.push.send_due_notifications', return_value=0) as send, \
+                mock.patch('scrape.watch.check_watched_events', return_value=(0, 0)), \
+                mock.patch.object(cmd, 'keep_demo_current'):
+            call_command('run_scheduled_tasks', stdout=StringIO())
+        send.assert_called_once()
+        record = LogRecord.objects.get(name='task.scheduler.db_wait')
+        self.assertEqual((record.level, record.fields['ok']), (2, True))
