@@ -3,12 +3,12 @@
 {% block title %}Schedule · {{ event.name }}{% endblock %}
 {% block event_content %}
 <div class="cluster toolbar">
-  <form method="get" class="grow">
+  {% action_form method="get" class="grow" %}
     <select name="location" class="small" data-autosubmit aria-label="Filter by location">
       <option value="">All locations ({{ count }} items)</option>
       {% for loc in locations %}<option value="{{ loc.id }}" {% if location_filter == loc.id|stringformat:"s" %}selected{% endif %}>{{ loc.name }}</option>{% endfor %}
     </select>
-  </form>
+  {% endaction_form %}
   <a class="button button--primary" href="{% url 'console:item_new' event.id %}">{% icon "plus" %} Add item</a>
 </div>
 {% if days|length > 1 %}<div class="lanes section">{% endif %}

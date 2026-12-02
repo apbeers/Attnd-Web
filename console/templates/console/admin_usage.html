@@ -9,10 +9,10 @@
 <div class="stack stack--loose">
 <div class="panel">
   <h2 class="title-4">{% icon "support" %} Support lookup</h2>
-  <form method="get" class="cluster cluster--nowrap inline-form field">
+  {% action_form method="get" class="cluster cluster--nowrap inline-form field" %}
     <input name="code" value="{{ code }}" class="grow" placeholder="Support code from the app's Options screen" aria-label="Support code" autocomplete="off">
-    <button class="button button--primary">Look up</button>
-  </form>
+    {% submit_button "Look up" %}
+  {% endaction_form %}
   {% if devices is not None %}
     {% if devices %}
     <div class="scroll-x"><table class="data-table">

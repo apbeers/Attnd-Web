@@ -9,10 +9,10 @@
 {% endif %}
 <div class="panel panel--danger">
   <h2 class="title-4 tone-danger">Delete event</h2>
-  <form method="post" action="{% url 'console:event_delete' event.id %}" class="cluster">{% csrf_token %}
+  {% action_form "console:event_delete" event.id class="cluster" %}
     <input class="small" name="confirm_code" placeholder="Type {{ event.event_code }}" aria-label="Event code to confirm">
-    <button class="button button--danger button--small">Delete permanently</button>
-  </form>
+    {% submit_button "Delete permanently" variant="danger" small=True %}
+  {% endaction_form %}
 </div>
 </div>
 {% endblock %}
