@@ -102,6 +102,7 @@ Read before working on:
 - `docs/system/overview.md`: starting work in any of the three repos, or on anything that crosses them
 - `docs/system/release-and-ci.md`: changing deployment, the release phase or Heroku setup
 - `docs/web/ai-credit.md`: adding an AI call or entry point, or changing AI limits
+- `docs/web/ask-attnd-chat.md`: changing the chat panel, the composer, working cards (editable components in the chat) or how the chat looks and scrolls
 - `docs/web/ask-attnd.md`: changing Ask Attnd, its tools, the chat panel, the full-screen canvas or agent.js
 - `docs/web/background-work.md`: adding background or scheduled work, or changing push sending
 - `docs/web/console.md`: changing console pages, components, forms, undo/history, drafts, the theme or the console JavaScript

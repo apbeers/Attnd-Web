@@ -1,0 +1,87 @@
+---
+kind: reference
+summary: The Ask Attnd chat UI: the panel and its one composer, one chat on every width, working cards, the send animation, status marks, the thinking line.
+read-when: changing the chat panel, the composer, working cards (editable components in the chat) or how the chat looks and scrolls
+owns:
+  - "agent/templates/agent/_panel.html"
+  - "agent/static/agent/agent.css"
+  - "agent/tests_working_cards.py"
+  - "agent/tests_phone_chat.py"
+  - "console/templates/components/_working_card.html"
+---
+# Ask Attnd: the chat UI
+
+How the chat itself looks and behaves (`agent/static/agent/agent.js`, `agent.css`, `agent/templates/agent/_panel.html`).
+The agent, its tools, confirms, the full-screen canvas and components in the chat are in
+[`ask-attnd.md`](ask-attnd.md).
+
+- **Panel** (`agent/static/agent/agent.js`, `agent.css`): launcher "Ask Attnd", chat with live steps, confirm card,
+  `ask_user` replies, Stop, file attach (`/console/agent/attach/`, PDF/images/text ≤ `AGENT_MAX_ATTACHMENT_MB`;
+  file fields take the attachment id), recent requests, Undo all. **The composer** (Dec 2, 2026, like the Claude
+  app's in Attnd's colours; one copy in `_panel.html` for the floating panel, the full-screen chat and phones,
+  `agent/tests_working_cards.py` fails on a second one): a rounded card with the text across the top (grows with the
+  text up to ~11rem), then a row of round buttons (40px, 44px on phones; 22px icons from `{% icon %}`): **+** (add a
+  file: PDF, photo, flyer, spreadsheet; drop and paste still work; each attached file is a chip with a preview or a
+  type mark and × to drop it), the mic on a neutral circle (Web Speech, hidden where unsupported) and **Send**, an up
+  arrow on a filled brand circle (quiet while empty). **Send and Stop are one button** (`setSendMode`): while a run
+  works it is Stop, a filled square on a dark circle; waiting for an answer or a confirmation it stays Send (a new
+  request stops a run that only waits). Before, Send and a red Stop showed side by side while a run waited for an
+  answer. **One conversation**: new requests are added below the earlier ones (sessionStorage `attnd.agent.chat` = the run ids, `attnd.agent.scroll` = the log's scroll position), so taps, follow-ups and page loads keep the chat; "+" (New chat) starts over; a request picked from the history list starts a conversation with it. Cards have no "Open page ↗" link (removed Nov 21, 2026): tapping a card opens its detail in the chat (or the canvas). **Background** (default): when a run that changed
+  the current event or page ends, the page reloads (or shows "Updated · Refresh" with unsaved input). **Watch**
+  (`localStorage` `attnd.agent.watch`, the floating panel only): each changed step opens its page. Stale runs fail /
+  unanswered ones close in `run_scheduled_tasks`.
+- **One chat**: **phones use the full-screen page; don't add phone-only chat code paths.** The
+  floating panel exists only on wider screens; on phones (≤ 600px) the launcher, Ctrl/⌘+K and Add with AI go to
+  `/console/assistant/?event=…&from=…` through `window.attndOpenChat` (agent-loader.js; agent.js's `open()` calls the
+  same function; Add with AI passes its form as `?ai=`, aimed once the conversation is restored). The bottom sheet,
+  its CSS and its visual-viewport sizing are gone. The full-screen page is an opaque app shell at every width
+  (`body:has(.assistant)`: fixed, `height: var(--app-height, 100dvh)`; agent.js passes the visual viewport's height
+  for iOS Safari, whose keyboard only shrinks that), so nothing of a page shows through and the page behind never
+  scrolls; on phones it hides the top bar (Exit returns to the page), runs edge to edge with safe-area padding, puts
+  toasts at the top, 44px targets and a 16px composer, and the section chips step aside while typing. The log keeps
+  its bottom anchored when it changes height (keyboard, chips; a ResizeObserver while following) and a saved scroll
+  position is `bottom` when the person was at the bottom. **Recent requests** drop over the log as a sheet (never in
+  its flow), closed by a pick, Esc, × or a tap outside; a pick continues that run's thread. **Session jump** (the
+  owner's "jumps to some other session"): a send while an earlier run waited for a confirmation or an answer was
+  refused (409) and the chat replaced the whole log with that run; now `agent:start` stops runs that only wait
+  (their confirmations expire) and starts the request in the conversation on screen; only a run still working is
+  refused, and the chat then keeps its log (another tab's run is added below). `agent:runs?chat=` returns the
+  conversation's own `thread`, so an active run of another conversation appended to the restore no longer takes the
+  thread over. Tests: `agent/tests_phone_chat.py` (and, with `ATTND_BROWSER_CHECKS=1`, `scripts/ci/chat_check.cjs` on an
+  emulated iPhone 15 Pro and 1440 × 900: open, send, keyboard, history, close and reopen; `ATTND_CHAT_SHOTS=<dir>`
+  saves screenshots).
+- **Send animation**: Enter / Send morphs the typed text into the new bubble: FLIP from the textarea's text position
+  to the bubble's final spot (~320 ms, ease-out, Web Animations API), the composer clears at the same time; a failed
+  send puts the text back. Reduced motion: a plain fade. A reply drawn this way isn't drawn again when its step comes.
+- **Status marks** (no rounded boxes with a coloured left border anywhere, a guard test checks
+  the stylesheets): chat steps start with a small mark in a tinted circle (✓ changed, + added, × failed, • looked;
+  `.status-mark--success/added/danger/warning/info`), failed and changed lines are lightly tinted; notices get the same
+  leading mark; `panel--accent` / `panel--warning` are tinted cards; urgent rows are a tinted row with the Urgent badge.
+- **Thinking line** (`data-agent-thinking`): while a run works the chat shows one line, a CSS gradient ring and the
+  current stage (`step_json.stage` = `views.stage_text`: "Reading Updates…", "Adding location “Taco Row”…", "Showing
+  Schedule…"; "Thinking…" between steps). Each new stage fades out and the next fades in on the same line
+  (`aria-live=polite`; no motion with `prefers-reduced-motion`). Steps still running are not log lines yet: they keep
+  their place (a comment node) and are drawn there, compact as before, once done (polls ask again from the oldest
+  unfinished step).
+- **Working cards** (Dec 2, 2026; `console.components.working_card`, `components/_working_card.html`, agent.js
+  "Working cards"): a chat rendering whose data carries a form with a Save button (location, schedule item, event,
+  notification, settings and AI-limit forms…; `C.render(surface='chat')` frames it, so a redraw with errors keeps the
+  frame) is one raised card in the conversation: a tinted header with the brand line on top (the component's icon,
+  "Editing Food Truck Alley" / "New location" / "New notification", a status pill Editing → Saved, a collapse
+  button), the form, and the form's Save row plus the component's actions as the card's own tinted footer. The Save
+  row is sticky inside its form, so it sits on the chat's bottom edge only while the card runs past it. It is a
+  `role=region` named by its title; status changes are announced politely; collapse and Edit again are buttons with
+  `aria-expanded`. **Flow**: a working card that arrives live opens, collapses any other open one and scrolls so its
+  header shows (never only its bottom); the composer shows "Editing X above · keep chatting anytime" (tap to go
+  back to it). **Save** collapses it to one line, "✓ Saved Food Truck Alley · Edit again · Undo" (the Undo of that
+  save; no separate step line), scrolls to it and returns focus to the composer; **Save & add another** keeps it open
+  with a fresh form (also after editing an existing one), the pill saying Saved until the next keystroke, and a step
+  line with Undo; **Delete** keeps its confirm dialog; **Edit again** expands it in place (a new one is found by name
+  in its list, since its save answers no id). Collapse without saving: "✎ Editing X · Continue". The state lives on
+  the `.agent__card`, so refreshes keep it. Typing in a card's field never lets the keyboard's resize yank the log to
+  its bottom. On the canvas overlay the frame's header and summary are hidden (the overlay has its title); pages
+  never get the frame. Read-only cards keep their look. Tests: `agent/tests_working_cards.py`. **The gap** (owner's
+  report, Dec 2, 2026: on an iPhone the Save buttons sat a screen below the fields, right above the chips): the form's
+  fields were a one-column CSS multicol (`.form-fields { column-width: 30rem }`, Nov 26) in the narrow chat; it is now
+  plain block flow below two columns (`@container (min-width: 62rem)`, design-system.md), and the keyboard no longer
+  pins the log to its bottom while a card field has focus.

@@ -142,8 +142,8 @@ shared:
   18px, soft violet shadows), pill buttons, badges and chips (`.chip`), bold section titles (system font stack, no web
   fonts), tabs as text with an underline indicator, breadcrumbs with a back arrow on event pages (`.crumbs` in
   base.html; detail pages fill `{% block crumbs_more %}` / `{% block crumb_back %}`), a sticky bottom **action bar** on
-  detail forms (`.action-bar` + `.action-bar__summary`; the generic form component uses it on pages, a plain row in
-  the chat). Brand purple `#431f86` is the accent (`--color-brand` for fills, `--color-brand-text` for text and links).
+  detail forms (`.action-bar` + `.action-bar__summary`; the generic form component uses it on pages; in the chat
+  its Save row is `.form-actions`, the footer of the working card, ask-attnd-chat.md). Brand purple `#431f86` is the accent (`--color-brand` for fills, `--color-brand-text` for text and links).
   **Dark mode** follows `prefers-color-scheme` (tokens redefined under `:root:not([data-theme="light"])` and
   `:root[data-theme="dark"]`); use tokens, never literal colours (`--color-on-brand`, `--color-surface-2`,
   `--color-overlay`, `--color-strong`, `--color-*-text`, `--select-arrow`). **Full width**: `.page` has no max width,

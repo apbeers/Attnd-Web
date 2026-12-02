@@ -59,7 +59,7 @@ Pages use the full width at every size. Extra width becomes **more columns, neve
 | `lanes` (`--lane`) | Whole sections side by side (a schedule's days, notifications). |
 | `flow` (`--flow-min`) | A long list flowing into columns. |
 | `split` | A main column and an aside. |
-| `form-fields`, `form-columns` | A form's fields / groups in columns when there is room. |
+| `form-fields`, `form-columns` | A form's fields / groups in columns when there is room (`form-fields`: a multicol only once its container is ≥ 62rem, plain block flow below; never a one-column multicol). |
 | `measure`, `prose` | Running text at a readable width (`--read-width`); never a whole page. |
 | `narrow` | One short form or message inside a page (consent, a claim). |
 

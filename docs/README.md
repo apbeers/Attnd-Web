@@ -113,6 +113,7 @@ it, and link back here.
 | Doc | What it covers | Read when |
 |---|---|---|
 | [`ai-credit.md`](web/ai-credit.md) | The AI spend ledger, monthly limits, overrides, warnings and the staff AI spend page. (reference) | adding an AI call or entry point, or changing AI limits |
+| [`ask-attnd-chat.md`](web/ask-attnd-chat.md) | The Ask Attnd chat UI: the panel and its one composer, one chat on every width, working cards, the send animation, status marks, the thinking line. (reference) | changing the chat panel, the composer, working cards (editable components in the chat) or how the chat looks and scrolls |
 | [`ask-attnd.md`](web/ask-attnd.md) | Registry of console views as tools, internal requests, the run loop, confirms, the chat and full-screen canvas, components in the chat. (reference) | changing Ask Attnd, its tools, the chat panel, the full-screen canvas or agent.js |
 | [`background-work.md`](web/background-work.md) | AI jobs, django.tasks on Postgres, the 10-minute scheduler, push sending. (reference) | adding background or scheduled work, or changing push sending |
 | [`console.md`](web/console.md) | Components, history, undo, drafts and Publish, theme, screens editor, maps, forms, toasts, overview, parity, widths and breakpoints. (reference) | changing console pages, components, forms, undo/history, drafts, the theme or the console JavaScript |

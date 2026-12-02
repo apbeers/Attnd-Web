@@ -112,10 +112,15 @@
 .split--compact .split__aside { flex-grow: 1; }
 .sticky { position: sticky; top: var(--space-4); }
 
-/* A form's fields flow into columns once there's room for two readable ones (the generic form component). */
-.form-fields { column-width: 30rem; column-gap: var(--space-6); }
-.form-fields > * { break-inside: avoid; }
+/* A form's fields flow into columns once there's room for two readable ones (the generic form component). Below
+   that it is plain block flow, never a one-column multicol: Safari's multicol balancing with break-inside: avoid left
+   a tall empty gap between the fields and the Save row in the narrow Ask Attnd chat (Dec 2, 2026). The form always
+   sits in a .component, a size container. */
 .form-fields > :first-child { margin-top: 0; }
+@container (min-width: 62rem) {
+  .form-fields { column-width: 30rem; column-gap: var(--space-6); }
+  .form-fields > * { break-inside: avoid; }
+}
 
 /* Form columns: a long form's groups side by side when there's room (each group keeps readable fields). */
 .form-columns { --group: 26rem; display: grid; gap: var(--space-5); align-items: start;

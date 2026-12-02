@@ -13,7 +13,6 @@
   const statusLine = $('[data-agent-status]');
   const confirmBox = $('[data-agent-confirm]');
   const confirmText = $('[data-agent-confirm-text]');
-  const stopButton = $('[data-agent-stop]');
   const undoButton = $('[data-agent-undo]');
   const refreshButton = $('[data-agent-refresh]');
   const watchBox = $('[data-agent-watch]');
@@ -25,6 +24,7 @@
   const thinking = $('[data-agent-thinking]');
   const stageLine = $('[data-agent-stage]');
   const suggestBox = $('[data-agent-suggest]');
+  const workingHint = $('[data-agent-working-hint]');
   // Full screen (/console/assistant/): the chat on the left, the canvas on the right (assistant.html).
   const full = root.dataset.mode === 'full';
   const canvas = full ? document.querySelector('[data-canvas]') : null;
@@ -162,7 +162,10 @@
   }, { passive: true });
   // The keyboard opening or closing, a rotation, chips appearing above the composer: the log changes height, and it
   // keeps its bottom anchored while the person was following the newest line (no jump, nothing lost under the composer).
-  if (window.ResizeObserver) new ResizeObserver(() => { if (pinned && !restoring) log.scrollTop = log.scrollHeight; }).observe(log);
+  // Typing in a card's form (a working card) is not following the newest line: the keyboard opening never yanks the
+  // log to its bottom, away from the field (the "buttons right above the chips" jump on phones).
+  const typingInCard = () => { const a = document.activeElement; return !!(a && a !== input && log.contains(a) && a.closest('.agent__card')); };
+  if (window.ResizeObserver) new ResizeObserver(() => { if (pinned && !restoring && !typingInCard()) log.scrollTop = log.scrollHeight; }).observe(log);
   function stick(force) {
     if (restoring) return;
     if (force === true) pinned = true;
@@ -469,8 +472,7 @@
     // agent-loader.js loads this file at once on the next page while a run is active (it reloads the page or needs
     // a reply); otherwise only when Ask Attnd is opened.
     store.set('sessionStorage', 'attnd.agent.active', run.active ? '1' : '');
-    stopButton.hidden = !run.active;
-    sendButton.hidden = run.active && run.status === 'running';
+    setSendMode(run.active && run.status === 'running');
     undoButton.hidden = !run.undo || (pending && pending.kind === 'undo');
     syncLinks();
     input.placeholder = run.status === 'waiting_reply' ? 'Your answer…' : 'What should Attnd do?';
@@ -624,8 +626,8 @@
     store.remove('sessionStorage', 'attnd.agent.scroll');
     statusLine.textContent = '';
     confirmBox.hidden = true;
-    stopButton.hidden = true;
-    sendButton.hidden = false;
+    setSendMode(false);
+    syncWorkingHint();
     input.placeholder = 'What should Attnd do?';
     showSuggestions([]);
     thinking.hidden = true;
@@ -795,7 +797,16 @@
     try { renderRun(await post(runUrl(run.id, 'cancel/'), { step: confirmBox.dataset.step })); live = true; poll(); }
     catch (err) { bubble('error', err.message); }
   });
-  stopButton.addEventListener('click', async () => {
+  // Send and Stop are one button (Dec 2, 2026): while a run works it is Stop (a filled square), never both at once.
+  function setSendMode(stop) {
+    sendButton.classList.toggle('is-stop', stop);
+    sendButton.type = stop ? 'button' : 'submit';
+    sendButton.setAttribute('aria-label', stop ? 'Stop' : 'Send');
+    sendButton.title = stop ? 'Stop' : 'Send';
+  }
+  sendButton.addEventListener('click', async (e) => {
+    if (!sendButton.classList.contains('is-stop')) return;
+    e.preventDefault();
     if (!run) return;
     try { renderRun(await post(runUrl(run.id, 'stop/'), {})); } catch (err) { bubble('error', err.message); }
   });
@@ -863,8 +874,8 @@
       if (!item) return;
       const box = cardBox();
       box.appendChild(makeCard(item));
-      box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
-      box.querySelector('input:not([type=hidden]), textarea')?.focus();
+      if (!adoptWorking(box)) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      box.querySelector('input:not([type=hidden]), textarea')?.focus({ preventScroll: true });
     } catch (err) { bubble('error', err.message); }
   }
   input.addEventListener('input', () => { chosen = 0; drawMenu(); });
@@ -1003,15 +1014,47 @@
     e.preventDefault();
     files.slice(0, 5).forEach(attachFile);
   });
+  // An attached file above the composer: a small preview (images) or a document mark, its name, and × to drop it.
+  function fileChip(file, attachment) {
+    const item = document.createElement('li');
+    item.className = 'agent__file';
+    if (/^image\//.test(file.type || '') && window.URL?.createObjectURL) {
+      const img = document.createElement('img');
+      img.src = URL.createObjectURL(file);
+      img.alt = '';
+      img.className = 'agent__file-thumb';
+      img.addEventListener('load', () => URL.revokeObjectURL(img.src), { once: true });
+      item.append(img);
+    } else {
+      const mark = document.createElement('span');
+      mark.className = 'agent__file-thumb agent__file-doc';
+      mark.setAttribute('aria-hidden', 'true');
+      mark.textContent = (attachment.name.split('.').pop() || 'file').slice(0, 4).toUpperCase();
+      item.append(mark);
+    }
+    const name = document.createElement('span');
+    name.className = 'agent__file-name';
+    name.textContent = attachment.name;
+    const drop = document.createElement('button');
+    drop.type = 'button';
+    drop.className = 'agent__file-remove';
+    drop.setAttribute('aria-label', `Remove ${attachment.name}`);
+    drop.textContent = '×';
+    drop.addEventListener('click', () => {
+      attachments = attachments.filter((a) => a !== attachment);
+      item.remove();
+      input.focus();
+    });
+    item.append(name, drop);
+    return item;
+  }
   async function attachFile(file) {
     const body = new FormData();
     body.append('file', file);
     try {
       const data = await post(root.dataset.attachUrl, body);
       attachments.push(data.attachment);
-      const item = document.createElement('li');
-      item.textContent = `Attached: ${data.attachment.name}`;
-      filesList.appendChild(item);
+      filesList.appendChild(fileChip(file, data.attachment));
       if (!input.value.trim()) input.placeholder = 'What should Attnd do with it? (e.g. “Add this to my event”)';
     } catch (err) { bubble('error', err.message); }
   }
@@ -1042,6 +1085,7 @@
     window.attndShowIf?.(body);
     window.attndOpenApp?.(body);
     window.attndEnhance?.(body);  // address search, the location map, Fill from this website
+    applyWorking(card);  // a working card keeps its open / collapsed state through re-renders
   }
 
   function makeCard(item) {
@@ -1216,7 +1260,7 @@
           box.replaceWith(stepLine(err.status === 404 ? 'This is no longer there.' : err.message, 'failed'));
         }
         foldOld();
-        stick();
+        if (!adoptWorking(box)) stick();
         return box;
       },
       async detail(card) {
@@ -1228,13 +1272,14 @@
           const box = cardBox();
           data.items.forEach((item) => box.appendChild(makeCard(item)));
           foldOld();
-          box.scrollIntoView({ block: 'nearest' });
+          if (!adoptWorking(box)) box.scrollIntoView({ block: 'nearest' });
         } catch (err) { bubble('error', err.message); }
         finally { card.classList.remove('is-busy'); }
       },
       async form(name, ids) {
         const box = cardBox();
         (await fetchCards(name, [ids])).forEach((item) => box.appendChild(makeCard(item)));
+        adoptWorking(box);
       },
     },
   };
@@ -1347,6 +1392,8 @@
         await placement().form(name, ids);
         form = findForm(name, ids);
       }
+      const card = form?.closest('.agent__card');
+      if (card && log.contains(card) && workingOf(card)) openWorking(card, { scroll: true });  // fill it in view
       if (form) applyFill(form, fill, submit);
     } catch (err) { bubble('error', err.message); }
     return line;
@@ -1375,6 +1422,7 @@
       });
       card.prepend(line);
     });
+    syncWorkingHint();
   }
 
   async function refresh(card) {
@@ -1392,6 +1440,7 @@
         note.className = 'small muted';
         note.textContent = `${card.dataset.title}: no longer there (deleted, or no access).`;
         card.querySelector('.agent__card-body')?.replaceChildren(note);
+        syncWorkingHint();
       }
     } finally { card.classList.remove('is-busy'); }
   }
@@ -1441,6 +1490,9 @@
 
   async function submitForm(card, form, submitter) {
     const body = new FormData(form, submitter || undefined);
+    const working = log.contains(card) && workingOf(card) ? workingOf(card) : null;
+    const addAnother = !!(submitter && submitter.name === 'save_add');
+    const savedName = (form.elements.namedItem('name')?.value || '').trim() || working?.dataset.workingName || card.dataset.title;
     card.classList.add('is-busy');
     try {
       // (getAttribute: an <input name="action"> shadows form.action)
@@ -1457,9 +1509,13 @@
       if (data.open && /^https:\/\/checkout\.stripe\.com\//.test(data.open)) { location.assign(data.open); return; }  // Pay now
       if (!data.saved) throw new Error(data.error || 'Not saved. Open the page to see why.');
       if (/\/theme\//.test(form.getAttribute('action') || '')) window.attndRefreshTheme?.();  // colours apply at once
-      const savedLine = stepLine((data.messages || []).join(' ') || 'Saved', 'changed');
       const ids0 = JSON.parse(card.dataset.ids);
-      if (data.undo) addUndo(savedLine, data.undo, 'available', ids0.event_id);
+      // A working card in the chat says it in its own summary line ("Saved X · Edit again · Undo"); everything else
+      // (and Save & add another, which keeps the card open) gets the step line with its Undo.
+      if (!working || addAnother) {
+        const savedLine = stepLine((data.messages || []).join(' ') || 'Saved', 'changed');
+        if (data.undo) addUndo(savedLine, data.undo, 'available', ids0.event_id);
+      }
       if (data.next) showNext(data.next);  // live ops: the drafted notification, prefilled (sending still asks)
       const keys = card.dataset.keys.split(' ');
       const made = (data.location || '').match(/\/console\/events\/(\d+)\/$/);
@@ -1474,13 +1530,151 @@
         popOverlay();
         return;
       }
+      if (working && addAnother) {  // a fresh form for the next one, even after editing an existing one
+        const fresh = { ...ids0 };
+        delete fresh.location_id;
+        delete fresh.item_id;
+        card.dataset.ids = JSON.stringify(fresh);
+      }
       await refresh(card);
       refreshKeys(keys, card);
       const ids = JSON.parse(card.dataset.ids);
       if (ids.event_id) pageChanged(ids.event_id);
+      if (working && addAnother) {
+        setWorking(card, 'open', { status: 'Saved', announce: `Saved ${savedName}. The form is ready for the next one.` });
+        scrollToWorking(card);
+        card.querySelector('form input:not([type=hidden]), form textarea')?.focus({ preventScroll: true });
+      } else if (working) {
+        setWorking(card, 'saved', { name: savedName, undo: data.undo, eventId: ids0.event_id,
+                                    announce: `Saved ${savedName}.` });
+        card.scrollIntoView({ block: 'nearest', behavior: calmScroll.matches ? 'auto' : 'smooth' });
+        input.focus({ preventScroll: true });
+      }
     } catch (err) { bubble('error', err.message); }
     finally { card.classList.remove('is-busy'); }
   }
+
+  // ---- Working cards (Dec 2, 2026): an editable component in the chat is one framed card --------------------------
+  // (console/components working_card + _working_card.html). Open: the header ("Editing Food Truck Alley", a status
+  // pill, collapse), the form, its actions in the card's footer; the composer says "Editing X above · keep chatting
+  // anytime". Saved: one summary line ("Saved X · Edit again · Undo") and the chat continues below. Only one is open
+  // at a time; opening one collapses the others. The state lives on the .agent__card, so re-renders keep it.
+  function workingOf(card) { return card?.querySelector(':scope > .agent__card-body > [data-working-card]') || null; }
+  function workingCards() { return [...log.querySelectorAll('.agent__card:not(.is-folded):not(.is-gone)')].filter((c) => workingOf(c)); }
+  function applyWorking(card, announce) {
+    const w = workingOf(card);
+    if (!w) return;
+    const state = card.dataset.workingState || 'open';
+    const open = state === 'open' || !log.contains(card);  // the canvas overlay is always open (no frame header there)
+    w.dataset.state = open ? 'open' : state;
+    w.querySelector('[data-working-toggle]')?.setAttribute('aria-expanded', String(open));
+    w.querySelector('[data-working-reopen]')?.setAttribute('aria-expanded', String(open));
+    const status = w.querySelector('[data-working-status]');
+    if (status) {
+      status.textContent = card.dataset.workingStatus || 'Editing';
+      status.classList.toggle('is-saved', card.dataset.workingStatus === 'Saved');
+    }
+    const saved = state === 'saved';
+    const name = card.dataset.workingSaved || w.dataset.workingName || w.dataset.workingLabel;
+    const text = w.querySelector('[data-working-summary-text]');
+    if (text) text.textContent = saved ? `Saved ${name}` : w.dataset.workingLabel;
+    const mark = w.querySelector('[data-working-mark]');
+    if (mark) {
+      mark.textContent = saved ? '✓' : '✎';
+      mark.className = `status-mark status-mark--${saved ? 'success' : 'info'}`;
+    }
+    const reopen = w.querySelector('[data-working-reopen]');
+    if (reopen) reopen.textContent = saved ? 'Edit again' : 'Continue';
+    // The summary's Undo is one button kept on the card (re-renders draw the summary again; it keeps its state)
+    if (saved && card._workingUndo && !w.contains(card._workingUndo)) w.querySelector('[data-working-summary]').append(card._workingUndo);
+    if (!saved) card._workingUndo?.remove();
+    const said = w.querySelector('[data-working-live]');
+    if (said && announce) said.textContent = announce;
+    syncWorkingHint();
+  }
+  function setWorking(card, state, opts = {}) {
+    card.dataset.workingState = state;
+    card.dataset.workingStatus = opts.status || (state === 'saved' ? 'Saved' : 'Editing');
+    if (state === 'saved') {
+      card.dataset.workingSaved = opts.name || '';
+      card._workingUndo?.remove();
+      card._workingUndo = null;
+      if (opts.undo) {
+        const holder = document.createElement('span');
+        card._workingUndo = addUndo(holder, opts.undo, 'available', opts.eventId || null);
+      }
+    }
+    if (state === 'open') workingCards().forEach((c) => { if (c !== card && (c.dataset.workingState || 'open') === 'open') setWorking(c, 'closed'); });
+    applyWorking(card, opts.announce);
+  }
+  function scrollToWorking(card) {
+    const w = workingOf(card) || card;
+    pinned = false;  // they are working on this card, not following the newest line
+    const top = log.scrollTop + w.getBoundingClientRect().top - log.getBoundingClientRect().top - 8;
+    autoScrolling = Date.now() + 700;
+    log.scrollTo({ top: Math.max(0, top), behavior: calmScroll.matches || !live ? 'auto' : 'smooth' });
+  }
+  function openWorking(card, opts = {}) {
+    setWorking(card, 'open', opts);
+    if (opts.scroll && !restoring) scrollToWorking(card);
+  }
+  // A box of new cards in the chat: its working card opens (the others collapse) and, when it arrived live, scrolls
+  // so its header is in view (never only its bottom). Returns true when it did.
+  function adoptWorking(box) {
+    const cards = [...box.querySelectorAll('.agent__card')].filter((c) => workingOf(c));
+    if (!cards.length) return false;
+    const card = cards[cards.length - 1];
+    openWorking(card, { scroll: live && !restoring });
+    return live && !restoring;
+  }
+  function syncWorkingHint() {
+    if (!workingHint) return;
+    const open = workingCards().find((c) => (c.dataset.workingState || 'open') === 'open');
+    workingHint.hidden = !open;
+    if (open) workingHint.querySelector('[data-agent-working-jump]').textContent = workingOf(open).dataset.workingLabel;
+    workingHint._card = open || null;
+  }
+  // Saving a new location or item gives no id back (the page goes to its list); "Edit again" finds it by name.
+  async function savedId(card) {
+    const ids = JSON.parse(card.dataset.ids);
+    const key = { location_form: 'location_id', schedule_item_form: 'item_id' }[card.dataset.component];
+    if (!key || ids[key] || !ids.event_id || !card.dataset.workingSaved) return ids;
+    try {
+      const rows = await fetchCards(card.dataset.component.replace(/_form$/, '_row'), [{ event_id: ids.event_id }]);
+      const hit = rows.filter((r) => (r.label || '').trim() === card.dataset.workingSaved).pop();
+      if (hit && hit.ids[key]) return { ...ids, [key]: hit.ids[key] };
+    } catch (err) { /* Not found: it opens the form as it is */ }
+    return ids;
+  }
+  log.addEventListener('click', async (e) => {
+    const toggle = e.target.closest('[data-working-toggle]');
+    const reopen = e.target.closest('[data-working-reopen]');
+    if (!toggle && !reopen) return;
+    const card = (toggle || reopen).closest('.agent__card');
+    if (!card) return;
+    e.preventDefault();
+    if (toggle) {
+      setWorking(card, 'closed', { announce: `${workingOf(card).dataset.workingLabel}: collapsed.` });
+      workingOf(card).querySelector('[data-working-reopen]')?.focus({ preventScroll: true });
+      return;
+    }
+    if (card.dataset.workingState === 'saved') {
+      const ids = await savedId(card);
+      if (card.dataset.ids !== JSON.stringify(ids)) { card.dataset.ids = JSON.stringify(ids); await refresh(card); }
+    }
+    openWorking(card, { scroll: true, announce: `${workingOf(card).dataset.workingLabel}: open.` });
+    card.querySelector('form input:not([type=hidden]), form textarea')?.focus({ preventScroll: true });
+  });
+  log.addEventListener('input', (e) => {  // typing again after "Save & add another": the pill says Editing again
+    const card = e.target.closest('.agent__card');
+    if (card && card.dataset.workingStatus === 'Saved' && (card.dataset.workingState || 'open') === 'open') {
+      card.dataset.workingStatus = 'Editing';
+      applyWorking(card);
+    }
+  });
+  workingHint?.querySelector('[data-agent-working-jump]')?.addEventListener('click', () => {
+    if (workingHint._card) { scrollToWorking(workingHint._card); workingOf(workingHint._card)?.querySelector('[data-working-toggle]')?.focus({ preventScroll: true }); }
+  });
 
   async function showNext(next) {
     try {
@@ -1490,8 +1684,8 @@
       const card = makeCard(item);
       box.appendChild(card);
       const form = card.querySelector('form');
+      if (!adoptWorking(box)) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
       if (form && next.fill) applyFill(form, Object.fromEntries(Object.entries(next.fill).map(([k, v]) => [k, String(v)])), false);
-      card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     } catch (e) { /* the notifications page still has it */ }
   }
 

@@ -108,37 +108,12 @@ on Save does; there is no second copy of any business logic.
 - **Undo all**: before a run's first content change of an event (`loop.CONTENT_URLS`: details, locations, schedule)
   the History view takes a snapshot ("Before Ask Attnd: …", `AgentRun.revisions`); "Undo all changes from this run"
   is an always-ask step that restores those revisions through the History view. It can't unsend updates.
-- **Panel** (`agent/static/agent/agent.js`, `agent.css`): launcher "Ask Attnd", chat with live steps, confirm card,
-  `ask_user` replies, Stop, file attach (`/console/agent/attach/`, PDF/images/text ≤ `AGENT_MAX_ATTACHMENT_MB`;
-  file fields take the attachment id), recent requests, Undo all. **One conversation**: new requests are added below the earlier ones (sessionStorage `attnd.agent.chat` = the run ids, `attnd.agent.scroll` = the log's scroll position), so taps, follow-ups and page loads keep the chat; "+" (New chat) starts over; a request picked from the history list starts a conversation with it. Cards have no "Open page ↗" link (removed Nov 21, 2026): tapping a card opens its detail in the chat (or the canvas). **Background** (default): when a run that changed
-  the current event or page ends, the page reloads (or shows "Updated · Refresh" with unsaved input). **Watch**
-  (`localStorage` `attnd.agent.watch`, the floating panel only): each changed step opens its page. Stale runs fail /
-  unanswered ones close in `run_scheduled_tasks`.
-- **One chat**: **phones use the full-screen page; don't add phone-only chat code paths.** The
-  floating panel exists only on wider screens; on phones (≤ 600px) the launcher, Ctrl/⌘+K and Add with AI go to
-  `/console/assistant/?event=…&from=…` through `window.attndOpenChat` (agent-loader.js; agent.js's `open()` calls the
-  same function; Add with AI passes its form as `?ai=`, aimed once the conversation is restored). The bottom sheet,
-  its CSS and its visual-viewport sizing are gone. The full-screen page is an opaque app shell at every width
-  (`body:has(.assistant)`: fixed, `height: var(--app-height, 100dvh)`; agent.js passes the visual viewport's height
-  for iOS Safari, whose keyboard only shrinks that), so nothing of a page shows through and the page behind never
-  scrolls; on phones it hides the top bar (Exit returns to the page), runs edge to edge with safe-area padding, puts
-  toasts at the top, 44px targets and a 16px composer, and the section chips step aside while typing. The log keeps
-  its bottom anchored when it changes height (keyboard, chips; a ResizeObserver while following) and a saved scroll
-  position is `bottom` when the person was at the bottom. **Recent requests** drop over the log as a sheet (never in
-  its flow), closed by a pick, Esc, × or a tap outside; a pick continues that run's thread. **Session jump** (the
-  owner's "jumps to some other session"): a send while an earlier run waited for a confirmation or an answer was
-  refused (409) and the chat replaced the whole log with that run; now `agent:start` stops runs that only wait
-  (their confirmations expire) and starts the request in the conversation on screen; only a run still working is
-  refused, and the chat then keeps its log (another tab's run is added below). `agent:runs?chat=` returns the
-  conversation's own `thread`, so an active run of another conversation appended to the restore no longer takes the
-  thread over. Tests: `agent/tests_phone_chat.py` (and, with `ATTND_BROWSER_CHECKS=1`, `scripts/ci/chat_check.cjs` on an
-  emulated iPhone 15 Pro and 1440 × 900: open, send, keyboard, history, close and reopen; `ATTND_CHAT_SHOTS=<dir>`
-  saves screenshots).
+- **The chat UI** (the panel and its composer, one chat on every width, working cards, the send animation, status marks, the thinking line): [`ask-attnd-chat.md`](ask-attnd-chat.md).
 - **Full screen** (`/console/assistant/`, `console:assistant` → `agent.views.assistant_page`, template
   `agent/assistant.html`; in `registry.EXCLUDED` and `OFF_LIMITS_PREFIXES`, so the floating panel isn't drawn there):
   the panel header's **Full screen** button (≥ 1024px only, `data-agent-full`) opens it with `?event=` (checked with
   `can_edit`) and `?from=` (a console path, not off-limits; the requests are about that page); **Exit** goes back (wide screens:
-  and reopens the floating panel). Phones reach it from every opener (see One chat). Same conversation (sessionStorage chat ids, scroll). Layout (Layla's chat + canvas):
+  and reopens the floating panel). Phones reach it from every opener (see One chat in [`ask-attnd-chat.md`](ask-attnd-chat.md)). Same conversation (sessionStorage chat ids, scroll). Layout (Layla's chat + canvas):
   the chat column on the left (~36%), the **canvas** on the right (`data-canvas`): what the chat `show`s appears there
   at full size, grouped into underline tabs Events · Overview · Locations · Schedule · Updates (arrow keys move
   between tabs; with `?event=` the event's overview, locations, schedule and updates are preloaded), while the chat
@@ -203,13 +178,6 @@ on Save does; there is no second copy of any business logic.
   chevron with "Edit" on hover/focus (always on touch), hover / focus / pressed states, and an accessible name ("Edit
   Allyn Fincher at The Nobleman Hotel"). Narrow containers (container queries on the row's own width) put the day and
   time on their own line above the title and wrap the side figures, so nothing overlaps.
-- **Status marks** (no rounded boxes with a coloured left border anywhere, a guard test checks
-  the stylesheets): chat steps start with a small mark in a tinted circle (✓ changed, + added, × failed, • looked;
-  `.status-mark--success/added/danger/warning/info`), failed and changed lines are lightly tinted; notices get the same
-  leading mark; `panel--accent` / `panel--warning` are tinted cards; urgent rows are a tinted row with the Urgent badge.
-- **Send animation**: Enter / Send morphs the typed text into the new bubble: FLIP from the textarea's text position
-  to the bubble's final spot (~320 ms, ease-out, Web Animations API), the composer clears at the same time; a failed
-  send puts the text back. Reduced motion: a plain fade. A reply drawn this way isn't drawn again when its step comes.
 - **Canvas first** (desktop full screen): what the canvas can show goes there (a list → its tab, one form or history →
   the overlay) and the chat keeps one line, "Showing 18 locations →" (tap to show it again); a tap's detail adds
   nothing to the chat. Tabs: Events · Overview · Locations · Schedule · Notifications (compose and "Scheduled · N" /
@@ -272,12 +240,6 @@ on Save does; there is no second copy of any business logic.
 - **Follow-up chips**: `finish(summary, suggest)` (2–4 short requests, `AgentRun.suggestions`); without them
   `views.suggestions` derives them from the last component shown (`FOLLOW_UPS`). `run_json.suggestions` (done runs
   only) → chips above the composer (`data-agent-suggest`); tapping one sends it.
-- **Thinking line** (`data-agent-thinking`): while a run works the chat shows one line, a CSS gradient ring and the
-  current stage (`step_json.stage` = `views.stage_text`: "Reading Updates…", "Adding location “Taco Row”…", "Showing
-  Schedule…"; "Thinking…" between steps). Each new stage fades out and the next fades in on the same line
-  (`aria-live=polite`; no motion with `prefers-reduced-motion`). Steps still running are not log lines yet: they keep
-  their place (a comment node) and are drawn there, compact as before, once done (polls ask again from the oldest
-  unfinished step).
 - **Components in the chat** (`agent/components.py`; the components are console/components, see Console UX): the
   model's `show(component, items)` tool (and `get_component`) validates the component and ids, loads the data **as
   the person** and records a step (`AgentStep.KIND_COMPONENT`: `arguments` = `{component, items, picked}`, `result` =

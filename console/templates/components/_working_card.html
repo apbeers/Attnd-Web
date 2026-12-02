@@ -1,0 +1,17 @@
+{% load console_tags %}{% comment %} A working card: an editable component in the Ask Attnd chat (console.components.working_card), framed
+as one distinct surface in the conversation. agent.js moves it between open (the form) and collapsed (one summary
+line: "Saved Food Truck Alley · Edit again · Undo"); only one is open at a time. {% endcomment %}<section class="working-card" data-working-card data-state="open" role="region" aria-labelledby="{{ uid }}wc-title" data-working-label="{{ w.label }}" data-working-name="{{ w.name }}"{% if w.new %} data-working-new{% endif %}>
+  <header class="working-card__head">
+    <span class="working-card__icon" aria-hidden="true">{% icon w.icon %}</span>
+    <h3 class="working-card__title" id="{{ uid }}wc-title">{{ w.label }}</h3>
+    <span class="working-card__status" data-working-status>Editing</span>
+    <button type="button" class="working-card__toggle" data-working-toggle aria-expanded="true" aria-controls="{{ uid }}wc-body" title="Collapse">{% icon "chevron-up" %}<span class="visually-hidden">Collapse {{ w.label }}</span></button>
+  </header>
+  <div class="working-card__body" id="{{ uid }}wc-body">{{ body }}</div>
+  <div class="working-card__summary" data-working-summary>
+    <span class="status-mark" aria-hidden="true" data-working-mark>✎</span>
+    <span class="working-card__summary-text" data-working-summary-text>{{ w.label }}</span>
+    <button type="button" class="link-button working-card__reopen" data-working-reopen aria-expanded="false" aria-controls="{{ uid }}wc-body">Edit again</button>
+  </div>
+  <p class="visually-hidden" role="status" aria-live="polite" data-working-live></p>
+</section>
