@@ -666,7 +666,7 @@ Opens are counted per event (iPhone / Android / computer) on the Usage pages.
 
 One-time setup so iPhones show the App Clip card when they scan a code (App Store Connect → Attnd → the version page → **App Clip**):
 1. **Default App Clip Experience:** header image 3000×2000 PNG (a purple Attnd image), subtitle "Map, schedule and live updates", action **Open**.
-2. **Advanced App Clip Experience** (App Clip section → Advanced experiences → +): URL `https://attnd.app/join/`, action **Open**, and turn on "this URL prefix covers all URLs below it" so every event code uses it. Business/location fields are optional.
+2. ✅ **Advanced App Clip Experience** (done Dec 2, 2026 by CI, no owner step): Attnd-iOS's manual workflow **App Clip experience** (`store-app-clip-experience.yml` → `asc.py clip-experience`; input `dry_run` lists only) created it through the App Store Connect API: URL `https://attnd.app/join` (Apple stores the link without the trailing slash; prefix matching covers every `/join/<CODE>/`), action **Open**, category Entertainment, title "Attnd", the default card's subtitle and header image. Status `RECEIVED`; Apple can take up to ~24 h before phones show it. Rerunning the workflow reports the existing one and leaves it.
 3. Apple verifies the domain from the association file on attnd.app, so this works after the web release to production.
 
 ## 11. Email (Mailgun, DNS at Namecheap)
