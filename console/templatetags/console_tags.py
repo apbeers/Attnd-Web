@@ -274,3 +274,138 @@ def action_form(parser, token):
     nodelist = parser.parse(('endaction_form',))
     parser.delete_first_token()
     return ActionFormNode(args, kwargs, nodelist)
+
+
+# ---------------------------------------------------------------------------
+# The table and list components (console/data_tables.py): {% data_table %} / {% row %}, {% item_list %} / {% item %},
+# {% text_list %}
+# ---------------------------------------------------------------------------
+
+def _parse_block(parser, token, end):
+    from django.template.base import token_kwargs
+    bits = token.split_contents()[1:]
+    args, kwargs = [], {}
+    for bit in bits:
+        if '=' in bit and not bit.startswith(('"', "'")):
+            kwargs.update(token_kwargs([bit], parser, support_legacy=False))
+        else:
+            args.append(parser.compile_filter(bit))
+    nodelist = parser.parse((end,))
+    parser.delete_first_token()
+    return args, kwargs, nodelist
+
+
+def _render_counted(node, context):
+    """Render a block's body with a fresh row counter; (html, rows drawn)."""
+    from console import data_tables as T
+    state = {'rows': 0}
+    with context.push(**{T.STATE_KEY: state}):
+        body = node.nodelist.render(context)
+    return body, state['rows']
+
+
+def _unknown(tag, options, allowed):
+    unknown = set(options) - set(allowed)
+    if unknown:
+        raise template.TemplateSyntaxError(f'{tag}: unknown option(s) {", ".join(sorted(unknown))}')
+
+
+class DataTableNode(template.Node):
+    def __init__(self, args, kwargs, nodelist):
+        self.args, self.kwargs, self.nodelist = args, kwargs, nodelist
+
+    def render(self, context):
+        from console import data_tables as T
+        cols = T.columns([a.resolve(context) for a in self.args])
+        options = {k: v.resolve(context) for k, v in self.kwargs.items()}
+        body_attrs = T.prefixed(options, 'body_')
+        table_attrs = T.prefixed(options, 'data_', keep='data_')
+        _unknown('data_table', options, {'class', 'compact', 'scroll', 'caption', 'caption_hidden', 'empty',
+                                         'empty_class', 'id'})
+        body, drawn = _render_counted(self, context)
+        return T.table(cols, mark_safe(body), drawn, css_class=options.get('class', ''),
+                       compact=bool(options.get('compact')), scroll=options.get('scroll', True) is not False,
+                       caption=options.get('caption', ''), caption_hidden=bool(options.get('caption_hidden')),
+                       empty=options.get('empty'), empty_class=options.get('empty_class', 'muted'),
+                       table_id=options.get('id', ''), table_attrs=table_attrs, body_attrs=body_attrs)
+
+
+@register.tag
+def data_table(parser, token):
+    """{% data_table "Label" "Count:num" "Actions:hidden" … [class=] [compact=True] [empty=…] %}…{% enddata_table %}:
+    a console data table (scroll wrapper, header row, empty state); rows inside are {% row %}."""
+    return DataTableNode(*_parse_block(parser, token, 'enddata_table'))
+
+
+class RowNode(template.Node):
+    def __init__(self, tag, kwargs, nodelist):
+        self.tag, self.kwargs, self.nodelist = tag, kwargs, nodelist
+
+    def render(self, context):
+        from console import data_tables as T
+        options = {k: v.resolve(context) for k, v in self.kwargs.items()}
+        attrs = {'class': options.pop('class', None), 'id': options.pop('id', None)}
+        attrs.update(T.prefixed(options, 'data_', keep='data_'))
+        attrs.update(T.prefixed(options, 'aria_', keep='aria_'))
+        name = 'row' if self.tag == 'tr' else 'item'
+        _unknown(name, options, ())
+        state = context.get(T.STATE_KEY)
+        if state is None:
+            raise template.TemplateSyntaxError(f'{{% {name} %}} outside {{% data_table %}} / {{% item_list %}}')
+        state['rows'] += 1
+        return format_html('<{}{}>{}</{}>', self.tag, T.attrs_html(attrs), mark_safe(self.nodelist.render(context)),
+                           self.tag)
+
+
+@register.tag
+def row(parser, token):
+    """{% row [class=…] [data_<name>=…] %}<td>…</td>{% endrow %}: one row of a {% data_table %}."""
+    args, kwargs, nodelist = _parse_block(parser, token, 'endrow')
+    if args:
+        raise template.TemplateSyntaxError('row takes only options (class=, id=, data_…=, aria_…=)')
+    return RowNode('tr', kwargs, nodelist)
+
+
+class ItemListNode(template.Node):
+    def __init__(self, args, kwargs, nodelist):
+        self.args, self.kwargs, self.nodelist = args, kwargs, nodelist
+
+    def render(self, context):
+        from console import data_tables as T
+        options = {k: v.resolve(context) for k, v in self.kwargs.items()}
+        list_attrs = T.prefixed(options, 'data_', keep='data_')
+        list_attrs.update(T.prefixed(options, 'aria_', keep='aria_'))
+        _unknown('item_list', options, {'class', 'ordered', 'empty', 'empty_class', 'id'})
+        body, drawn = _render_counted(self, context)
+        return T.item_list(mark_safe(body), drawn, css_class=options.get('class', ''),
+                           ordered=bool(options.get('ordered')), empty=options.get('empty'),
+                           empty_class=options.get('empty_class', 'muted'), list_id=options.get('id', ''),
+                           list_attrs=list_attrs)
+
+
+@register.tag
+def item_list(parser, token):
+    """{% item_list [class=…] [ordered=True] [empty=…] [empty_class=…] %}…{% enditem_list %}: a <ul> / <ol> whose
+    items are {% item %}, with an empty state."""
+    args, kwargs, nodelist = _parse_block(parser, token, 'enditem_list')
+    if args:
+        raise template.TemplateSyntaxError('item_list takes only options')
+    return ItemListNode(args, kwargs, nodelist)
+
+
+@register.tag
+def item(parser, token):
+    """{% item [class=…] %}…{% enditem %}: one <li> of an {% item_list %}."""
+    args, kwargs, nodelist = _parse_block(parser, token, 'enditem')
+    if args:
+        raise template.TemplateSyntaxError('item takes only options (class=, id=, data_…=, aria_…=)')
+    return RowNode('li', kwargs, nodelist)
+
+
+@register.simple_tag
+def text_list(items, **options):
+    """{% text_list strings [class=…] [ordered=True] [empty=…] %}: a list of plain strings (or (term, text) pairs)."""
+    from console import data_tables as T
+    _unknown('text_list', options, {'class', 'ordered', 'empty', 'empty_class'})
+    return T.text_list(items, css_class=options.get('class', ''), ordered=bool(options.get('ordered')),
+                       empty=options.get('empty'), empty_class=options.get('empty_class', 'muted'))

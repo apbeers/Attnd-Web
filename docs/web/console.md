@@ -56,6 +56,25 @@ shared:
   (`component_form=True` in the chat, where the panel posts it). Raw `<form>` in console page templates is reported
   by `console-raw-markup` (allowed only in base.html, the Ask Attnd composer and a hosted Studio site's report
   page). Tests: `console/tests_action_buttons.py`.
+- **Tables and lists** (`console/data_tables.py`, tags in `console_tags`): a console page never writes `<table>` or
+  loops out its own `<tr>` / `<li>`. Which to use: rows that also show in the Ask Attnd chat → a component with a row
+  template (`location_row`, `prospect_row`, …); a page-only table (diagnostics, Platform, prospects, usage) →
+  `{% data_table "Label" "Count:num" "Actions:hidden" … %}{% for … %}{% row %}<td>…</td>{% endrow %}{% endfor %}{% enddata_table %}`;
+  a list whose items carry markup (links, badges, buttons) → `{% item_list class="list …" %}{% for … %}{% item class=… %}…{% enditem %}{% endfor %}{% enditem_list %}`;
+  plain strings (recovery codes, brand rules, model fields) → `{% text_list items class=… %}` ((term, text) pairs
+  draw `<strong>term</strong>: text`). `data_table` draws the shell once: a `scroll-x` wrapper (a wide table scrolls
+  inside its panel on a phone, `scroll=False` for none), `table.data-table` (`compact=True`, `class=` for `small`,
+  `log-table`, `diag-table`), an optional `caption=` (`caption_hidden=True`), the header row (`<th scope="col">`;
+  column modifiers `num`, `nowrap`, `hidden` = a visually hidden label for an actions column, `select` = the
+  select-all checkbox `data-select-all`; an empty string skips a column, `flag|yesno:"Person,"`; a list from the view
+  adds its columns; no columns = a key / value table without a header) and the empty state, one muted row across
+  every column when no `{% row %}` was drawn (`empty=`, `empty_class=`). `data_<name>=` sets attributes on the table,
+  `body_<name>=` on the tbody (`body_data_diag_rows=True`: rows a script draws). `row` / `item` take `class=`, `id=`,
+  `data_<name>=`, `aria_<name>=`; cells stay plain `<td>` / `<th scope="row">` in the template, with `class="num"`
+  where the header has `num`. `item_list` takes `ordered=True`, `empty=` (`empty_class=` default `muted`, the
+  boxed lists use `list__empty`). Raw `<table>` and row loops in console pages are errors (`console-raw-markup`,
+  `console-lists-without-components`); components' own templates (`console/templates/components/`) may draw their
+  tables directly. Tests: `console/tests_data_tables.py`.
 - **History of everything, the Django way** (`console/history.py`): every create / update /
   delete the Undo capture sees (console POSTs, Ask Attnd's internal requests, the chat's cards, undos; Event,
   Location, ScheduledItem, Notification, EventMember, EventInvite; also whole-event deletions, which Undo can't
