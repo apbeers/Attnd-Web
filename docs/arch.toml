@@ -63,7 +63,7 @@ mcp_server = ["agent", "events", "console.components", "console.recent_auth", "c
 [[rule]]
 id = "views-declare-permission"
 area = "permissions"
-severity = "warn"
+severity = "error"
 matcher = "django:views_declare_permission"
 description = "Every URL pattern's view declares its permission (@event_view, @requires, @signed_in, public, @declare)."
 doc = "docs/web/security.md#declaring-permissions-for-new-views"
@@ -73,7 +73,7 @@ trigger = ["**/views*.py", "**/urls*.py", "attnd/permissions.py", "**/components
 [[rule]]
 id = "event-routes-per-event-permission"
 area = "permissions"
-severity = "warn"
+severity = "error"
 matcher = "django:event_routes_per_event_permission"
 description = "A view whose URL names an event declares a per-event permission."
 doc = "docs/web/security.md#declaring-permissions-for-new-views"
@@ -88,7 +88,7 @@ trigger = ["**/views*.py", "**/urls*.py", "attnd/permissions.py"]
 [[rule]]
 id = "components-declare-permission"
 area = "permissions"
-severity = "warn"
+severity = "error"
 matcher = "django:components_declare_permission"
 description = "Every console component declares permission= (event ones default to events.view_event)."
 doc = "docs/web/security.md#declaring-permissions-for-new-views"
@@ -98,7 +98,7 @@ trigger = ["console/components/**", "platform_admin/components.py", "agent/propo
 [[rule]]
 id = "agent-actions-declare-permission"
 area = "permissions"
-severity = "warn"
+severity = "error"
 matcher = "django:agent_actions_declare_permission"
 description = "Every Ask Attnd action has a (non-public) permission, taken from its view or given with permission=."
 doc = "docs/web/ask-attnd.md"
@@ -110,7 +110,7 @@ trigger = ["**/views*.py", "agent/registry.py"]
 [[rule]]
 id = "scoped-lookups"
 area = "data"
-severity = "warn"
+severity = "error"
 matcher = "queries"
 description = "Views and components look up events and their rows through for_user(...) or the event they already checked."
 doc = "docs/web/security.md#declaring-permissions-for-new-views"
@@ -168,7 +168,7 @@ scoping_decorators = ["requires", "staff_required"]   # a platform permission (s
 [[rule]]
 id = "google-calls-in-helper"
 area = "calls"
-severity = "warn"
+severity = "error"
 matcher = "pattern"
 description = "Server-side Google Maps Platform calls (Places, Geocoding, Routes) go only through attnd/google.py."
 doc = "docs/web/google-and-images.md"
@@ -184,7 +184,7 @@ message = "a Google Maps Platform host outside attnd/google.py: {match}"
 [[rule]]
 id = "ai-clients-in-helpers"
 area = "calls"
-severity = "warn"
+severity = "error"
 matcher = "python"
 description = "The Anthropic and OpenAI SDKs are imported only by the shared AI helpers (which charge the spend ledger inside spend_context)."
 doc = "docs/web/ai-credit.md"
@@ -201,7 +201,7 @@ message = "{name} outside the shared AI helpers"
 [[rule]]
 id = "email-through-console-mail"
 area = "calls"
-severity = "warn"
+severity = "error"
 matcher = "python"
 description = "Email goes only through console.mail.send (kinds, unsubscribe, the allow-list, the Emails log)."
 doc = "docs/web/emails.md"
@@ -219,7 +219,7 @@ message = "{name}: send email through console.mail.send"
 [[rule]]
 id = "raw-http-in-fetchers"
 area = "calls"
-severity = "warn"
+severity = "error"
 matcher = "python"
 description = "Raw HTTP clients (httpx, urllib.request, http.client, requests) only in the modules that own an outside service."
 doc = "docs/system/architecture-checks.md#web-rules"
@@ -244,7 +244,7 @@ message = "{name} outside the allowed client modules"
 [[rule]]
 id = "architecture-toml-drift"
 area = "calls"
-severity = "warn"
+severity = "error"
 matcher = "django:architecture_drift"
 description = "docs/system/architecture.toml names every Django app, outside host the code calls, settings env var and push type."
 doc = "docs/web/platform-and-billing.md"
@@ -255,7 +255,7 @@ hint = "Add the node / host / env var / push type to docs/system/architecture.to
 [[rule]]
 id = "approved-dependencies"
 area = "packages"
-severity = "warn"
+severity = "error"
 matcher = "dependencies"
 description = "Every Python dependency is on the approved list of docs/web/stack.md (Django and the standard library first)."
 doc = "docs/web/stack.md#dependency-policy"
@@ -265,14 +265,15 @@ format = "pyproject"
 paths = ["pyproject.toml"]
 # As docs/web/stack.md names them (Dependency policy, Tech Stack).
 approved = ["django", "psycopg", "pillow", "anthropic", "openai", "google-auth", "httpx", "cbor2", "cryptography",
-            "stripe", "mcp", "django-oauth-toolkit", "cloudinary", "whitenoise", "gunicorn"]
+            "stripe", "mcp", "django-oauth-toolkit", "cloudinary", "whitenoise", "gunicorn",
+            "dj-database-url", "django-cloudinary-storage", "qrcode", "beautifulsoup4", "pyjwt", "tblib"]
 
 # --- components and the console --------------------------------------------------------------------------------------
 
 [[rule]]
 id = "console-urls-ask-attnd"
 area = "components"
-severity = "warn"
+severity = "error"
 matcher = "django:console_urls_registered"
 description = "Every console URL is an Ask Attnd read and/or write action, or in agent/registry.py EXCLUDED with a reason."
 doc = "docs/web/ask-attnd.md"
@@ -285,7 +286,7 @@ must_read = ["console:event", "console:event_edit", "console:locations", "consol
 [[rule]]
 id = "always-ask-pin"
 area = "components"
-severity = "warn"
+severity = "error"
 matcher = "django:always_ask_pin"
 description = "The always-ask set (confirm=True) is exactly the pinned list: public, outside people or money, access or security, permanent."
 doc = "docs/web/ask-attnd.md"
@@ -353,7 +354,7 @@ delete_symbol_mapping = "permanent"
 [[rule]]
 id = "data-confirm-declared"
 area = "components"
-severity = "warn"
+severity = "error"
 matcher = "django:data_confirm_declared"
 description = "Every data-confirm button belongs to an action that always asks (confirm) or whose page asks (page_confirm)."
 doc = "docs/web/ask-attnd.md"
@@ -393,7 +394,7 @@ buttons = [
 [[rule]]
 id = "components-drawn-by-page"
 area = "components"
-severity = "warn"
+severity = "error"
 matcher = "django:components_drawn_by_page"
 description = "Every component is drawn by some page template, or says why not (chat_only=<why>)."
 doc = "docs/web/console.md"
@@ -403,7 +404,7 @@ trigger = ["console/components/**", "**/templates/**/*.html", "platform_admin/co
 [[rule]]
 id = "console-parity"
 area = "components"
-severity = "warn"
+severity = "error"
 matcher = "django:console_parity"
 needs_db = true
 description = "Page ↔ chat parity: every console write has a button or form in some component (or TOOL_ONLY / SHOWN_WHEN), every page is drawn by components (or BESPOKE), docs/web/parity.md is current."
@@ -448,7 +449,7 @@ message = "renders its own rows ({match}) and uses no component"
 [[rule]]
 id = "css-breakpoints"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "pattern"
 description = "The only @media widths are the named breakpoints: phone ≤ 600px, medium, wide ≥ 1024px, ultra ≥ 1920px / 2560px."
 doc = "docs/web/console.md"
@@ -463,7 +464,7 @@ message = "breakpoint {value}"
 [[rule]]
 id = "breakpoints-documented"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "required"
 description = "The breakpoints are written once: named at the top of layout.css and in screen.js."
 doc = "docs/web/console.md"
@@ -474,7 +475,7 @@ patterns = ['phone|\(max-width: 600px\)', 'wide|\(min-width: 1024px\)']
 [[rule]]
 id = "js-width-checks"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "pattern"
 description = "JavaScript asks window.attndScreen for the width; no matchMedia width checks, innerWidth or screen.width elsewhere."
 doc = "docs/web/console.md"
@@ -488,7 +489,7 @@ pattern = 'matchMedia\([^)]*width|\binnerWidth\b|screen\.width'
 [[rule]]
 id = "user-agent-checks"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "pattern"
 description = "No user-agent checks for layout; only where the OS decides a capability (store buttons, passkey names, join redirects…)."
 doc = "docs/web/console.md"
@@ -513,7 +514,7 @@ once_per_file = true
 [[rule]]
 id = "css-root-tokens-only"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "django:css_root_tokens_only"
 description = "Only design/tokens.css sets tokens on :root."
 doc = "docs/web/design-system.md"
@@ -523,7 +524,7 @@ trigger = ["**/*.css", "design/bundles.py"]
 [[rule]]
 id = "css-literal-colours"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "django:css_literal_colours"
 description = "No literal colours (#hex, rgb(), hsl()) in stylesheets outside tokens.css (masks excepted)."
 doc = "docs/web/design-system.md"
@@ -533,7 +534,7 @@ trigger = ["**/*.css", "design/bundles.py"]
 [[rule]]
 id = "css-vars-defined"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "django:css_vars_defined"
 description = "Every var(--name) in a stylesheet is defined somewhere (a stylesheet, template, Python or JavaScript)."
 doc = "docs/web/design-system.md"
@@ -543,7 +544,7 @@ trigger = ["**/*.css", "**/*.html", "**/*.js", "design/bundles.py", "events/them
 [[rule]]
 id = "css-shared-components-once"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "django:css_shared_components_once"
 description = "Shared components are defined once, in the design layers; areas only adjust them inside their scope."
 doc = "docs/web/design-system.md"
@@ -555,7 +556,7 @@ classes = [".button", ".panel", ".badge", ".chip", ".notice", ".meter", ".segmen
 [[rule]]
 id = "css-no-fixed-width"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "django:css_no_fixed_width"
 description = "No fixed page widths in stylesheets (.wrap, .column, --page-width)."
 doc = "docs/web/design-system.md"
@@ -565,7 +566,7 @@ trigger = ["**/*.css", "design/bundles.py"]
 [[rule]]
 id = "css-fixed-width-classes"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "pattern"
 description = "No fixed-width wrapper classes (wrap, column) in templates."
 doc = "docs/web/design-system.md"
@@ -576,7 +577,7 @@ pattern = 'class="(?:wrap|column)\b'
 [[rule]]
 id = "css-bundle-layers"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "django:css_bundle_layers"
 description = "Each stylesheet bundle is the shared layers, then one area file."
 doc = "docs/web/design-system.md"
@@ -586,7 +587,7 @@ trigger = ["design/bundles.py"]
 [[rule]]
 id = "style-attributes"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "pattern"
 description = "A style=\"\" attribute sets only custom properties (style=\"--value: 40%\"); emails are exempt (mail clients read inline styles)."
 doc = "docs/web/design-system.md"
@@ -600,7 +601,7 @@ message = "style= sets more than custom properties: {match}"
 [[rule]]
 id = "stylesheets-through-tag"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "pattern"
 description = "Pages load area stylesheets through {% stylesheets %}, never a direct <link>."
 doc = "docs/web/design-system.md"
@@ -611,7 +612,7 @@ pattern = '<link[^>]+href="\{% static \x27(?:console/console|home/site|home/onbo
 [[rule]]
 id = "img-dimensions"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "pattern"
 description = "Every <img> goes through {% img %} or has explicit width and height (no layout shift)."
 doc = "docs/web/google-and-images.md"
@@ -624,7 +625,7 @@ message = "an <img> without width and height: {match}"
 [[rule]]
 id = "no-system-dialogs"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "pattern"
 description = "No window.confirm / alert / prompt: the console's own confirm (window.attndConfirm) and toasts."
 doc = "docs/web/console.md"
@@ -651,7 +652,7 @@ marker = "Not logged"
 [[rule]]
 id = "log-events-in-catalogue"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "log_catalogue"
 description = "Events passed to diagnostics.log are in the catalogue (diagnostics/log_catalogue.json)."
 doc = "docs/shared/logging.md"
@@ -665,7 +666,7 @@ logger = "log"
 [[rule]]
 id = "no-print"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "python"
 description = "No print() in app code: log through diagnostics.log, or write to self.stdout in commands."
 doc = "docs/shared/logging.md"
@@ -678,7 +679,7 @@ message = "{name} in app code"
 [[rule]]
 id = "docs-check"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "docs_check"
 description = "scripts/docs/check.py: front matter, ownership, paths, budgets, no history in reference docs, generated parts current."
 doc = "docs/README.md#keeping-docs-true"
@@ -687,7 +688,7 @@ hint = "python3 scripts/docs/check.py --write, then fix what it reports."
 [[rule]]
 id = "docs-data-model-current"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "django:data_model_doc_current"
 description = "docs/web/data-model.md matches the models."
 doc = "docs/web/data-model.md"
