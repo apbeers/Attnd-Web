@@ -49,7 +49,7 @@ def _cards(request, name, parent):
     from agent.components import RENDER_LIMIT, rendered
     try:
         found, total = C.instances_page(request.user, name, [parent], 0, RENDER_LIMIT)
-    except (Http404, C.IdError):
+    except (Http404, C.IdError):  # Not logged: no access or a stale id: the canvas shows no cards
         return [], 0
     return rendered(request, name, found), total
 

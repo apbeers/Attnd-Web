@@ -38,7 +38,9 @@ def safe(fn):
     def wrapper(ctx):
         try:
             return fn(ctx)
-        except Exception:
+        except Exception as exc:  # the generic summary still lets the person confirm
+            from diagnostics import log
+            log.caught(exc, 'server', where=f'agent.summaries.{fn.__name__}', level='warning')
             return default(ctx)
     wrapper.__name__ = fn.__name__
     return wrapper

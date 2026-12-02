@@ -101,7 +101,7 @@ def propose_tool(run, call, args):
             continue
         try:
             targs = json.loads(change.get('arguments_json') or '{}')
-        except ValueError:
+        except ValueError:  # Not logged: reported to the model in the tool's problems
             problems.append(f'change {n}: arguments_json is not JSON')
             continue
         if not isinstance(targs, dict):
@@ -115,7 +115,7 @@ def propose_tool(run, call, args):
         targs['event_id'] = event.pk
         try:
             _, _, _, before = internal.build_data(run, action, targs)
-        except ValueError as exc:
+        except ValueError as exc:  # Not logged: reported to the model in the tool's problems
             problems.append(f'change {n}: {exc}')
             continue
         rows = _rows(action, targs, before)
@@ -193,7 +193,7 @@ def apply(request, proposal_id):
             try:
                 with transaction.atomic():
                     out = internal.execute(proposal.run, action, change['args'])
-            except ValueError as exc:
+            except ValueError as exc:  # Not logged: the refused change is shown in the proposal's results
                 out = {'ok': False, 'result': str(exc)}
             results.append({'index': i, 'ok': bool(out.get('ok')),
                             'text': '' if out.get('ok') else str(out.get('result') or '')[:200]})

@@ -95,7 +95,7 @@ def fill_tool(run, call, args):
     ids = args.get('ids') if isinstance(args.get('ids'), dict) else {}
     try:
         found = _load(run.user, name, [ids])
-    except ValueError as exc:
+    except ValueError as exc:  # Not logged: the error goes back to the model as the tool result
         return f'Error: {exc}'
     ids, data = found[0]
     forms = [f for f in C.forms_of(data) if not f.get('background')]
@@ -180,7 +180,7 @@ def show_tool(run, call, args):
     items = args.get('items') if isinstance(args.get('items'), list) else [{}]
     try:
         found = _load(run.user, name, items[:MAX_ITEMS])
-    except ValueError as exc:
+    except ValueError as exc:  # Not logged: recorded as a failed step and returned to the model
         loop.add_step(run, tool='show', call_id=call.id, arguments={'component': name, 'items': items}, ok=False,
                       text=f'Couldn’t show {name}', result=str(exc))
         return f'Error: {exc}'
@@ -199,7 +199,7 @@ def get_tool(run, call, args):
     ids = args.get('ids') if isinstance(args.get('ids'), dict) else {}
     try:
         found = _load(run.user, name, [ids])
-    except ValueError as exc:
+    except ValueError as exc:  # Not logged: the error goes back to the model as the tool result
         return f'Error: {exc}'
     loop.add_step(run, tool='get_component', call_id=call.id, arguments={'component': name, 'ids': ids},
                   text=f'Looked at {C.get(name).title.lower()}')
@@ -275,7 +275,7 @@ def render(request):
     try:
         found, total = _load(request.user, name, _parse_items(request.GET.get('items')), limit=RENDER_LIMIT,
                              start=start, with_total=True)
-    except ValueError as exc:
+    except ValueError as exc:  # Not logged: a bad or inaccessible request, answered 400 / 404
         return _error(str(exc), status=404 if 'access' in str(exc) or 'none found' in str(exc) else 400)
     end = start + len(found)
     return JsonResponse({'items': rendered(request, name, found), 'total': total,
@@ -289,7 +289,7 @@ def batch(request):
     and refreshes). Each entry answers like render (items) or with its error; at most 20 entries."""
     try:
         wanted = json.loads(request.GET.get('q') or '[]')
-    except ValueError:
+    except ValueError:  # Not logged: malformed q from the page, answered 400
         return _error('q must be JSON.')
     if not isinstance(wanted, list):
         return _error('q must be a list.')
@@ -302,7 +302,7 @@ def batch(request):
         try:
             found = _load(request.user, name, _parse_items(json.dumps(entry.get('items') or [{}])), limit=RENDER_LIMIT)
             out.append({'component': name, 'items': rendered(request, name, found)})
-        except ValueError as exc:
+        except ValueError as exc:  # Not logged: the entry's error is returned to the page
             out.append({'component': name, 'error': str(exc)})
     return JsonResponse({'results': out})
 
@@ -339,14 +339,14 @@ def pick(request):
         (tapped,) = _parse_items(request.POST.get('ids') or '{}')[:1]
         source = C.get(name)
         tapped = C.clean_ids(source, tapped)  # the tapped card's own ids
-    except (ValueError, KeyError):
+    except (ValueError, KeyError):  # Not logged: unknown component or ids from the page, answered 400
         return _error('Unknown component or ids.')
     if not source.detail:
         return _error('This has no detail view.')
     detail = C.get(source.detail)
     try:
         found = _load(request.user, detail.name, [{k: v for k, v in tapped.items() if k in detail.all_ids}])
-    except ValueError as exc:
+    except ValueError as exc:  # Not logged: gone or no access, answered 404
         return _error(str(exc), status=404)
     ids, data = found[0]
     step = loop.add_step(run, kind=AgentStep.KIND_COMPONENT, tool='pick',
@@ -390,14 +390,14 @@ def act(request):
         (ids,) = _parse_items(request.POST.get('ids') or '{}')[:1]
         ids = C.clean_ids(comp, ids)
         data = C.load(request.user, name, ids)
-    except (ValueError, C.IdError) as exc:
+    except (ValueError, C.IdError) as exc:  # Not logged: bad ids from the page, answered 400
         return _error(str(exc))
-    except Http404:
+    except Http404:  # Not logged: gone or no access, answered 404
         return _error('Not found, or you don\'t have access to it.', status=404)
     action_name = request.POST.get('action', '')
     try:
         posted = {str(k): str(v) for k, v in json.loads(request.POST.get('fields') or '{}').items()}
-    except (ValueError, AttributeError):
+    except (ValueError, AttributeError):  # Not logged: unreadable fields match no offered button, answered 400
         posted = None
     # The very button offered now: the same action and the same values (remove *this* member, not another one)
     def offered_in(d):
@@ -424,7 +424,7 @@ def act(request):
             return JsonResponse({'invalid': True, 'items': rendered(request, name, [(ids, again)])})
     try:
         run = _own_run(request, create=True)
-    except PermissionError as exc:
+    except PermissionError as exc:  # Not logged: the per-person run limit, answered 429
         return _error(str(exc), status=429)
     if run.steps.filter(confirm_state=AgentStep.CONFIRM_PENDING).exists():
         return _error('Answer the confirmation that is waiting first.', status=409)
@@ -490,7 +490,7 @@ def page_json(user, path):
     name, ids, _ = hit
     try:
         found = C.instances(user, name, [ids], 0, 20)
-    except (Http404, C.IdError):
+    except (Http404, C.IdError):  # Not logged: no access or stale ids: no page JSON
         return None
     if not found:
         return None

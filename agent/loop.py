@@ -15,7 +15,7 @@ from datetime import timedelta
 from decimal import Decimal
 
 from django.conf import settings
-from django.db import close_old_connections, connection, transaction
+from django.db import IntegrityError, close_old_connections, connection, transaction
 from django.db.models import Max, Sum
 from django.urls import reverse
 from django.utils import timezone
@@ -145,7 +145,7 @@ def add_step(run, **fields):
         try:
             with transaction.atomic():
                 return AgentStep.objects.create(run=run, seq=seq, **fields)
-        except Exception:  # a concurrent step took the number; try the next one
+        except IntegrityError:  # Not logged: a concurrent step took the number; the next try takes the next one
             continue
     return AgentStep.objects.create(run=run, seq=(run.steps.aggregate(m=Max('seq'))['m'] or 0) + 1, **fields)
 
@@ -199,11 +199,11 @@ def _execute(run_id):
         first = _first_message(run)
         messages = provider.start(first)
         _loop(run, provider, messages)
-    except StopRun as exc:
+    except StopRun as exc:  # Not logged: an ordinary end (stop, limits); kept on the run
         _end(run, exc.status, error=exc.message, details=exc.details)
-    except internal.Signedout as exc:
+    except internal.Signedout as exc:  # Not logged: the session ended; kept on the run as its error
         _end(run, AgentRun.FAILED, error=str(exc))
-    except Exception as exc:
+    except Exception as exc:  # Not logged: here; _fail() logs it with the stack
         _fail(run, exc)
     return run
 
@@ -237,11 +237,11 @@ def _resume_run(run_id):
             provider.add_results(messages, [(c, 'Not run: it came after an action that needed the person.')
                                             for c in later])
         _loop(run, provider, messages)
-    except StopRun as exc:
+    except StopRun as exc:  # Not logged: an ordinary end (stop, limits); kept on the run
         _end(run, exc.status, error=exc.message, details=exc.details)
-    except internal.Signedout as exc:
+    except internal.Signedout as exc:  # Not logged: the session ended; kept on the run as its error
         _end(run, AgentRun.FAILED, error=str(exc))
-    except Exception as exc:
+    except Exception as exc:  # Not logged: here; _fail() logs it with the stack
         _fail(run, exc)
     return run
 
@@ -295,7 +295,7 @@ def _first_message(run):
                 step.text, step.url = f'Read “{title}”', final
             except internal.Signedout as exc:
                 raise StopRun(str(exc))
-            except ValueError as exc:
+            except ValueError as exc:  # Not logged: the page couldn't be read; shown on the step and told to the model
                 page_text = f'(could not read it: {exc})'
                 step.text, step.ok = 'Couldn’t read this page', False
         step.result = page_text[:4000]
@@ -390,10 +390,10 @@ def _loop(run, provider, messages):
             _check_not_stopped(run)
             try:
                 text = _call(run, call)
-            except Pause as pause:
+            except Pause as pause:  # Not logged: control flow: the run waits for the person
                 _pause(run, provider, messages, turn.calls, results, call, pause)
                 return
-            except Finished as fin:
+            except Finished as fin:  # Not logged: control flow: the model called finish
                 _end(run, AgentRun.DONE, summary=fin.summary, suggestions=fin.suggest)
                 return
             results.append((call, text))
@@ -507,7 +507,7 @@ def _tool_read(run, call, args):
                     text=f'Opening {path}…')
     try:
         title, text, final = internal.read(run, path, offset, step=step)
-    except ValueError as exc:
+    except ValueError as exc:  # Not logged: shown on the step and returned to the model
         step.text, step.ok, step.result = f'Couldn’t open {path}', False, str(exc)
         step.save()
         return f'Error: {exc}'
@@ -563,7 +563,7 @@ def _tool_write(run, call, action, args):
         ctx = ActionContext(run, action, args)
         try:
             internal.action_url(action, args)
-        except ValueError as exc:
+        except ValueError as exc:  # Not logged: a bad action URL is returned to the model
             return f'Error: {exc}'
         summary = action.summary(ctx) if action.summary else _default_summary(ctx)
         step = add_step(run, tool=action.name, call_id=call.id, arguments=args, event_id=event_id,
@@ -589,7 +589,7 @@ def _run_write(run, action, args, step):
         out = internal.execute(run, action, args, step=step)
     except internal.Signedout:
         raise
-    except ValueError as exc:
+    except ValueError as exc:  # Not logged: the refused write is shown on the step and returned to the model
         step.ok, step.text, step.result = False, f'✗ {action.label()}: {exc}', str(exc)
         step.save()
         return f'Error: {exc}'
@@ -672,7 +672,7 @@ def _run_button(run, step):
         return step
     try:
         _run_write(run, action, step.arguments, step)
-    except internal.Signedout as exc:
+    except internal.Signedout as exc:  # Not logged: the session ended; shown on the step
         step.ok, step.text = False, str(exc)[:2000]
         step.save(update_fields=['ok', 'text'])
     return step
@@ -755,7 +755,7 @@ def _undo_all(run, step):
         path = reverse('console:history', kwargs={'event_id': int(event_id)})
         try:
             response = internal.request(run, 'POST', path, data={'revision': [str(revision_id)]}, step=step)
-        except internal.Signedout as exc:
+        except internal.Signedout as exc:  # Not logged: the session ended; reported in the undo's problems
             problems.append(str(exc))
             break
         if response.location and not any(level == 'error' for level, _ in response.messages):

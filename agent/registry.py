@@ -274,7 +274,7 @@ def handles_post(view):
     """True when a view's source reads POST data (used by the coverage test)."""
     try:
         source = inspect.getsource(inspect.unwrap(view))
-    except (OSError, TypeError):
+    except (OSError, TypeError):  # Not logged: no source for built-in or wrapped views (coverage test only)
         return False
     return 'POST' in source or 'require_POST' in source
 
@@ -338,7 +338,7 @@ def form_fields(form_class):
     """The form's fields, from an unbound instance (forms add fields in __init__), else its base fields."""
     try:
         return dict(form_class().fields)
-    except Exception:
+    except Exception:  # Not logged: forms that need arguments fall back to their base fields
         return dict(form_class.base_fields)
 
 

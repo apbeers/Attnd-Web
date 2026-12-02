@@ -122,7 +122,7 @@ def event_context(event, user, counts=True):
 
     try:
         tz = ZoneInfo(event.timezone or 'UTC')
-    except Exception:  # an unknown zone name: UTC rather than nothing
+    except Exception:  # Not logged: an unknown zone name falls back to UTC
         tz = ZoneInfo('UTC')
     days = []
     if event.start_time:
