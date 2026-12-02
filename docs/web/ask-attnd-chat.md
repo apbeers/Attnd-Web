@@ -50,6 +50,22 @@ The agent, its tools, confirms, the full-screen canvas and components in the cha
   thread over. Tests: `agent/tests_phone_chat.py` (and, with `ATTND_BROWSER_CHECKS=1`, `scripts/ci/chat_check.cjs` on an
   emulated iPhone 15 Pro and 1440 × 900: open, send, keyboard, history, close and reopen; `ATTND_CHAT_SHOTS=<dir>`
   saves screenshots).
+- **Ask Attnd | Claude (MCP)** (Dec 2, 2026; `_panel.html` `data-agent-recent-tabs`, agent.js "A Claude (MCP)
+  session"): the history sheet has a segmented control **Ask Attnd | Claude (MCP)**, shown only when `agent:runs`
+  says `mcp` (an active MCP connection or sessions from before; hidden for everyone else, who see the list as
+  before). The Claude side lists the person's own sessions ([`mcp.md`](mcp.md) → Sessions and history): client and
+  start, length, changes, reads, events touched and a "N waiting" badge. Picking one shows it **read only** in the
+  log, with the chat's own lines: a banner on top ("This happened in Claude · continue there", when, how long, that
+  Attnd saw its tool calls, not its conversation, and that what is typed below goes to Ask Attnd; **Back to Ask
+  Attnd**), each change as a step line ("Gallery Night: Edit event · Address", ✓ / × mark) with its approval state
+  as a badge (Done, Waiting for approval, Approved in the chat / with the link, Declined, Expired) and the Undo of that
+  change while it is available (the same `undo_states` and Undo button as chat steps), each read as a lighter
+  one-liner (tool, event, argument summary, result count, ms). No reply goes into it: the composer stays Ask Attnd's
+  (placeholder "Something new for Ask Attnd"), and sending, "+" or picking a request leaves the view
+  and starts an Ask Attnd conversation. The view survives a reload (sessionStorage `attnd.agent.mcp`); the
+  full-screen page opens one with `?mcp=<id>` (Connected apps links there for the person's own sessions). The side
+  picked is remembered per tab (`attnd.agent.recentSide`). One template and one code path for the floating panel,
+  the full screen and phones. Tests: `mcp_server/tests_history.py` (`ChatHistoryTests`).
 - **Send animation**: Enter / Send morphs the typed text into the new bubble: FLIP from the textarea's text position
   to the bubble's final spot (~320 ms, ease-out, Web Animations API), the composer clears at the same time; a failed
   send puts the text back. Reduced motion: a plain fade. A reply drawn this way isn't drawn again when its step comes.

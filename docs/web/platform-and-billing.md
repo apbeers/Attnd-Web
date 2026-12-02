@@ -53,7 +53,14 @@ owns:
 - **Connected apps** (`platform:connected_apps`, `platform_admin/views_mcp.py`, `mcp_server.use_mcp`): the MCP
   grants ([`mcp-design.md`](mcp-design.md)). The page reads and revokes them through `platform_admin/hooks.py`
   (`mcp_grants`, `revoke_mcp_grant`), which `mcp_server/apps.py` provides: the Platform admin never imports the MCP
-  server above it.
+  server above it. **Recent sessions** (Dec 2, 2026, replacing the last 30 MCP runs): the last 30 MCP sessions
+  ([`mcp.md`](mcp.md) → Sessions and history) in a `data_table`: started, person (admins), assistant, length,
+  changes (with "N waiting" / "N failed" badges), reads, events touched and **Open** →
+  `platform:connected_app_session` (`/console/platform/connected-apps/sessions/<id>/`, `@requires(mcp_server.use_mcp)`, the
+  read action `platform_connected_app_session`): every call in a table (time, tool, the change's line and the argument
+  summary, event, outcome badge, result count and size, time taken), and for the person's own session a link that
+  opens it in Ask Attnd (`/console/assistant/?mcp=<id>`, where Undo is). Staff see their own sessions; platform admins
+  (`mcp_server.manage_mcp`) see everyone's; anyone else's session is a 404.
 - **Billing** (`platform_admin/billing.py`, `Invoice`, `console/views_billing.py`, component `event_billing`,
   sidenav **Billing**, owner + event admins): plan, total paid, invoices (sequential `ATT-2026-0001`, date, amount,
   Paid / Due, a hand-written PDF), **Send a receipt** (always asks; the PDF attached), CSV export. **Pay now** = Stripe

@@ -92,6 +92,8 @@ EXCLUDED = {
     'agent:component_batch': 'Ask Attnd\'s own endpoints (several components in one request).',
     'agent:component_pick': 'Ask Attnd\'s own endpoints (the chat\'s components).',
     'agent:component_act': 'Ask Attnd\'s own endpoints (only the person\'s click confirms).',
+    'agent:mcp_sessions': 'Ask Attnd\'s own endpoints (the history sheet\'s Claude side; Connected apps has a read).',
+    'agent:mcp_session': 'Ask Attnd\'s own endpoints (one Claude session in the chat; platform_connected_app_session reads it).',
     'mcp:confirm': 'Where the person confirms a change an MCP client asked for: only their click confirms.',
 }
 

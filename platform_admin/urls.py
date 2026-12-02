@@ -20,6 +20,8 @@ urlpatterns = [
     path('emails/', views_email.emails, name='emails'),
     path('connected-apps/', views_mcp.connected_apps, name='connected_apps'),
     path('connected-apps/revoke/', views_mcp.revoke_connected_app, name='connected_app_revoke'),
+    path('connected-apps/sessions/<int:session_id>/', views_mcp.connected_app_session,
+         name='connected_app_session'),
     path('components/', views_gallery.components, name='components'),
     path('site-styles/', views_styles.site_styles, name='site_styles'),
 ]

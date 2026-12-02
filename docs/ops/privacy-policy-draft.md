@@ -161,6 +161,7 @@ that. If you ask to claim an event listed on our site, we keep your request and 
 | Sign-in sessions | until they end (at most 14 days; staff 1 day) |
 | Studio form entries | until the organizer deletes them |
 | Ask Attnd conversations, AI cost records | until the account is deleted |
+| What an AI assistant connected through MCP did in Attnd (staff; tool calls, never the conversation) | 12 months after its last call, or until the account is deleted |
 | Organizer accounts and events | until you delete the event or ask us to delete your account |
 | Prospects contacts | until removed; "do not contact" kept so we honour it |
 

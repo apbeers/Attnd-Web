@@ -178,3 +178,62 @@ class SupportMessage(models.Model):
     class Meta:
         ordering = ['-created_at', '-id']
         permissions = [('receive_support_messages', 'Get the "Talk to a person" emails')]
+
+
+class McpSession(models.Model):
+    """What Claude (or another MCP client) did in Attnd on one connection, grouped (agent/mcp_history.py): a call
+    joins the connection's latest session when the one before it was less than 30 minutes earlier, otherwise it
+    starts a new one. Attnd only sees tool calls and their results, never the conversation in the client."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='+', db_index=False)  # (user, -last_at) below
+    grant_id = models.IntegerField()  # mcp_server.McpGrant (no FK: mcp_server sits above agent)
+    client = models.CharField(max_length=120, blank=True)  # the client's name ("Claude")
+    started_at = models.DateTimeField(default=timezone.now)
+    last_at = models.DateTimeField(default=timezone.now)
+    calls = models.PositiveIntegerField(default=0)
+    changes = models.PositiveIntegerField(default=0)  # write calls (done, waiting or declined)
+    errors = models.PositiveIntegerField(default=0)
+    event_ids = models.JSONField(default=list, blank=True)  # the events its calls touched (≤ 20)
+
+    class Meta:
+        ordering = ['-last_at']
+        indexes = [models.Index(fields=['user', '-last_at']), models.Index(fields=['grant_id', '-last_at'])]
+
+    def __str__(self):
+        return f'{self.client or "MCP client"} session {self.pk} ({self.calls} calls)'
+
+    @property
+    def reads(self):
+        return self.calls - self.changes
+
+
+class McpCall(models.Model):
+    """One MCP tool call, light (no payloads): what it was, a safe summary of its arguments, how it ended. A write
+    also has its full AgentRun (steps, History / Undo); a read keeps only this row."""
+    OK, ERROR, WAITING = 'ok', 'error', 'waiting'
+    APPROVED_CHAT, APPROVED_LINK, DECLINED = 'approved_chat', 'approved_link', 'declined'
+    OUTCOME_CHOICES = [(OK, 'Done'), (ERROR, 'Error'), (WAITING, 'Waiting for approval'),
+                       (APPROVED_CHAT, 'Approved in the chat'), (APPROVED_LINK, 'Approved with the link'),
+                       (DECLINED, 'Declined')]
+    READ, WRITE = 'read', 'write'
+
+    session = models.ForeignKey(McpSession, on_delete=models.CASCADE, related_name='call_rows', db_index=False)
+    tool = models.CharField(max_length=64)
+    kind = models.CharField(max_length=5, choices=[(READ, 'Read'), (WRITE, 'Change')], default=READ)
+    summary = models.CharField(max_length=300, blank=True)  # ids, names, query text; never secrets or free text
+    outcome = models.CharField(max_length=16, choices=OUTCOME_CHOICES, default=OK)
+    result_count = models.IntegerField(null=True, blank=True)  # rows / cards in the result, when it has a count
+    result_size = models.PositiveIntegerField(default=0)  # characters of the text result
+    duration_ms = models.PositiveIntegerField(default=0)
+    event_id = models.IntegerField(null=True, blank=True)
+    run = models.ForeignKey(AgentRun, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    step_id = models.IntegerField(null=True, blank=True)  # the AgentStep waiting for approval, when one does
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['session', 'created_at', 'pk']
+        indexes = [models.Index(fields=['session', 'created_at']),
+                   models.Index(fields=['step_id'], condition=models.Q(step_id__isnull=False),
+                                name='agent_mcpcall_step')]
+
+    def __str__(self):
+        return f'{self.tool} ({self.outcome})'

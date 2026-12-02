@@ -16,9 +16,33 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   live in `agent/tools.py` (`tools_for` for the chat, `mcp_tools_for` for MCP: the chat's reads, `search_everything`,
   `get_component`, and registry writes marked `@agent_action(..., mcp=True)`); every MCP call runs through the chat's
   own dispatcher (`agent.tools.run_tool` → `agent.loop._call` → `agent/internal.py` → the real views), as an Ask
-  Attnd run with `source='mcp'` (left out of the chat's lists; shown on Platform → Connected apps). A new MCP tool =
+  Attnd run with `source='mcp'` (left out of the chat's own requests; its call is in the session history below). A new MCP tool =
   `mcp=True` on its registry action, nothing else. The protocol layer (`mcp_server/server.py`) only translates
   between the SDK's types and `mcp_server/service.py` (plain sync Django).
+- **Sessions and history** (Dec 2, 2026; `agent/mcp_history.py`, models `agent.McpSession` / `agent.McpCall`):
+  Attnd sees only tool calls and their results over MCP, never the conversation in the client, so this is "what
+  Claude did in Attnd", not a transcript. `service.call` records **every** call, reads included (business tools,
+  `list_prospects`, cards and refused or unknown tools too): one light `McpCall` (tool; read or write = a registry
+  write offered over MCP, as in the annotations; a short argument summary; outcome `ok` / `error` / `waiting` /
+  `approved_chat` / `approved_link` / `declined`; result count when the result has one, result size in characters,
+  duration, event; the write's `AgentRun` and the waiting step when there is one) in the connection's
+  `McpSession` (grant id, person, client name, started / last call, calls, changes, errors, events touched). A call
+  joins the grant's latest session when that session's last call was less than 30 minutes before it
+  (`SESSION_GAP`), else it starts a new one; each grant has its own sessions. Cost per call: one select, one update
+  or insert, one insert, in a savepoint; a failure is logged (`error.caught`, warning) and never fails the call.
+  **The summary** (`summarize`) keeps ids (`*_id`, `*_ids`), numbers and booleans, and the text of a few naming keys
+  (`q`, `query`, `name`, `title`, `component`, `status`, … ≤ 60 characters, email addresses masked); keys that look
+  like credentials (`token`, `secret`, `password`, `key`, `auth`, `session`, `hash`, …) are dropped, and any other
+  string (descriptions, bodies, emails, notes) appears only as a field name (`fields: address, email`). Writes keep
+  their full Ask Attnd run as before (steps, History / Undo). **Approval**: a waiting call is `waiting`; `settle`
+  marks it `approved_chat` / `approved_link` / `declined` by the path that answered (the chat's approval prompt or the
+  confirm page); a dismissed prompt leaves it waiting, and one that expired shows as expired. **Retention**: a
+  session goes a year after its last call (`purge`, run by `run_scheduled_tasks`), and with the account (cascade),
+  like the person's chat runs; a write's own run stays like any chat run. **Shown** in the chat's history ("Claude
+  (MCP)", [`ask-attnd-chat.md`](ask-attnd-chat.md)) for the person's own sessions and on Platform → Connected apps
+  ([`platform-and-billing.md`](platform-and-billing.md)). The chat learns whether the person has an active connection
+  through `agent/hooks.py` (`has_mcp_connection`, provided by `mcp_server/apps.py`). Tests:
+  `mcp_server/tests_history.py`.
 - **OAuth** (django-oauth-toolkit, `OAUTH2_PROVIDER` in settings): authorization code + PKCE S256 only, Client ID
   Metadata Documents from `MCP_CIMD_HOSTS` (claude.ai, claude.com; no open registration), Claude's callback
   `https://claude.ai/api/mcp/auth_callback` and Claude Code's loopback on any port, `resource` = `MCP_RESOURCE_URL`

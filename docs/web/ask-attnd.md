@@ -109,6 +109,11 @@ on Save does; there is no second copy of any business logic.
   the History view takes a snapshot ("Before Ask Attnd: …", `AgentRun.revisions`); "Undo all changes from this run"
   is an always-ask step that restores those revisions through the History view. It can't unsend updates.
 - **The chat UI** (the panel and its composer, one chat on every width, working cards, the send animation, status marks, the thinking line): [`ask-attnd-chat.md`](ask-attnd-chat.md).
+- **What Claude did (MCP sessions)** (`agent/mcp_history.py`, `McpSession` / `McpCall`, `agent/hooks.py`): the MCP
+  server records each of its calls there ([`mcp.md`](mcp.md) → Sessions and history); the chat's history reads the
+  person's own sessions through `agent:mcp_sessions` and `agent:mcp_session` (JSON, `@signed_in`, filtered by
+  `user=request.user`; EXCLUDED as Ask Attnd's own endpoints) and `agent:runs` says `mcp` (show the toggle) when the
+  history sheet asks. The view is in [`ask-attnd-chat.md`](ask-attnd-chat.md).
 - **Full screen** (`/console/assistant/`, `console:assistant` → `agent.views.assistant_page`, template
   `agent/assistant.html`; in `registry.EXCLUDED` and `OFF_LIMITS_PREFIXES`, so the floating panel isn't drawn there):
   the panel header's **Full screen** button (≥ 1024px only, `data-agent-full`) opens it with `?event=` (checked with
