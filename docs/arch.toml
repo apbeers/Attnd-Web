@@ -640,7 +640,7 @@ ignore_after = "//"
 [[rule]]
 id = "no-silent-except"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "silent_except"
 description = "Every except logs, re-raises or says why not (`# Not logged: <why>`); no bare except."
 doc = "docs/shared/logging.md"

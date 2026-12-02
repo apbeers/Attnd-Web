@@ -95,7 +95,7 @@ Every message and string field is redacted where the record is made, and the ser
 - An expected failure at a venue logs below warning (a request cancelled, the device offline), so it neither counts as
   an error nor starts an upload.
 - **No silent catch**: every `catch` / `except` logs, rethrows or names why not; a lint in each repo reports it
-  (the apps' lint tests; on the server the architecture check's `no-silent-except` rule, a warning until flipped), and the apps' lint also checks that call sites with literal fields give their event's required fields.
+  (the apps' lint tests; on the server the architecture check's `no-silent-except` rule, an error: CI fails), and the apps' lint also checks that call sites with literal fields give their event's required fields.
 - The logging system logs about itself in the `logging` category (`logging.upload`, `logging.debug_mode`,
   `logging.dropped`, …) and nothing it logs starts an error upload.
 
