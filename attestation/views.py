@@ -90,7 +90,7 @@ class IOSAttestView(View):
     def post(self, request):
         try:
             body = json.loads(request.body)
-        except (json.JSONDecodeError, ValueError):
+        except (json.JSONDecodeError, ValueError):  # Not logged: a malformed body from the app, answered 400
             return JsonResponse({'error': 'Invalid JSON'}, status=400)
 
         key_id = body.get('key_id', '').strip()
@@ -163,7 +163,7 @@ class AndroidAttestView(View):
     def post(self, request):
         try:
             body = json.loads(request.body)
-        except (json.JSONDecodeError, ValueError):
+        except (json.JSONDecodeError, ValueError):  # Not logged: a malformed body from the app, answered 400
             return JsonResponse({'error': 'Invalid JSON'}, status=400)
 
         device_id = body.get('device_id', '').strip()

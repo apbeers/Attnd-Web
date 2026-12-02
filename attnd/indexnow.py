@@ -63,7 +63,7 @@ def _count(what, n=1):
     name = f'indexnow:n:{_today()}:{what}'
     try:
         cache.incr(name, n)
-    except ValueError:
+    except ValueError:  # Not logged: the counter expired; started again
         cache.set(name, n, 3 * 86400)
 
 

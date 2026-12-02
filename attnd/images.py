@@ -145,7 +145,7 @@ def is_ours(url):
         cloud = ''
         try:
             cloud = (settings.CLOUDINARY_STORAGE or {}).get('CLOUD_NAME', '')
-        except Exception:
+        except Exception:  # Not logged: no Cloudinary configured (local, tests)
             pass
         return not cloud or f'/{cloud}/' in url
     return host in _own_hosts()
@@ -221,7 +221,7 @@ def event_logo_url(event):
         try:
             return event.logo_image.url
         except Exception:
-            pass
+            logger.warning('No storage URL for the logo of event %s', event.pk, exc_info=True)
     return event.logo_url or ''
 
 

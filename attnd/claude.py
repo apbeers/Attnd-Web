@@ -26,7 +26,7 @@ def _too_large_known(key):
     from django.core.cache import cache
     try:
         return bool(cache.get(f'claude:too-large:{key}'))
-    except Exception:
+    except Exception:  # Not logged: the cache is only a shortcut; without it the call is tried
         return False
 
 
@@ -34,7 +34,7 @@ def _remember_too_large(key):
     from django.core.cache import cache
     try:
         cache.set(f'claude:too-large:{key}', 1, 30 * 86400)
-    except Exception:
+    except Exception:  # Not logged: the cache is only a shortcut; without it the call is tried
         pass
 
 
@@ -102,7 +102,7 @@ def traced(op, model, call):
             ref, stop = _request_id(response), getattr(response, 'stop_reason', '')
             s['ref'] = ref if isinstance(ref, str) else ''
             s['status'] = stop if isinstance(stop, str) and stop else 'ok'
-        except Exception:
+        except Exception:  # Not logged: usage on the span is best effort; the call itself succeeded
             pass
     return response
 

@@ -19,6 +19,7 @@ def health(request):
             cursor.execute('SELECT 1')
         db = 'ok'
     except Exception:
+        logging.getLogger(__name__).exception('Health check: the database did not answer')
         db = 'error'
     status = 200 if db == 'ok' else 503
     return JsonResponse({'status': 'ok' if status == 200 else 'degraded', 'database': db}, status=status)
@@ -37,7 +38,7 @@ def csp_report(request):
         body = request.body[:_CSP_REPORT_MAX_BYTES]
         try:
             report = json.loads(body).get('csp-report', {})
-        except (ValueError, AttributeError):
+        except (ValueError, AttributeError):  # Not logged: a malformed report counts as empty
             report = {}
         if isinstance(report, dict) and report:
             csp_logger.warning('CSP violation: %s blocked %s on %s', report.get('violated-directive')
