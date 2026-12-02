@@ -24,7 +24,7 @@ Working rules in lean mode (Claude follows these):
 - **iOS**: batch commits and push when a change is ready to try on the phone (each push = one ~8-minute Mac archive).
   Before pushing, run the pure-logic tests in the Swift-on-Linux harness (the planner/assistant/tab/proposal tests);
   run the full XCTest suite by hand ("Run workflow" on develop) before a release, or when something risky changed.
-- **Web**: Linux minutes are cheap; normal pushes are fine. Docs-only commits (`*.md`, `docs/**`) never run.
+- **Web**: Linux minutes are cheap; normal pushes are fine. Docs-only commits (`*.md`, `docs/**`) never run, except a change to `docs/arch.toml` or `docs/docs.toml` (a rule flip runs the check).
 - Newer pushes cancel older runs on develop (all repos).
 - Artifacts: iOS dSYMs kept 30 days (was 90), test results 7 days, web `arch-report` 14 days.
 - The architecture check (`scripts/arch/check.py`) runs only in web.yml for now; the app repos carry the same engine

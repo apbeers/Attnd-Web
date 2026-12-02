@@ -16,9 +16,10 @@ name: Web
 on:
   push:
     branches: [main, develop]
-    paths-ignore: ['**/*.md', 'docs/**']   # docs-only commits don't test or deploy
+    # Docs-only commits don't test or deploy, except the architecture and docs rules (a rule flip must run the check).
+    paths: ['**', '!**/*.md', '!docs/**', 'docs/arch.toml', 'docs/docs.toml']
   pull_request:
-    paths-ignore: ['**/*.md', 'docs/**']
+    paths: ['**', '!**/*.md', '!docs/**', 'docs/arch.toml', 'docs/docs.toml']
   workflow_dispatch:
 
 concurrency:
