@@ -136,7 +136,10 @@ added for a screen is a layout type. Needs are facts (§4); "always" = no needs.
 
 - One renderer draws every component, whether it comes from a layout section or a chat answer (iOS `ComponentView`
   / `ScreenComponentView`, Android `ComponentView` / `ScreenComponentView`). A section's `title` replaces its heading;
-  `limit` caps its list. A chat answer's screen component goes to the same view.
+  `limit` caps its list. A chat answer's screen component goes to the same view. The detail screens, the event's info
+  page and Options' event rows hand their sections to it too, with their screen (`Component.screen`, none = Home's
+  style) and subject, so each app has one switch over section types (arch rule `one-renderer`); where a screen draws
+  a type its own way, that is a branch there.
 - **Drawn from layouts**: Home (nothing but the `home` sections; taps open the item or place), the item detail, the
   place detail, the event's info page (search's event result, Options → About this event), Options' event rows, the
   map overlay (the Now playing strip and the selected place's card show only while `map_overlay` lists them), and

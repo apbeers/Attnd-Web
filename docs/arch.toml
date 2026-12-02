@@ -690,7 +690,7 @@ trigger = ["**/models.py", "**/models/**", "**/migrations/**", "docs/web/data-mo
 [[rule]]
 id = "shared-block-types"
 area = "components"
-severity = "warn"
+severity = "error"
 matcher = "same_set"
 description = "The assistant's block types are the same in docs/shared/assistant.md §3, iOS's block decoder and Android's."
 doc = "docs/shared/assistant.md"
@@ -719,7 +719,7 @@ pattern = '"([a-z_]+)"(?=(?:\s*,\s*"[a-z_]+")*\s*->)'
 [[rule]]
 id = "shared-section-types"
 area = "components"
-severity = "warn"
+severity = "error"
 matcher = "same_set"
 description = "The screen section types are the same in docs/shared/screens.md's catalogue, iOS's ComponentCatalogue and Android's."
 doc = "docs/shared/screens.md"
