@@ -3,6 +3,7 @@
 - ``PendingImport``: what a visitor typed or attached in the home page's composer before they had an account. Kept in
   the database (bytes like ``IngestJob.upload_data``), referenced from their session; after sign-up / sign-in
   ``home.onboarding.consume`` turns it into their AI import (a demo event they own). Unused ones are purged after a day.
+- ``StorySet``: the published "See it work" capture sets (story.json manifests), one current.
 - ``HomeMetric``: anonymous counts of the page's own interactions (chip taps, QR views, composer submits) per day; no
   identifier, no text, no IP.
 """
@@ -62,3 +63,20 @@ class HomeMetric(models.Model):
         if not created:
             cls.objects.filter(pk=row.pk).update(count=F('count') + 1)
         return True
+
+
+class StorySet(models.Model):
+    """One published "See it work" capture set (``manage.py publish_story``, docs/web/see-it-work-story.md): its
+    ``story.json`` manifest with the storage URLs. The ``current`` one is what the /see-it-work/ page shows
+    (``home.story_manifest.current()``); older rows are the last good sets."""
+    name = models.CharField(max_length=64, unique=True)
+    manifest = models.JSONField(default=dict)
+    created_at = models.DateTimeField(default=dj_tz.now, db_index=True)
+    current = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['current'], condition=models.Q(current=True),
+                                               name='home_story_set_one_current')]
+
+    def __str__(self):
+        return f'{self.name}{" (current)" if self.current else ""}'

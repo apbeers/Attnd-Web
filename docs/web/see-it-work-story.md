@@ -4,6 +4,12 @@ summary: The "See it work" story: the story files, the captures (app story state
 read-when: changing the See it work story, its captures, videos, manifest or publish_story, or adding a story step
 owns:
   - "home/story/**"
+  - "home/story_files.py"
+  - "home/story_manifest.py"
+  - "home/management/commands/publish_story.py"
+  - "home/tests_story.py"
+  - "home/migrations/0002_storyset.py"
+  - "scripts/story/**"
 ---
 # See it work: the story capture pipeline
 
