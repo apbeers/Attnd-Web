@@ -123,6 +123,7 @@ Read before working on:
 - `docs/web/platform-and-billing.md`: changing plans, prices, billing, invoices, Stripe or Platform admin pages
 - `docs/web/prospects.md`: changing Prospects discovery, contacts, test events or pitches
 - `docs/web/security.md`: adding a view, changing sign-in, sessions, permissions or security headers
+- `docs/web/see-it-work-story.md`: changing the See it work story, its captures, videos, manifest or publish_story, or adding a story step
 - `docs/web/stack.md`: adding a dependency, a Django app or a top-level folder
 - `docs/web/studio-spec.md`: changing Studio behaviour in depth
 - `docs/web/studio.md`: changing Studio, hosted sites or website publishing

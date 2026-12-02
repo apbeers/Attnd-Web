@@ -1,0 +1,72 @@
+# The attendee track of the "See it work" story: one day at the DEMO festival, on both phones, as a time-lapse.
+# Format, story states and how to regenerate: docs/web/see-it-work-story.md. The iOS and Android screenshot
+# pipelines read this file (store-screenshots.yml with story: true); the page reads only the published manifest.
+track = "attendee"
+title = "A day at the festival"
+summary = "One attendee's day at the festival, from the gates opening to the last set."
+event = "DEMO"
+opens = "10:30"
+order = 1
+
+[[steps]]
+id = "home"
+time = "10:00"
+caption = "Before the gates open: the countdown, what's on and your plan."
+platforms = ["ios", "android"]
+seconds = 4.0
+app = { screen = "home" }
+highlight = { element = "home.header", box = [3, 12, 94, 22] }
+
+[[steps]]
+id = "lock-screen"
+time = "11:30"
+caption = "Your next set follows you on the Lock Screen, no app open."
+platforms = ["ios", "android"]
+seconds = 4.0
+app = { screen = "live", lock = true }
+highlight = { element = "live.activity", box = [3, 52, 94, 22] }
+
+[[steps]]
+id = "walk"
+time = "13:00"
+caption = "Walking over: the route and how many minutes it takes."
+platforms = ["ios", "android"]
+seconds = 4.0
+app = { screen = "walk", location = "Panther Island Pavilion" }
+highlight = { element = "map.card", box = [3, 70, 94, 18] }
+
+[[steps]]
+id = "heart"
+time = "14:10"
+caption = "Tap the heart and it's in My schedule, with a reminder."
+platforms = ["ios", "android"]
+seconds = 3.5
+app = { screen = "heart" }
+highlight = { element = "schedule.mine", box = [3, 14, 94, 30] }
+
+[[steps]]
+id = "urgent"
+time = "15:00"
+caption = "When plans change, everyone knows at once: gates moved to Lot B."
+platforms = ["ios", "android"]
+seconds = 4.0
+app = { screen = "urgent" }
+highlight = { element = "home.urgent", box = [3, 12, 94, 20] }
+
+[[steps]]
+id = "ask"
+time = "17:45"
+caption = "Ask Attnd: tacos near the main stage, answered on the phone."
+platforms = ["ios", "android"]
+seconds = 4.5
+app = { screen = "ask" }
+highlight = { element = "assistant.answer", box = [3, 30, 94, 45] }
+
+[[steps]]
+id = "wrap"
+time = "21:00"
+caption = "That's a wrap: the day's sets, done."
+platforms = ["ios", "android"]
+seconds = 3.5
+app = { screen = "wrap", lock = true }
+highlight = { element = "live.activity", box = [3, 52, 94, 22] }

@@ -1,0 +1,56 @@
+# The organizer track of the "See it work" story: from the festival's website to phones in a few minutes.
+# Format and how to regenerate: docs/web/see-it-work-story.md. Captured by scripts/story/console_capture.cjs
+# against a local server with recorded AI responses (no AI call).
+track = "organizer"
+title = "From your website to every phone"
+summary = "An organizer pastes the festival's website, checks what Attnd found, adds a taco truck and publishes."
+event = "DEMO"
+order = 2
+
+[[steps]]
+id = "paste"
+caption = "Paste your event's website. That's the setup."
+platforms = ["web"]
+seconds = 4.0
+console = { page = "paste" }
+highlight = { element = "composer", box = [20, 30, 60, 30] }
+
+[[steps]]
+id = "import"
+caption = "Attnd reads the site: places, the schedule, the details."
+platforms = ["web"]
+seconds = 4.5
+console = { page = "import" }
+highlight = { element = "import.steps", box = [25, 20, 50, 60] }
+
+[[steps]]
+id = "review"
+caption = "You check what it found before anything goes out."
+platforms = ["web"]
+seconds = 4.0
+console = { page = "review" }
+highlight = { element = "review.changes", box = [20, 18, 60, 64] }
+
+[[steps]]
+id = "chat"
+caption = "\"Add Taco Loco next to the main stage.\" Done, in the chat."
+platforms = ["web"]
+seconds = 5.0
+console = { page = "chat" }
+highlight = { element = "chat.card", box = [55, 25, 40, 55] }
+
+[[steps]]
+id = "publish"
+caption = "Publish when you're ready."
+platforms = ["web"]
+seconds = 3.5
+console = { page = "publish" }
+highlight = { element = "publish", box = [70, 4, 26, 10] }
+
+[[steps]]
+id = "phones"
+caption = "It shows up on every phone, in seconds."
+platforms = ["web"]
+seconds = 4.5
+console = { page = "phones" }
+highlight = { element = "phones.after" }
