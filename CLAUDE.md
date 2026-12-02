@@ -7,6 +7,7 @@ only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how th
 
 ## Working here
 
+- **Keep the main chat free**: do the owner's requests in background sub-agents (builds, tests, CI and deploy waits, releases included); the main session plans, launches, answers and reports, and never sits waiting on a pipeline.
 - `main` = production (default branch), `develop` = dev. Pushing to `develop` deploys to dev.attnd.app / TestFlight /
   Play internal testing; `main` deploys to production. While there are no real users, commit and push straight to
   `develop` (no feature branches or PRs); merge `develop` → `main` to release.
