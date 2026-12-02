@@ -45,7 +45,8 @@ owns:
   (`platform:app_options`): every server-driven option (display config and preset defaults, the layout catalogue
   per screen with since / needs / parts, conditions, theme roles and defaults, Live Activity settings). **Brand**
   (`platform:brand`, staff; public copy `/brand/`, `home:brand`): wordmark and app icon SVG, the PNG icons, colours,
-  type, voice, do / don't, a zip of everything.
+  type, voice, do / don't, a zip of everything. The brand data, files and page response are the design system's
+  (`design/brand.py`, `design/_brand_body.html`); `home.views.brand_public` draws the public copy.
 - **Billing** (`platform_admin/billing.py`, `Invoice`, `console/views_billing.py`, component `event_billing`,
   sidenav **Billing**, owner + event admins): plan, total paid, invoices (sequential `ATT-2026-0001`, date, amount,
   Paid / Due, a hand-written PDF), **Send a receipt** (always asks; the PDF attached), CSV export. **Pay now** = Stripe

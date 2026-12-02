@@ -27,6 +27,7 @@ from django.views.decorators.http import require_POST
 from attnd.public import public
 from attnd.links import join_url, qr_png
 from attnd.permissions import SIGNED_IN, declare, requires, signed_in
+from attnd.zones import tz_or_utc
 from console.recent_auth import recent_auth_required, require as require_recent_auth
 from agent import summaries as S
 from agent.registry import agent_action, param as P
@@ -43,7 +44,6 @@ from events.layout import CATALOGUE_VERSION as LAYOUT_CATALOGUE
 from events.models import (Device, Event, EventInvite, EventMember, EventRevision, Location, Notification,
                            ScheduledItem, events_for_user, generate_event_code, next_send_slot)
 from scrape import diff, jobs
-from scrape.diff import tz_or_utc
 from scrape.models import Change, ChangeSet, IngestJob
 
 logger = logging.getLogger(__name__)
@@ -922,7 +922,7 @@ EXPORT_KINDS = ('schedule', 'locations', 'notifications', 'metrics')
 def export_csv(request, event, kind):
     """An event's schedule, locations, notifications or metrics as CSV (formula-safe, like Prospects' export)."""
     import csv
-    from prospects.views import csv_safe
+    from attnd.csv_export import csv_safe
     if kind not in EXPORT_KINDS:
         raise Http404
     response = HttpResponse(content_type='text/csv; charset=utf-8')

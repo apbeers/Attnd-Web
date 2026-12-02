@@ -37,7 +37,7 @@ on Save does; there is no second copy of any business logic.
   the form's current values like a browser, with the model's arguments on top; results: redirect + messages, form
   errors by field (`agent/pages.py` reads `.field__error`, `errorlist`, error notices), or the endpoint's JSON.
   Requests carry `X-Attnd-Agent: <run>/<step>`, log one line on `attnd.agent`, and History revisions made meanwhile
-  get "(Ask Attnd)" (`agent.context`). `agent/pages.py` turns pages into compact text (headings, `key: value`,
+  get "(Ask Attnd)" (`attnd/agent_context.py`). `agent/pages.py` turns pages into compact text (headings, `key: value`,
   table rows, form fields with values, buttons, console links as `(→ /console/…)`), trimmed with an offset cursor.
 - **Run loop** (`agent/loop.py`): `AgentRun` / `AgentStep` / `AgentUsage` / `AgentAttachment`; a daemon thread per
   run (after commit), the panel polls `GET /console/agent/runs/<id>/?after=<seq>` every 1.5 s. Tools: the

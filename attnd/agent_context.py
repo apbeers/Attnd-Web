@@ -1,4 +1,7 @@
-"""Which Ask Attnd run and step the current request belongs to (for logs and History summaries)."""
+"""Which Ask Attnd run and step the current request belongs to (for logs and History summaries).
+
+In the kit so the core (events.content's revision summaries) and the console (History, Undo) can read it without
+importing Ask Attnd; `agent/internal.py` sets it while it runs a console view for a run step."""
 
 import contextlib
 import contextvars

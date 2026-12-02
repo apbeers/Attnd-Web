@@ -50,7 +50,7 @@ _lock = threading.Lock()
 # ---------------------------------------------------------------------------
 
 def _tz(event):
-    from scrape.diff import tz_or_utc
+    from attnd.zones import tz_or_utc
     return tz_or_utc(event.timezone)
 
 

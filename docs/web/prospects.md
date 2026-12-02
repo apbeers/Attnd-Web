@@ -91,7 +91,7 @@ organizer contacts their own pages publish, and make testing-only copies of them
 - **Outreach rules**: Attnd never emails prospects itself. People who reach out (the owner from his own Gmail, with
   Claude drafting and asking: `docs/ops/go-to-market.md`) identify the sender, mark it promotional, offer an easy
   opt-out that is honoured, and never contact a contact marked do not contact (the CSV leaves out their email, phone
-  and profile). The dashboard says so. CSV export is formula-safe (`csv_safe`).
+  and profile). The dashboard says so. CSV export is formula-safe (`attnd.csv_export.csv_safe`, shared by every CSV download).
 - **Pitch drafts** (`prospects/pitch.py`, `draft_prospect_pitch`): the organizer's test event with its join link and
   QR, signed by the person, the promotional marking, where the address was found and the opt-out line
   (`pitch.footer`, shared with recaps). The postal address line is added only when `LEGAL_ADDRESS` is set

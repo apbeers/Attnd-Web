@@ -3,7 +3,7 @@ they recrawl it soon instead of on their own schedule. Production only (SITE_URL
 INDEXNOW_KEY set.
 
 Which pages: an event's join page when its content is published or it starts / stops being listed (published,
-public, paid, not test / showcase: the same rule as the sitemap, `home.sitemaps.indexable_event`); a Studio site's
+public, paid, not test / showcase: the same rule as the sitemap, `Event.indexable`); a Studio site's
 address when it is published, unpublished or taken down. Removals are sent too (IndexNow covers deleted pages).
 
 Batching: changes only queue the URL (the database cache, so every dyno shares it); `flush()` (run_scheduled_tasks,
@@ -93,16 +93,10 @@ def event_url(event):
 def event_changed(event, before=None):
     """After a save: the join page when it is (or was) meant to be found."""
     from events.models import Event
-    from home.sitemaps import indexable_event
     was = bool(before) and (before.get('status') == Event.STATUS_PUBLISHED and before.get('public')
                             and before.get('paid') and not event.testing_only and not event.showcase)
-    if indexable_event(event) or was:
+    if event.indexable or was:
         queue(event_url(event))
-
-
-def site_changed(site):
-    from studio import hosting
-    queue(hosting.site_url(site))
 
 
 def flush():

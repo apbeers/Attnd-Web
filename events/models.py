@@ -241,6 +241,13 @@ class Event(CoordinatesMixin, models.Model):
         return self.status != self.STATUS_DRAFT
 
     @property
+    def indexable(self):
+        """Search engines may list its join page: published, public, paid, not a test or showcase event (the sitemap,
+        IndexNow and the join page's noindex)."""
+        return (self.status == self.STATUS_PUBLISHED and self.public and self.paid and not self.testing_only
+                and not self.showcase)
+
+    @property
     def effective_end(self):
         return self.end_time or (self.start_time + timedelta(hours=12))
 

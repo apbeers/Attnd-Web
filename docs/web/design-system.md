@@ -37,6 +37,13 @@ public site's type, nav, footer, bands, join card, text pages), plus the extras 
 git); collectstatic hashes, minifies and compresses them like any static file. Tests and the MCP App read a bundle with
 `design.bundles.text('console')`.
 
+## The brand center (`design/brand.py`)
+
+Attnd's own brand (wordmark and app icon SVG, the PNG icons, colours, type, voice, do / don't, a zip of everything) is
+data here: `BRAND`, `MARK_SVG`, `ICON_SVG`, `brand_zip()` and `brand_response(request, template)` (the page, or
+`?download=zip` / `?file=wordmark.svg|icon.svg`). Both copies include `design/_brand_body.html`: the public `/brand/`
+(`home.views.brand_public`) and Platform → Brand (`platform_admin.views_arch.brand`, staff).
+
 ## Layout: use the whole screen
 
 Pages use the full width at every size. Extra width becomes **more columns, never wider lines**:

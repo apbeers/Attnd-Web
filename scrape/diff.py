@@ -26,6 +26,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from attnd.zones import tz_or_utc
 from events import context as ctx
 from events.content import batch_changes, save_revision
 from events.models import Event, Location, ScheduledItem, normalize_tags
@@ -45,13 +46,6 @@ MINOR_FIELDS = {'description', 'snippet', 'image_url', 'website', 'category', 't
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
-def tz_or_utc(name):
-    try:
-        return ZoneInfo(name) if name else ZoneInfo('UTC')
-    except (ZoneInfoNotFoundError, ValueError):  # Not logged: an unknown zone name falls back to UTC
-        return ZoneInfo('UTC')
-
 
 def valid_tz(name):
     if not name:

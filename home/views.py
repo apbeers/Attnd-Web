@@ -11,6 +11,8 @@ from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
+from attnd.public import public
+from design.brand import brand_response
 from home import onboarding
 
 
@@ -45,6 +47,12 @@ def home(request):
     context = onboarding.page_context(request)
     context.update(release=_release(), site_url=site_url, structured_data=_structured_data(site_url))
     return render(request, 'home/home.html', context)
+
+
+@public
+def brand_public(request):
+    """The public brand center (batch 7; staff see the same at Platform → Brand)."""
+    return brand_response(request, 'home/brand_public.html')
 
 
 def privacy(request):

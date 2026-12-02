@@ -18,7 +18,8 @@ from django.test.client import MULTIPART_CONTENT, RequestFactory
 from django.urls import Resolver404, resolve, reverse
 from django.utils.datastructures import MultiValueDict
 
-from agent import context, pages, registry
+from agent import pages, registry
+from attnd import agent_context as context
 
 logger = logging.getLogger('attnd.agent')
 

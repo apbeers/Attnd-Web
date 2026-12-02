@@ -118,7 +118,7 @@ def remove_override(request):
 @staff_required
 def export_csv(request):
     start, end = month_range(request.GET.get('month'))
-    from prospects.views import csv_safe
+    from attnd.csv_export import csv_safe
     response = HttpResponse(content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = f'attachment; filename="attnd-ai-spend-{start:%Y-%m}.csv"'
     writer = csv.writer(response)

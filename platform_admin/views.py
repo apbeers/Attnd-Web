@@ -230,7 +230,7 @@ def customer(request, user_id):
 @superuser_required
 def customers_csv(request):
     rows = data.customer_rows(data.customers(request.GET.get('q', ''), limit=100000))
-    from prospects.views import csv_safe
+    from attnd.csv_export import csv_safe
     response = HttpResponse(content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = 'attachment; filename="attnd-customers.csv"'
     w = csv.writer(response)

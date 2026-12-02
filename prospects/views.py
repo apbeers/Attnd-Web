@@ -19,6 +19,7 @@ from django.utils.dateparse import parse_date
 from agent import summaries as S
 from agent.registry import agent_action, param as P
 
+from attnd.csv_export import csv_safe
 from attnd.permissions import requires
 from console import paging
 
@@ -699,12 +700,6 @@ def settings_view(request):
         'tab': 'settings', 'form': form, 'conf': conf, 'next_run': next_run, 'due': is_due(conf),
         'cap': discover._daily_cap(), 'model': settings.PROSPECT_MODEL,
         'max_minutes': settings.PROSPECT_RUN_MAX_MINUTES})
-
-
-def csv_safe(value):
-    """No spreadsheet formulas from web text (CSV injection)."""
-    text = '' if value is None else str(value)
-    return "'" + text if text[:1] in ('=', '+', '-', '@', '\t', '\r') else text
 
 
 @staff_required

@@ -171,7 +171,7 @@ def align_dates(event, start_date, end_date=None):
     (`dates_unknown`) gets the prospect's dates as they are (start at 00:00, end at 23:59 of `end_date`, or of the
     start day) and is no longer date-unknown. Returns the days moved (0 = none; check `dates_unknown` before)."""
     from events.content import batch_changes
-    from scrape.diff import tz_or_utc
+    from attnd.zones import tz_or_utc
     if not start_date or not event.start_time:
         return 0
     tz = tz_or_utc(event.timezone)
@@ -206,7 +206,7 @@ def moved_text(days, start_date):
 def dates_warning(event, now=None):
     """Without the prospect's dates: what the import's dates are worth ('' when they look current)."""
     from django.utils import timezone
-    from scrape.diff import tz_or_utc
+    from attnd.zones import tz_or_utc
     if event.dates_unknown:
         return ("The sources give no date: the event's dates are unknown, so it stays off the home page. Set the "
                 "prospect's next date (edit_prospect start_date / end_date) and run align_test_event_dates.")

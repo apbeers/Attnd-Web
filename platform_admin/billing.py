@@ -351,7 +351,7 @@ def send_receipt(invoice, to):
 
 
 def csv_export(invoices):
-    from prospects.views import csv_safe
+    from attnd.csv_export import csv_safe
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(['number', 'issued', 'description', 'amount_usd', 'tax_usd', 'total_paid_usd', 'status', 'paid_at',

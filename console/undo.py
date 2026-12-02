@@ -444,7 +444,7 @@ def _label_from_messages(request):
 
 
 def _via(request):
-    from agent.context import current
+    from attnd.agent_context import current
     from console.models import HistoryRecord
     if current() is not None:
         return HistoryRecord.VIA_AGENT  # Ask Attnd's internal request (also a confirmed chat button)

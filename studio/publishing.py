@@ -114,7 +114,7 @@ def publish(site, version, user):
         apply_look(site, version)
     _attendees_now(event)
     from attnd import indexnow
-    indexnow.site_changed(site)
+    indexnow.queue(hosting.site_url(site))
     return site
 
 
@@ -124,7 +124,7 @@ def unpublish(site):
         site.save(update_fields=['published'])
     _attendees_now(site.event)
     from attnd import indexnow
-    indexnow.site_changed(site)  # gone: engines drop it sooner
+    indexnow.queue(hosting.site_url(site))  # gone: engines drop it sooner
     return site
 
 
@@ -141,7 +141,7 @@ def suspend(site, reason):
         site.save(update_fields=['suspended', 'suspended_reason'])
     _attendees_now(site.event)
     from attnd import indexnow
-    indexnow.site_changed(site)
+    indexnow.queue(hosting.site_url(site))
 
 
 def reinstate(site):

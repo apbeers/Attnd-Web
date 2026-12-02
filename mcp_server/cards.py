@@ -33,7 +33,7 @@ def resource_domains():
 
 def _event_tz(event_id):
     from events.models import Event
-    from scrape.diff import tz_or_utc
+    from attnd.zones import tz_or_utc
     tz = Event.objects.filter(pk=event_id).values_list('timezone', flat=True).first() if event_id else None
     return timezone.override(tz_or_utc(tz)) if tz else nullcontext()
 

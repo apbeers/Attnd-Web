@@ -425,5 +425,5 @@ class CsvTests(Base):
 
 
 def views_csv_safe(value):
-    from prospects.views import csv_safe
+    from attnd.csv_export import csv_safe
     return csv_safe(value)
