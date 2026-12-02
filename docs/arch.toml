@@ -399,11 +399,11 @@ trigger = ["console/**", "agent/**", "studio/**", "prospects/**", "platform_admi
 [[rule]]
 id = "console-raw-markup"
 area = "components"
-severity = "warn"
+severity = "error"
 matcher = "pattern"
-description = "Console pages draw tables, forms and styling through components, not raw <table>, <form> or inline style=: a button that POSTs is an {% action_button %}, a form with fields an {% action_form %} or the form component."
+description = "Console pages draw tables, forms and styling through components, not raw <table>, <form> or inline style=: a table is {% data_table %}, a button that POSTs is an {% action_button %}, a form with fields an {% action_form %} or the form component."
 doc = "docs/web/console.md"
-hint = "A one-button POST: {% action_button %}; fields a person fills in: {% action_form %} + {% submit_button %}, or the form component (form_json + _form.html) for a Django form; lists through a component's table parts; style with classes and tokens."
+hint = "A one-button POST: {% action_button %}; fields a person fills in: {% action_form %} + {% submit_button %}, or the form component (form_json + _form.html) for a Django form; a table: {% data_table \"Label\" \"Count:num\" … %} with {% row %}s; style with classes and tokens."
 paths = ["console/templates/console/**/*.html", "agent/templates/**/*.html", "platform_admin/templates/**/*.html",
          "prospects/templates/**/*.html", "studio/templates/studio/**/*.html", "credit/templates/**/*.html",
          "diagnostics/templates/**/*.html"]
@@ -417,11 +417,11 @@ message = "raw markup: {match}"
 [[rule]]
 id = "console-lists-without-components"
 area = "components"
-severity = "warn"
+severity = "error"
 matcher = "pattern"
-description = "Console templates that loop out list or table rows themselves, with no component on the page."
+description = "Console templates that loop out list or table rows themselves, with no component on the page: rows are {% row %} in a {% data_table %}, {% item %} in an {% item_list %}, a {% text_list %}, or a component's row template."
 doc = "docs/web/console.md"
-hint = "Draw the rows with the list component (location_row, …) so the chat and the canvas show the same thing."
+hint = "Rows the chat shows too: the component's row template (location_row, …); page-only rows: {% data_table %} + {% row %}, {% item_list %} + {% item %}, or {% text_list %} for plain strings."
 paths = ["console/templates/console/**/*.html", "agent/templates/**/*.html", "platform_admin/templates/**/*.html",
          "prospects/templates/**/*.html", "studio/templates/studio/**/*.html", "credit/templates/**/*.html",
          "diagnostics/templates/**/*.html"]
