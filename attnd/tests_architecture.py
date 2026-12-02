@@ -1,16 +1,11 @@
-"""docs/system/architecture.toml stays true to the code (batch 7 Track E): every Django app, outside host the code names,
-settings env var and push type is in it, and its edges and flows point at real nodes."""
+"""docs/system/architecture.toml and the Platform → Architecture page. That the toml names every Django app, outside host,
+settings env var and push type is the architecture-toml-drift rule (scripts/arch/check.py); here: drift() itself."""
 from django.test import TestCase
 
 from platform_admin import architecture
 
 
 class ArchitectureDriftTests(TestCase):
-    def test_nothing_is_missing(self):
-        missing = architecture.drift()
-        self.assertEqual(missing, [], 'Add these to docs/system/architecture.toml: ' + '; '.join(
-            f'{kind} {name} ({where})' for kind, name, where in missing))
-
     def test_drift_is_detected(self):
         data = architecture.load()
         data['node'] = [n for n in data['node'] if n['id'] != 'studio']

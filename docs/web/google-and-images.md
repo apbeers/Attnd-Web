@@ -50,8 +50,8 @@ owns:
   a width-descriptor `srcset` for 1x / 2x / 3x, `sizes` (default `<width>px`), `width` / `height` always (no layout
   shift), `loading=lazy` unless `priority` (`fetchpriority=high`, the first cover on the home page), `decoding=async`.
   Used by the home page cards (384×216 crop), location rows (48×48), found place photos (96×64), the flyer preview.
-  `attnd/tests_images.py` fails on any `<img>` in our templates without width and height and checks the content images
-  go through the tag; a budget test checks the home page covers' sizes and that no Google Places photo appears.
+  The `img-dimensions` architecture rule reports any `<img>` in our templates without width and height;
+  `attnd/tests_images.py` checks the content images go through the tag; a budget test checks the home page covers' sizes and that no Google Places photo appears.
 - **Self-hosting** (`images.self_host`: Studio's SSRF-guarded fetcher, Pillow re-encode to JPEG ≤ 2000 px, no EXIF /
   GPS): a location's outside `image_url` becomes `Location.image` (`image_source_url` keeps where it came from) and an
   outside `Event.logo_url` becomes `Event.logo_image` (`logo_source_url` = the `logo_url` it was made from; the API's

@@ -123,7 +123,7 @@ shared:
   (`--live` + `live-dot`), `chip`, `field`, `tabs`, `data-table`, `meter` (`style="--value: 40%"`), `segmented`
   (`segmented__option`, `aria-pressed`), `swatch` / `swatch-dot` (`--swatch`), `spinner`, `brand`. Text: `muted`,
   `eyebrow`, `small`, `strong`, `mono`, `title-2…4`, `tone-*`, `visually-hidden`. Form controls are styled by element.
-  JS hooks are `data-*` attributes. **Rules** (`design/tests.py`): colours only as tokens (no `#hex` / `rgb()` outside
+  JS hooks are `data-*` attributes. **Rules** (architecture check, `css-*` and `style-attributes` rules in `docs/arch.toml`): colours only as tokens (no `#hex` / `rgb()` outside
   tokens.css; app mock-ups use `--mock-*`), every `var()` defined, `style=""` only sets custom properties (emails
   exempt), shared components defined once (an area adjusts them only inside its own scope, e.g. `.site .button`), no
   fixed page widths (`.wrap`, `.column`), dark mode follows the system everywhere.
@@ -190,7 +190,7 @@ shared:
   notification, team invites) are never submitted by the agent: the person presses Send and gets the confirm card. New form components get it
   for free (`agent/tests_round3.py` checks every one).
 - **One confirm, floating toasts**: no `window.confirm` / `alert` / `prompt` anywhere
-  (`console/tests_confirm_toasts.py`); `window.attndConfirm(message, {confirm, danger})` → Promise<boolean> is a native
+  (the `no-system-dialogs` architecture rule); `window.attndConfirm(message, {confirm, danger})` → Promise<boolean> is a native
   `<dialog>` (focus on the primary button, Esc = Cancel, focus back, a pulse on open; delete / remove / unpublish /
   leave / transfer wording makes it a danger button) and every `data-confirm` button goes through it
   (`data-confirm-label` names the primary). The chat's always-ask card has the same look (summary in bold, "Nothing
@@ -204,14 +204,15 @@ shared:
   the map, colours, Visibility (lifecycle) beside Share it; website watching, most liked, recent AI updates and App
   layout fold into "Settings and recent activity". The canvas Overview composite (`event_overview`) has the same
   order. `free_limit.status` is kept on the event object for the request.
-- **Page ↔ chat parity** (`console/parity.py`, `docs/web/parity.md`, `console/tests_parity.py`): the table is
+- **Page ↔ chat parity** (`console/parity.py`, `docs/web/parity.md`, the `console-parity` architecture rule): the table is
   generated from the code: every console URL with its read action, the components its page really draws (their
   `component--<name>` classes in the page's HTML, fetched as a superuser on the DEMO event) and, per write tool, how the
-  chat reaches it (a component's declared action, or a button / form URL in a component's JSON). The test fails when a
+  chat reaches it (a component's declared action, or a button / form URL in a component's JSON). The rule reports a
   write has no way in from a component and isn't in `TOOL_ONLY` (Ask Attnd calls it; e.g. the top bar's chat switch,
   Undo in toasts) or `SHOWN_WHEN` (a button a component draws only in some states), when a page is drawn by no
   component and isn't `BESPOKE` / in `BESPOKE_AREAS` (diagnostics, Platform, Prospects, Studio's code editor), or when
-  `docs/web/parity.md` is stale (`UPDATE_PARITY=1 uv run python manage.py test console.tests_parity`). A new feature =
+  `docs/web/parity.md` is stale (`UPDATE_PARITY=1 uv run python scripts/arch/check.py --rule console-parity`; it runs
+  on a throwaway test database). A new feature =
   a registered action + a component that offers it, or an entry there with its reason.
 - **Width and phones**: every component's root is `component component--<name>` (a container; container
   queries decide its layout, so the 26rem chat, a phone and a wide canvas use one template; `console/tests_phone.py`
@@ -232,8 +233,8 @@ shared:
   floating launcher's clearance is one set of tokens in console.css (`--fab-x` for wide sticky bars, `--fab-bar-y` for
   phone sticky bars and toasts, `--fab-y` for the task tray), set only on pages with the launcher. Ask Attnd decides
   where a card, detail or form goes in one function (`placement()` in agent.js: the canvas on the wide full-screen
-  page, inline everywhere else; cards render the same either way). **Guard** `console/tests_breakpoints.py`: fails on
-  any other breakpoint, a `matchMedia` width check outside screen.js, or a user-agent check outside the OS-capability
+  page, inline everywhere else; cards render the same either way). **Guard**: the architecture rules `css-breakpoints`,
+  `js-width-checks` and `user-agent-checks` report any other breakpoint, a `matchMedia` width check outside screen.js, or a user-agent check outside the OS-capability
   allowlist (Open in Attnd, the home page's app buttons, passkey names, sign-in session labels, join redirects, the
   retired API's update link).
 - **Draw the eye** (`window.attndReveal(el, kind)` in console.js: `slide`, `in`, `pulse`, `glow`, `collapse`, `scroll`,

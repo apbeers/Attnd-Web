@@ -40,7 +40,7 @@ owns:
   timings: green / amber / red). A server-drawn layered SVG (Clients → Edge → Django apps → Data → External) with pan /
   zoom, search, layer toggles, a side panel (code links on GitHub develop), Flows (QR → join, AI import, watching,
   urgent, preview phone, Studio publish, AI credit; step by step, Reduce Motion: a list), Data tab, export SVG / PNG /
-  Markdown. **Adding an integration = add it to docs/system/architecture.toml**: `attnd/tests_architecture.py` fails when a
+  Markdown. **Adding an integration = add it to docs/system/architecture.toml**: the `architecture-toml-drift` architecture rule reports a
   Django app, an https host our code names, a settings env var or a push type is missing there. **App options**
   (`platform:app_options`): every server-driven option (display config and preset defaults, the layout catalogue
   per screen with since / needs / parts, conditions, theme roles and defaults, Live Activity settings). **Brand**

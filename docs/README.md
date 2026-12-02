@@ -28,11 +28,12 @@ it, and link back here.
   `python3 scripts/docs/check.py --owner <path>` names the doc; `--changed origin/develop` lists docs whose files
   changed without them.
 - **Generated, not hand-kept**, where the code knows: [`web/data-model.md`](web/data-model.md)
-  (`manage.py docs_models`), [`web/parity.md`](web/parity.md) (console/tests_parity.py), `LOG_EVENTS.md`
+  (`manage.py docs_models`), [`web/parity.md`](web/parity.md) (the `console-parity` rule of `scripts/arch/check.py`), `LOG_EVENTS.md`
   (`scripts/logging/gen.py`), the rules in `.claude/rules/docs/`, this index and the "Read before" list in
   `CLAUDE.md` (`python3 scripts/docs/check.py --write`).
-- **Checked on every test run** (`events/tests_docs.py` → `scripts/docs/check.py`; the apps run the same script in
-  CI): front matter; every source file owned by a doc; backticked file names exist (here or in a sibling checkout);
+- **Checked** by `scripts/docs/check.py` (here as the architecture check's `docs-check` rule, a warning in CI
+  until it is flipped to an error, [`system/architecture-checks.md`](system/architecture-checks.md); the apps run the
+  same script in their CI): front matter; every source file owned by a doc; backticked file names exist (here or in a sibling checkout);
   links resolve; `CLAUDE.md` ≤ 200 lines and each doc ≤ 40,000 characters (Claude Code cuts on-demand files there);
   no history in reference docs; every environment variable the settings read is in
   [`web/env-vars.md`](web/env-vars.md); generated parts current.
@@ -99,6 +100,7 @@ it, and link back here.
 
 | Doc | What it covers | Read when |
 |---|---|---|
+| [`architecture-checks.md`](system/architecture-checks.md) | The architecture check of all three repos: one engine (scripts/arch/check.py), rules as data (docs/arch.toml), severities, output, the web rules and layering graph, adding a rule, flipping warn to error, how agents use it. (reference) | adding or changing an architecture rule, reading the arch report, or before committing (run it with --changed) |
 | [`auth-and-links.md`](system/auth-and-links.md) | API keys, attestation JWTs, CI keys, the retired v1 API, join and shared-plan links, well-known files. (reference) | changing API authentication, attestation, join links or app links |
 | [`ci-pipelines.md`](system/ci-pipelines.md) | CI/CD for all three repos: lean mode now, the full pipeline and how to restore it. (reference) | changing CI workflows in any repo |
 | [`coordination.md`](system/coordination.md) | Branching, who leads API changes, the contract and tracker, never breaking installed apps, the cloud environment. (reference) | changing anything the apps consume, or working across repos |
@@ -125,7 +127,7 @@ it, and link back here.
 | [`home-and-onboarding.md`](web/home-and-onboarding.md) | The public home page, the composer, showcase events, the gallery, claims, covers. (reference) | changing the public site, sign-up onboarding, showcase events or gallery covers |
 | [`mcp-design.md`](web/mcp-design.md) | Design notes behind the MCP server: OAuth choices, grants, tool exposure. (spec) | changing the MCP server design |
 | [`mcp.md`](web/mcp.md) | OAuth, grants, the /mcp endpoint, which tools are offered, MCP Apps cards. (reference) | changing MCP tools, OAuth or the MCP cards |
-| [`parity.md`](web/parity.md) | Every console URL, the components that draw it, and how the chat reaches each write. (generated) | adding a console page or write action (console/tests_parity.py fails on a gap) |
+| [`parity.md`](web/parity.md) | Every console URL, the components that draw it, and how the chat reaches each write. (generated) | adding a console page or write action (the console-parity architecture rule reports a gap) |
 | [`performance.md`](web/performance.md) | Search, front-end loading, bundle caching, gzip, Lighthouse passes, database review rules. (reference) | touching hot paths, the bundle, page loading or adding indexes |
 | [`platform-and-billing.md`](web/platform-and-billing.md) | Free/Standard/Studio plans, Stripe billing and invoices, the Platform area and its sub-tabs. (reference) | changing plans, prices, billing, invoices, Stripe or Platform admin pages |
 | [`prospects.md`](web/prospects.md) | Discovery with web search, contacts checked against their pages, test events, outreach rules. (reference) | changing Prospects discovery, contacts, test events or pitches |

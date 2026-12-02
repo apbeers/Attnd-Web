@@ -60,19 +60,6 @@ class VariantTests(TestCase):
 
 
 class TemplateRuleTests(TestCase):
-    def test_every_img_has_dimensions_or_goes_through_the_helper(self):
-        """Every <img> in our templates: {% img %} (right-sized, srcset, dimensions) or explicit width and height
-        (static files, QR SVGs)."""
-        root = Path(settings.BASE_DIR)
-        bad = []
-        for path in root.glob('*/templates/**/*.html'):
-            if '.venv' in path.parts:
-                continue
-            for tag in re.findall(r'<img\b[^>]*>', path.read_text()):
-                if not (re.search(r'\bwidth=', tag) and re.search(r'\bheight=', tag)):
-                    bad.append(f'{path.relative_to(root)}: {tag[:90]}')
-        self.assertEqual(bad, [])
-
     def test_content_images_use_the_helper(self):
         """Images that come from our storage or organizers (covers, location photos, flyers) never skip the helper."""
         root = Path(settings.BASE_DIR)

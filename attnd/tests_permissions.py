@@ -1,6 +1,7 @@
 """Permissions (owner, Nov 22, 2026: deny by default, Django's permission model; attnd/permissions.py).
 
-* coverage: every URL pattern, component and Ask Attnd action declares a permission (CI fails on a new undeclared one);
+* declared permissions exist (that every URL pattern, component and Ask Attnd action declares one, and that views look
+  rows up through for_user, are architecture rules: scripts/arch/check.py, docs/arch.toml);
 * the backend: event roles × permissions, the Staff role for is_staff accounts, the role groups in the database;
 * the matrix: every event URL × anonymous / stranger / contributor / event admin / owner / superuser, with another
   event's ids (IDOR), every platform URL × organizer / staff / Staff-group member / Platform-admins member /
@@ -36,10 +37,6 @@ def checked_patterns():
 
 
 class CoverageTests(TestCase):
-    def test_every_url_declares_a_permission(self):
-        missing = [f'{name} ({route})' for route, name, p in checked_patterns() if P.declared(p.callback) is None]
-        self.assertEqual(missing, [], 'Declare a permission on these views (CLAUDE.md → Declaring permissions)')
-
     def test_declared_permissions_exist(self):
         from django.contrib.auth.models import Permission
         known = {f'{ct}.{code}' for ct, code in Permission.objects.values_list('content_type__app_label', 'codename')}
@@ -47,26 +44,6 @@ class CoverageTests(TestCase):
             perm = P.declared(p.callback)
             if perm not in (P.PUBLIC, P.SIGNED_IN):
                 self.assertIn(perm, known, f'{name}: {perm} is not a permission')
-
-    def test_event_routes_check_the_event(self):
-        """A view whose URL names an event declares a per-event permission (or stays signed-in with its own
-        check, listed here on purpose)."""
-        own_check = {'platform:event', 'platform:event_save', 'platform:record_payment', 'platform:send_invoice'}  # Platform admin: every event
-        for route, name, p in checked_patterns():
-            if '<int:event_id>' in route and name not in own_check and P.declared(p.callback) != P.PUBLIC:
-                self.assertIn(P.declared(p.callback), P.EVENT_PERMS, name)
-
-    def test_every_component_declares_a_permission(self):
-        from console import components as C
-        missing = [n for n, c in C.registry().items() if not c.permission]
-        self.assertEqual(missing, [])
-
-    def test_every_agent_action_has_a_permission(self):
-        from agent import registry
-        reg = registry.registry()
-        missing = [a.name for a in list(reg['writes'].values()) + list(reg['reads'].values())
-                   if not a.permission or a.permission == P.PUBLIC]
-        self.assertEqual(missing, [])
 
     def test_role_groups_are_in_the_database(self):
         for name, perms in P.ROLES.items():
@@ -435,87 +412,3 @@ class SignedInIdorTests(Fixture):
         Ctx = lambda: ActionContext(run, action, {'changeset_id': cs.pk})  # noqa: E731
         self.assertNotIn('PERMB', summaries.discard_changes(Ctx()) or '')
         self.assertEqual(summaries.build_apply_changes({'changeset_id': cs.pk}, Ctx()), {})
-
-
-# --- lint: raw lookups of event-owned rows in views -------------------------------------------------------------
-
-LINT_FILES = ['console/views.py', 'console/views_events.py', 'console/views_undo.py', 'studio/views.py',
-              'agent/views.py', 'agent/components.py', 'agent/proposals.py', 'platform_admin/views.py',
-              'credit/views.py', 'prospects/views.py', 'diagnostics/views.py', 'console/components/catalog.py',
-              'console/components/catalog_more.py', 'console/components/catalog_chat.py',
-              'console/components/catalog_website.py', 'console/components/catalog_screens.py']
-OWNED = {'Event', 'Location', 'ScheduledItem', 'Notification', 'ChangeSet', 'EventRevision', 'StudioAsset',
-         'SiteVersion', 'EventMember', 'EventInvite', 'Site', 'StudioRun', 'Change', 'IngestJob', 'ChangeProposal',
-         'UndoEntry', 'AgentRun'}
-SCOPED_BY = {'event', 'event_id', 'site', 'site__event', 'event__in', 'event_id__in', 'user', 'created_by', 'run',
-             'run__user', 'changeset', 'prospect'}
-# (file, function): why a lookup without an event / owner filter is safe there. Anything new must use
-# Model.objects.for_user(user, perm) or filter by the already-checked event, or be added here with its reason.
-LINT_ALLOWED = {
-    ('events/views_photos.py', 'place_photo'): 'public photo of a published event, team only for drafts, checked right after',
-    ('console/views.py', 'account'): 'names of the events in the person\'s own remembered notes',
-    ('console/views_events.py', 'wrapper'): 'event_view: has_perm on the event right after',
-    ('console/views_events.py', 'event_view'): 'event_view: has_perm on the event right after',
-    ('console/views_events.py', 'job_detail'): 'created_by or can_edit on the job\'s event right after',
-    ('console/views_events.py', '_job_for'): 'created_by, can_edit on the job\'s event, or prospects.view_prospect '
-                                             'for a prospect import, right after',
-    ('console/views_events.py', 'tasks_feed'): 'Q(created_by=user) | Q(event__in=for_user) as a positional Q',
-    ('console/views_events.py', 'changeset_detail'): 'can_edit on the review\'s event right after',
-    ('console/views_events.py', '_set_owner'): 'the event the team view already checked',
-    ('console/views_events.py', 'admin_usage'): 'events.view_all_usage (platform admins)',
-    ('console/views_undo.py', 'undo_change'): '_answer checks entry.user and undo() the event role',
-    ('studio/views.py', 'site_settings'): 'address uniqueness check, nothing is read back',
-    ('studio/views.py', 'reports'): 'studio.view_sitereport (staff)',
-    ('platform_admin/views.py', 'record_payment'): 'platform admins: any event (change_platformsettings)',
-    ('platform_admin/views.py', 'send_invoice'): 'platform admins: any event (change_platformsettings)',
-    ('agent/views.py', 'start'): 'can_edit on the event right after (else no event)',
-    ('agent/views.py', 'assistant_page'): 'can_edit on the event right after (else no event)',
-    ('agent/views.py', '_wait_for_news'): 'the run was loaded for request.user',
-    ('agent/components.py', 'act'): 'the run was loaded for request.user',
-    ('agent/components.py', 'matching_events'): 'ids from the person\'s own event list',
-    ('agent/proposals.py', 'propose_tool'): 'can_edit on the event right after',
-    ('platform_admin/views.py', 'event_detail'): 'the Platform admin (every event)',
-    ('platform_admin/views.py', 'save_event'): 'the Platform admin (every event)',
-    ('diagnostics/views.py', '_event_names'): 'staff diagnostics: names only',
-    ('diagnostics/views.py', 'overview'): 'staff diagnostics',
-    ('diagnostics/views.py', 'session_detail'): 'staff diagnostics',
-    ('console/components/catalog.py', 'editable_event'): 'has_perm on the event right after',
-    ('console/components/catalog.py', 'annotated_events'): 'a count subquery of the events already listed',
-}
-
-
-def raw_lookups():
-    import ast
-    import pathlib
-    from django.conf import settings
-    found = []
-    for name in LINT_FILES:
-        tree = ast.parse((pathlib.Path(settings.BASE_DIR) / name).read_text())
-        for fn in ast.walk(tree):
-            if not isinstance(fn, ast.FunctionDef):
-                continue
-            for node in ast.walk(fn):
-                if not isinstance(node, ast.Call):
-                    continue
-                model = None
-                if isinstance(node.func, ast.Name) and node.func.id == 'get_object_or_404' and node.args:
-                    first = node.args[0]
-                    if isinstance(first, ast.Name):
-                        model = first.id
-                    elif (isinstance(first, ast.Call) and isinstance(first.func, ast.Attribute)
-                          and isinstance(first.func.value, ast.Attribute)
-                          and isinstance(first.func.value.value, ast.Name)):
-                        model = first.func.value.value.id
-                elif (isinstance(node.func, ast.Attribute) and node.func.attr in ('get', 'filter')
-                      and isinstance(node.func.value, ast.Attribute) and node.func.value.attr == 'objects'
-                      and isinstance(node.func.value.value, ast.Name)):
-                    model = node.func.value.value.id
-                if model in OWNED and not ({k.arg for k in node.keywords} & SCOPED_BY):
-                    found.append((name, fn.name, node.lineno, model))
-    return found
-
-
-class RawLookupLintTests(TestCase):
-    def test_event_owned_rows_are_looked_up_through_the_event_or_for_user(self):
-        bad = [f'{f}:{line} {fn}() {model}' for f, fn, line, model in raw_lookups() if (f, fn) not in LINT_ALLOWED]
-        self.assertEqual(bad, [], 'Use Model.objects.for_user(user, perm) or filter by the checked event')

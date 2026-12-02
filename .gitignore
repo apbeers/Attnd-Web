@@ -15,3 +15,4 @@ _set_heroku_env.command
 .env
 requirements.txt.bak
 .design-build/
+arch-report.json

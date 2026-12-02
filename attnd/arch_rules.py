@@ -1,0 +1,327 @@
+"""attnd-web's own architecture rules: the Django-aware matchers scripts/arch/check.py runs (`matcher = "django:<name>"`
+in docs/arch.toml; docs/system/architecture-checks.md). Each takes (rule, ctx) and yields (file, line, message); the
+rule's options are `rule.opt(...)`. They read the live URLconf, the Ask Attnd registry, the component registry and the
+design bundles, so they only run with Django set up (the engine does that)."""
+import inspect
+import io
+import os
+import re
+from pathlib import Path
+
+from django.conf import settings
+
+ROOT = Path(settings.BASE_DIR)
+
+
+def _where(obj):
+    """(repo-relative file, line) of a function / class, or ('', 0)."""
+    try:
+        obj = inspect.unwrap(getattr(obj, 'view_class', None) or getattr(obj, 'cls', None) or obj)
+        path = Path(inspect.getsourcefile(obj)).resolve()
+        line = inspect.getsourcelines(obj)[1]
+        return path.relative_to(ROOT.resolve()).as_posix(), line
+    except (TypeError, OSError, ValueError):  # Not logged: built-in or outside the repo; the finding has no file
+        return '', 0
+
+
+def _url_patterns():
+    from django.urls import URLPattern, URLResolver, get_resolver
+
+    def walk(patterns, prefix='', namespaces=()):
+        for p in patterns:
+            if isinstance(p, URLResolver):
+                yield from walk(p.url_patterns, prefix + str(p.pattern),
+                                namespaces + ((p.namespace,) if p.namespace else ()))
+            elif isinstance(p, URLPattern):
+                yield prefix + str(p.pattern), ':'.join(namespaces + (p.name or '',)), namespaces, p
+
+    from attnd import permissions as P
+    return [(route, name, p) for route, name, ns, p in walk(get_resolver().url_patterns)
+            if not P.UNCHECKED_NAMESPACES & set(ns)]
+
+
+# --- permissions ---------------------------------------------------------------------------------------------------
+
+def views_declare_permission(rule, ctx):
+    """Every URL pattern's view declares its permission (DeclaredPermissionMiddleware refuses it at runtime anyway)."""
+    from attnd import permissions as P
+    for route, name, p in _url_patterns():
+        if P.declared(p.callback) is None:
+            yield (*_where(p.callback), f'{name or route} (/{route}) declares no permission')
+
+
+def event_routes_per_event_permission(rule, ctx):
+    """A view whose URL names an event declares a per-event permission (or is listed in `own_check`)."""
+    from attnd import permissions as P
+    own = set(rule.opt('own_check', {}))
+    for route, name, p in _url_patterns():
+        perm = P.declared(p.callback)
+        if '<int:event_id>' in route and name not in own and perm not in (P.PUBLIC, None) and perm not in P.EVENT_PERMS:
+            yield (*_where(p.callback), f'{name}: names an event but declares {perm}, not a per-event permission')
+
+
+def components_declare_permission(rule, ctx):
+    from console import components as C
+    for name, comp in C.registry().items():
+        if not comp.permission:
+            yield (*_where(comp.data), f'component {name} declares no permission')
+
+
+def agent_actions_declare_permission(rule, ctx):
+    from agent import registry
+    from attnd import permissions as P
+    reg = registry.registry()
+    for a in list(reg['writes'].values()) + list(reg['reads'].values()):
+        if not a.permission or a.permission == P.PUBLIC:
+            yield (*_where(a.view), f'Ask Attnd action {a.name} has no permission (or a public one)')
+
+
+# --- Ask Attnd -----------------------------------------------------------------------------------------------------
+
+def console_urls_registered(rule, ctx):
+    """Every console URL is an Ask Attnd read and/or write, or in agent/registry.py EXCLUDED with a reason."""
+    from agent import registry
+    reg = registry.registry()
+    reads = set(reg['reads'])
+    writes = {a.url_name for a in reg['writes'].values()}
+    names = set()
+    for route, name, pattern in registry.console_patterns():
+        names.add(name)
+        if name in registry.EXCLUDED:
+            continue
+        where = _where(pattern.callback)
+        if name not in reads and name not in writes:
+            yield (*where, f'{name} (/{route}) is neither registered (@agent_action) nor EXCLUDED')
+        elif registry.handles_post(pattern.callback) and name not in writes and name not in registry.POST_EXCLUDED:
+            yield (*where, f'{name} (/{route}) handles POST but has no write action')
+    for name in sorted(set(registry.EXCLUDED) - names):
+        yield 'agent/registry.py', 0, f'EXCLUDED names {name}, which is no console URL any more'
+    for name, reason in registry.EXCLUDED.items():
+        if len(reason) <= 15:
+            yield 'agent/registry.py', 0, f'EXCLUDED {name}: give a real reason'
+    for name in rule.opt('must_read', []):
+        if name not in reads:
+            yield 'agent/registry.py', 0, f'{name}: this page must be readable by Ask Attnd'
+
+
+def always_ask_pin(rule, ctx):
+    """The always-ask set (confirm=True) is exactly `actions` in docs/arch.toml; moving one is a deliberate diff."""
+    from agent import registry
+    writes = registry.registry()['writes']
+    pinned = rule.opt('actions', {})
+    actual = {n for n, a in writes.items() if a.confirm}
+    for name in sorted(actual - set(pinned)):
+        yield (*_where(writes[name].view), f'{name} always asks (confirm=True) but is not in the pinned set')
+    for name in sorted(set(pinned) - actual):
+        if name in writes:
+            yield (*_where(writes[name].view), f'{name} is pinned as always-ask but runs without asking')
+        else:
+            yield 'docs/arch.toml', 0, f'the pinned always-ask action {name} no longer exists'
+    for name in rule.opt('run_directly', []):
+        if name in writes and writes[name].confirm:
+            yield (*_where(writes[name].view), f'{name} should run directly (undoable, inside Attnd) but asks')
+    for n, a in writes.items():
+        if a.confirm and a.page_confirm:
+            yield (*_where(a.view), f'{n}: confirm and page_confirm both set')
+
+
+def data_confirm_declared(rule, ctx):
+    """Buttons the UI guards with data-confirm belong to an action that asks (confirm) or whose page asks
+    (page_confirm); `buttons` maps (template, a text near the button) → action."""
+    from agent import registry
+    expected = {(b['template'], b.get('near', '')): b['action'] for b in rule.opt('buttons', [])}
+    skip = set(rule.opt('skip_templates', {}))
+    writes = registry.registry()['writes']
+    for path in sorted(ROOT.glob('*/templates/**/*.html')):
+        if '.venv' in path.parts:
+            continue
+        rel = '/'.join(path.parts[path.parts.index('templates') + 1:])
+        if rel in skip:
+            continue
+        text = path.read_text()
+        for match in re.finditer(r'data-confirm=', text):
+            form_start = text.rfind('<form', 0, match.start())
+            chunk = text[form_start:match.end() + 200]
+            key = next(((tpl, k) for (tpl, k) in expected if tpl == rel and k and k in chunk), (rel, ''))
+            file = path.relative_to(ROOT).as_posix()
+            line = text.count('\n', 0, match.start()) + 1
+            if key not in expected:
+                yield file, line, 'a data-confirm button no action declares: add it to `buttons` and declare its ' \
+                                  'action confirm=True (always ask) or page_confirm=True (only the page asks)'
+                continue
+            action = writes.get(expected[key])
+            if action is None:
+                yield file, line, f'`buttons` names {expected[key]}, which is no write action'
+            elif not (action.confirm or action.page_confirm):
+                yield file, line, f'{expected[key]} has a data-confirm button but neither confirm nor page_confirm'
+
+
+# --- components and parity -----------------------------------------------------------------------------------------
+
+def components_drawn_by_page(rule, ctx):
+    """Every component is drawn by some page template, or says why not (chat_only=<why>)."""
+    from console import components as C
+    used = set()
+    for path in ROOT.glob('*/templates/**/*.html'):
+        if '/components/' in str(path) or '.venv' in path.parts:
+            continue
+        used |= set(re.findall(r'\{% component "([a-z_]+)"', path.read_text()))
+    reg = C.registry()
+    for name, comp in reg.items():
+        if name in used or any(name in C.get(p).parts for p in used if p in reg) or comp.chat_only:
+            continue
+        yield (*_where(comp.data), f'component {name} is drawn by no page (use it on its page, or set '
+                                   'chat_only=<why>)')
+
+
+def console_parity(rule, ctx):
+    """Page ↔ chat parity (console/parity.py) on the DEMO event at a fixed moment; UPDATE_PARITY=1 rewrites
+    docs/web/parity.md. Needs a database (the engine makes a throwaway one)."""
+    import datetime as dt
+    from unittest import mock
+
+    from django.contrib.auth.models import User
+    from django.core.management import call_command
+    from django.test import override_settings
+
+    from console import components as C
+    from console import parity
+    from console.testing import TwoFactorClient
+    from events.models import Event
+
+    doc = ROOT / 'docs' / 'web' / 'parity.md'
+    fixed = dt.datetime(2026, 11, 14, 22, 0, tzinfo=dt.UTC)  # the pages show now / next: one fixed moment
+    import logging
+    logging.disable(logging.WARNING)  # the pages' request log lines are noise here
+    with mock.patch('django.utils.timezone.now', return_value=fixed), override_settings(SITE_URL='https://attnd.app'):
+        user = User.objects.filter(username='arch-parity').first() or User.objects.create_user(
+            'arch-parity', 'arch-parity@example.com', 'pw', is_staff=True, is_superuser=True)
+        event = Event.objects.filter(user=user).first()
+        if event is None:
+            call_command('load_demo_event', '--owner', 'arch-parity@example.com', '--seed', '7', stdout=io.StringIO())
+            event = Event.objects.get(user=user)
+        client = TwoFactorClient()
+        client.force_login(user)
+        try:
+            rows = parity.table(user, event, client)
+        finally:
+            logging.disable(logging.NOTSET)
+    for problem in parity.problems(rows):
+        yield 'console/parity.py', 0, problem
+    tools = {w['tool'] for r in rows for w in r['writes']}
+    for name in sorted((set(parity.TOOL_ONLY) | set(parity.SHOWN_WHEN)) - tools):
+        yield 'console/parity.py', 0, f'TOOL_ONLY / SHOWN_WHEN names {name}, which is no write tool any more'
+    for tool, where in parity.SHOWN_WHEN.items():
+        if where.split(':')[0] not in C.registry():
+            yield 'console/parity.py', 0, f'SHOWN_WHEN {tool}: no component {where.split(":")[0]}'
+    for reason in [*parity.TOOL_ONLY.values(), *parity.SHOWN_WHEN.values(), *parity.BESPOKE.values(),
+                   *parity.BESPOKE_AREAS.values()]:
+        if len(reason) <= 15:
+            yield 'console/parity.py', 0, f'give a real reason: "{reason}"'
+    text = parity.markdown(rows)
+    if os.environ.get('UPDATE_PARITY'):
+        doc.write_text(text)
+    elif (doc.read_text() if doc.exists() else '') != text:
+        yield 'docs/web/parity.md', 0, 'out of date (UPDATE_PARITY=1 uv run python scripts/arch/check.py --rule ' \
+                                       f'{rule.id})'
+
+
+# --- outside services and docs ---------------------------------------------------------------------------------------
+
+def architecture_drift(rule, ctx):
+    """docs/system/architecture.toml names every Django app, outside host, settings env var and push type."""
+    from platform_admin import architecture
+    for kind, name, where in architecture.drift():
+        file = where.split(',')[0].strip().rstrip('/')
+        file = file if (ROOT / file).is_file() else ''
+        yield file or 'docs/system/architecture.toml', 0, f'{kind} {name} ({where}) is not in docs/system/architecture.toml'
+
+
+def data_model_doc_current(rule, ctx):
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+    try:
+        call_command('docs_models', check=True, stdout=io.StringIO())
+    except CommandError as e:  # Not logged: reported as a finding
+        yield 'docs/web/data-model.md', 0, f'{e} (uv run python manage.py docs_models)'
+
+
+# --- the design system (CSS) ---------------------------------------------------------------------------------------
+
+def _sheets():
+    from design import bundles
+    names = sorted(set(bundles.LAYERS) | {n for b in bundles.BUNDLES.values() for n in b} | set(bundles.EXTRAS.values()))
+    out = []
+    for name in names:
+        path = Path(bundles.source_path(name)).resolve()
+        out.append((name, path.relative_to(ROOT.resolve()).as_posix(), path.read_text()))
+    return out
+
+
+TOKENS = 'design/static/design/tokens.css'
+
+
+def css_root_tokens_only(rule, ctx):
+    for name, rel, text in _sheets():
+        if rel != TOKENS and ':root' in text:
+            yield rel, text[:text.index(':root')].count('\n') + 1, f'{name} sets tokens on :root (only tokens.css does)'
+
+
+def css_literal_colours(rule, ctx):
+    colour = re.compile(r'#[0-9a-fA-F]{3,8}\b|\brgba?\(|\bhsla?\(')
+    for name, rel, text in _sheets():
+        if rel == TOKENS:
+            continue
+        for n, line in enumerate(text.splitlines(), 1):
+            if colour.search(line) and 'mask' not in line:
+                yield rel, n, f'a literal colour: {line.strip()[:80]}'
+
+
+def css_vars_defined(rule, ctx):
+    sheets = _sheets()
+    defined, prefixes = set(), set()
+    for _, _, text in sheets:
+        defined |= set(re.findall(r'(--[a-z0-9-]+)\s*:', text))
+    for pattern in ('*.html', '*.py', '*.js'):  # custom properties set from templates, Python and JavaScript
+        for path in ROOT.rglob(pattern):
+            if '.venv' in path.parts or 'node_modules' in path.parts:
+                continue
+            text = path.read_text(errors='ignore')
+            defined |= set(re.findall(r'(--[a-z0-9-]+)\s*[:\'"]', text))
+            prefixes |= set(re.findall(r'(--[a-z0-9]+-)\{', text))
+    for name, rel, text in sheets:
+        for var in sorted(set(re.findall(r'var\((--[a-z0-9-]+)', text))):
+            if var not in defined and not var.startswith(tuple(prefixes)):
+                yield rel, text[:text.index(var)].count('\n') + 1, f'{var} is used but nothing defines it'
+
+
+def css_shared_components_once(rule, ctx):
+    shared_classes = rule.opt('classes', [])
+    sheets = {name: (rel, text) for name, rel, text in _sheets()}
+    layers = ''.join(sheets[n][1] for n in ('design/components.css', 'design/layout.css', 'design/base.css'))
+    for cls in shared_classes:
+        if not re.search(r'(^|\n)' + re.escape(cls) + r'[ {,.:\[]', layers):
+            yield 'design/static/design/components.css', 0, f'{cls} is not defined in the shared layers'
+    for name, (rel, text) in sheets.items():
+        if name.startswith('design/'):
+            continue
+        for cls in shared_classes:
+            m = re.search(r'(^|\n)' + re.escape(cls) + r' \{', text)
+            if m:
+                yield rel, text[:m.end()].count('\n') + 1, f'{cls} defined again (adjust it inside the area\'s scope)'
+
+
+def css_no_fixed_width(rule, ctx):
+    for name, rel, text in _sheets():
+        if '--page-width' in text:
+            yield rel, text[:text.index('--page-width')].count('\n') + 1, '--page-width (no fixed page widths)'
+        m = re.search(r'^\.(wrap|column)\b', text, re.M)
+        if m:
+            yield rel, text[:m.start()].count('\n') + 1, f'.{m.group(1)} (no fixed-width wrappers)'
+
+
+def css_bundle_layers(rule, ctx):
+    from design import bundles
+    for name, parts in bundles.BUNDLES.items():
+        if parts[:len(bundles.LAYERS)] != bundles.LAYERS or len(parts) != len(bundles.LAYERS) + 1:
+            yield 'design/bundles.py', 0, f'{name}: a bundle is the shared layers then one area file'

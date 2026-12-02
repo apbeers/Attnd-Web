@@ -1,7 +1,7 @@
 """Platform → Architecture (batch 7 Track E, superusers): docs/system/architecture.toml (what code can't see) + what is
 generated from the code at request time (Django apps and models, URL namespaces, API v2 endpoints, push types, Ask
 Attnd actions, scheduled tasks, integrations configured) + a live status per service. The drift checks
-(`drift()`) are what attnd/tests_architecture.py runs in CI."""
+(`drift()`) are the architecture-toml-drift rule of scripts/arch/check.py."""
 
 import os
 import re

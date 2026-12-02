@@ -78,7 +78,8 @@ ultra `(min-width: 1920px)` and `(min-width: 2560px)`. JavaScript asks `window.a
 - Dark mode follows the system everywhere (`:root:not([data-theme="light"])` in the dark media query, and
   `[data-theme="dark"]`). An event's theme (`events/theme.py` `css`) overrides tokens in the same three places.
 
-Tests: `design/tests.py` (the rules above), `console/tests_breakpoints.py` (breakpoints, width checks in JS),
+Checks: the architecture check's design rules (`css-*`, `style-attributes`, `stylesheets-through-tag`,
+`css-breakpoints`, `js-width-checks`; [`system/architecture-checks.md`](../system/architecture-checks.md)); tests:
 `console/tests_contrast.py`, `console/tests_phone.py` (with `ATTND_BROWSER_CHECKS=1`: every console page and the
 public site at 360, 768, 1280, 2560 and 3440 px through `scripts/ci/phone_check.cjs`: no sideways scroll, 44 px
 targets and 16 px fields on phones, and at ≥ 1920 px content that spans at least 85 % of the screen; centred card

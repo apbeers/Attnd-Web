@@ -94,8 +94,8 @@ Every message and string field is redacted where the record is made, and the ser
   level explicitly (`warning` or below); assertions log `error.assertion` at `fault`.
 - An expected failure at a venue logs below warning (a request cancelled, the device offline), so it neither counts as
   an error nor starts an upload.
-- **No silent catch**: every `catch` / `except` logs, rethrows or names why not; a lint test in each repo fails
-  otherwise, and the apps' lint also checks that call sites with literal fields give their event's required fields.
+- **No silent catch**: every `catch` / `except` logs, rethrows or names why not; a lint in each repo reports it
+  (the apps' lint tests; on the server the architecture check's `no-silent-except` rule, a warning until flipped), and the apps' lint also checks that call sites with literal fields give their event's required fields.
 - The logging system logs about itself in the `logging` category (`logging.upload`, `logging.debug_mode`,
   `logging.dropped`, …) and nothing it logs starts an error upload.
 
@@ -286,6 +286,6 @@ Finding a user's problem: a production error has no debug code; search by `--sou
 |------|-----------|-----|---------|
 | Catalogue and generated code agree | `gen.py --check` | `LogCatalogueTests` | `LogCatalogueTest` |
 | Redaction (sensitive keys, `has_*` flags, text, paths, coordinates, free text) | `RedactionTests` | `LoggingTests`, `LogCatalogueTests` | `LogRedactionTest` |
-| No silent catch, required fields at call sites | | `LogCatalogueTests` (lints over `Attnd/*.swift`) | `LogLintTest` |
+| No silent catch, required fields at call sites | arch rules `no-silent-except`, `log-events-in-catalogue` | `LogCatalogueTests` (lints over `Attnd/*.swift`) | `LogLintTest` |
 | Envelope, `anon_id`, breadcrumbs, the hourly budget, upload body | `UploadV2Tests`, `ContextTests` | `LoggingTests`, `LogCatalogueTests` | `LoggingTest`, `DiagnosticsUploadTest` |
 | Fingerprints, groups, alerts | `ErrorGroupTests` | | |

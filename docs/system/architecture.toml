@@ -3,8 +3,8 @@
 # (Django apps, models, URLs, API v2 endpoints, push types, Ask Attnd actions, integrations configured).
 # TOML, not YAML: the standard library reads TOML (tomllib) and we add no dependencies.
 #
-# Adding an integration = add it here (a node with its hosts and env vars). attnd/tests_architecture.py fails CI
-# when a Django app, an outside host the code calls, a settings env var or a push type is missing from this file.
+# Adding an integration = add it here (a node with its hosts and env vars). The architecture check's
+# architecture-toml-drift rule (scripts/arch/check.py) reports a Django app, an outside host the code calls, a settings env var or a push type is missing from this file.
 #
 # layers: clients · edge · apps · data · external      tags: infra · data · ai · push · store · web · mail · pay
 

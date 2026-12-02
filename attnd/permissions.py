@@ -9,7 +9,7 @@ Everything that decides "may this person do this" asks `user.has_perm(...)`:
   `PermissionMixin` (on the site's one auth backend): `user.has_perm('events.change_location', event)` or with the location itself.
 * **Views declare their permission** (`declare`, `requires`, `signed_in`, `console.views_events.event_view(perm)`).
   `DeclaredPermissionMiddleware` refuses every view that doesn't (404 when the URL names an object, 403 otherwise) and
-  `attnd/tests_permissions.py` walks every URL pattern, component and Ask Attnd action so CI fails on a new
+  the architecture check (scripts/arch/check.py, views-declare-permission and friends in docs/arch.toml) reports a new
   undeclared one. Public pages stay `attnd.public.public()`.
 
 See CLAUDE.md → "Declaring permissions for new views" and docs/archive/permissions-review.md.

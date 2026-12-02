@@ -24,9 +24,9 @@ on Save does; there is no second copy of any business logic.
   Diagnostics, AI spend, Studio reports, the Platform admin, `admin_usage`, `assign_event_owner`) aren't even in the
   tool list for anyone without that permission.
 - **The rule: every new console URL must be registered (read and/or write) or listed in `registry.EXCLUDED` with a
-  reason, and every view that handles POST needs a write action (or `POST_EXCLUDED`)**, else
-  `agent.tests.RegistryTests.test_every_console_url_is_registered_or_excluded` fails CI. A new `data-confirm` button
-  fails `test_every_data_confirm_button_is_an_always_ask_action` until its action declares either `confirm=True`
+  reason, and every view that handles POST needs a write action (or `POST_EXCLUDED`)**, else the
+  architecture check reports it (`console-urls-ask-attnd`). A new `data-confirm` button is reported by
+  `data-confirm-declared` (its buttons are listed in `docs/arch.toml`) until its action declares either `confirm=True`
   (always ask, below) or `page_confirm=True`: the button's dialog asks the person who clicks it (pages and chat cards
   alike), but Ask Attnd and MCP run it directly because it stays inside Attnd and Undo / History takes it back
   (never both; components' `confirm_text` buttons are held to the same rule in `console.tests_components`).
@@ -75,7 +75,7 @@ on Save does; there is no second copy of any business logic.
   "Send the update “Gates open late” now to 1,240 attendees", with Confirm / Cancel; MCP asks the same set). The rule: ask only for what is **public or customer-facing**, **reaches
   someone outside Attnd or moves money**, is **security- or access-sensitive**, or **can't be undone**. Everything
   else that stays inside Attnd and Undo / History (or a new draft version) takes back runs at once. The set is pinned
-  in `agent.tests.RegistryTests.ALWAYS_ASK` (`test_the_always_ask_set`), so moving an action is a deliberate diff:
+  in `docs/arch.toml` (the `always-ask-pin` rule reports any difference), so moving an action is a deliberate diff:
   - Public / customer-facing: `publish_event`, `unpublish_event`, `archive_event`, `list_event_nearby`,
     `publish_changes`, `send_notification` (also scheduling), `send_scheduled_notification`,
     `edit_scheduled_notification`, `publish_website`, `publish_website_version`, `unpublish_website`,
@@ -357,7 +357,7 @@ on Save does; there is no second copy of any business logic.
   database (`.github/workflows/agent-harness.yml`, on demand only since Nov 27, 2026 (no nightly run: AI credits), secret `ANTHROPIC_HARNESS_KEY`, JSON report).
  No 👍 / 👎 under answers since Nov 21, 2026; `agent:feedback` and `AgentRun.feedback` /
   `feedback_note` stay (admin filter) for older runs.
-- Tests: `agent/tests.py` (registry and coverage, pages, writes through the real views, the loop with a scripted
+- Tests: `agent/tests.py` (registry schemas and audiences, pages, writes through the real views, the loop with a scripted
   provider: gates, cancel, injection, caps, stop, ask_user, undo all, sign-out; endpoints and the panel) and
   `agent/tests_components.py` (show validation, JSON-only context, taps and renders as the person, chat forms
   through the views, the confirm gate for chat buttons and forms) and `agent/tests_claude.py` (the Anthropic request

@@ -72,6 +72,19 @@ jobs:
         run: uv run python manage.py makemigrations --check --dry-run
       - name: Tests (in parallel, one Postgres test database per CPU)
         run: uv run python manage.py test --parallel auto
+      - name: Architecture check
+        # docs/system/architecture-checks.md: warnings (annotations + the step summary) never fail the job; only rules
+        # set to severity "error" in docs/arch.toml do.
+        if: ${{ !cancelled() }}
+        run: uv run python scripts/arch/check.py --json arch-report.json
+      - name: Upload the architecture report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: arch-report
+          path: arch-report.json
+          retention-days: 14
+          if-no-files-found: warn
       - name: Deprecation check (Django / Python deprecations are errors)
         run: uv run python -W error::DeprecationWarning -W error::PendingDeprecationWarning manage.py check
       - name: Dependency freshness (informational)

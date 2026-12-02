@@ -24,10 +24,10 @@ Every console view is either registered here (with ``@agent_action`` on the view
 * ``confirm=True``: always ask. The run pauses and the person sees ``summary(ctx)`` with Confirm / Cancel; nothing
   runs until they click (over MCP: the approval prompt in the chat, else the confirmation link). Only for what is
   public or customer-facing, reaches someone outside Attnd or moves money, is security-sensitive, or can't be undone
-  (a permanent delete). The exact set is pinned in ``agent.tests.RegistryTests.test_the_always_ask_set``.
+  (a permanent delete). The exact set is pinned in docs/arch.toml (the always-ask-pin rule of scripts/arch/check.py).
 * ``page_confirm=True``: the console's own button asks the person who clicks it (``data-confirm``), but Ask Attnd and
   MCP run it directly: it stays inside Attnd and Undo / History (or a new draft version) takes it back. Every
-  ``data-confirm`` button's action is ``confirm`` or ``page_confirm`` (``test_every_data_confirm_button_…``).
+  ``data-confirm`` button's action is ``confirm`` or ``page_confirm`` (the data-confirm-declared rule).
 * ``mcp=True``: also offered to MCP clients (Claude through mcp_server/). Off by default: every tool an outside
   assistant can run is chosen on purpose. Always-ask tools still wait for the person's approval.
 * ``audience``: who sees the tool / page: ``all`` (default for console and Studio-plan pages, the views' own checks
