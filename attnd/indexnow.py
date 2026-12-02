@@ -3,8 +3,8 @@ they recrawl it soon instead of on their own schedule. Production only (SITE_URL
 INDEXNOW_KEY set.
 
 Which pages: an event's join page when its content is published or it starts / stops being listed (published,
-public, paid, not test / showcase: the same rule as the sitemap, `Event.indexable`); a Studio site's
-address when it is published, unpublished or taken down. Removals are sent too (IndexNow covers deleted pages).
+public, paid, not test / showcase: the same rule as the sitemap, `Event.indexable`; queued by `Event.index_changed`);
+a Studio site's address when it is published, unpublished or taken down. Removals are sent too (IndexNow covers deleted pages).
 
 Batching: changes only queue the URL (the database cache, so every dyno shares it); `flush()` (run_scheduled_tasks,
 every 10 minutes) sends one POST per host to https://api.indexnow.org/indexnow with up to 10,000 URLs. The key is
@@ -83,20 +83,6 @@ def queue(*urls):
         cache.set(QUEUE, (pending + added)[-MAX_QUEUE:], 7 * 86400)
         _count('queued', len(added))
     return len(added)
-
-
-def event_url(event):
-    from django.urls import reverse
-    return settings.SITE_URL.rstrip('/') + reverse('join:join_event', args=[event.event_code])
-
-
-def event_changed(event, before=None):
-    """After a save: the join page when it is (or was) meant to be found."""
-    from events.models import Event
-    was = bool(before) and (before.get('status') == Event.STATUS_PUBLISHED and before.get('public')
-                            and before.get('paid') and not event.testing_only and not event.showcase)
-    if event.indexable or was:
-        queue(event_url(event))
 
 
 def flush():

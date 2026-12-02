@@ -47,6 +47,12 @@ MINOR_FIELDS = {'description', 'snippet', 'image_url', 'website', 'category', 't
 # Helpers
 # ---------------------------------------------------------------------------
 
+def pending_reviews(event):
+    """How many of the event's AI reviews (change sets) wait for a decision: the event pages' header (console, Studio)."""
+    from scrape.models import ChangeSet
+    return event.changesets.filter(status=ChangeSet.PENDING).count()
+
+
 def valid_tz(name):
     if not name:
         return None

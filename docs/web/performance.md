@@ -69,6 +69,6 @@ owns:
   header text for every staff page.
 - **Database review**: covered FK indexes off (`db_index=False` where a composite starts
   with the column), partial indexes for live preview phones, due notifications and nearby events, the task feed's
-  `(created_by, -created_at)` / `finished_at`, JSON shape CHECKs (`events.models.json_is`), `push.reach(event)` (one
+  `(created_by, -created_at)` / `finished_at`, JSON shape CHECKs (`attnd.db.json_is`), `push.reach(event)` (one
   aggregate for the phones a notification reaches). New JSON columns get a `json_is` check; new FKs whose column
   starts a composite index get `db_index=False`.

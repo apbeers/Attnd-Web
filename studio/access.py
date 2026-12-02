@@ -35,9 +35,18 @@ def can_switch_plan(event, user):
     return is_staff(user)
 
 
+def can_go_live(event):
+    """May the event's Studio website be public? The Studio plan, or the owner's override (the Platform admin's
+    EventOverride.allow_publishing, through events.hooks.event_override)."""
+    if event.plan == event.PLAN_STUDIO:
+        return True
+    from events import hooks
+    override = hooks.event_override(event)
+    return bool(override and override.allow_publishing)
+
+
 def can_publish(event, user):
     """The owner and event admins, on an event whose plan lets the site go live (Studio, or the owner's override)."""
-    from platform_admin.plans import can_go_live
     return bool(user) and user.has_perm('studio.publish_site', event) and can_go_live(event)
 
 
@@ -60,8 +69,8 @@ def studio_event_view(view):
         event = get_object_or_404(Event, pk=event_id)
         if not request.user.has_perm('studio.change_site', event):
             raise Http404
-        from console.views_events import _tz
-        with timezone.override(_tz(event)):
+        from attnd.zones import tz_or_utc
+        with timezone.override(tz_or_utc(event.timezone)):
             return view(request, event, *args, **kwargs)
     return declare('studio.change_site', scope='event')(wrapper)
 

@@ -7,6 +7,8 @@ API v2 — one request loads everything the app shows.
     POST /api/v2/events/<id>/join/            {"device_id", "platform", "push_token"?, "app_version"?}
     POST /api/v2/events/<id>/leave/           {"device_id"}
     POST /api/v2/devices/                     {"device_id", "platform", "push_token"?, "app_version"?, "subscribed"?}
+    POST /api/v2/diagnostics/logs/            a log batch (API-013, API-032; diagnostics/ingest.py)
+    POST /api/v2/diagnostics/reports/         anonymous crash / hang / exit reports
 
 Authentication is identical to v1 (static key or attestation JWT), plus CI keys limited to the DEMO
 event (API-008, see ApiKeyRequired).
@@ -27,6 +29,10 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
+from attnd.ratelimit import RateLimit, client_ip
+from diagnostics import ingest
+from diagnostics.api import refused
+from diagnostics.ingest import Refused
 from events import content
 from events import layout as screen_layout
 from events import usage
@@ -320,3 +326,49 @@ class UsageV2(ApiKeyRequired, View):
         accepted = usage.ingest(event, platform, body.get('events'),
                                 save=not is_ci_request(request) and not event.showcase)
         return JsonResponse({'status': 'ok', 'accepted': accepted})
+
+
+# ---------------------------------------------------------------------------
+# Diagnostics uploads (API-013, API-032): the app API's auth, then diagnostics.ingest
+# ---------------------------------------------------------------------------
+
+def _ip_limited(request, name):
+    limit = RateLimit(name)
+    ip = client_ip(request)
+    if limit.hit(ip) > limit.limit:
+        return refused(Refused(429, 'Too many uploads from this network', retry_after=limit.window))
+    return None
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class DiagnosticLogsV2(ApiKeyRequired, View):
+    ci_scope = 'diagnostics'
+
+    def post(self, request):
+        if limited := _ip_limited(request, 'diagnostics_ip'):
+            return limited
+        try:
+            body = ingest.read_json(request)
+            if body.get('v') == 2 and body.get('reason') == 'error' and isinstance(body.get('anon_id'), str):
+                limit = RateLimit('diagnostics_anon')  # 20 error uploads per anon_id per hour (API-032)
+                if limit.hit(body['anon_id'].strip().lower()) > limit.limit:
+                    raise Refused(429, 'Too many error uploads from this app', retry_after=limit.window)
+            accepted, rejected = ingest.ingest_logs(body, save=not is_ci_request(request))
+        except Refused as error:  # Not logged: the refusal (size, rate, shape) is the answer to the app
+            return refused(error)
+        return JsonResponse({'status': 'ok', 'accepted': accepted, 'rejected': rejected})
+
+
+@method_decorator(csrf_exempt, name='dispatch')
+class DiagnosticReportsV2(ApiKeyRequired, View):
+    ci_scope = 'diagnostics'
+
+    def post(self, request):
+        if limited := _ip_limited(request, 'diagnostics_reports_ip'):
+            return limited
+        try:
+            body = ingest.read_json(request)
+            accepted, rejected = ingest.ingest_reports(body, save=not is_ci_request(request))
+        except Refused as error:  # Not logged: the refusal (size, rate, shape) is the answer to the app
+            return refused(error)
+        return JsonResponse({'status': 'ok', 'accepted': accepted, 'rejected': rejected})

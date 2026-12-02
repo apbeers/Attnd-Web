@@ -122,35 +122,43 @@ needs the running app (attnd-web: a function in `attnd/arch_rules.py` taking `(r
 
 Apps import downwards: the kit (`attnd`, `diagnostics`, `background`, `design`, `credit`, `attestation`) → `events`
 (the core) → `scrape` (the content pipeline) → the features (`studio`, `prospects`, `home`, `join`) → the console UIs
-(`console`, `agent`, `platform_admin`) → `mcp_server`. Anyone may import the `shared` modules: `attnd`,
-`diagnostics.log`, `background`, `credit.ledger` / `credit.decorators`, `console.mail` / `console.organizer_mail` (the
-one mail sender), `console.paging`, `agent.registry` / `agent.summaries` (`@agent_action` and confirm texts). `events`
-may not import console, agent, MCP, Studio, Prospects or home; `mcp_server` reaches writes only through Ask Attnd's
-dispatch, never `*.views*` modules (`deny`); `home` imports no console internals except the account's
-email-confirmed gate (`console.email_confirm`, like Prospects). Composition roots are `exempt`:
-`attnd/urls.py`, `attnd/asgi.py`, `attnd/longpoll_asgi.py`, settings, management commands (the scheduler runs every
-app's jobs), tests and migrations. The allowed edges per app are `[rule.allow]` in `docs/arch.toml`; the report shows
-the current edges with ✗ on the ones that aren't allowed. The rule is `error`: a new upward import fails CI.
+(`console`, `agent`, `platform_admin`) → `mcp_server`. An app may import its own layer (sideways: `home` → `prospects`,
+`console` ↔ `agent` ↔ `platform_admin`, the kit's `diagnostics` ↔ `credit`, `background` → `diagnostics`) and any layer
+below; **no allowed edge points up**. Anyone may import the `shared` modules: `attnd`, `diagnostics.log`,
+`background`, `credit.ledger` / `credit.decorators`, `console.mail` / `console.organizer_mail` (the one mail sender),
+`console.paging`, `agent.registry` / `agent.summaries` (`@agent_action` and confirm texts). `mcp_server` reaches
+writes only through Ask Attnd's dispatch, never `*.views*` modules (`deny`), and reads only the modules its allow-list
+names. Composition roots and test code are `exempt`: `attnd/urls.py`, `attnd/asgi.py`, `attnd/longpoll_asgi.py`,
+settings, `attnd/arch_rules.py`, management commands (the scheduler runs every app's jobs), `tests*.py` and `tests/`
+packages, migrations. The test helpers `attnd/testing.py` and `console/testing.py` import nothing outside their own
+app and need no exemption; `prospects/testing.py` is the prospect test-event workflow, checked like any module. The
+allowed edges per app are `[rule.allow]` in `docs/arch.toml`; the report shows the current edges with ✗ on the ones
+that aren't allowed. The rule is `error`: a new upward import fails CI.
 
 When a lower app needs something from above, it doesn't import it:
 - **Move the piece to the layer that owns it.** Shared helpers are in the kit (`attnd/fetch.py` the SSRF-guarded
-  fetcher, `attnd/ai.py` the image model, `attnd/images.py`, `attnd/zones.py`, `attnd/csv_export.py`,
+  fetcher, `attnd/ai.py` the image model and token prices (`token_cost`), `attnd/claude.py` the schema clean-up for
+  Anthropic (`claude_schema`), `attnd/api_keys.py` the static and CI key checks, `attnd/db.py` the JSON CHECK
+  (`json_is`), `attnd/user_agents.py`, `attnd/images.py`, `attnd/zones.py`, `attnd/csv_export.py`,
   `attnd/agent_context.py`, `design/brand.py`); rules about the core's data are in `events` (`Event.indexable`,
-  `events/usage_summary.py`, `events/self_host.py`); Prospects owns which test events the home page shows
-  (`prospects/gallery.py`).
+  `Event.index_changed`, `events/usage_summary.py`, `events.usage.perf_table`, `events/self_host.py`, the v2 API's
+  diagnostics uploads in `events/apis_v2.py`); Studio owns when a site may go live (`studio.access.can_go_live`);
+  Prospects owns which test events the home page shows, how far, and drops its cache (`prospects/gallery.py`).
 - **A hook the higher app registers** (`attnd/hooks.py`): the lower app declares a `Provider` (one function it asks
   for; `ImproperlyConfigured` when nothing provides it) or a Django `Signal`, and the higher app plugs in from its
-  `AppConfig.ready`. The core's are in `events/hooks.py` (Studio's website URL and published files, the Platform
-  admin's overrides, `event_opened` for Prospects, `wholesale_change` for the console's Undo,
-  [`event-content.md`](../web/event-content.md)); the AI import's in `scrape/hooks.py` (Prospects' test imports,
-  Studio's site import, [`content-pipeline.md`](../web/content-pipeline.md)).
+  `AppConfig.ready`. The kit's: `attnd.permissions.event_of` and `diagnostics/hooks.py` (the staff diagnostics pages'
+  event names, codes, edit check, performance and Apple Music counters), provided by `events/apps.py`. The core's are
+  in `events/hooks.py` (Studio's website URL and published files, the Platform admin's overrides, the console's
+  History (`record_history`) and email-confirmed gate (`email_confirmed`), `event_opened` for Prospects,
+  `wholesale_change` for the console's Undo, [`event-content.md`](../web/event-content.md)); the AI import's in
+  `scrape/hooks.py` (Prospects' test imports, Studio's site import,
+  [`content-pipeline.md`](../web/content-pipeline.md)); the Platform admin's in `platform_admin/hooks.py` (the MCP
+  grants of the Connected apps page, provided by `mcp_server`).
 - **A service module instead of a view**: what two apps show the same way is a function outside `views*`
-  (`scrape/tasks.py`, `studio/tasks.py`: the task cards the console and the MCP `task_status` tool share).
-- **An allowed edge with its reason** only where the import is by design and downward (`docs/arch.toml` comments: the
-  MCP server's reads, home's email-confirmed gate, Studio's `scrape.hooks`).
-
-Known gap: the `**/testing.py` exemption (meant for test helpers) also covers `prospects/testing.py`, the prospect
-test-event workflow, which reads `home.onboarding` (the gallery cache, `NEAR_MILES`).
+  (`scrape/tasks.py`, `studio/tasks.py`: the task cards the console and the MCP `task_status` tool share;
+  `scrape.diff.pending_reviews`: the event page header's count for the console and Studio).
+- **An allowed edge with its reason** only where the import is by design and points down or sideways (`docs/arch.toml`
+  comments: the MCP server's reads).
 
 ## What stays a hard failure
 

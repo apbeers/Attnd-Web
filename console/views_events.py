@@ -77,7 +77,8 @@ def event_view(view=None, perm='events.change_event'):
 
 
 def _ctx(event, section, **extra):
-    pending = event.changesets.filter(status=ChangeSet.PENDING).count()
+    from scrape.diff import pending_reviews
+    pending = pending_reviews(event)
     return {'event': event, 'section': section, 'pending_changes': pending, **extra}
 
 

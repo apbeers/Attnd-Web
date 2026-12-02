@@ -61,7 +61,7 @@ on Save does; there is no second copy of any business logic.
   (`AGENT_REFUSAL_MODEL` claude-sonnet-5-5, `loop._refusal_fallback`, from the same context block + what was done),
   `max_tokens` → one retry at 32K, `pause_turn` → continued; the SDK's typed errors become messages. No OpenAI
   provider since stage C (paused runs from before continue on Claude). A paused
-  run stores `provider_name` so it resumes on the same provider. Every call's cost via `studio.ai.token_cost`
+  run stores `provider_name` so it resumes on the same provider. Every call's cost via `attnd.ai.token_cost`
   (cache reads ×0.1, Anthropic cache writes ×1.25) into `AgentUsage`. Each run starts with the **context block**
   (`agent.prompts.context_block`, in the first user message after the cached prefix): now in UTC and in the event's
   zone, the current event as JSON (id, name, code, status, zone, start/end in its zone, each event day's date,

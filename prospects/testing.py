@@ -333,7 +333,7 @@ def feature_on_home(ids, featured, user):
     near …") whatever their start date. Only testing-only events made for a prospect can be featured; each one says
     whether it actually shows now and why not. Returns {'text', 'featured', 'events': [...], 'refused': [...]}."""
     from events.models import Event
-    from home import onboarding
+    from prospects import gallery
     from prospects.models import ClaimRequest
     found = {e.pk: e for e in Event.objects.filter(pk__in=ids).prefetch_related('prospects')}
     claimed = set(ClaimRequest.objects.filter(event_id__in=ids, status=ClaimRequest.APPROVED)
@@ -364,20 +364,20 @@ def feature_on_home(ids, featured, user):
                     prospect=prospect, user=user,
                     text=('Test event featured on the attnd.app home page' if featured else
                           'Test event no longer featured on the attnd.app home page'))
-        status = onboarding.gallery_status(event, claimed=pk in claimed)
+        status = gallery.gallery_status(event, claimed=pk in claimed)
         rows.append({'event_id': pk, 'code': event.event_code, 'name': event.name, 'home_featured': featured,
                      'on_home_page': status['qualifies'], 'why_not': status['why_not']})
     if changed:
-        onboarding.forget_gallery()
+        gallery.forget_gallery()
     showing = [r for r in rows if r['on_home_page']]
     hidden = [r for r in rows if not r['on_home_page']]
     if featured:
         parts = [f'Featured {len(rows)} test event(s) on the attnd.app home page ({changed} changed); '
                  f'{len(showing)} show now (to a visitor whose location is known: within '
-                 f'{onboarding.NEAR_MILES} miles).']
+                 f'{gallery.NEAR_MILES} miles).']
     else:
         parts = [f'{len(rows)} test event(s) no longer featured ({changed} changed); {len(showing)} can still show '
-                 f'without it (they start within {onboarding.WINDOW_DAYS} days: the {onboarding.NEAR_OTHERS} nearest '
+                 f'without it (they start within {gallery.WINDOW_DAYS} days: the {gallery.NEAR_OTHERS} nearest '
                  'show).']
     if featured and hidden:
         parts.append('Not shown: ' + '; '.join(f'{r["name"]} ({", ".join(r["why_not"])})' for r in hidden[:10]) + '.')
@@ -420,7 +420,7 @@ def set_home_card_cities(labels, user):
     (Event.home_city). Only events the gallery can show (prospect test events, showcase events) take one. Each row
     says the label the card shows now and where it comes from. Returns {'text', 'events': [...], 'refused': [...]}."""
     from events.models import Event
-    from home import onboarding
+    from prospects import gallery
     found = {e.pk: e for e in Event.objects.filter(pk__in=[pk for pk, _ in labels]).prefetch_related('prospects')}
     rows, refused, changed = [], [], 0
     for pk, city in labels:
@@ -441,11 +441,11 @@ def set_home_card_cities(labels, user):
                 ProspectActivity.objects.create(
                     prospect=prospect, user=user,
                     text=(f'Home page card city set to “{city}”' if city else 'Home page card city override cleared'))
-        label, source = onboarding.card_city(event)
+        label, source = gallery.card_city(event)
         rows.append({'event_id': pk, 'code': event.event_code, 'name': event.name, 'override': city,
                      'city': label, 'city_source': source})
     if changed:
-        onboarding.forget_gallery()
+        gallery.forget_gallery()
     parts = [f'{len(rows)} home page card(s) ({changed} changed): '
              + '; '.join(f'{r["name"]} → {r["city"] or "no city"}' for r in rows[:20]) + '.'] if rows else []
     if refused:

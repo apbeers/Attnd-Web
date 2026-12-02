@@ -2,7 +2,7 @@
 the city their card names: `gallery_events()`, `gallery_status(event)` (featured / qualifies / why not) and
 `card_city(event)` (override → the prospect's city → a careful parse of the address). Prospects' rules: the home page
 (home/onboarding.py) draws the cards from them, and the prospect tools (list_prospects, the test event cards) say
-whether each can show."""
+whether each can show. The home page's gallery cache is dropped here too (`forget_gallery`) when staff change one."""
 
 import re
 from datetime import timedelta
@@ -110,6 +110,18 @@ def card_city(event, prospects=None):
 # featured one (Event.home_featured, feature_on_home) whatever its start date. At most GALLERY_MAX cards in all.
 WINDOW_DAYS = 120
 NEAR_OTHERS = 8
+NEAR_MILES = 150  # a located visitor sees test events within this many miles
+
+GALLERY_CACHE_SECONDS = 120
+GALLERY_CACHE_KEY = 'home:gallery'
+
+
+def forget_gallery():
+    """Drop the home page's cached gallery (home.onboarding.cached_gallery) so the next home page builds it again
+    (feature_on_home, set_home_card_cities). The cache is per process: the web dyno's one worker handles the console
+    and MCP too; any other process catches up within GALLERY_CACHE_SECONDS."""
+    from django.core.cache import caches
+    caches['local'].delete(GALLERY_CACHE_KEY)
 
 
 def gallery_events():

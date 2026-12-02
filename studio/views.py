@@ -27,8 +27,9 @@ from studio.tasks import run_task
 MAX_UPLOAD_FILES = 20
 
 def _ctx(event, **extra):
-    from console.views_events import _ctx as console_ctx
-    return console_ctx(event, 'studio', **extra)
+    """The event page frame's context, as the console's event pages have it (console.views_events._ctx)."""
+    from scrape.diff import pending_reviews
+    return {'event': event, 'section': 'studio', 'pending_changes': pending_reviews(event), **extra}
 
 
 def _site_or_404(event):

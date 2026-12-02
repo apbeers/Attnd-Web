@@ -51,8 +51,8 @@ def domain_hint(email, event, prospect):
 def request_claim(user, event, data):
     from attnd.ratelimit import RateLimit
     from prospects.models import ClaimRequest
-    from console.email_confirm import is_confirmed
-    if not is_confirmed(user):
+    from events import hooks
+    if not hooks.email_confirmed(user):  # console.email_confirm.is_confirmed
         return False, 'Confirm your email first: enter the code we sent you, then claim the event.'
     limit = RateLimit('claim_user')
     if limit.exceeded(user.pk):

@@ -10,7 +10,7 @@ from functools import wraps
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Count, Max, Q, Sum
+from django.db.models import Count, Max, Q
 from django.http import Http404, JsonResponse, StreamingHttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
@@ -21,11 +21,9 @@ from attnd.permissions import requires
 from agent.registry import agent_action, param as P
 
 from console import paging
-from diagnostics import records, retrace, storage, summary, symbolicate, timing
+from diagnostics import hooks, records, retrace, storage, summary, symbolicate, timing
 from diagnostics.models import (APP_CATEGORIES, LEVELS, REASONS, SERVER_CATEGORY, DiagnosticReport,
                                 DiagnosticSession, SymbolFile)
-from events.models import Event, UsageCount
-from events.usage import PERF_METRICS
 
 
 # Staff (attnd.permissions: the Staff role has diagnostics.view_diagnosticsession; 404 for everyone else).
@@ -41,29 +39,7 @@ def _day(value, end=False):
 
 
 def _event_names(ids):
-    return dict(Event.objects.filter(pk__in=[i for i in ids if i]).values_list('pk', 'name'))
-
-
-def _perf(days=7):
-    since = timezone.now() - timedelta(days=days)
-    rows = (UsageCount.objects.filter(metric__in=list(PERF_METRICS), bucket__gte=since)
-            .values('metric', 'detail', 'platform').annotate(n=Sum('count')))
-    table = {}
-    for row in rows:
-        metric = table.setdefault(row['metric'], {'metric': row['metric'], 'buckets': {}, 'total': 0})
-        bucket = metric['buckets'].setdefault(row['detail'], {'ios': 0, 'android': 0, 'all': 0})
-        bucket[row['platform'] or 'all'] = bucket.get(row['platform'] or 'all', 0) + row['n']
-        if row['platform']:
-            bucket['all'] += row['n']
-        metric['total'] += row['n']
-    out = []
-    for name, buckets in PERF_METRICS.items():
-        if name not in table:
-            continue
-        metric = table[name]
-        metric['rows'] = [{'bucket': b or '(none)', **metric['buckets'][b]} for b in buckets if b in metric['buckets']]
-        out.append(metric)
-    return out
+    return {pk: name for pk, (name, _) in hooks.event_labels({i for i in ids if i}).items()}
 
 
 @agent_action('diagnostics_overview', 'Debug log sessions and API-014 performance (staff).', kind='read')
@@ -84,7 +60,7 @@ def overview(request):
         if event_q.isdigit():
             sessions = sessions.filter(event_id=int(event_q))
         else:
-            sessions = sessions.filter(event_id__in=Event.objects.filter(event_code__iexact=event_q).values('pk'))
+            sessions = sessions.filter(event_id__in=hooks.event_ids_with_code(event_q))
     if request.GET.get('errors'):
         sessions = sessions.filter(error_count__gt=0)
     since, until = _day(request.GET.get('since')), _day(request.GET.get('until'), end=True)
@@ -107,7 +83,7 @@ def overview(request):
     return render(request, 'diagnostics/overview.html', {
         'section': 'diagnostics', 'sessions': sessions, 'pager': pager, 'filters': request.GET, 'reasons': REASONS,
         'used_mb': used / 1024 / 1024, 'cap_mb': cap / 1024 / 1024, 'used_pct': min(100, round(100 * used / cap)) if cap else 0,
-        'report_groups': report_groups, 'perf': _perf(),
+        'report_groups': report_groups, 'perf': hooks.perf_table(7),
         'symbol_count': SymbolFile.objects.count(),
     })
 
@@ -116,7 +92,8 @@ def overview(request):
 @staff_required
 def session_detail(request, code):
     session = get_object_or_404(DiagnosticSession, code=code.upper())
-    event = Event.objects.filter(pk=session.event_id).first() if session.event_id else None
+    label = hooks.event_labels({session.event_id}).get(session.event_id) if session.event_id else None
+    event = {'id': session.event_id, 'name': label[0], 'event_code': label[1]} if label else None
     return render(request, 'diagnostics/session.html', {
         'section': 'diagnostics', 'session': session, 'event_obj': event, 'summary': summary.build(session),
         'reports': DiagnosticReport.objects.filter(diag=session.code)[:20],
@@ -238,7 +215,7 @@ def endpoints(request):
         'windows': ['1h', '24h', '7d', '30d'],
         'google': [{'day': d, 'api': api, 'over': i == 0 and google.over_quota(api), **n}
                    for i, d in enumerate(days) for api, n in google.usage(d).items()],
-        'music': _music_rows(), 'indexnow': _indexnow_rows()})
+        'music': hooks.music_usage(), 'indexnow': _indexnow_rows()})
 
 
 def _indexnow_rows():
@@ -250,16 +227,6 @@ def _indexnow_rows():
     from django.core.cache import cache
     return {'enabled': indexnow.enabled(), 'pending': len(cache.get(indexnow.QUEUE) or []),
             'days': [{'day': d, **indexnow.usage(d)} for d in ((today - timedelta(days=n)).isoformat() for n in range(3))]}
-
-
-def _music_rows():
-    """API-030 Apple Music lookups per UTC day (events.music)."""
-    from datetime import date
-
-    from events import music
-    today = date.fromisoformat(music._today())
-    return {'enabled': music.enabled(), 'paused': music.paused(),
-            'days': [{'day': d, **music.usage(d)} for d in ((today - timedelta(days=n)).isoformat() for n in range(3))]}
 
 
 @agent_action('retrace_stack', 'Retrace a pasted Android stack trace with a stored mapping.', returns_page=True,

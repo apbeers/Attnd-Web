@@ -85,31 +85,8 @@ def get_provider(name=None, model=None):
     return ClaudeProvider(model=model or settings.AGENT_ANTHROPIC_MODEL, effort=settings.AGENT_EFFORT)
 
 
-UNSUPPORTED_KEYWORDS = ('minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'minLength',
-                        'maxLength', 'pattern', 'minItems', 'maxItems', 'uniqueItems')
-
-
-def claude_schema(schema):
-    """A tool schema as Anthropic's strict mode accepts it (a copy): an enum on a nullable type also lists null
-    (as anyOf: the API checks every enum value against the declared type), and numeric / length / pattern constraints are
-    dropped (not supported; our views validate anyway)."""
-    if isinstance(schema, list):
-        return [claude_schema(s) for s in schema]
-    if not isinstance(schema, dict):
-        return schema
-    out = {k: claude_schema(v) for k, v in schema.items() if k not in UNSUPPORTED_KEYWORDS}
-    kind = out.get('type')
-    if 'enum' in out and isinstance(kind, list):
-        # A nullable enum: the API reads a type list on an enum as one type ("Enum value 'new' does not match
-        # declared type ['string', 'null']"), so it becomes anyOf: the enum of that type, or null.
-        values = [v for v in out.pop('enum') if v is not None]
-        out.pop('type')
-        branches = [{'type': t, 'enum': [v for v in values if _is(t, v)]} for t in kind if t != 'null']
-        branches = [b for b in branches if b['enum']]
-        if 'null' in kind:
-            branches.append({'type': 'null'})
-        out['anyOf'] = branches
-    return out
+# The schema clean-up for Anthropic's strict mode is the kit's (attnd/claude.py: attnd's structured calls use it too).
+from attnd.claude import UNSUPPORTED_KEYWORDS, claude_schema  # noqa: E402,F401
 
 
 def _non_null(schema):
@@ -163,18 +140,6 @@ def tool_input_schema(schema):
                 out['items'] = plain
         return out
     return claude_schema(walk(schema))
-
-
-def _is(kind, value):
-    if kind == 'string':
-        return isinstance(value, str)
-    if kind == 'integer':
-        return isinstance(value, int) and not isinstance(value, bool)
-    if kind == 'number':
-        return isinstance(value, (int, float)) and not isinstance(value, bool)
-    if kind == 'boolean':
-        return isinstance(value, bool)
-    return True
 
 
 def _block_dict(block):

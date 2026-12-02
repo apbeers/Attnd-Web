@@ -36,7 +36,7 @@ hosts the site.
   their event's website (`has_studio_access` = signed in; the team's roles decide which events; AI spend counts toward
   the person's monthly credit and Studio's per-event daily cap still applies). There is no "Use Studio for this
   event" step: every Website tab opens on `website_overview` (its empty state for a new site). **Publishing** needs the
-  **Studio plan** (`platform_admin.plans.can_go_live`: `Event.plan == studio`, or the Platform admin's per-event
+  **Studio plan** (`studio.access.can_go_live`: `Event.plan == studio`, or the Platform admin's per-event
   "allow site publishing" override) and the owner or an event admin (`can_publish`). Without it Publish is **Upgrade
   to publish · $499** (`request_upgrade`, `console:event_upgrade_request`: an `UpgradeRequest` + an email to `ADMINS`;
   "Upgrade requested · we'll email you" while it waits); the API's `website_url`, the sites host and its sitemap only
@@ -84,7 +84,8 @@ hosts the site.
   `studio/safety.py`: the Claude Haiku content scan at Publish (hold → Platform → Studio reports → Held for review),
   links `rel="noopener nofollow ugc"`, forms / fields / scripts refused at save and neutralised at serve, a draft
   event's site preview-only, unpaid events' sites with a Demo ribbon, staff email at 2 open reports, EXIF stripped,
-  rights confirmed (and logged in History) before an imported site's first publish.
+  rights confirmed (and logged in History, through `events.hooks.record_history`) before an imported site's first
+  publish.
 - **Site styles**: five documented looks (Festival poster, Program,
   Market day, Course & countdown, One page: layout with the `attnd.js` elements, type scale, theme colour use, do /
   don't). A from-scratch design always names one (`starter_instruction` + `styles.pick(event)`); **Platform → Site

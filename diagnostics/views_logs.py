@@ -23,9 +23,8 @@ from attnd.permissions import requires, signed_in
 from attnd.ratelimit import RateLimit
 from console import paging
 from credit import history
-from diagnostics import errors, query
+from diagnostics import errors, hooks, query
 from diagnostics.models import LEVELS, ErrorGroup, LogRecord
-from events.models import Event
 
 staff_required = requires('diagnostics.view_diagnosticsession')
 change_groups = requires('diagnostics.change_errorgroup')
@@ -72,8 +71,7 @@ def _rows(records):
 def _events(ids):
     """{event id: (name, code)} for display."""
     ids = {i for i in ids if isinstance(i, int)}
-    return {pk: (name, code) for pk, name, code in
-            Event.objects.filter(pk__in=ids).values_list('pk', 'name', 'event_code')} if ids else {}
+    return hooks.event_labels(ids) if ids else {}
 
 
 def _label_events(rows):
@@ -423,15 +421,14 @@ def _page_facts(path, user):
         return '', None
     screen = (f'{match.namespace}:{match.url_name}' if match.namespace else match.url_name or '')[:80]
     event_id = match.kwargs.get('event_id')
-    if isinstance(event_id, int) and not Event.objects.for_user(user, 'events.change_event').filter(
-            pk=event_id).exists():
+    if isinstance(event_id, int) and not hooks.may_change_event(user, event_id):
         event_id = None
     return screen, event_id if isinstance(event_id, int) else None
 
 
 def _browser_family(agent):
-    """The record's `os` for the browser: 'Safari on iPhone' (console.user_sessions.describe), never the raw agent."""
-    from console.user_sessions import describe
+    """The record's `os` for the browser: 'Safari on iPhone' (attnd.user_agents.describe), never the raw agent."""
+    from attnd.user_agents import describe
     return describe(str(agent or ''))[:48]
 
 

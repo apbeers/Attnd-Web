@@ -29,7 +29,7 @@ organizer contacts their own pages publish, and make testing-only copies of them
   SSRF-guarded `attnd.fetch.fetch` + `scrape.service._page_text` (its page plus ≤ 2 same-site about / contact /
   sponsor / vendor pages), then one Claude Haiku structured call (`PROSPECT_SCORE_MODEL`) scores the fit and lists contacts. **Contacts are checked in code**:
   the `source_url` must be a page we fetched and an email / phone is kept only when it is written on that page (never
-  guessed). Known prospects are merged (dates, links, blanks), never their status or notes. Cost = `studio.ai.token_cost`
+  guessed). Known prospects are merged (dates, links, blanks), never their status or notes. Cost = `attnd.ai.token_cost`
   (`STUDIO_PRICES`) + `PROSPECT_WEB_SEARCH_CALL_USD` per `web_search_call`. A run stops at `PROSPECT_RUN_MAX_MINUTES`,
   at its cap of new events, or at `PROSPECT_DAILY_SPEND_CAP_USD` (all runs, UTC day). `claim` locks the settings row,
   so runs never overlap (a running one older than the time cap + 10 min counts as interrupted).

@@ -37,29 +37,27 @@ deny = { mcp_server = ["console.views*", "studio.views*", "*.views", "*.views_*"
 "attnd/arch_rules.py" = "the architecture check's own rules read every app on purpose"
 "**/management/commands/**" = "commands are entry points (the scheduler runs every app's jobs)"
 "**/tests*.py" = "tests"
-"**/testing.py" = "test helpers"
+"**/tests/**" = "test packages"
 "**/migrations/**" = "migrations"
-[rule.allow]
-attnd = ["events.models", "agent.providers", "studio.ai", "credit"]  # permissions on Event; the AI helpers of docs/web/ai-credit.md
+[rule.allow]   # every edge points down the layer order (or sideways within a layer); none points up
+attnd = ["credit"]
 attestation = []
 background = ["diagnostics"]
 credit = ["diagnostics"]
 design = []
-diagnostics = ["events", "console.user_sessions", "credit"]
+diagnostics = ["credit"]
 events = ["attestation", "credit", "diagnostics"]
 scrape = ["events", "diagnostics", "credit"]
-studio = ["events", "scrape.hooks", "platform_admin.plans", "platform_admin.models", "console.views_events", "console.history", "credit", "diagnostics"]
-prospects = ["events", "scrape", "console.email_confirm", "credit", "diagnostics"]
-# home: the email-confirmed gate (console.email_confirm: accounts live in console) before a visitor's pending import
-# becomes theirs, as for Prospects' handovers and claims
-home = ["events", "scrape", "prospects", "credit", "design", "console.email_confirm"]
+studio = ["events", "scrape", "credit", "diagnostics"]
+prospects = ["events", "scrape", "credit", "diagnostics"]
+home = ["events", "scrape", "prospects", "credit", "design"]
 join = ["events"]
 console = ["events", "scrape", "studio", "prospects", "home", "agent", "platform_admin", "credit", "diagnostics", "design"]
 agent = ["events", "scrape", "studio", "prospects", "console", "credit", "diagnostics", "design"]
-platform_admin = ["events", "scrape", "studio", "prospects", "console", "agent", "credit", "diagnostics", "design", "mcp_server"]
+platform_admin = ["events", "scrape", "studio", "prospects", "console", "agent", "credit", "diagnostics", "design"]
 mcp_server = ["agent", "events", "console.components", "console.recent_auth", "console.twofactor", "design", "diagnostics",
               "prospects", "scrape", "studio.models", "studio.access", "studio.tasks", "platform_admin.models",
-              "home.onboarding"]  # reads only: writes go through Ask Attnd's dispatch (deny)
+              "platform_admin.hooks", "home.onboarding"]  # reads only: writes go through Ask Attnd's dispatch (deny)
 
 # --- permissions ----------------------------------------------------------------------------------------------------
 

@@ -161,8 +161,8 @@ def switch_plan(event, plan):
 
 def website_url(event):
     """For the bundle (API-016): the live site's URL or None (a site goes live only on the Studio plan or with the
-    owner's override, platform_admin.plans.can_go_live)."""
-    from platform_admin.plans import can_go_live
+    owner's override, studio.access.can_go_live)."""
+    from studio.access import can_go_live
     if not can_go_live(event):
         return None
     site = Site.objects.filter(event=event).first()

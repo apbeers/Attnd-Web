@@ -3,7 +3,7 @@
     data, cost = claude.structured(system=PROMPT, content='…', schema=SCHEMA)
 
 Structured output (`output_config.format` = a JSON schema), a cached system prompt, one effort for every call of a
-feature, and the cost in USD from `studio.ai.token_cost` (cache reads at a tenth, writes ×1.25). Raises
+feature, and the cost in USD from `attnd.ai.token_cost` (cache reads at a tenth, writes ×1.25). Raises
 `ClaudeError` for anything that isn't a usable answer (no key, API errors, refusals, cut-off output), so callers
 fall back to their non-AI path.
 """
@@ -58,7 +58,7 @@ def client(timeout=60.0):
 
 
 def cost_of(model, usage):
-    from studio.ai import token_cost
+    from attnd.ai import token_cost
     cached = getattr(usage, 'cache_read_input_tokens', 0) or 0
     written = getattr(usage, 'cache_creation_input_tokens', 0) or 0
     return token_cost(model, (getattr(usage, 'input_tokens', 0) or 0) + cached + written,
@@ -72,10 +72,48 @@ def image_block(data, media_type):
 
 
 def adapt_schema(schema):
-    """A JSON schema as Anthropic's structured output accepts it (agent.providers.claude_schema: nullable enums as
-    anyOf, no numeric / length / pattern keywords)."""
-    from agent.providers import claude_schema
+    """A JSON schema as Anthropic's structured output accepts it (claude_schema: nullable enums as anyOf, no numeric /
+    length / pattern keywords)."""
     return claude_schema(schema)
+
+
+UNSUPPORTED_KEYWORDS = ('minimum', 'maximum', 'exclusiveMinimum', 'exclusiveMaximum', 'multipleOf', 'minLength',
+                        'maxLength', 'pattern', 'minItems', 'maxItems', 'uniqueItems')
+
+
+def claude_schema(schema):
+    """A tool schema as Anthropic's strict mode accepts it (a copy): an enum on a nullable type also lists null
+    (as anyOf: the API checks every enum value against the declared type), and numeric / length / pattern constraints are
+    dropped (not supported; our views validate anyway)."""
+    if isinstance(schema, list):
+        return [claude_schema(s) for s in schema]
+    if not isinstance(schema, dict):
+        return schema
+    out = {k: claude_schema(v) for k, v in schema.items() if k not in UNSUPPORTED_KEYWORDS}
+    kind = out.get('type')
+    if 'enum' in out and isinstance(kind, list):
+        # A nullable enum: the API reads a type list on an enum as one type ("Enum value 'new' does not match
+        # declared type ['string', 'null']"), so it becomes anyOf: the enum of that type, or null.
+        values = [v for v in out.pop('enum') if v is not None]
+        out.pop('type')
+        branches = [{'type': t, 'enum': [v for v in values if _is(t, v)]} for t in kind if t != 'null']
+        branches = [b for b in branches if b['enum']]
+        if 'null' in kind:
+            branches.append({'type': 'null'})
+        out['anyOf'] = branches
+    return out
+
+
+def _is(kind, value):
+    if kind == 'string':
+        return isinstance(value, str)
+    if kind == 'integer':
+        return isinstance(value, int) and not isinstance(value, bool)
+    if kind == 'number':
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if kind == 'boolean':
+        return isinstance(value, bool)
+    return True
 
 
 def document_block(data, media_type='application/pdf', name=''):

@@ -38,7 +38,8 @@ to the console (`console/tests_signin_flow.py`). People only ever see and sign i
   an unconfirmed account there from the console, the admin, `/claim/` and `/oauth/authorize/` (a confirmed account is
   remembered in the session, `_email_confirmed`, set at sign-in and on confirming, so pages pay no query). Until it confirms,
   `claim_invites` (also run at every sign-in), `prospects.handover`, `prospects.claims.request_claim`, the team page's
-  direct add / owner assignment and `home.onboarding.consume` skip it; confirming claims its invitations at once.
+  direct add / owner assignment and `home.onboarding.consume` skip it (Prospects and home ask through
+  `events.hooks.email_confirmed`, which the console provides); confirming claims its invitations at once.
   Passkey and staff second-factor sign-ins don't confirm anything. **Changing the email** (Account, recent sign-in +
   password) sets `pending_email` and sends the code there; the old address keeps working until the code is entered
   (or "Keep <old>" cancels; an address another account took meanwhile is refused). Only sign-up sets the flag:

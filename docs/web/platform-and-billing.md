@@ -47,6 +47,10 @@ owns:
   (`platform:brand`, staff; public copy `/brand/`, `home:brand`): wordmark and app icon SVG, the PNG icons, colours,
   type, voice, do / don't, a zip of everything. The brand data, files and page response are the design system's
   (`design/brand.py`, `design/_brand_body.html`); `home.views.brand_public` draws the public copy.
+- **Connected apps** (`platform:connected_apps`, `platform_admin/views_mcp.py`, `mcp_server.use_mcp`): the MCP
+  grants ([`mcp-design.md`](mcp-design.md)). The page reads and revokes them through `platform_admin/hooks.py`
+  (`mcp_grants`, `revoke_mcp_grant`), which `mcp_server/apps.py` provides: the Platform admin never imports the MCP
+  server above it.
 - **Billing** (`platform_admin/billing.py`, `Invoice`, `console/views_billing.py`, component `event_billing`,
   sidenav **Billing**, owner + event admins): plan, total paid, invoices (sequential `ATT-2026-0001`, date, amount,
   Paid / Due, a hand-written PDF), **Send a receipt** (always asks; the PDF attached), CSV export. **Pay now** = Stripe
@@ -73,7 +77,7 @@ owns:
   **Event overrides** (`platform:event`: plan Free / Standard / Studio, free phone limit (a number or none), allow site
   publishing, Studio daily AI cap, nearby listing, website watching, the owner's AI credit (`AiLimitOverride`), notes;
   `EventOverride`, read by `events.free_limit` (through `events.hooks.event_override`, provided in
-  `platform_admin/apps.py`), `studio.ai.daily_cap` and `plans.can_go_live`), **AI spend** (the
+  `platform_admin/apps.py`), `studio.ai.daily_cap` and `studio.access.can_go_live` the same way), **AI spend** (the
   credit components; `/console/ai-spend/` still works). Pricing and Event overrides are drawn by the generic form
   component (`form_json` + `_form.html`, `confirm_action`), the buttons by the action button component
   ([`console.md`](console.md)). Every change always asks (page `data-confirm`, Ask Attnd

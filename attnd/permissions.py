@@ -22,6 +22,8 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponseForbidden, HttpResponseNotFound
 
+from attnd.hooks import Provider
+
 logger = logging.getLogger('attnd.permissions')
 
 # --- what a view can declare -------------------------------------------------------------------------------------
@@ -84,18 +86,9 @@ ROLES = {STAFF_GROUP: STAFF, PLATFORM_ADMIN_GROUP: PLATFORM_ADMIN}
 PLATFORM_PERMS = PLATFORM_ADMIN
 
 
-def event_of(obj):
-    """The event an object belongs to (an Event, or anything with .event / .site.event), else None."""
-    from events.models import Event
-    if isinstance(obj, Event):
-        return obj
-    event = getattr(obj, 'event', None)
-    if isinstance(event, Event):
-        return event
-    site = getattr(obj, 'site', None)
-    if site is not None and isinstance(getattr(site, 'event', None), Event):
-        return site.event
-    return None
+# The event an object belongs to (an Event, or anything with .event / .site.event), else None. Events live above the
+# kit, so the core provides it from its AppConfig.ready (events.models.event_of; attnd/hooks.py).
+event_of = Provider('attnd.permissions.event_of')
 
 
 def role_grants(user_obj, perm, obj=None):

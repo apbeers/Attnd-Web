@@ -22,6 +22,12 @@ extension point (`attnd/hooks.py`) and they plug in from their `AppConfig.ready`
 | `event_override(event)`, `platform_settings()` | providers | `platform_admin/apps.py` → `EventOverride.of`, `PlatformSettings.load` | the free limit (`events/free_limit.py`) |
 | `event_opened` (event, request / device) | signal | `prospects/apps.py` → `prospects.looked.note_open` | `join/views._count_open`, `events.apis.register_device` |
 | `wholesale_change` (event) | signal | `console/undo.py` → `undo.own_step` | `events.content.restore` (a revision, a discarded draft) |
+| `record_history(user, operations, via)` | provider | `console/apps.py` → `console.history.record` | Studio's rights confirmation (`studio.safety.confirm_rights`) |
+| `email_confirmed(user)` | provider | `console/apps.py` → `console.email_confirm.is_confirmed` | `prospects.handover`, `prospects.claims.request_claim`, `home.onboarding.consume` |
+
+The core provides the kit's hooks the same way (`events/apps.py`): `attnd.permissions.event_of` (the event behind an
+object permission, `events.models.event_of`) and the staff diagnostics pages' reads (`diagnostics/hooks.py`). After a
+save or a publish, `Event.index_changed(before)` queues the join page for IndexNow (`attnd/indexnow.py`).
 
 A provider called before its app registered raises `ImproperlyConfigured` (never a silent default).
 

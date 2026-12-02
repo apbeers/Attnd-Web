@@ -26,6 +26,8 @@ from django.utils import timezone
 # The shared AI error, OpenAI's model fallback check and the image model live in the kit (attnd/ai.py; events uses
 # them too): the same objects under Studio's names.
 from attnd.ai import IMAGE_SIZES, AIError, generate_image, model_unavailable  # noqa: E402,F401
+# Token prices and the cost of a call are the kit's too (attnd/ai.py: attnd/claude.py prices every Claude call).
+from attnd.ai import CACHE_WRITE_FACTOR, CACHED_INPUT_FACTOR, price, token_cost  # noqa: E402,F401
 
 logger = logging.getLogger(__name__)
 
@@ -56,26 +58,6 @@ class Turn:
 # Cost and the spend cap
 # ---------------------------------------------------------------------------
 
-def price(model):
-    prices = settings.STUDIO_PRICES
-    return prices.get(model) or prices['default']
-
-
-CACHED_INPUT_FACTOR = 0.1  # cached input tokens cost a tenth of fresh ones (OpenAI and Anthropic cache reads)
-
-
-CACHE_WRITE_FACTOR = 1.25  # Anthropic: 5-minute cache writes cost 1.25x fresh input
-
-
-def token_cost(model, input_tokens, output_tokens, cached_tokens=0, cache_write_tokens=0):
-    per_in, per_out = price(model)
-    cached = min(max(cached_tokens, 0), input_tokens)
-    written = min(max(cache_write_tokens, 0), input_tokens - cached)
-    fresh = input_tokens - cached - written
-    return Decimal(str(round((fresh + cached * CACHED_INPUT_FACTOR + written * CACHE_WRITE_FACTOR) * per_in / 1_000_000
-                             + output_tokens * per_out / 1_000_000, 4)))
-
-
 def spent_today(event):
     from studio.models import StudioUsage
     start = timezone.now().replace(hour=0, minute=0, second=0, microsecond=0)
@@ -86,8 +68,8 @@ def spent_today(event):
 def daily_cap(event=None):
     """Studio's AI per event per UTC day: the owner's per-event override, else the AI limits' value."""
     if event is not None:
-        from platform_admin.models import EventOverride
-        override = EventOverride.of(event)
+        from events import hooks
+        override = hooks.event_override(event)  # the Platform admin's EventOverride.of
         if override is not None and override.studio_daily_cap_usd is not None:
             return Decimal(override.studio_daily_cap_usd)
     from credit.ledger import limits

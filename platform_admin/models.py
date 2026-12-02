@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.utils import timezone
 
-from events.models import json_is
+from attnd.db import json_is
 
 
 class PlatformSettings(models.Model):

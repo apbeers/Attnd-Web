@@ -18,8 +18,9 @@ from django.urls import reverse
 from django.utils import timezone
 
 # Which prospect test events may show and the city their card names are Prospects' rules (prospects/gallery.py).
-from prospects.gallery import (NEAR_OTHERS, WINDOW_DAYS, card_city, city_label, gallery_events,  # noqa: F401
-                               gallery_status)
+# So are the reach of "Happening near you" and the gallery's cache (forget_gallery when staff feature an event).
+from prospects.gallery import (GALLERY_CACHE_KEY, GALLERY_CACHE_SECONDS, NEAR_MILES, NEAR_OTHERS,  # noqa: F401
+                               WINDOW_DAYS, card_city, city_label, forget_gallery, gallery_events, gallery_status)
 
 logger = logging.getLogger(__name__)
 SESSION_KEY = 'pending_import'
@@ -29,7 +30,6 @@ MAX_FILE_MB = 15
 # New accounts (younger than NEW_ACCOUNT_DAYS) start at most this many AI imports a day.
 NEW_ACCOUNT_DAYS = 7
 NEW_ACCOUNT_DAILY_IMPORTS = 3
-NEAR_MILES = 150
 
 CHIPS = [
     {'key': 'website', 'label': 'Import from a website', 'prompt': 'https://', 'look': 'festival'},
@@ -310,8 +310,8 @@ def consume(request):
     pending = pending_for(request)
     if pending is None:
         return None, ''
-    from console.email_confirm import is_confirmed
-    if not is_confirmed(request.user):  # kept in the session until the new account confirms its email
+    from events import hooks
+    if not hooks.email_confirmed(request.user):  # console.email_confirm.is_confirmed  # kept in the session until the new account confirms its email
         return None, ''
     from credit import ledger
     if not ledger.allowed(request.user):
@@ -367,10 +367,6 @@ def looks():
     return out
 
 
-GALLERY_CACHE_SECONDS = 120
-GALLERY_CACHE_KEY = 'home:gallery'
-
-
 def cached_gallery():
     """The page's own gallery (no visitor location) for a couple of minutes per process: the home page is the
     busiest public page, and the cards change only when the showcase events roll over, a test event is claimed or
@@ -382,14 +378,6 @@ def cached_gallery():
         data = (gallery(None), region())
         cache.set(GALLERY_CACHE_KEY, data, GALLERY_CACHE_SECONDS)
     return data
-
-
-def forget_gallery():
-    """Drop the cached gallery so the next home page builds it again (feature_on_home). The cache is per process:
-    the web dyno's one worker handles the console and MCP too; any other process catches up within
-    GALLERY_CACHE_SECONDS."""
-    from django.core.cache import caches
-    caches['local'].delete(GALLERY_CACHE_KEY)
 
 
 def page_context(request, preview=False, near=None):

@@ -46,18 +46,8 @@ def _token(request):
     return token
 
 
-def describe(user_agent):
-    """'Safari on iPhone', 'Chrome on Windows', 'Firefox on Linux'… ('Unknown browser' without one)."""
-    ua = user_agent or ''
-    browser = next((name for needle, name in (
-        ('Edg/', 'Edge'), ('OPR/', 'Opera'), ('SamsungBrowser', 'Samsung Internet'), ('Firefox/', 'Firefox'),
-        ('FxiOS', 'Firefox'), ('CriOS', 'Chrome'), ('Chrome/', 'Chrome'), ('Safari/', 'Safari')) if needle in ua), '')
-    system = next((name for needle, name in (
-        ('iPhone', 'iPhone'), ('iPad', 'iPad'), ('Android', 'Android'), ('CrOS', 'ChromeOS'), ('Windows', 'Windows'),
-        ('Macintosh', 'Mac'), ('Linux', 'Linux')) if needle in ua), '')
-    if browser and system:
-        return f'{browser} on {system}'
-    return browser or system or 'Unknown browser'
+# The browser and system of a user agent are the kit's (attnd/user_agents.py: the console's script-error log uses it too).
+from attnd.user_agents import describe  # noqa: E402,F401
 
 
 def _real_browser(user_agent):

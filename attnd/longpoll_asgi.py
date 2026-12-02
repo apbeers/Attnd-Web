@@ -59,7 +59,8 @@ def _closing(fn):
 
 
 def _bearer_ok(bearer, event_id):
-    from events.apis import ci_key_ok, demo_event, static_key_ok
+    from attnd.api_keys import ci_key_ok, static_key_ok
+    from events.apis import demo_event
     from attestation import tokens
     if not bearer:
         return False

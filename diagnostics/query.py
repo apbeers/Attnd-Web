@@ -83,8 +83,8 @@ def event_id_of(value):
     text = str(value).strip()
     if text.isdigit():
         return int(text)
-    from events.models import Event
-    pk = Event.objects.filter(event_code__iexact=text).values_list('pk', flat=True).first()
+    from diagnostics import hooks
+    pk = hooks.event_ids_with_code(text).first()
     if pk is None:
         raise QueryError(f'No event with the code {text!r}')
     return pk

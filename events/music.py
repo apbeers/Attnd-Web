@@ -157,6 +157,15 @@ def paused():
     return bool(cache.get(PAUSE_KEY))
 
 
+def usage_rows():
+    """API-030 Apple Music lookups per UTC day, today and the two days before: Diagnostics → Endpoints
+    (diagnostics.hooks.music_usage)."""
+    from datetime import date, timedelta
+    today = date.fromisoformat(_today())
+    return {'enabled': enabled(), 'paused': paused(),
+            'days': [{'day': d, **usage(d)} for d in ((today - timedelta(days=n)).isoformat() for n in range(3))]}
+
+
 class Paused(Exception):
     pass
 

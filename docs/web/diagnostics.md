@@ -72,6 +72,13 @@ organizer-facing.
 
 ## Uploads (`diagnostics/api.py`, `ingest.py`, `records.py`)
 
+The two app uploads are v2 API views (`events/apis_v2.py`: the API's `ApiKeyRequired` with `ci_scope =
+'diagnostics'`), which read through `diagnostics.ingest` and answer refusals with `diagnostics.api.refused`;
+`diagnostics/api.py` keeps the symbol uploads and the symbolicate callback (the static / CI key checks are
+`attnd/api_keys.py`). The staff pages and the log queries read events only through `diagnostics/hooks.py` (event names
+and codes, ids for a code, "may this person edit it", the API-014 performance table, the Apple Music counters), which
+`events` provides from its `AppConfig.ready`: diagnostics is in the kit and never imports events.
+
 - `POST /api/v2/diagnostics/logs/` (`DiagnosticLogsV2`): v2 bodies by `reason` (`ingest_logs_v2`), v1 bodies
   unchanged (`ingest_logs`, `clean_entry`). `dev` / `debug_mode` records are stored in their `DiagnosticSession`
   (keyed only by the debug code, made on the first upload; platform, reason, app/build/os/model, counts, bytes, the
@@ -203,7 +210,7 @@ fields)` logs one by hand. The view (`views_logs.browser_log`, `console:log`, `@
 per batch, rate limit `browser_log_user` 60 per 10 min) keeps only the three `browser.*` events and their catalogue
 fields (redacted, paths without query), sets `source: browser`, `user_id` from the session, `screen` / `f.page` = the
 page's URL name, `event_id` only when the page is one of the person's events, `os` = "Chrome on Mac"
-(`console.user_sessions.describe`), and stores it through `log.build` + `capture.store_record` (grouped like any error).
+(`attnd.user_agents.describe`), and stores it through `log.build` + `capture.store_record` (grouped like any error).
 Never page text or form values. Tests: `BrowserCaptureTests`.
 
 ## Tests
