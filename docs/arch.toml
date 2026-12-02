@@ -498,6 +498,7 @@ once_per_file = true
 "diagnostics/views_logs.py" = "a browser log record's os: 'Chrome on Mac'"
 "join/views.py" = "/join/ and /p/: App Store, Google Play or the landing page"
 "events/app_status.py" = "a retired API version: the App Store or Google Play update link"
+"events/client_info.py" = "which app sent an API request: iOS build number and App Clip from URLSession's User-Agent, the platform (version counts)"
 
 [[rule]]
 id = "css-root-tokens-only"

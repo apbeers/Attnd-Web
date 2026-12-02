@@ -551,6 +551,11 @@ class Device(models.Model):
     # `app_clip` boolean in join/ and devices/ bodies; a body without it keeps the stored value.
     app_clip = models.BooleanField(default=False)
     app_version = models.CharField(max_length=32, blank=True)
+    # The build number (iOS CFBundleVersion, read from the request's User-Agent: `Attnd/44 CFNetwork/…`; Android sends
+    # none yet) and the layout catalogue version from X-Attnd-Sections (API-024). Written with last_seen, only when
+    # they change (events/client_info.py, docs/web/platform-and-billing.md → App versions).
+    build = models.CharField(max_length=32, blank=True)
+    sections = models.PositiveSmallIntegerField(null=True, blank=True)
     last_seen = models.DateTimeField(null=True, blank=True)
     # Newest API version this device has called (1 = legacy app builds). Used to decide when an old
     # API version can be retired: see API_CHANGES.md and `manage.py api_usage`.
@@ -569,7 +574,9 @@ class Device(models.Model):
         # The FK's own index serves per-event counts; preview phones are a handful, so a partial index finds the
         # live ones (bundle/, changes/, the QR card) without reading every attendee row.
         indexes = [models.Index(fields=['event', 'preview_until'], name='device_preview',
-                                condition=Q(preview_until__isnull=False))]
+                                condition=Q(preview_until__isnull=False)),
+                   # active devices in a window (the usage page, the daily version snapshot, the deprecation check)
+                   models.Index(fields=['last_seen'], name='device_last_seen')]
 
     def __str__(self):
         return f'{self.event} - {self.id} - {self.subscribed}'
@@ -692,3 +699,41 @@ class PlaceImageAttempt(models.Model):
 
     def __str__(self):
         return f'{self.location_id}: {self.result} ({self.source})'
+
+
+class DeviceVersionDay(models.Model):
+    """Active devices per UTC day, platform, App / App Clip and app version (the Platform usage page's version share
+    chart). Written by the scheduler from Device.last_seen (events/versions.py `snapshot`), kept VERSION_DAYS_KEPT days.
+    Counts only: no device id."""
+    day = models.DateField()
+    platform = models.CharField(max_length=12, blank=True)
+    app_clip = models.BooleanField(default=False)
+    app_version = models.CharField(max_length=32, blank=True)
+    devices = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['day', 'platform', 'app_clip', 'app_version'],
+                                               name='device_version_day_unique')]
+
+    def __str__(self):
+        return f'{self.day} {self.platform} {"clip " if self.app_clip else ""}{self.app_version} = {self.devices}'
+
+
+class ApiRequestDay(models.Model):
+    """Exact /api/v2/ request counts per UTC day, method, route (the URL pattern, ids as {id}), platform and app
+    version: what the deprecation check reads. Counted in memory per process and added with one upsert a minute
+    (events/request_counts.py), kept VERSION_DAYS_KEPT days. Counts only: no device id."""
+    day = models.DateField()
+    method = models.CharField(max_length=8)
+    route = models.CharField(max_length=160)
+    platform = models.CharField(max_length=12, blank=True)
+    app_version = models.CharField(max_length=32, blank=True)
+    count = models.PositiveBigIntegerField(default=0)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['day', 'method', 'route', 'platform', 'app_version'],
+                                               name='api_request_day_unique')]
+        indexes = [models.Index(fields=['route', 'day'], name='api_request_day_route')]
+
+    def __str__(self):
+        return f'{self.day} {self.method} {self.route} {self.platform} {self.app_version} = {self.count}'

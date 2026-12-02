@@ -132,6 +132,11 @@ class Command(BaseCommand):
         if purged:
             self.stdout.write('diagnostics purged: ' + ', '.join(f'{k} {v}' for k, v in purged.items() if v))
 
+        # App versions (events/versions.py): today's and yesterday's active devices per version (idempotent, every run),
+        # and VERSION_DAYS_KEPT days of those snapshots and of the API request counts.
+        from events import versions
+        step('versions', versions.daily)
+
         from attnd import indexnow
         step('indexnow', indexnow.flush)  # IndexNow: the queued page changes, one POST per host (production only)
         # Idempotent and cheap: delete unclaimed trial events past their expiry

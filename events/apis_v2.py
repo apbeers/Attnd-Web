@@ -34,7 +34,7 @@ from attnd.ratelimit import RateLimit, client_ip
 from diagnostics import ingest
 from diagnostics.api import refused
 from diagnostics.ingest import Refused
-from events import content
+from events import client_info, content, request_counts
 from events import layout as screen_layout
 from events import usage
 from events.apis import (ApiKeyRequired, _leave, _not_found, ci_device_refused, demo_event, is_ci_request, live_events,
@@ -143,9 +143,13 @@ def _touch_device(request, event_id=None, version=None):
         return
     now = timezone.now()
     # Only rows that need it: a poll every minute would otherwise rewrite the device row every minute. A new content
-    # version is written at once (API-026: "Updated on 31 of 37 phones"), once per device per change.
+    # version is written at once (API-026: "Updated on 31 of 37 phones"), once per device per change; so are a new
+    # build, App Clip state or catalogue version from the headers (an app update), in the same single UPDATE.
     needs = Q(last_seen__isnull=True) | Q(last_seen__lt=now - LAST_SEEN_RESOLUTION) | ~Q(api_version=API_VERSION)
     values = {'last_seen': now, 'api_version': API_VERSION}
+    for field, value in client_info.device_facts(request).items():
+        needs |= ~Q(**{field: value})  # a NULL column counts as different too
+        values[field] = value
     if version is not None:
         needs |= Q(event_id=event_id) & (Q(last_version__isnull=True) | Q(last_version__lt=version))
         # the version belongs to the event the device joined
@@ -230,7 +234,10 @@ class JoinV2(ApiKeyRequired, View):
         from events import free_limit
         if preview_user is None and not free_limit.admit(event, device_id):
             return JsonResponse(free_limit.refusal(event), status=409)
-        device = register_device(device_id, event=event, api_version=API_VERSION, **body)
+        body.pop('facts', None)
+        device = register_device(device_id, event=event, api_version=API_VERSION,
+                                 facts=client_info.device_facts(request), **body)
+        request_counts.remember(request, device)
         answer = {'status': 'ok', 'content_version': event.content_version}
         if preview_user is not None:
             preview.mark(device, event, preview_user)
@@ -310,7 +317,9 @@ class DeviceV2(ApiKeyRequired, View):
             return refused
         body.pop('event', None)
         body.pop('api_version', None)
-        device = register_device(device_id, api_version=API_VERSION, **body)
+        body.pop('facts', None)
+        device = register_device(device_id, api_version=API_VERSION, facts=client_info.device_facts(request), **body)
+        request_counts.remember(request, device)
         return JsonResponse({'status': 'ok', 'subscribed': device.subscribed,
                              'event_id': device.event_id})
 

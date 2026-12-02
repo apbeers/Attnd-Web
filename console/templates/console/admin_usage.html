@@ -49,18 +49,92 @@
 <div class="panel"><h2 class="title-4">People joining events</h2>{% include 'console/_linechart.html' with c=usage.joins_chart label="Joins" %}</div>
 <div class="panel"><h2 class="title-4">App activity</h2>{% include 'console/_linechart.html' with c=usage.activity_chart label="Activity" %}</div>
 
-<div class="split">
-  <div class="split__main panel">
-    <h2 class="title-4">Events by activity</h2>
-    {% data_table "Event" "QR opens:num" "Joins:num" "Interactions:num" empty="No activity yet." %}
-      {% for r in usage.events %}{% row %}<td><a href="{% url 'console:usage' r.event.id %}">{{ r.event.name }}</a></td><td class="num">{{ r.link_opens }}</td><td class="num">{{ r.joins }}</td><td class="num">{{ r.activity }}</td>{% endrow %}{% endfor %}
-    {% enddata_table %}
-  </div>
-  <div class="split__aside panel">
+<div class="panel">
+  <h2 class="title-4">Events by activity</h2>
+  {% data_table "Event" "QR opens:num" "Joins:num" "Interactions:num" empty="No activity yet." %}
+    {% for r in usage.events %}{% row %}<td><a href="{% url 'console:usage' r.event.id %}">{{ r.event.name }}</a></td><td class="num">{{ r.link_opens }}</td><td class="num">{{ r.joins }}</td><td class="num">{{ r.activity }}</td>{% endrow %}{% endfor %}
+  {% enddata_table %}
+</div>
+
+<div class="panel stack" id="versions">
+  <div class="cluster">
     <h2 class="title-4">App versions in use</h2>
-    {% data_table "Platform" "App" "API" "Devices:num" empty="No devices seen." %}
-      {% for v in usage.versions %}{% row %}<td>{{ v.platform|default:"?" }}</td><td>{{ v.app_version|default:"–" }}</td><td>{% if v.api_version %}v{{ v.api_version }}{% else %}–{% endif %}</td><td class="num">{{ v.n }}</td>{% endrow %}{% endfor %}
-    {% enddata_table %}
+    {% action_form method="get" class="cluster" %}
+      <select name="versions_days" class="small" data-autosubmit aria-label="Period">
+        {% for d in versions_periods %}<option value="{{ d }}" {% if d == versions_days %}selected{% endif %}>Last {{ d }} days</option>{% endfor %}
+      </select>
+    {% endaction_form %}
+  </div>
+  <p class="small muted">Devices seen in the last {{ versions_days }} days. The build is iOS's build number (from the request's User-Agent); Android doesn't send one yet. Sections = the layout catalogue version the app draws (X-Attnd-Sections).</p>
+  {% data_table "Platform" "Kind" "App version" "Build" "API" "Sections:num" "Devices:num" "Share:num" empty="No devices seen in this period." %}
+    {% for v in versions %}{% row %}<td>{{ v.platform_label }}</td><td>{{ v.kind }}</td><td>{{ v.app_version|default:"–" }}</td><td>{{ v.build|default:"–" }}</td><td>{% if v.api_version %}v{{ v.api_version }}{% else %}–{% endif %}</td><td class="num">{{ v.sections|default_if_none:"–" }}</td><td class="num">{{ v.n }}</td><td class="num">{{ v.share }}%</td>{% endrow %}{% endfor %}
+  {% enddata_table %}
+</div>
+
+<div class="panel">
+  <h2 class="title-4">Version share, last 90 days</h2>
+  {% include 'console/_linechart.html' with c=share_chart label="Version share" %}
+</div>
+
+<div class="panel" id="deprecation">
+  <h2 class="title-4">Deprecation check</h2>
+  <div class="stack">
+  <p class="small muted">Before dropping old app behaviour: who is still below a version, which events they're in, and whether versions below it still call an endpoint. Versions compare by number (2.0.189 &lt; 2.0.205 &lt; 2.1.0).</p>
+  {% action_form method="get" class="cluster cluster--bottom" %}
+    <div class="field field--small field--bare"><label class="field__label" for="dc-platform">Platform</label>
+      <select id="dc-platform" name="platform">
+        <option value="ios" {% if check_args.platform != "android" %}selected{% endif %}>iOS</option>
+        <option value="android" {% if check_args.platform == "android" %}selected{% endif %}>Android</option>
+      </select></div>
+    <div class="field field--small field--bare"><label class="field__label" for="dc-min">Minimum version</label>
+      <input id="dc-min" name="min_version" value="{{ check_args.min_version }}" placeholder="2.0.205" required size="10" autocomplete="off"></div>
+    <div class="field field--small field--bare grow"><label class="field__label" for="dc-route">Endpoint (optional)</label>
+      <select id="dc-route" name="route">
+        <option value="">Any (devices only)</option>
+        {% for r in routes %}<option value="{{ r }}" {% if r == check_args.route %}selected{% endif %}>{{ r }}</option>{% endfor %}
+      </select></div>
+    <div class="field field--small field--bare"><label class="field__label" for="dc-days">Window (days)</label>
+      <input id="dc-days" name="days" type="number" min="1" max="400" value="{{ check_args.days|default:30 }}" size="4"></div>
+    {% submit_button "Check" %}
+  {% endaction_form %}
+  {% if check %}
+    {% if check.error %}<p class="notice notice--error notice--compact">{{ check.error }}</p>
+    {% else %}
+    <p class="notice {% if check.devices.below or check.requests.below %}notice--warning{% else %}notice--success{% endif %}">{{ check.verdict }}</p>
+    <div class="grid grid--4 grid--stats">
+      <div><div class="stat__value">{{ check.devices.active }}</div><div class="eyebrow">Active devices</div></div>
+      <div><div class="stat__value">{{ check.devices.below }}</div><div class="eyebrow">Below {{ check.min_version }}</div></div>
+      <div><div class="stat__value">{{ check.devices.by_kind.app }} / {{ check.devices.by_kind.clip }}</div><div class="eyebrow">App / App Clip</div></div>
+      <div><div class="stat__value">{{ check.devices.unknown }}</div><div class="eyebrow">No version sent</div></div>
+    </div>
+    <div class="grid grid--2">
+      <div>
+        <h3 class="eyebrow">Below {{ check.min_version }}, by version</h3>
+        {% data_table "Version" "App:num" "App Clip:num" "Devices:num" empty="None." %}
+          {% for v in check.devices.by_version %}{% row %}<td>{{ v.version }}</td><td class="num">{{ v.app }}</td><td class="num">{{ v.clip }}</td><td class="num">{{ v.total }}</td>{% endrow %}{% endfor %}
+        {% enddata_table %}
+      </div>
+      <div>
+        <h3 class="eyebrow">The events they're in</h3>
+        {% data_table "Event" "Code" "Devices:num" empty="None of them is in an event now." %}
+          {% for e in check.events %}{% row %}<td><a href="{% url 'console:event' e.id %}">{{ e.name }}</a></td><td>{{ e.code }}</td><td class="num">{{ e.devices }}</td>{% endrow %}{% endfor %}
+        {% enddata_table %}
+      </div>
+    </div>
+    {% if check.requests %}
+    <h3 class="eyebrow">Requests to <code>{{ check.requests.route }}</code></h3>
+    <p class="small muted">{{ check.requests.below }} below {{ check.min_version }} · {{ check.requests.at_or_above }} at or above · {{ check.requests.unknown }} without an app version{% if check.requests.tracked_since %} · counted since {{ check.requests.tracked_since }}{% endif %}.</p>
+    <div class="grid grid--2">
+      {% data_table "Version" "Requests:num" empty="No requests below it." %}
+        {% for v in check.requests.by_version %}{% row %}<td>{{ v.version }}</td><td class="num">{{ v.requests }}</td>{% endrow %}{% endfor %}
+      {% enddata_table %}
+      {% data_table "Day (UTC), latest 14" "Requests:num" empty="No requests below it." %}
+        {% for d in check.requests.by_day|slice:":14" %}{% row %}<td>{{ d.day }}</td><td class="num">{{ d.requests }}</td>{% endrow %}{% endfor %}
+      {% enddata_table %}
+    </div>
+    {% endif %}
+    {% endif %}
+  {% endif %}
   </div>
 </div>
 </div>

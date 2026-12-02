@@ -6,6 +6,9 @@ owns:
   - "platform_admin/**"
   - "console/views_billing.py"
   - "console/components/catalog_billing.py"
+  - "events/versions.py"
+  - "events/client_info.py"
+  - "console/templates/console/admin_usage.html"
 ---
 # Plans, billing and the Platform admin
 
@@ -83,3 +86,40 @@ owns:
   ([`console.md`](console.md)). Every change always asks (page `data-confirm`, Ask Attnd
   `save_platform_pricing`, `approve_upgrade_request`, `decline_upgrade_request`, `save_event_overrides`, confirm=True,
   namespace audience `superuser`) and is a History `LogEntry`. Tests: `platform_admin/tests.py`.
+
+## App usage: app versions and the deprecation check (`console:admin_usage`, `events/versions.py`)
+
+Platform → **App usage** (`events.view_all_usage`, site admins; Ask Attnd read `app_usage_page`, which takes the
+query parameters below) shows, besides installs, joins, activity and the support lookup:
+
+- **What each device sent** (`events/client_info.py`, no app release needed): iOS (app and App Clip) sends
+  `app_version` and `app_clip` in the join/ and devices/ bodies and URLSession's default User-Agent on every request,
+  `Attnd/<CFBundleVersion> CFNetwork/… Darwin/…` (the clip: `AttndAppClip/<build> …`), so the **build** and App vs
+  App Clip come from there; Android sends `app_version` (versionName, `2.0.<run>` from CI) in the bodies and a
+  `Dalvik/2.1.0 (Linux; U; Android …)` User-Agent with no build (versionCode isn't sent anywhere: the Build column
+  stays empty for Android). Both send **`X-Attnd-Sections`** (the layout catalogue) and `X-Device-Id` on bundle/.
+  Neither sends `X-Attnd-App-Version` / `X-Attnd-Platform` yet (the server reads them first when they come; ROADMAP).
+  `Device.build`, `Device.sections` and `Device.app_clip` are written on join/ and devices/ (with the rest of the row)
+  and by bundle/ polls inside the existing `_touch_device` UPDATE: a changed build, catalogue or App Clip state joins
+  its `WHERE` like a stale `last_seen` does, so an app update is recorded on its first poll and an unchanged device
+  is never written more than every 10 minutes. The body's `app_clip` wins over the User-Agent's.
+- **App versions in use**: active devices (seen in the last 7 / 30 / 90 / 365 days, `?versions_days=`, default 30;
+  CI devices never count) per platform, App / App Clip, app version, build, API version and catalogue version, with
+  their share; newest version first within each platform (`versions_table`).
+- **Version share, last 90 days**: each version's share of the day's active devices (`share_chart`: the six versions
+  with the most device-days, the rest as "Older and other"; the `line_chart` helper with `share=True`, one 0–100%
+  scale). It reads **`DeviceVersionDay`** (day × platform × App / App Clip × app version → devices seen that UTC day):
+  the scheduler's `versions` step (`versions.daily`, every run) upserts today's and yesterday's counts from
+  `Device.last_seen` with `GREATEST` (idempotent; yesterday's row never shrinks when its devices are seen again
+  today, and devices seen in the last minutes before midnight still land in it), and keeps `VERSION_DAYS_KEPT` (400)
+  days of it and of `ApiRequestDay`.
+- **Deprecation check** (`deprecation_check`; also the read-only MCP tool `deprecation_check`, [`mcp.md`](mcp.md)):
+  inputs platform, minimum app version, optionally an `/api/v2/` route (picked from the routes counted so far) and a
+  window (default 30 days, up to 400): `?platform=ios&min_version=2.0.205&route=/api/v2/events/{id}/bundle/&days=30`.
+  It answers active devices in the window below that version (count and share, by version, App vs App Clip; devices
+  that sent no version are counted apart, never as below), the events they are joined to now (top 10), and for the
+  route the requests from versions below it (by version and day, from `ApiRequestDay`,
+  [`performance.md`](performance.md) → API request counts), the requests at or above it and those that named no app
+  version, plus a one-line verdict. Versions compare by number (`version_key`: 2.0.189 < 2.0.205 < 2.1.0, `2.1` =
+  `2.1.0`, a suffix such as `-debug` ignored, a string without a leading number is unknown). How to use it:
+  [`coordination.md`](../system/coordination.md) → Deprecating old app behaviour. Tests: `events/tests_versions.py`.

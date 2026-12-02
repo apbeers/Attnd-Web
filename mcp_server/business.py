@@ -13,6 +13,8 @@ change still goes through the registered console actions (and their confirmation
 * `find_prospect_duplicates(name?, website?, start_date?)`: existing prospects like this event, before
   `create_prospect` (prospects/manual.py).
 * `task_status(task_id)`: a background task (AI import, Studio build) by the id an action returned.
+* `deprecation_check(platform, min_version, route?, days?)`: before dropping old app behaviour, the active devices
+  below a version, their events and the requests below it to a route (events/versions.py; site admins).
 * The logs (mcp_server/logs_tools.py): search_logs, get_request, list_error_groups, get_error_group, slow_endpoints,
   event_timeline, log_stats.
 """
@@ -219,6 +221,18 @@ TOOLS = [
      'Give latitude/longitude for a visitor there (Fort Worth: 32.75, -97.33; the page rounds to 0.1°, and only '
      'events within 150 miles show); leave them out for a visitor whose location is unknown (no distance filter).',
      _obj({'latitude': {'type': 'number'}, 'longitude': {'type': 'number'}}), lambda u, a: _home_preview(a)),
+    ('deprecation_check', 'events.view_all_usage', 'Before dropping old app behaviour or an API path: for a '
+     'platform and a minimum app version (compared by number: 2.0.189 < 2.0.205 < 2.1.0), the active devices in the '
+     'window below it (count, by version, App vs App Clip; devices that sent no version are counted apart), the '
+     'events they are in, and with `route` (an /api/v2/ URL pattern like /api/v2/events/{id}/bundle/) the requests '
+     'to it from versions below it, by version and day. Read-only; the Platform → App usage page shows the same.',
+     _obj({'platform': {'type': 'string', 'enum': ['ios', 'android']},
+           'min_version': {'type': 'string', 'description': 'e.g. 2.0.205'},
+           'route': {'type': 'string', 'description': 'Optional /api/v2/ route, ids as {id}'},
+           'days': {'type': 'integer', 'description': 'The window in days (default 30, up to 400)'}},
+          ['platform', 'min_version']),
+     lambda u, a: __import__('events.versions', fromlist=['x']).deprecation_check(
+         a.get('platform'), a.get('min_version'), a.get('route') or '', a.get('days') or 30)),
     ('task_status', 'signed_in', 'A background task (AI import, colours, details, Studio site build) by the id an '
      'action returned (Studio builds: "studio-<n>"): status, steps and the result link.',
      _obj({'task_id': STR}, ['task_id']), lambda u, a: task_status(u, a.get('task_id'))),

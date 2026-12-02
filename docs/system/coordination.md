@@ -31,6 +31,13 @@ attnd-web is the coordinating repo for all three. Any feature that touches the A
 3. Then implement the app parts in attnd-ios and attnd-android (in the same session when all three repos are present). Reference the entry ID in commit messages and tick the tracker.
 
 - **Never break installed apps.** Only additive changes go into v2. `events/tests_contract.py` fails CI on a removed or renamed key, endpoint or push type, or a changed type. A breaking change means a new `/api/v3/` alongside v2. Retire an old version only once `manage.py api_usage` (based on `Device.api_version`) shows its devices are gone.
+- **Deprecating old app behaviour** (dropping a field, a fallback, an endpoint or a minimum version): first run the
+  deprecation check (Platform → App usage, or the MCP tool `deprecation_check`) with the platform, the first version
+  that no longer needs it and, for an endpoint, its route, over at least 30 days. Go ahead when no active device is
+  below that version (or only a handful, and none in an upcoming event) and no request below it reached the route;
+  otherwise wait, or ship the API-003 `min_version` update prompt first and check again. Requests without an app
+  version (nearby/, lookup/ and usage/ name no device; Android sends no build) can't be attributed: weigh them
+  before removing an endpoint. Details: [`platform-and-billing.md`](../web/platform-and-billing.md) → App usage.
 - The mobile repos have no copy of the contract. `API_V2.md` and `API_CHANGES.md` live only here.
 
 ## Claude cloud environment ("Attnd Cloud Environment")

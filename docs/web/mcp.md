@@ -101,7 +101,10 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `prospect_funnel` (the funnel; card: `show_component` `prospect_funnel`), all in `docs/web/prospects.md`,
   `list_organizers` (accounts + events, unassigned events), `list_support_messages` ("Talk to a person" messages,
   now stored as `agent.SupportMessage` as well as emailed), `list_ai_reviews` (pending change sets with change ids),
-  `list_do_not_contact` (the one list to check before any send, or `email` → blocked?), `task_status` (an AI job or
+  `list_do_not_contact` (the one list to check before any send, or `email` → blocked?), `deprecation_check`
+  (site admins, `events.view_all_usage`: `platform`, `min_version`, optional `route` and `days`; the active devices
+  below that version, their events and the requests below it to the route, `events/versions.py`,
+  [`platform-and-billing.md`](platform-and-billing.md) → App usage), `task_status` (an AI job or
   `studio-<n>` build; prospect imports for any staff member with Prospects; a job whose worker is gone is recovered
   on sight). AI jobs: `restart_import` (`job_id`; prospect imports also `source_url`, `source_text`,
   `from_prospect_fields`) and `stop_import` (`job_id`) for stuck or failed imports (`docs/web/background-work.md`). Writes over MCP (registry `mcp=True`; the always-ask ones return the confirmation link):
