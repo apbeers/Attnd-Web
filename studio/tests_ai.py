@@ -695,7 +695,7 @@ class ImporterTests(StudioTestCase):
                                            created_by=user, studio_import=True)
             with override_settings(STUDIO_BETA_EMAILS=['b@example.com']), \
                     mock.patch('studio.importer.start_import') as start:
-                jobs._bring_into_studio(job, self.event)
+                importer.bring_in_import(job, self.event)
             start.assert_not_called()
 
     def test_no_automatic_import_for_non_staff(self):
@@ -717,7 +717,7 @@ class ImporterTests(StudioTestCase):
         event.plan = 'standard'
         event.save()
         with mock.patch('studio.importer.start_import') as start:
-            jobs._bring_into_studio(job, event)
+            importer.bring_in_import(job, event)
         event.refresh_from_db()
         self.assertEqual(event.plan, 'standard')
         start.assert_called_once()

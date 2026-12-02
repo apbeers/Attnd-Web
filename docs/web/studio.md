@@ -67,7 +67,7 @@ hosts the site.
   costs ~$2–4) over `StudioUsage` (cached input at a tenth); vision describes uploads. Asset descriptions (vision) run on Claude Haiku (`attnd/claude.py`); images stay on OpenAI.
 - **Import** (`importer.py`, spec §9): an AI import that creates an event brings its website into Studio
   automatically for staff and superusers only (opt-out checkbox shown only to them, `IngestJob.studio_import`,
-  checked again when the job runs; not refreshes); the Studio page's
+  checked again when the job runs, `bring_in_import` on `scrape.hooks.studio_import_requested`; not refreshes); the Studio page's
   "Bring into Studio" does the same. Crawls ≤ 25 same-host pages, copies every image (srcset, picture, lazy, CSS
   backgrounds, og:image, icons, logo, sponsors), self-hosted font and PDF as assets (deduped by SHA-256, library
   budget), per-run caps `STUDIO_IMPORT_SECONDS`/`STUDIO_IMPORT_MAX_MB`, SSRF guard on every fetch and redirect; the AI

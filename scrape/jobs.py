@@ -256,8 +256,8 @@ def restart(job, user, **changes):
         urls=changes.get('urls', job.urls), text=changes.get('text', job.text),
         instructions=changes.get('instructions', job.instructions), timezone=job.timezone,
         studio_import=job.studio_import, testing_only=job.testing_only, result=changes.get('result', keep))
-    from prospects.models import Prospect
-    Prospect.objects.filter(ingest_job=job).update(ingest_job=again, updated_at=timezone.now())
+    from scrape import hooks
+    hooks.job_restarted.send(sender=IngestJob, job=job, again=again)  # the prospect follows (prospects/apps.py)
     enqueue(again)
     return again
 
@@ -461,8 +461,8 @@ def _run_create(job):
     if job.trigger == IngestJob.TRIGGER_PROSPECT:
         # The prospect's dates are the next edition: a website still showing last year's never leaves it in the past.
         # Without them nothing is invented: a past or unknown date is said (prospects.testing.align_job_dates).
-        from prospects.testing import align_job_dates
-        dates_note = align_job_dates(job, event)
+        from scrape import hooks
+        dates_note = hooks.test_import_dates(job, event)
         if dates_note:
             notes.append(dates_note)
     from scrape import watch
@@ -492,12 +492,12 @@ def _run_create(job):
     if job.created_by_id and job.trigger == IngestJob.TRIGGER_CONSOLE and not job.testing_only:
         from console import organizer_mail  # stage I16: "your event is ready" (each person can turn it off)
         organizer_mail.import_done(job, event)
+    from scrape import hooks
     if job.studio_import and job.urls and job.created_by_id and not job.testing_only:
-        _bring_into_studio(job, event)
+        hooks.studio_import_requested.send(sender=IngestJob, job=job, event=event)  # Studio (studio/apps.py)
     if job.testing_only:
         try:
-            from prospects.testing import job_finished
-            job_finished(job)
+            hooks.test_import_done.send(sender=IngestJob, job=job)  # Prospects links it (prospects/apps.py)
         except Exception:
             logger.exception('Could not link test event %s to its prospect', event.pk)
         # The home page card's cover (events/covers.py), after the place images had their chance.
@@ -576,23 +576,6 @@ def _run_details(job):
     job.result = {'event_id': event.pk, 'details_items': done['items'], 'details_places': done['places'],
                   **({'source': 'prospect_details'} if used_fallback else {})}
     job.save()
-
-
-def _bring_into_studio(job, event):
-    """Attnd Studio (admins only): an import that creates an event brings its website into Studio automatically (the
-    organizer can untick it on the import form): the whole site is crawled, its files copied and the AI rebuilds it.
-    Only for staff and superusers (checked again here, when the job runs)."""
-    from studio.access import is_staff
-    if not is_staff(job.created_by) or event.testing_only:
-        return
-    try:
-        from studio import importer, publishing
-        site = publishing.ensure_site(event, job.created_by)  # building is free; publishing needs the Studio plan
-        importer.start_import(site, job.urls[0], job.created_by)
-        job.result = {**job.result, 'studio_import': True}
-        job.save(update_fields=['result'])
-    except Exception:
-        logger.exception('Could not bring %s into Studio', job.urls[0])
 
 
 def _run_refresh(job):

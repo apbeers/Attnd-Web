@@ -573,6 +573,27 @@ def allowed_url(event, url):
     return bool(host) and any(site_host(u) == host for u in (event.source_urls or []))
 
 
+def bring_in_import(job, event):
+    """An AI import that creates an event brings its website into Studio automatically (scrape.hooks
+    studio_import_requested; the organizer can untick it on the import form): the whole site is crawled, its files
+    copied and the AI rebuilds it. Only for staff and superusers (checked again here, when the job runs)."""
+    from studio import publishing
+    from studio.access import is_staff
+    if not is_staff(job.created_by) or event.testing_only:
+        return
+    try:
+        site = publishing.ensure_site(event, job.created_by)  # building is free; publishing needs the Studio plan
+        start_import(site, job.urls[0], job.created_by)
+        job.result = {**job.result, 'studio_import': True}
+        job.save(update_fields=['result'])
+    except Exception:
+        logger.exception('Could not bring %s into Studio', job.urls[0])
+
+
+def on_studio_import_requested(sender, job, event, **kwargs):
+    bring_in_import(job, event)
+
+
 def start_import(site, url, user, note=''):
     """Queue the import run (it crawls the site in the background thread, then asks the AI)."""
     from studio import agent

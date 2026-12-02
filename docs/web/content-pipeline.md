@@ -9,7 +9,11 @@ owns:
 
 ## Platform model (the "full vision")
 
-1. **AI import** — an organizer (or a visitor through the home page's composer, after signing up) gives URLs / a PDF or image / pasted text. An `IngestJob` crawls + extracts with Claude Haiku structured output (`attnd/claude.py`) and creates the event (`scrape/jobs.py`, `scrape/service.py`).
+1. **AI import** — an organizer (or a visitor through the home page's composer, after signing up) gives URLs / a PDF or image / pasted text. An `IngestJob` crawls + extracts with Claude Haiku structured output (`attnd/claude.py`) and creates the event (`scrape/jobs.py`, `scrape/service.py`). What the import asks of the features above it
+   goes through `scrape/hooks.py` (`attnd/hooks.py`; `scrape` never imports them): Prospects provides
+   `test_import_dates` (a prospect's next dates, `align_job_dates`) and receives `job_restarted` (the prospect follows
+   the copy) and `test_import_done` (`job_finished`); Studio receives `studio_import_requested` (bring the website in,
+   `studio.importer.bring_in_import`). Each registers in its `AppConfig.ready`.
  **Reading the website** (`scrape/crawler.py`): one budget for every source URL (40 pages, 120 s, no page
    twice), every request through the SSRF-guarded fetcher (`attnd/fetch.py`); `sitemap.xml` (+ robots.txt sitemaps, one index level)
    and links like "Event details" / `/artists/<slug>/` give the detail pages; order = start page, listing pages
@@ -24,7 +28,7 @@ owns:
    (`console:event_fill_details`, Ask Attnd `fill_in_details`, a background task card, `IngestJob` kind `details`) runs
    it alone on the event's rows: only empty, unlocked contexts; `source_url` reads another page instead of the event's
    websites and `source_text` adds pasted text (for a site that refuses the reader), and a prospect's test event whose
-   pages give nothing reads the prospect's details (`detail_fill.prospect_facts`, `result.fallback_text`; the step says so). The readiness / attention checks say "Details on 2 of
+   pages give nothing reads the prospect's details (`prospects.testing.event_facts`, `result.fallback_text`; the step says so). The readiness / attention checks say "Details on 2 of
    43 schedule items" (and places) with that button. Tests: `scrape/tests_crawler.py`.
    **Dates** (`scrape.diff.create_event_from_extraction`): the event's start from the sources, else the first schedule
    item's (even a past one), never an invented one: with no date at all the start is a placeholder (00:00 of the

@@ -70,6 +70,16 @@ def facts(prospect):
     return 'About this event (Attnd\'s records)\n' + '\n'.join(lines)
 
 
+
+def event_facts(event):
+    """A prospect's test event: the prospect's own details as text (`facts`), the fallback for Fill in details when the
+    event's pages give nothing; '' for any other event."""
+    if not event.testing_only:
+        return ''
+    prospect = Prospect.objects.filter(event=event).first()
+    return facts(prospect) if prospect else ''
+
+
 def _enough_facts(prospect):
     return bool(prospect.start_date or prospect.city or prospect.venue or prospect.summary.strip()
                 or prospect.notes.strip())
@@ -268,6 +278,16 @@ def _take_over(old_id, event):
         old.save(update_fields=['event_code', 'status'])
         event.event_code = code
         event.save(update_fields=['event_code'])
+
+
+def follow_restart(sender, job, again, **kwargs):
+    """scrape.hooks job_restarted: the prospect that was importing `job` follows its copy `again`."""
+    from django.utils import timezone
+    Prospect.objects.filter(ingest_job=job).update(ingest_job=again, updated_at=timezone.now())
+
+
+def on_test_import_done(sender, job, **kwargs):
+    job_finished(job)
 
 
 def job_finished(job):

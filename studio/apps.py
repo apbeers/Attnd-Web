@@ -12,3 +12,6 @@ class StudioConfig(AppConfig):
         from studio import publishing
         hooks.website_url.provide(lambda event: publishing.website_url(event))
         hooks.published_site_files.provide(lambda event: publishing.published_files(event))
+        from scrape import hooks as import_hooks
+        from studio import importer
+        import_hooks.studio_import_requested.connect(importer.on_studio_import_requested, dispatch_uid='studio.import')

@@ -1649,7 +1649,8 @@ def event_fill_details(request, event):
     if source_url and not source_url.startswith(('http://', 'https://')):
         msg = 'source_url must start with http:// or https://.'
     urls = [source_url] if source_url else list(event.source_urls or [])
-    fallback = detail_fill.prospect_facts(event)
+    from prospects.testing import event_facts
+    fallback = event_facts(event)
     if not msg and not (urls or text or fallback):
         msg = 'This event has no website to read details from. Add its website first, or pass source_url / source_text.'
     if msg:

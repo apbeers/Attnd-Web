@@ -52,7 +52,8 @@ organizer contacts their own pages publish, and make testing-only copies of them
   kept, in the event's time zone; `align_dates`), with a note. `align_test_event_dates` (`prospects:detail`
   `action=align_dates`) does it for an existing test event (row by row: History / Undo; republished at once). Every
   import path (create_test_event(s), `replace`, `restart_import`, the task card's Retry, the website fallback) builds
-  its instructions from the prospect's current dates and ends in `align_job_dates`. **Without prospect dates nothing
+  its instructions from the prospect's current dates and ends in `align_job_dates` (`scrape.hooks.test_import_dates`,
+  registered in `prospects/apps.py` with `job_restarted` and `test_import_done`). **Without prospect dates nothing
   is invented**: the dates the source states are kept even when past, and a past edition is said in the result
   (`result.dates_note`, the task card's summary, the activity: "The source dates are from 2023 (a past edition): set
   the prospect's next date … and run align_test_event_dates"); a source with no date at all leaves the event
