@@ -49,7 +49,7 @@ MINOR_FIELDS = {'description', 'snippet', 'image_url', 'website', 'category', 't
 def tz_or_utc(name):
     try:
         return ZoneInfo(name) if name else ZoneInfo('UTC')
-    except (ZoneInfoNotFoundError, ValueError):
+    except (ZoneInfoNotFoundError, ValueError):  # Not logged: an unknown zone name falls back to UTC
         return ZoneInfo('UTC')
 
 
@@ -58,7 +58,7 @@ def valid_tz(name):
         return None
     try:
         return ZoneInfo(name).key
-    except (ZoneInfoNotFoundError, ValueError):
+    except (ZoneInfoNotFoundError, ValueError):  # Not logged: an unknown zone name is not valid
         return None
 
 
@@ -70,7 +70,7 @@ def parse_local(raw, tz):
     if dt is None:
         try:
             dt = datetime.fromisoformat(raw.strip())
-        except ValueError:
+        except ValueError:  # Not logged: an unreadable date from the source is no date
             return None
     return dt if dt.tzinfo else dt.replace(tzinfo=tz)
 

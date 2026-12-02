@@ -252,7 +252,7 @@ def _page_text(html: str) -> str:
     for tag in soup.find_all("script", type="application/ld+json"):
         try:
             jsonld_blocks.append(tag.get_text())
-        except Exception:
+        except Exception:  # Not logged: a script tag without readable text is skipped
             pass
 
     # Strip everything we don't want

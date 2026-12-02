@@ -121,7 +121,7 @@ def embedded_data(html):
             raw = match.group(1).strip()
             try:
                 raw = json.dumps(json.loads(raw), ensure_ascii=False, separators=(',', ':'))
-            except ValueError:
+            except ValueError:  # Not logged: not JSON: the block is kept as text
                 pass
             return raw[:EMBEDDED_LIMIT]
     return ''
@@ -150,7 +150,7 @@ def _sitemap_urls(host_root, fetch, deadline):
     try:
         robots, _, _ = fetch(urljoin(host_root, '/robots.txt'), 256 * 1024)
         sitemaps += re.findall(r'(?im)^\s*sitemap:\s*(\S+)', robots.decode('utf-8', 'replace'))
-    except Exception:
+    except Exception:  # Not logged: many sites have no robots.txt; /sitemap.xml is still tried
         pass
     seen, queue = set(), list(dict.fromkeys(sitemaps))[:3]
     while queue and len(seen) < 6 and time.monotonic() < deadline:
@@ -160,7 +160,7 @@ def _sitemap_urls(host_root, fetch, deadline):
         seen.add(url)
         try:
             body, _, _ = fetch(url, 4 * 1024 * 1024)
-        except Exception:
+        except Exception:  # Not logged: a missing or unreachable sitemap is common; the crawl goes on
             continue
         locs = re.findall(r'<loc>\s*([^<\s]+)\s*</loc>', body.decode('utf-8', 'replace'))
         for loc in locs:
@@ -196,7 +196,7 @@ def _image_size(data):
         from PIL import Image
         with Image.open(io.BytesIO(data)) as im:
             return im.size
-    except Exception:
+    except Exception:  # Not logged: an image Pillow can't read counts as size 0
         return (0, 0)
 
 
@@ -290,7 +290,7 @@ class Crawl:
                 break
             try:
                 data, ctype, _ = self.fetch(url, PDF_LIMIT)
-            except Exception:
+            except Exception:  # Not logged: an optional PDF that can't be fetched is skipped
                 continue
             if data[:5] == b'%PDF-':
                 self.attachments.append({'name': url.rsplit('/', 1)[-1][:80] or 'schedule.pdf',
@@ -301,7 +301,7 @@ class Crawl:
                 break
             try:
                 data, ctype, _ = self.fetch(url, IMAGE_LIMIT)
-            except Exception:
+            except Exception:  # Not logged: an optional image that can't be fetched is skipped
                 continue
             if ctype not in ('image/png', 'image/jpeg', 'image/webp', 'image/gif'):
                 continue
@@ -316,7 +316,7 @@ class Crawl:
             try:
                 data, ctype, _ = self.fetch(urljoin(root, '/wp-json/tribe/events/v1/events?per_page=50'), 2 * 1024 * 1024)
                 events = json.loads(data).get('events') or []
-            except Exception:
+            except Exception:  # Not logged: most sites have no Events Calendar API; skipped
                 continue
             if events:
                 keep = [{k: e.get(k) for k in ('title', 'start_date', 'end_date', 'description', 'url', 'venue',

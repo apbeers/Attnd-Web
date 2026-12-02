@@ -107,7 +107,7 @@ def check_page(client, page, now):
     page.checked_at = now
     try:
         response = client.get(page.url, headers=headers)
-    except httpx.HTTPError as exc:
+    except httpx.HTTPError as exc:  # Not logged: kept on the page (failures, last_status) and shown to staff
         page.failures += 1
         page.last_status = f'error: {type(exc).__name__}'[:32]
         page.save(update_fields=['checked_at', 'failures', 'last_status'])

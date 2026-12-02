@@ -23,7 +23,7 @@ def _decode(data):
     for encoding in ('utf-8-sig', 'cp1252', 'latin-1'):
         try:
             return data.decode(encoding)
-        except UnicodeDecodeError:
+        except UnicodeDecodeError:  # Not logged: the next encoding is tried
             continue
     return data.decode('utf-8', 'replace')
 
