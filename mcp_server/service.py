@@ -172,7 +172,7 @@ def call(principal, name, args):
     run = _run(principal, name, args)
     try:
         text, waiting = run_tool(run, name, args, f'mcp-{uuid.uuid4().hex[:12]}')
-    except loop.StopRun as exc:
+    except loop.StopRun as exc:  # Not logged: an ordinary end (limits, budget); kept on the run
         _finish(run, AgentRun.FAILED, error=exc.message)
         return {'text': exc.message, 'structured': None, 'is_error': True}
     except Exception:
@@ -301,7 +301,7 @@ def answer_from_chat(principal, step_id, action, content, protocol=''):
     step.run.refresh_from_db()
     try:
         settle(step.run, step.pk, 'confirm' if approved else 'cancel', step.confirm_hash)
-    except loop.GateError as exc:
+    except loop.GateError as exc:  # Not logged: here; note() logs the stale answer
         note(step.tool, 'chat', 'stale', protocol)
         return {'text': str(exc), 'structured': None, 'is_error': True}
     note(step.tool, 'chat', 'accept' if approved else 'decline', protocol)
@@ -358,7 +358,7 @@ def _show(principal, parts, tool, title=''):
     try:
         for name, items in parts:
             found += [(name, data, html) for _, data, html in cards.render(principal.user, name, items)]
-    except ValueError as exc:
+    except ValueError as exc:  # Not logged: the reason is kept on the run and returned to the client
         _finish(run, AgentRun.FAILED, error=str(exc))
         return {'text': str(exc), 'structured': None, 'is_error': True}
     found = found[:60]

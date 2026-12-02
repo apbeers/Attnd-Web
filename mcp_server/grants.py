@@ -117,7 +117,7 @@ def _family(access_token):
     for name in ('refresh_token', 'source_refresh_token'):
         try:
             refresh = getattr(access_token, name)
-        except Exception:  # RelatedObjectDoesNotExist
+        except Exception:  # Not logged: RelatedObjectDoesNotExist: the token has no refresh token
             refresh = None
         if refresh is not None and refresh.token_family:
             return refresh.token_family

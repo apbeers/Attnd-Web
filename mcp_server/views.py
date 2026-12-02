@@ -113,7 +113,7 @@ def confirm(request, step_id):
         decision = 'confirm' if request.POST.get('decision') == 'confirm' else 'cancel'
         try:  # the same path as an approval in the chat (service.answer_from_chat)
             service.settle(run, step.pk, decision, request.POST.get('hash', ''))
-        except loop.GateError as exc:
+        except loop.GateError as exc:  # Not logged: a stale or repeated answer; shown on the page
             error = str(exc)
         else:
             service.note(step.tool, 'link', 'accept' if decision == 'confirm' else 'decline')

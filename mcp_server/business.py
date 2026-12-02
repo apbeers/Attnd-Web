@@ -158,7 +158,7 @@ def task_status(user, task_id):
         return {'task': run_task(run)}
     try:
         job = IngestJob.objects.select_related('event').get(pk=uuid.UUID(task_id))
-    except (ValueError, IngestJob.DoesNotExist):
+    except (ValueError, IngestJob.DoesNotExist):  # Not logged: a malformed or unknown task id; the tool says so
         return {'error': 'No such task.'}
     if job.created_by_id != user.pk and not (job.event_id and Event.objects.for_user(user, 'events.change_event')
                                              .filter(pk=job.event_id).exists()) \
