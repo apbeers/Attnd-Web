@@ -67,7 +67,7 @@ def _flag_prefixes():
     redaction.flag_prefixes)."""
     try:
         return tuple(catalogue()['redaction'].get('flag_prefixes', ()))
-    except Exception:
+    except Exception:  # Not logged: the catalogue's default if it can't be read
         return ('has_',)
 
 

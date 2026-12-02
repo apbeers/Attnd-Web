@@ -281,9 +281,9 @@ class PushTests(V2Base):
 class RevokedKeyTests(V2Base):
     def test_revoked_static_key_is_rejected(self):
         import hashlib
-        from events import apis
+        from attnd import api_keys
         revoked = {hashlib.sha256(b'test-key').hexdigest()}
-        with patch.object(apis, 'REVOKED_API_KEY_SHA256', revoked):
+        with patch.object(api_keys, 'REVOKED_API_KEY_SHA256', revoked):
             self.assertEqual(self.get('/api/v2/events/lookup/?q=FAIR2026').status_code, 401)
         self.assertEqual(self.get('/api/v2/events/lookup/?q=FAIR2026').status_code, 200)
 

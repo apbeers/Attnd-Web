@@ -101,6 +101,21 @@
       } else el.click();
     });
   }, true);
+  // Action buttons and forms ({% action_button %} / {% action_form %}, data-action-form): while the next page loads the
+  // pressed button shows it is working (aria-busy) and a second press doesn't post twice. Not `disabled`: the
+  // button's own name / value must still be sent. Back / forward from the cache resets them.
+  document.addEventListener('submit', (e) => {
+    const form = e.target.closest && e.target.closest('form[data-action-form]');
+    if (!form || e.defaultPrevented) return;
+    if (form.dataset.busy) { e.preventDefault(); return; }
+    form.dataset.busy = '1';
+    const button = e.submitter || form.querySelector('button:not([type=button])');
+    if (button) button.setAttribute('aria-busy', 'true');
+  });
+  window.addEventListener('pageshow', () => document.querySelectorAll('form[data-action-form][data-busy]').forEach((f) => {
+    delete f.dataset.busy;
+    f.querySelectorAll('[aria-busy]').forEach((b) => b.removeAttribute('aria-busy'));
+  }));
   // <select data-autosubmit>: submits its form when changed.
   document.addEventListener('change', e => {
     const el = e.target.closest('[data-autosubmit]');

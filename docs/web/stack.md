@@ -37,7 +37,7 @@ its own design system (`design/`, docs/web/design-system.md, see Console UX), in
 `scripts/upgrade_deps.py`. Existing server dependencies are kept where the standard
 library has no equivalent (Postgres driver, Pillow, the official Anthropic SDK `anthropic` (every AI call, stage C),
 the OpenAI SDK (Studio's images only), Google auth, HTTP/2 for APNs via
-`httpx[http2]`, CBOR for App Attest and passkeys; `cryptography`, installed with google-auth, verifies App Attest and passkey signatures). The Stripe SDK `stripe` is the one addition (billing, off until its keys exist). The public site (`home/`, `join/`) uses the same design system
+`httpx[http2]`, CBOR for App Attest and passkeys; `cryptography`, installed with google-auth, verifies App Attest and passkey signatures). The Stripe SDK `stripe` is the one addition (billing, off until its keys exist). Also approved: `dj-database-url` (the Heroku `DATABASE_URL`), `django-cloudinary-storage` (media on Cloudinary), `qrcode` (join QR codes), `beautifulsoup4` (reading organizers' web pages in the importer), `pyjwt` (signed attestation tokens, `attestation/tokens.py`) and `tblib` (tracebacks from parallel test workers). The architecture check's `approved-dependencies` rule holds this list. The public site (`home/`, `join/`) uses the same design system
 (its area file `home/static/home/site.css`) — no vendored frameworks, icon fonts or web fonts.
 Upgrade Python packages with `uv run python scripts/upgrade_deps.py` (also runs weekly in CI).
 

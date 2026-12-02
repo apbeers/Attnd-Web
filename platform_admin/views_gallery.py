@@ -32,7 +32,7 @@ def gallery_entries(user, event):
                 found = [(ids, C.load(user, name, ids, {'event': event}))]
             else:
                 found = C.instances(user, name, items, limit=SAMPLES)
-        except (C.IdError, Http404, KeyError, ValueError, TypeError) as error:
+        except (C.IdError, Http404, KeyError, ValueError, TypeError) as error:  # Not logged: listed as skipped
             out.append({'name': name, 'title': comp.title, 'skipped': type(error).__name__})
             continue
         if not found:

@@ -9,7 +9,7 @@ Everything that decides "may this person do this" asks `user.has_perm(...)`:
   `PermissionMixin` (on the site's one auth backend): `user.has_perm('events.change_location', event)` or with the location itself.
 * **Views declare their permission** (`declare`, `requires`, `signed_in`, `console.views_events.event_view(perm)`).
   `DeclaredPermissionMiddleware` refuses every view that doesn't (404 when the URL names an object, 403 otherwise) and
-  `attnd/tests_permissions.py` walks every URL pattern, component and Ask Attnd action so CI fails on a new
+  the architecture check (scripts/arch/check.py, views-declare-permission and friends in docs/arch.toml) reports a new
   undeclared one. Public pages stay `attnd.public.public()`.
 
 See CLAUDE.md → "Declaring permissions for new views" and docs/archive/permissions-review.md.
@@ -21,6 +21,8 @@ from functools import wraps
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.http import Http404, HttpResponseForbidden, HttpResponseNotFound
+
+from attnd.hooks import Provider
 
 logger = logging.getLogger('attnd.permissions')
 
@@ -84,18 +86,9 @@ ROLES = {STAFF_GROUP: STAFF, PLATFORM_ADMIN_GROUP: PLATFORM_ADMIN}
 PLATFORM_PERMS = PLATFORM_ADMIN
 
 
-def event_of(obj):
-    """The event an object belongs to (an Event, or anything with .event / .site.event), else None."""
-    from events.models import Event
-    if isinstance(obj, Event):
-        return obj
-    event = getattr(obj, 'event', None)
-    if isinstance(event, Event):
-        return event
-    site = getattr(obj, 'site', None)
-    if site is not None and isinstance(getattr(site, 'event', None), Event):
-        return site.event
-    return None
+# The event an object belongs to (an Event, or anything with .event / .site.event), else None. Events live above the
+# kit, so the core provides it from its AppConfig.ready (events.models.event_of; attnd/hooks.py).
+event_of = Provider('attnd.permissions.event_of')
 
 
 def role_grants(user_obj, perm, obj=None):

@@ -50,7 +50,7 @@ _lock = threading.Lock()
 # ---------------------------------------------------------------------------
 
 def _tz(event):
-    from scrape.diff import tz_or_utc
+    from attnd.zones import tz_or_utc
     return tz_or_utc(event.timezone)
 
 
@@ -303,7 +303,7 @@ def due(event, now=None):
             from datetime import datetime
             if now - datetime.fromisoformat(at) < MIN_INTERVAL:
                 return False
-        except ValueError:
+        except ValueError:  # Not logged: an unreadable stored time doesn't hold the suggestion back
             pass
     return True
 

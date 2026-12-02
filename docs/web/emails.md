@@ -15,7 +15,7 @@ owns:
   reply_to=, attachments=)` renders `templates/emails/message.html` (branded card, logo, dark mode via
   `prefers-color-scheme`; the only place literal colours are allowed: email clients ignore CSS custom properties) and
   `message.txt` (the plain-text part) from the same parts. No `send_mail` / `EmailMessage` anywhere else
-  (`platform_admin/tests_emails.py` fails on one). Password reset goes through `views_auth.BrandedPasswordResetForm`.
+  (the `email-through-console-mail` architecture rule reports one). Password reset goes through `views_auth.BrandedPasswordResetForm`.
 - **Kinds** (`mail.KINDS`: label + category): **optional** (import done, review waiting, notification sent, AI credit
   warnings, website form entries) = one message per person, only when `ConsolePreference.notify[kind]` isn't off, with
   RFC 8058 one-click unsubscribe (`List-Unsubscribe: <…/email/unsubscribe/<signed token>/>` + `List-Unsubscribe-Post`;

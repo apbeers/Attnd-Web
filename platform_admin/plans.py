@@ -76,13 +76,8 @@ def header_badges(event, user):
     return out
 
 
-def can_go_live(event):
-    """May the event's Studio website be public? The Studio plan, or the owner's override."""
-    if event.plan == event.PLAN_STUDIO:
-        return True
-    from platform_admin.models import EventOverride
-    override = EventOverride.of(event)
-    return bool(override and override.allow_publishing)
+# May the event's Studio website be public? Studio's rule (studio/access.py), named here with the plans.
+from studio.access import can_go_live  # noqa: E402,F401
 
 
 def request_upgrade(event, user, kind, message=''):

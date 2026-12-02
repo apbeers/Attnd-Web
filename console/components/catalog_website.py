@@ -51,7 +51,7 @@ def website_overview(user, event_id=None, event=None):
     from platform_admin import plans
     from studio.access import can_publish
     from studio.models import StudioRun
-    from studio.views import run_task
+    from studio.tasks import run_task
     event = _event(user, event_id, event)
     site = _site(event)
     base = {'event_id': event.pk, 'name': f'Website · {event.name}', 'enabled': site is not None,

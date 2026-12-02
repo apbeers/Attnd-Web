@@ -75,7 +75,7 @@ MAX_HTML = 1024 * 1024
 
 
 def _fetch(url, limit):
-    from studio.importer import fetch  # SSRF-guarded (every redirect too)
+    from attnd.fetch import fetch  # SSRF-guarded (every redirect too)
     return fetch(url, limit)
 
 
@@ -111,7 +111,7 @@ def _images(event):
 
 def sources(event):
     """What the event already has to take colours from: {'pages': [urls], 'site': bool, 'images': bool}."""
-    from studio.publishing import website_url
+    from events.hooks import website_url
     pages = list(dict.fromkeys([u for u in (event.source_urls or []) if isinstance(u, str) and u.startswith('http')]))
     site = bool(website_url(event))
     images = bool((event.flyer and str(event.flyer.name).lower().endswith(('.jpg', '.jpeg', '.png', '.webp', '.gif')))
@@ -133,10 +133,8 @@ def gather_page_colors(event):
     from attnd.colors import count, html_colors, most_used_hex
     counter = Counter()
     try:
-        from studio.models import Site
-        site = Site.objects.filter(event=event).select_related('published').first()
-        version = site.published if site is not None and site.published_id else None
-        for path, text in ((version.files if version else None) or {}).items():
+        from events.hooks import published_site_files
+        for path, text in published_site_files(event).items():
             if isinstance(text, str) and path.endswith(('.css', '.html', '.htm')):
                 (html_colors if path.endswith(('.html', '.htm')) else count)(text, counter)
     except Exception as exc:

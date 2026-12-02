@@ -47,15 +47,15 @@ the map, colours, visibility and sharing; settings and history folded at the end
     {% if changesets %}
     <section>
       <h2 class="eyebrow">Recent AI updates</h2>
-      <ul class="list list--inset">
+      {% item_list class="list list--inset" %}
       {% for cs in changesets %}
-        <li class="cluster">
+        {% item class="cluster" %}
           <a href="{% url 'console:changeset' cs.id %}" class="grow">{{ cs.summary }}</a>
           <span class="badge {% if cs.status == 'pending' %}badge--primary{% else %}badge--neutral{% endif %}">{{ cs.get_status_display }}</span>
           <span class="muted small">{{ cs.created_at|naturaltime }}</span>
-        </li>
+        {% enditem %}
       {% endfor %}
-      </ul>
+      {% enditem_list %}
     </section>
     {% endif %}
     <section class="stack stack--tight">

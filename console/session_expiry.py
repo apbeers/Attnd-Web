@@ -38,7 +38,7 @@ def zone_for(name):
         return ZoneInfo(DEFAULT_ZONE)
     try:
         return ZoneInfo(name)
-    except (ZoneInfoNotFoundError, ValueError, OSError):
+    except (ZoneInfoNotFoundError, ValueError, OSError):  # Not logged: an unknown zone falls back to the default
         return ZoneInfo(DEFAULT_ZONE)
 
 

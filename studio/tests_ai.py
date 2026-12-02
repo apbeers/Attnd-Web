@@ -585,7 +585,7 @@ class ImporterTests(StudioTestCase):
         self.assertTrue(run.context['captured'])
         copied = StudioAsset.objects.filter(event=self.event).count()
         self.assertEqual(copied, 13)
-        from studio.views import run_task
+        from studio.tasks import run_task
         task = run_task(run)
         self.assertEqual(task['retry_url'], reverse('studio:run_retry', args=[self.event.pk, run.pk]))
         self.assertIn('The AI request failed (500)', task['error'])
@@ -632,16 +632,18 @@ class ImporterTests(StudioTestCase):
                 importer.check_url(url)
             with self.assertRaises(importer.SiteImportError, msg=url):
                 importer.fetch(url, 1000)  # refused before any connection
-        with mock.patch('studio.importer.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 0))]):
+        with mock.patch('attnd.fetch.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 0))]):
             self.assertEqual(importer.check_url('https://example.com/'), 'https://example.com/')
         # Every redirect hop is checked: a public page can't send the fetch to an internal address.
         import urllib.request
-        handler = importer._SafeRedirects()
+
+        from attnd import fetch as guard  # the kit's SSRF-guarded fetcher (attnd/fetch.py)
+        handler = guard._SafeRedirects()
         request = urllib.request.Request('https://example.com/')
         for target in ('http://169.254.169.254/latest/meta-data/', 'http://127.0.0.1:80/', 'ftp://example.com/x'):
             with self.assertRaises(importer.SiteImportError, msg=target):
                 handler.redirect_request(request, None, 302, 'Found', {}, target)
-        with mock.patch('studio.importer.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 0))]):
+        with mock.patch('attnd.fetch.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 0))]):
             self.assertIsNotNone(handler.redirect_request(request, None, 302, 'Found', {}, 'https://example.com/b'))
 
     def as_staff(self):
@@ -693,7 +695,7 @@ class ImporterTests(StudioTestCase):
                                            created_by=user, studio_import=True)
             with override_settings(STUDIO_BETA_EMAILS=['b@example.com']), \
                     mock.patch('studio.importer.start_import') as start:
-                jobs._bring_into_studio(job, self.event)
+                importer.bring_in_import(job, self.event)
             start.assert_not_called()
 
     def test_no_automatic_import_for_non_staff(self):
@@ -715,7 +717,7 @@ class ImporterTests(StudioTestCase):
         event.plan = 'standard'
         event.save()
         with mock.patch('studio.importer.start_import') as start:
-            jobs._bring_into_studio(job, event)
+            importer.bring_in_import(job, event)
         event.refresh_from_db()
         self.assertEqual(event.plan, 'standard')
         start.assert_called_once()

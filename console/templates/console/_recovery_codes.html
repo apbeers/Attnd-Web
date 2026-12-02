@@ -1,6 +1,4 @@
-<div class="notice notice--warning">
+{% load console_tags %}<div class="notice notice--warning">
   <strong>Save these recovery codes now.</strong> Each one replaces the second step once if you lose your phone or passkey. They won’t be shown again, and any older codes no longer work.
 </div>
-<ul class="recovery-codes">
-  {% for code in recovery_codes %}<li>{{ code }}</li>{% endfor %}
-</ul>
+{% text_list recovery_codes class="recovery-codes" %}

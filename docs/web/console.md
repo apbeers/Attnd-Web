@@ -35,6 +35,46 @@ shared:
   `X-Attnd-Component: <name>` a page POST whose form has errors answers with just that component's chat rendering
   (`console.middleware.ComponentFragmentMiddleware`). `form_json` output may carry `hidden` (extra hidden inputs) and
   `background` (the form submits as a background task, `data-background`, instead of a chat form).
+- **Action buttons** (`console/action_buttons.py`, tags in `console_tags`): every console button that POSTs is
+  `{% action_button "Label" ["app:route" args…] %}`, a whole one-button form: a plain POST that works without
+  JavaScript (CSRF token; `csrf=False` only where the view is exempt, the email unsubscribe page), posting to the
+  named route, `url=`, or with neither the current page; `next=` (first), `hidden={…}` and `hidden_<name>=value`
+  hidden fields; `variant=` primary / secondary (default) / outline / ghost / danger / success / ai, `small=True`
+  (default; `small=False` for a full-size one), `icon=`, `button_class=` (`tone-danger`, `muted`, `button--block`),
+  `form_class=`, `name=` / `value=` on the button, `aria_label=`, `title=`; `confirm="…"` (+ `confirm_label=`) =
+  the in-page confirm dialog (`data-confirm`), with `agent_action="…"` naming the Ask Attnd action it runs so
+  `data-confirm-declared` checks it asks (`confirm` / `page_confirm`); `disabled=True reason="…"` = greyed, the
+  reason as tooltip and a visually hidden description (`aria-describedby`), never asks. Fields a person fills in (a
+  code, a name, a filter, a bulk selection) go in `{% action_form [route args…] [method="get"] class=… hidden_…=…
+  data_<name>=… %}…{% endaction_form %}`, the same shell (no CSRF on GET), with `{% submit_button "Label" … %}`
+  (same options; `formaction=`, default variant primary, full size). A form built from a Django form whose page
+  wants the console's form look uses the generic form component instead (`form_json` + `_form.html`, e.g.
+  Platform's prices and event overrides: Save asks through `confirm_action`). POST action forms carry
+  `data-action-form`: console.js marks the pressed button `aria-busy` while the next page loads and ignores a second
+  press (no `disabled`, so the button's own name / value still posts; reset on back / forward). Toasts and Undo come
+  from the view's message as before. Components' actions (`_actions.html`) draw the same button
+  (`component_form=True` in the chat, where the panel posts it). Raw `<form>` in console page templates is reported
+  by `console-raw-markup` (allowed only in base.html, the Ask Attnd composer and a hosted Studio site's report
+  page). Tests: `console/tests_action_buttons.py`.
+- **Tables and lists** (`console/data_tables.py`, tags in `console_tags`): a console page never writes `<table>` or
+  loops out its own `<tr>` / `<li>`. Which to use: rows that also show in the Ask Attnd chat → a component with a row
+  template (`location_row`, `prospect_row`, …); a page-only table (diagnostics, Platform, prospects, usage) →
+  `{% data_table "Label" "Count:num" "Actions:hidden" … %}{% for … %}{% row %}<td>…</td>{% endrow %}{% endfor %}{% enddata_table %}`;
+  a list whose items carry markup (links, badges, buttons) → `{% item_list class="list …" %}{% for … %}{% item class=… %}…{% enditem %}{% endfor %}{% enditem_list %}`;
+  plain strings (recovery codes, brand rules, model fields) → `{% text_list items class=… %}` ((term, text) pairs
+  draw `<strong>term</strong>: text`). `data_table` draws the shell once: a `scroll-x` wrapper (a wide table scrolls
+  inside its panel on a phone, `scroll=False` for none), `table.data-table` (`compact=True`, `class=` for `small`,
+  `log-table`, `diag-table`), an optional `caption=` (`caption_hidden=True`), the header row (`<th scope="col">`;
+  column modifiers `num`, `nowrap`, `hidden` = a visually hidden label for an actions column, `select` = the
+  select-all checkbox `data-select-all`; an empty string skips a column, `flag|yesno:"Person,"`; a list from the view
+  adds its columns; no columns = a key / value table without a header) and the empty state, one muted row across
+  every column when no `{% row %}` was drawn (`empty=`, `empty_class=`). `data_<name>=` sets attributes on the table,
+  `body_<name>=` on the tbody (`body_data_diag_rows=True`: rows a script draws). `row` / `item` take `class=`, `id=`,
+  `data_<name>=`, `aria_<name>=`; cells stay plain `<td>` / `<th scope="row">` in the template, with `class="num"`
+  where the header has `num`. `item_list` takes `ordered=True`, `empty=` (`empty_class=` default `muted`, the
+  boxed lists use `list__empty`). Raw `<table>` and row loops in console pages are errors (`console-raw-markup`,
+  `console-lists-without-components`); components' own templates (`console/templates/components/`) may draw their
+  tables directly. Tests: `console/tests_data_tables.py`.
 - **History of everything, the Django way** (`console/history.py`): every create / update /
   delete the Undo capture sees (console POSTs, Ask Attnd's internal requests, the chat's cards, undos; Event,
   Location, ScheduledItem, Notification, EventMember, EventInvite; also whole-event deletions, which Undo can't
@@ -64,7 +104,7 @@ shared:
   changed again since (names who, from the newer entry), something deleted since or a row already back; then restores
   in one transaction with `save()` / `delete()` (signals: `content_version` bumps, pushes) and records the redo.
   Saves of the same rows within 2 minutes merge into one step (autosave), except a request marked `undo.own_step()`
-  (`events.content.restore`: restoring a version, discarding unpublished changes), so Undo after a quick edit and a
+  (`events.content.restore` sends `events.hooks.wholesale_change`: restoring a version, discarding unpublished changes), so Undo after a quick edit and a
   discard brings the draft back instead of cancelling out.
   `POST /console/undo/last/` undoes the person's latest. Both are agent writes (`undo_change`, `undo_last_change`: "undo
   that"). Ask Attnd steps store `AgentStep.undo_id` (from the header) and the chat shows **Undo** next to every changing
@@ -123,11 +163,11 @@ shared:
   (`--live` + `live-dot`), `chip`, `field`, `tabs`, `data-table`, `meter` (`style="--value: 40%"`), `segmented`
   (`segmented__option`, `aria-pressed`), `swatch` / `swatch-dot` (`--swatch`), `spinner`, `brand`. Text: `muted`,
   `eyebrow`, `small`, `strong`, `mono`, `title-2…4`, `tone-*`, `visually-hidden`. Form controls are styled by element.
-  JS hooks are `data-*` attributes. **Rules** (`design/tests.py`): colours only as tokens (no `#hex` / `rgb()` outside
+  JS hooks are `data-*` attributes. **Rules** (architecture check, `css-*` and `style-attributes` rules in `docs/arch.toml`): colours only as tokens (no `#hex` / `rgb()` outside
   tokens.css; app mock-ups use `--mock-*`), every `var()` defined, `style=""` only sets custom properties (emails
   exempt), shared components defined once (an area adjusts them only inside its own scope, e.g. `.site .button`), no
   fixed page widths (`.wrap`, `.column`), dark mode follows the system everywhere.
-- **Background tasks:** forms with `data-background` (AI import, Check for updates) submit with fetch; `/console/tasks/` is the feed; `console/static/console/sw.js` (served at `/console/sw.js`, scope `/console/`) watches running tasks and notifies; a corner tray and button spinners show progress. The tray is a button (`aria-expanded`) that opens a panel of running and recent tasks; each task expands to its **friendly steps** (`IngestJob.steps`, written by `scrape.jobs.Steps`: "Read 3 web pages", "Understood the event", "Found 12 locations and 34 schedule items", "Checked addresses on the map", "Found 4 changes: waiting for your review"; states running / done / failed / waiting, with status marks and a spinner), updated live from the same feed (`task_json.steps`, `result_label`); a finished task links to its result ("Open the event" / "Review the changes"). On the full-screen chat the tray sits at the canvas's top-right (away from the composer) and opens downward, and result links open on the canvas (`window.attndCanvasOpen`); Esc closes it. Web app manifest at `/console/manifest.webmanifest`.
+- **Background tasks:** forms with `data-background` (AI import, Check for updates) submit with fetch; `/console/tasks/` is the feed (each task drawn by `scrape.tasks.task_json` / `studio.tasks.run_task`, which the MCP `task_status` tool shares); `console/static/console/sw.js` (served at `/console/sw.js`, scope `/console/`) watches running tasks and notifies; a corner tray and button spinners show progress. The tray is a button (`aria-expanded`) that opens a panel of running and recent tasks; each task expands to its **friendly steps** (`IngestJob.steps`, written by `scrape.jobs.Steps`: "Read 3 web pages", "Understood the event", "Found 12 locations and 34 schedule items", "Checked addresses on the map", "Found 4 changes: waiting for your review"; states running / done / failed / waiting, with status marks and a spinner), updated live from the same feed (`task_json.steps`, `result_label`); a finished task links to its result ("Open the event" / "Review the changes"). On the full-screen chat the tray sits at the canvas's top-right (away from the composer) and opens downward, and result links open on the canvas (`window.attndCanvasOpen`); Esc closes it. Web app manifest at `/console/manifest.webmanifest`.
 - **Colour theme** (API-023; component `event_theme` in `catalog_more.py`, on the Overview page
   after the map, inside the `event_overview` composite (so the canvas Overview tab), and its own page
   `console:event_theme`): the six colours as exact hex fields (`EventThemeForm`; console.js puts a colour picker next
@@ -135,7 +175,7 @@ shared:
   mode (`--pv-*` properties on the preview), **Save colours** (`update_event_theme`, prefill; locks the theme, Undo),
   **Generate with AI** (`generate_event_theme`: an `IngestJob` of kind `theme`, a background task with its step in the
   tray, "See the colours"; it uses what the event already has without asking: the import's website colours, else its
-  `source_urls` and published Studio site read now through Studio's SSRF-guarded fetcher, plus up to three images: flyer,
+  `source_urls` and published Studio site read now through the SSRF-guarded fetcher (`attnd/fetch.py`), plus up to three images: flyer,
   logo, location photos; only an event with none of these gets a note inviting a link or image; Add with AI on the
   card and the agent call it instead of asking), **Reset to Attnd's colours** (`reset_event_theme`) and two autosaving switches "Use custom
   theme on the website" / "Use custom theme in the apps" (`set_event_theme_switches`). Applying it:
@@ -157,7 +197,7 @@ shared:
   JSON), `reset_screen_layout`, `add_screen_override`, `remove_screen_override`. A screen saved once stores its whole
   spec (with the automatic per-category orders of that moment) in `Event.layout_config`; untouched screens follow the
  automatic layout. The Home tab is first and the default tab automatically for apps that send `X-Attnd-Sections`, and automatic tabs leave out tabs with nothing to show (`events.display.empty_tabs`: Schedule without visible items (ended ones count), Places without visible locations, Map without pins, Flyer without a flyer, Updates without a sent notification); an organizer's own tab list wins and App layout notes tabs that would be empty. **At most 5 tabs, Home included** (iOS shows five): the tabs editor counts "5 of 5 tabs" and disables the rest ("The apps show at most 5 tabs. Turn one off first.", also `DisplayForm.clean`, so Ask Attnd gets it); an older saved list over five is cut by `events.display.fit_tabs` (Flyer first, then Places when the Map is there, never Home or Updates) and App layout says "Not shown in the apps: Flyer (5-tab limit)" (`events/tests_display_tabs.py`). Tests: `console/tests_screens.py`. **Catalogue 2** (API-027, Nov 21, 2026): new screens `schedule_tab`, `places_tab`, `updates_tab`, `onboarding`, banner sections (`status`, `update_banner`) on Home, the map and the tabs, `my_schedule` (v1 apps get `plan_today` + `liked` instead, `layout.for_version`), the tabs' defaults from `schedule_style` / `locations_style`, `featured` / `pinned` picks (`ids`) and the welcome card's `text` / `image` in the editor; `ask_about` is valid but in no default. **Live Activity** card under Screens (`live_activity_settings`, `console:event_live_activity`, Ask Attnd `update_live_activity`): `Event.live_activity` → bundle `live_activity` (`events/live_activity.py`; urgent always on).
-- **Likes** (API-009 hearts; the apps say "like", the heart icon stays): net likes (hearts − unhearts, ≥ 0) from the anonymous usage counts, `console.usage.net_hearts` / `most_hearted` (code and metric names keep "heart"; labels say "likes" / "liked"): Usage page, counts on the Locations and Schedule lists, "Most liked" on the overview. **Urgent** notifications: a checkbox with a warning on the Notifications form, red rows in the list.
+- **Likes** (API-009 hearts; the apps say "like", the heart icon stays): net likes (hearts − unhearts, ≥ 0) from the anonymous usage counts, `events.usage_summary.net_hearts` / `most_hearted` (code and metric names keep "heart"; labels say "likes" / "liked"): Usage page, counts on the Locations and Schedule lists, "Most liked" on the overview. **Urgent** notifications: a checkbox with a warning on the Notifications form, red rows in the list.
 - **Status badges** (`_status_badges.html`): draft/live/archived, **Paid** on paid events (no "Demo" badge anywhere in
   the console since Nov 21, 2026: unpaid events keep their "14 of 20 free spots" line), happening now
   (`Event.timing`), ended, watching, unassigned.
@@ -177,7 +217,7 @@ shared:
   event's other locations as small muted pins (names on hover / focus), framed to fit, rounded and themed (map tokens
   `--map-*`, dark tiles dimmed, Google `colorScheme`). The **event map** (`event_map` component, on the Overview page
   and in `event_overview`) shows every pinned location; a tap opens a small themed popup with View location.
-  **Fill from this website?** (`console:location_fill`, new or empty locations): Studio's SSRF-guarded fetcher + Claude
+  **Fill from this website?** (`console:location_fill`, new or empty locations): the SSRF-guarded fetcher (`attnd/fetch.py`) + Claude
   Haiku structured output (`attnd/claude.py`) → suggestions for the empty fields only, including the Details for the
   assistant (API-018, through `events/context.normalize`); nothing saves, the fill has its own Undo.
 - **Add with AI** (every form component): `console.components.finish()` stamps every form JSON
@@ -190,7 +230,7 @@ shared:
   notification, team invites) are never submitted by the agent: the person presses Send and gets the confirm card. New form components get it
   for free (`agent/tests_round3.py` checks every one).
 - **One confirm, floating toasts**: no `window.confirm` / `alert` / `prompt` anywhere
-  (`console/tests_confirm_toasts.py`); `window.attndConfirm(message, {confirm, danger})` → Promise<boolean> is a native
+  (the `no-system-dialogs` architecture rule); `window.attndConfirm(message, {confirm, danger})` → Promise<boolean> is a native
   `<dialog>` (focus on the primary button, Esc = Cancel, focus back, a pulse on open; delete / remove / unpublish /
   leave / transfer wording makes it a danger button) and every `data-confirm` button goes through it
   (`data-confirm-label` names the primary). The chat's always-ask card has the same look (summary in bold, "Nothing
@@ -204,14 +244,15 @@ shared:
   the map, colours, Visibility (lifecycle) beside Share it; website watching, most liked, recent AI updates and App
   layout fold into "Settings and recent activity". The canvas Overview composite (`event_overview`) has the same
   order. `free_limit.status` is kept on the event object for the request.
-- **Page ↔ chat parity** (`console/parity.py`, `docs/web/parity.md`, `console/tests_parity.py`): the table is
+- **Page ↔ chat parity** (`console/parity.py`, `docs/web/parity.md`, the `console-parity` architecture rule): the table is
   generated from the code: every console URL with its read action, the components its page really draws (their
   `component--<name>` classes in the page's HTML, fetched as a superuser on the DEMO event) and, per write tool, how the
-  chat reaches it (a component's declared action, or a button / form URL in a component's JSON). The test fails when a
+  chat reaches it (a component's declared action, or a button / form URL in a component's JSON). The rule reports a
   write has no way in from a component and isn't in `TOOL_ONLY` (Ask Attnd calls it; e.g. the top bar's chat switch,
   Undo in toasts) or `SHOWN_WHEN` (a button a component draws only in some states), when a page is drawn by no
   component and isn't `BESPOKE` / in `BESPOKE_AREAS` (diagnostics, Platform, Prospects, Studio's code editor), or when
-  `docs/web/parity.md` is stale (`UPDATE_PARITY=1 uv run python manage.py test console.tests_parity`). A new feature =
+  `docs/web/parity.md` is stale (`UPDATE_PARITY=1 uv run python scripts/arch/check.py --rule console-parity`; it runs
+  on a throwaway test database). A new feature =
   a registered action + a component that offers it, or an entry there with its reason.
 - **Width and phones**: every component's root is `component component--<name>` (a container; container
   queries decide its layout, so the 26rem chat, a phone and a wide canvas use one template; `console/tests_phone.py`
@@ -232,8 +273,8 @@ shared:
   floating launcher's clearance is one set of tokens in console.css (`--fab-x` for wide sticky bars, `--fab-bar-y` for
   phone sticky bars and toasts, `--fab-y` for the task tray), set only on pages with the launcher. Ask Attnd decides
   where a card, detail or form goes in one function (`placement()` in agent.js: the canvas on the wide full-screen
-  page, inline everywhere else; cards render the same either way). **Guard** `console/tests_breakpoints.py`: fails on
-  any other breakpoint, a `matchMedia` width check outside screen.js, or a user-agent check outside the OS-capability
+  page, inline everywhere else; cards render the same either way). **Guard**: the architecture rules `css-breakpoints`,
+  `js-width-checks` and `user-agent-checks` report any other breakpoint, a `matchMedia` width check outside screen.js, or a user-agent check outside the OS-capability
   allowlist (Open in Attnd, the home page's app buttons, passkey names, sign-in session labels, join redirects, the
   retired API's update link).
 - **Draw the eye** (`window.attndReveal(el, kind)` in console.js: `slide`, `in`, `pulse`, `glow`, `collapse`, `scroll`,

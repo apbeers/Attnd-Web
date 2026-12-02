@@ -240,7 +240,7 @@ class AssistantContextMixin:
                     raw[key] = parse_links(text)
                 else:
                     raw[key] = text
-            except forms.ValidationError as exc:
+            except forms.ValidationError as exc:  # Not logged: the organizer's input error is shown on the field
                 self.add_error(f'ctx_{key}', exc)
                 errors = True
         return None if errors else ctx.normalize(self.context_kind, raw)

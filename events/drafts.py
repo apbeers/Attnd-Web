@@ -86,8 +86,7 @@ def publish(event, user=None, push=True):
     if push:
         from events import push as push_module
         push_module.content_changed(event.pk)  # version == published: the attendees' push
-    from attnd import indexnow
-    indexnow.event_changed(event)  # its join page shows the published copy
+    event.index_changed()  # IndexNow: its join page shows the published copy
     return pb
 
 
@@ -150,7 +149,7 @@ def _short(value):
     if len(text) >= 19 and text[4] == '-' and 'T' in text:
         try:
             return timezone.localtime(datetime.fromisoformat(text)).strftime('%a %b %-d, %-I:%M %p')
-        except ValueError:
+        except ValueError:  # Not logged: not a datetime: shown as written
             pass
     return text if len(text) <= 80 else text[:79] + '…'
 

@@ -59,7 +59,8 @@ def _closing(fn):
 
 
 def _bearer_ok(bearer, event_id):
-    from events.apis import ci_key_ok, demo_event, static_key_ok
+    from attnd.api_keys import ci_key_ok, static_key_ok
+    from events.apis import demo_event
     from attestation import tokens
     if not bearer:
         return False
@@ -101,7 +102,7 @@ def check_agent_run(run_id, after, session_key):
     try:
         user_id = session.get(SESSION_KEY)
         backend_path = session.get(BACKEND_SESSION_KEY)
-    except Exception:  # a broken or expired session: Django will answer it
+    except Exception:  # Not logged: a broken or expired session; Django will answer it
         return None
     if not user_id or backend_path not in settings.AUTHENTICATION_BACKENDS:
         return None
@@ -153,7 +154,7 @@ class Waiters:
             self.task = asyncio.ensure_future(self._poll())
         try:
             return await asyncio.wait_for(future, seconds)
-        except TimeoutError:
+        except TimeoutError:  # Not logged: nothing happened in time; the poll answers unchanged
             return False
         finally:
             self.items.pop(future, None)
@@ -272,7 +273,7 @@ class LongPollMiddleware:
             cookie = SimpleCookie()
             try:
                 cookie.load(_header(scope, b'cookie'))
-            except Exception:
+            except Exception:  # Not logged: a malformed Cookie header; Django will answer it
                 return None
             morsel = cookie.get(settings.SESSION_COOKIE_NAME)
             run_id = int(match.group(1))

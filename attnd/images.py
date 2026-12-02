@@ -145,74 +145,74 @@ def is_ours(url):
         cloud = ''
         try:
             cloud = (settings.CLOUDINARY_STORAGE or {}).get('CLOUD_NAME', '')
-        except Exception:
+        except Exception:  # Not logged: no Cloudinary configured (local, tests)
             pass
         return not cloud or f'/{cloud}/' in url
     return host in _own_hosts()
 
 
+_GOOGLE_PLACES_PHOTO = re.compile(
+    r'googleusercontent\.com|places\.googleapis\.com|maps\.googleapis\.com/maps/api/place/photo')
+
+
 def is_google_places_photo(url):
-    from events.place_images import _expiring
-    return _expiring(url)
+    """Google Places photo links (from older imports): they expire and may not be stored."""
+    return bool(_GOOGLE_PLACES_PHOTO.search(url or ''))
+
+
+def load_image(data):
+    """A Pillow image from bytes, or None when Pillow can't read them."""
+    from PIL import Image
+    try:
+        image = Image.open(io.BytesIO(data))
+        image.load()
+    except Exception:  # Not logged: an image Pillow can't read is not a candidate
+        return None
+    return image
+
+
+def reencode(image):
+    """JPEG, at most 2000 px, no EXIF / GPS (a fresh image from the pixels only)."""
+    from PIL import Image, ImageOps
+    image = ImageOps.exif_transpose(image)
+    if image.mode not in ('RGB', 'L'):
+        background = Image.new('RGB', image.size, (255, 255, 255))
+        rgba = image.convert('RGBA')
+        background.paste(rgba, mask=rgba.split()[-1])
+        image = background
+    image = image.convert('RGB')
+    image.thumbnail((MAX_SIDE, MAX_SIDE))
+    clean = Image.new('RGB', image.size)
+    clean.paste(image)
+    out = io.BytesIO()
+    clean.save(out, 'JPEG', quality=85, optimize=True)
+    return out.getvalue()
+
+
+def fetch_image(url, limit=3 * 1024 * 1024):
+    """(bytes, content_type, final_url) through the SSRF-guarded fetcher (attnd/fetch.py), or None when refused or
+    failed."""
+    from attnd.fetch import FetchError, fetch
+    try:
+        return fetch(url, limit)
+    except FetchError as exc:
+        logger.info('Place image fetch refused/failed: %s', str(exc)[:120])
+        return None
 
 
 def self_host(url, max_side=MAX_SIDE):
-    """JPEG bytes of an outside image (fetched through Studio's SSRF guard, re-encoded without metadata), or None."""
-    from events.place_images import _fetch, _load_image, reencode
+    """JPEG bytes of an outside image (fetched through the SSRF guard, re-encoded without metadata), or None."""
     if not url or is_ours(url) or is_google_places_photo(url):
         return None
-    got = _fetch(url, MAX_BYTES)
+    got = fetch_image(url, MAX_BYTES)
     if not got:
         return None
-    image = _load_image(got[0])
+    image = load_image(got[0])
     if image is None:
         return None
     if max(image.size) > max_side:
         image.thumbnail((max_side, max_side))
     return reencode(image)
-
-
-def host_location(location):
-    """Copy a location's outside ``image_url`` into ``Location.image``; drop Google Places photo links. Returns
-    'hosted', 'dropped', 'failed' or 'skipped'."""
-    from django.core.files.base import ContentFile
-    url = location.image_url or ''
-    if not url or location.image or is_ours(url):
-        return 'skipped'
-    if is_google_places_photo(url):
-        location.image_url = None
-        location.save(update_fields=['image_url'])
-        from events import place_images
-        if place_images.enabled():
-            place_images.schedule(location.pk)
-        return 'dropped'
-    jpeg = self_host(url)
-    if jpeg is None:
-        return 'failed'
-    digest = hashlib.sha256(jpeg).hexdigest()[:12]
-    location.image.save(f'place-{location.pk}-{digest}.jpg', ContentFile(jpeg), save=False)
-    location.image_source_url = location.image_source_url or url[:1024]
-    location.image_url = None
-    location.save(update_fields=['image', 'image_source_url', 'image_url'])
-    return 'hosted'
-
-
-def host_event_logo(event):
-    """Copy an outside ``Event.logo_url`` into ``Event.logo_image`` (``logo_url`` keeps the source)."""
-    from django.core.files.base import ContentFile
-    url = event.logo_url or ''
-    if not url or is_ours(url) or is_google_places_photo(url):
-        return 'skipped'
-    if event.logo_image and event.logo_source_url == url:
-        return 'skipped'
-    jpeg = self_host(url, max_side=1024)
-    if jpeg is None:
-        return 'failed'
-    digest = hashlib.sha256(jpeg).hexdigest()[:12]
-    event.logo_image.save(f'logo-{event.pk}-{digest}.jpg', ContentFile(jpeg), save=False)
-    event.logo_source_url = url[:1024]
-    event.save(update_fields=['logo_image', 'logo_source_url'])
-    return 'hosted'
 
 
 def event_logo_url(event):
@@ -221,44 +221,5 @@ def event_logo_url(event):
         try:
             return event.logo_image.url
         except Exception:
-            pass
+            logger.warning('No storage URL for the logo of event %s', event.pk, exc_info=True)
     return event.logo_url or ''
-
-
-def schedule_location(location_id):
-    _later(lambda: _run_location(location_id))
-
-
-def schedule_event_logo(event_id):
-    _later(lambda: _run_logo(event_id))
-
-
-def _run_location(location_id):
-    from events.models import Location
-    loc = Location.objects.filter(pk=location_id).first()
-    if loc is not None:
-        host_location(loc)
-
-
-def _run_logo(event_id):
-    from events.models import Event
-    event = Event.objects.filter(pk=event_id).first()
-    if event is not None:
-        host_event_logo(event)
-
-
-def _later(fn):
-    if not getattr(settings, 'IMAGE_SELF_HOST_ON_SAVE', False):
-        return
-    import threading
-
-    from django.db import close_old_connections, transaction
-
-    def run():
-        try:
-            fn()
-        except Exception:
-            logger.exception('Self-hosting an image failed')
-        finally:
-            close_old_connections()
-    transaction.on_commit(lambda: threading.Thread(target=run, daemon=True, name='self-host-image').start())

@@ -171,7 +171,7 @@ def _hourly(event):
     """(day label, [{hour, label, count, pct}], busiest) for the latest event day with app activity, in its zone."""
     from django.db.models import Sum
 
-    from console.usage import INTERACTIONS
+    from events.usage_summary import INTERACTIONS
     from events.models import UsageCount
     tz = _tz(event)
     rows = (UsageCount.objects.filter(event=event, metric__in=INTERACTIONS).values_list('bucket')
@@ -204,7 +204,7 @@ def _hourly(event):
            page=lambda ids: reverse('console:usage', args=[ids['event_id']]),
            chat_only='The chat\'s and canvas Metrics tab\'s answer card (the Usage page has the full charts).')
 def usage_answer(user, event_id=None, event=None):
-    from console.usage import net_hearts
+    from events.usage_summary import net_hearts
     from events.models import Location, ScheduledItem, UsageCount
     event = editable_event(user, event_id, event)
     day, bars, best = _hourly(event)

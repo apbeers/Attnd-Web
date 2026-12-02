@@ -33,7 +33,7 @@ def resource_domains():
 
 def _event_tz(event_id):
     from events.models import Event
-    from scrape.diff import tz_or_utc
+    from attnd.zones import tz_or_utc
     tz = Event.objects.filter(pk=event_id).values_list('timezone', flat=True).first() if event_id else None
     return timezone.override(tz_or_utc(tz)) if tz else nullcontext()
 
@@ -115,7 +115,7 @@ def static_map(pins_json, center_json, zoom_text):
     try:
         pins = json.loads(html_lib.unescape(pins_json))
         center = json.loads(html_lib.unescape(center_json))
-    except ValueError:
+    except ValueError:  # Not logged: malformed card data draws no map
         return ''
     pins = [p for p in pins if isinstance(p, dict) and isinstance(p.get('lat'), (int, float))
             and isinstance(p.get('lng'), (int, float))]

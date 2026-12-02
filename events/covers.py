@@ -150,7 +150,7 @@ def from_ai(event):
     price = Decimal(str(settings.STUDIO_PRICES.get('image', 0.25)))
     if budget_left() < price:
         return None, Decimal(0)
-    from studio.ai import generate_image
+    from attnd.ai import generate_image
     venue, city = _venue(event)
     prompt = (f'A bright, inviting photo-style illustration for the event "{event.name}"'
               f'{" in " + city if city else ""}{" at " + venue if venue else ""}. {(event.description or "")[:400]} '

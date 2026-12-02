@@ -114,7 +114,7 @@ def publish(site, version, user):
         apply_look(site, version)
     _attendees_now(event)
     from attnd import indexnow
-    indexnow.site_changed(site)
+    indexnow.queue(hosting.site_url(site))
     return site
 
 
@@ -124,7 +124,7 @@ def unpublish(site):
         site.save(update_fields=['published'])
     _attendees_now(site.event)
     from attnd import indexnow
-    indexnow.site_changed(site)  # gone: engines drop it sooner
+    indexnow.queue(hosting.site_url(site))  # gone: engines drop it sooner
     return site
 
 
@@ -141,7 +141,7 @@ def suspend(site, reason):
         site.save(update_fields=['suspended', 'suspended_reason'])
     _attendees_now(site.event)
     from attnd import indexnow
-    indexnow.site_changed(site)
+    indexnow.queue(hosting.site_url(site))
 
 
 def reinstate(site):
@@ -161,11 +161,18 @@ def switch_plan(event, plan):
 
 def website_url(event):
     """For the bundle (API-016): the live site's URL or None (a site goes live only on the Studio plan or with the
-    owner's override, platform_admin.plans.can_go_live)."""
-    from platform_admin.plans import can_go_live
+    owner's override, studio.access.can_go_live)."""
+    from studio.access import can_go_live
     if not can_go_live(event):
         return None
     site = Site.objects.filter(event=event).first()
     if site is None or not site.is_live:  # published, not taken down, the event itself published (batch 7 §6)
         return None
     return hosting.site_url(site) or None
+
+
+def published_files(event):
+    """{path: text} of the event's published site, {} without one (the theme's colours, events/theme_ai.py)."""
+    site = Site.objects.filter(event=event).select_related('published').first()
+    version = site.published if site is not None and site.published_id else None
+    return (version.files if version else None) or {}

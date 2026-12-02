@@ -51,7 +51,7 @@ class MinifyingStaticFilesStorage(CompressedManifestStaticFilesStorage):
                 if hasattr(content, 'seek'):
                     content.seek(0)  # post_process hands over files it has already read (to hash them)
                 text = content.read().decode('utf-8')
-            except UnicodeDecodeError:
+            except UnicodeDecodeError:  # Not logged: CSS that isn't UTF-8 is stored as it is
                 content.seek(0)
                 return super()._save(name, content)
             content = ContentFile(minify_css(text).encode('utf-8'))

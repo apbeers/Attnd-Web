@@ -475,7 +475,7 @@ class ImportDatesTests(TestCase):
         self.assertEqual(job.event.start_time.astimezone(CHICAGO).year, 2023)  # kept as the source says
         self.assertIn('source dates are from 2023', job.result['dates_note'])
         self.assertIn('align_test_event_dates', job.result['notes'])
-        from console.views_events import task_json
+        from scrape.tasks import task_json
         self.assertIn('from 2023', task_json(job)['summary'])
         self.assertTrue(self.prospect.activity.filter(text__contains='from 2023').exists())
 

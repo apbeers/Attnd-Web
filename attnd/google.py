@@ -55,7 +55,7 @@ def _count(api, what, n=1):
     key = f'google:n:{_today()}:{api}:{what}'
     try:
         cache.incr(key, n)
-    except ValueError:
+    except ValueError:  # Not logged: the counter expired; started again
         cache.set(key, n, 3 * 24 * 3600)
 
 
@@ -124,7 +124,7 @@ def _request(api, method, url, **kwargs):
     body = {}
     try:
         body = resp.json()
-    except ValueError:
+    except ValueError:  # Not logged: a non-JSON body; the status is handled below
         pass
     status = (body.get('error') or {}).get('status', '') if isinstance(body.get('error'), dict) else ''
     if resp.status_code == 429 or status == 'RESOURCE_EXHAUSTED' or body.get('status') == 'OVER_QUERY_LIMIT':

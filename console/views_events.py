@@ -27,6 +27,7 @@ from django.views.decorators.http import require_POST
 from attnd.public import public
 from attnd.links import join_url, qr_png
 from attnd.permissions import SIGNED_IN, declare, requires, signed_in
+from attnd.zones import tz_or_utc
 from console.recent_auth import recent_auth_required, require as require_recent_auth
 from agent import summaries as S
 from agent.registry import agent_action, param as P
@@ -43,8 +44,8 @@ from events.layout import CATALOGUE_VERSION as LAYOUT_CATALOGUE
 from events.models import (Device, Event, EventInvite, EventMember, EventRevision, Location, Notification,
                            ScheduledItem, events_for_user, generate_event_code, next_send_slot)
 from scrape import diff, jobs
-from scrape.diff import tz_or_utc
 from scrape.models import Change, ChangeSet, IngestJob
+from scrape.tasks import retryable as _retryable, task_json
 
 logger = logging.getLogger(__name__)
 
@@ -76,7 +77,8 @@ def event_view(view=None, perm='events.change_event'):
 
 
 def _ctx(event, section, **extra):
-    pending = event.changesets.filter(status=ChangeSet.PENDING).count()
+    from scrape.diff import pending_reviews
+    pending = pending_reviews(event)
     return {'event': event, 'section': section, 'pending_changes': pending, **extra}
 
 
@@ -274,64 +276,6 @@ def _wants_json(request):
     return 'application/json' in request.headers.get('Accept', '')
 
 
-def task_json(job):
-    """One background task as the console's task tray shows it."""
-    event_name = job.event.name if job.event_id else (job.result or {}).get('event_name') or 'your event'
-    if job.kind == IngestJob.KIND_CREATE:
-        title = f'Importing {event_name}' if job.status != IngestJob.DONE else f'Imported {event_name}'
-    elif job.trigger == IngestJob.TRIGGER_WATCH:
-        title = f'Website changed: updating {event_name}'
-    elif job.kind == IngestJob.KIND_THEME:
-        title = f'Picking colours for {event_name}' if job.status != IngestJob.DONE else f'Picked colours for {event_name}'
-    elif job.kind == IngestJob.KIND_DETAILS:
-        title = (f'Filling in details for {event_name}' if job.status != IngestJob.DONE
-                 else f'Filled in details for {event_name}')
-    elif job.trigger == IngestJob.TRIGGER_PASTE:
-        title = f'Reading {job.upload_name or "what you pasted"} into {event_name}'
-    else:
-        title = f'Checking {event_name} for updates'
-    result, url = (job.result or {}), None
-    summary = ''
-    if job.status == IngestJob.DONE:
-        if job.kind == IngestJob.KIND_THEME:
-            summary = {'site': 'From your website’s colours', 'default': 'Kept Attnd’s colours'}.get(
-                result.get('theme_source'), 'New colours are on')
-            url = reverse('console:event', args=[job.event_id]) + '#theme'
-        elif job.kind == IngestJob.KIND_DETAILS:
-            from scrape.detail_fill import done_text
-            summary = done_text({'items': result.get('details_items', 0), 'places': result.get('details_places', 0)})
-            url = reverse('console:schedule', args=[job.event_id])
-        elif job.kind == IngestJob.KIND_REFRESH:
-            pending, applied = result.get('pending', 0), result.get('auto_applied', 0)
-            summary = ', '.join(filter(None, [
-                f'{applied} change{"s" if applied != 1 else ""} applied' if applied else '',
-                f'{pending} to review' if pending else ''])) or 'Everything is up to date'
-            url = (reverse('console:changeset', args=[result['changeset_id']]) if pending and result.get('changeset_id')
-                   else reverse('console:event', args=[job.event_id]))
-        else:
-            summary = f"{result.get('location_count', 0)} locations, {result.get('item_count', 0)} schedule items"
-            if result.get('dates_note'):  # a prospect's import: dates moved, past or unknown (prospects.testing)
-                summary += f". {result['dates_note']}"
-            url = reverse('console:event', args=[job.event_id]) if job.event_id else None
-    return {
-        'id': str(job.pk), 'kind': job.kind, 'title': title, 'status': job.status,
-        'progress': job.progress or ('Waiting to start…' if job.status == IngestJob.QUEUED else ''),
-        'summary': summary, 'error': job.error if job.status == IngestJob.FAILED else '',
-        'url': url, 'event_id': job.event_id,
-        'finished_at': job.finished_at.isoformat() if job.finished_at else None,
-        # Friendly steps (scrape.jobs.Steps) the tray shows when a task is opened; a queued job has one.
-        'steps': [{'text': st.get('text', ''), 'state': st.get('state', 'done')} for st in (job.steps or [])]
-                 or ([{'text': 'Waiting to start…', 'state': 'running'}] if job.status == IngestJob.QUEUED else []),
-        'result_label': ('See the colours' if job.kind == IngestJob.KIND_THEME
-                         else 'See the schedule' if job.kind == IngestJob.KIND_DETAILS
-                         else f"Review {_plural_changes(result.get('pending', 0))}" if url and '/changes/' in url
-                         else 'Open the event') if url else '',
-        # A failed task can run again (its sources are kept; a file that was attached has to be attached again).
-        'retry_url': (reverse('console:task_retry', args=[job.pk])
-                      if job.status == IngestJob.FAILED and _retryable(job) else ''),
-    }
-
-
 def _studio_tasks(user, recent, asked):
     """Studio website runs (design_website, bring_into_studio) as tasks: the person's running and recent ones and
     the ones asked for (only with Studio access, only on events they can edit)."""
@@ -339,23 +283,13 @@ def _studio_tasks(user, recent, asked):
     if not has_studio_access(user):
         return []
     from studio.models import StudioRun
-    from studio.views import run_task
+    from studio.tasks import run_task
     wanted = Q(status__in=[StudioRun.QUEUED, StudioRun.RUNNING]) | Q(finished_at__gte=recent)
     if asked:
         wanted |= Q(pk__in=asked)
     runs = (StudioRun.objects.filter(created_by=user, site__event__in=events_for_user(user)).filter(wanted)
             .select_related('site', 'result_version').order_by('-created_at')[:10])
     return [run_task(r) for r in runs]
-
-
-def _plural_changes(n):
-    return f'{n} change' + ('' if n == 1 else 's')
-
-
-def _retryable(job):
-    return job.kind in (IngestJob.KIND_CREATE, IngestJob.KIND_REFRESH, IngestJob.KIND_THEME,
-                        IngestJob.KIND_DETAILS) and (
-        job.urls or job.text or job.kind == IngestJob.KIND_THEME or (job.event_id and job.event.source_urls))
 
 
 @agent_action('retry_background_task', 'Run a failed background task (an AI import, a check for updates, picking '
@@ -423,7 +357,7 @@ def task_restart(request, job_id):
             again = testing.restart(job, request.user, source_url=request.POST.get('source_url', ''),
                                     source_text=request.POST.get('source_text', ''),
                                     from_prospect_fields=bool(request.POST.get('from_prospect_fields')))
-        except testing.CannotCreate as exc:
+        except testing.CannotCreate as exc:  # Not logged: the reason is returned to the page, answered 400
             return JsonResponse({'error': str(exc)}, status=400)
     else:
         again = jobs.restart(job, request.user)
@@ -449,7 +383,7 @@ def tasks_feed(request):
             continue
         try:
             asked.append(uuid.UUID(raw))
-        except ValueError:
+        except ValueError:  # Not logged: a malformed task id from the page is skipped
             continue
     if asked:
         wanted |= Q(pk__in=asked)
@@ -922,7 +856,7 @@ EXPORT_KINDS = ('schedule', 'locations', 'notifications', 'metrics')
 def export_csv(request, event, kind):
     """An event's schedule, locations, notifications or metrics as CSV (formula-safe, like Prospects' export)."""
     import csv
-    from prospects.views import csv_safe
+    from attnd.csv_export import csv_safe
     if kind not in EXPORT_KINDS:
         raise Http404
     response = HttpResponse(content_type='text/csv; charset=utf-8')
@@ -950,7 +884,7 @@ def export_csv(request, event, kind):
             row([n.title, n.body, 'yes' if n.is_urgent else '', 'sent' if n.sent else 'scheduled', local(n.send_time),
                  local(n.sent_at), n.delivered_count, n.failed_count])
     else:
-        from console.usage import event_usage
+        from events.usage_summary import event_usage
         u = event_usage(event, tz)
         row(['Metric', 'Value'])
         for label, value in (('Joined', u['joins']), ('Left', u['leaves']), ('App opens', u['opens']),
@@ -973,7 +907,7 @@ def export_csv(request, event, kind):
 @agent_action('locations_page', "An event's locations with their ids.", kind='read')
 @event_view
 def locations(request, event):
-    from console.usage import net_hearts
+    from events.usage_summary import net_hearts
     hearts = net_hearts(event)['location']
     locs = list(event.location_set.annotate(n_items=Count('scheduleditem')).order_by('sort_order', 'name'))
     for loc in locs:
@@ -1090,7 +1024,7 @@ def schedule(request, event):
     location_filter = request.GET.get('location')
     if location_filter:
         items = items.filter(location_id=location_filter)
-    from console.usage import net_hearts
+    from events.usage_summary import net_hearts
     hearts = net_hearts(event)['item']
     days = []
     for item in items:
@@ -1475,7 +1409,7 @@ def event_screens(request, event):
         if request.POST.get('mode') == 'json' or 'sections' in request.POST:
             try:
                 raw = json.loads(request.POST.get('sections') or '[]')
-            except (TypeError, ValueError):
+            except (TypeError, ValueError):  # Not logged: malformed JSON from the page, answered with an error
                 return fail('sections must be a JSON list.')
             sections = L.clean_sections(raw, screen)
         else:
@@ -1649,7 +1583,8 @@ def event_fill_details(request, event):
     if source_url and not source_url.startswith(('http://', 'https://')):
         msg = 'source_url must start with http:// or https://.'
     urls = [source_url] if source_url else list(event.source_urls or [])
-    fallback = detail_fill.prospect_facts(event)
+    from prospects.testing import event_facts
+    fallback = event_facts(event)
     if not msg and not (urls or text or fallback):
         msg = 'This event has no website to read details from. Add its website first, or pass source_url / source_text.'
     if msg:
@@ -1996,7 +1931,7 @@ def _email_invite(event, email, inviter):
 @agent_action('usage_page', "An event's anonymous usage counts (opens, views, likes).", kind='read')
 @event_view
 def usage(request, event):
-    from console.usage import event_usage
+    from events.usage_summary import event_usage
     data = event_usage(event, _tz(event))
     audience = Device.objects.attendees().filter(event=event)
     return render(request, 'console/usage.html', _ctx(event, 'usage', usage=data, in_event_now=audience.count()))
@@ -2006,7 +1941,7 @@ def usage(request, event):
 @requires('events.view_all_usage')
 def admin_usage(request):
     """App-wide usage and support lookup, for site admins only."""
-    from console.usage import app_usage, find_devices
+    from events.usage_summary import app_usage, find_devices
     tz = timezone.get_current_timezone()
     code = request.GET.get('code', '').strip()
     return render(request, 'console/admin_usage.html', {
@@ -2044,7 +1979,7 @@ def location_fill(request, event):
         return JsonResponse({'error': 'You’ve filled many forms from websites. Try again in an hour.'}, status=429)
     try:
         found = places.fill_from_website(event, request.POST.get('url', ''))
-    except ValueError as exc:
+    except ValueError as exc:  # Not logged: the reason (bad or unreachable URL) is returned to the page, answered 400
         return JsonResponse({'error': str(exc)}, status=400)
     logger.info('Location fill for event %s from %s: %d fields, $%s', event.pk, found['host'], len(found['fields']),
                 found['cost'])

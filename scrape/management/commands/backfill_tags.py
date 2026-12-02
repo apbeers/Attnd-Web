@@ -14,6 +14,7 @@ from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.db.models import Q
 
+from diagnostics import log
 from events.content import batch_changes, save_revision
 from events.models import Event, Location, ScheduledItem, normalize_tags
 from scrape.tags import AI_MAX_TAGS, AI_MIN_TAGS, VOCABULARY_HINT, Vocabulary, event_vocabulary
@@ -50,6 +51,7 @@ class Command(BaseCommand):
             try:
                 total += self.backfill(event, dry_run)
             except Exception as exc:  # one event failing must not stop the rest
+                log.caught(exc, 'task', where='backfill_tags')
                 failed += 1
                 self.stderr.write(f'{event.event_code}: failed: {exc}')
         self.stdout.write(self.style.SUCCESS(f'{"Would change" if dry_run else "Changed"} {total} tag lists.'))

@@ -148,7 +148,7 @@ def ingest(event, platform, entries, now=None, save=True):
                     detail = ''
         try:
             count = int(entry.get('count', 1))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError):  # Not logged: a malformed count from an app is skipped
             continue
         if count < 1:
             continue
@@ -162,3 +162,28 @@ def ingest(event, platform, entries, now=None, save=True):
         return accepted
     _add([(event.pk, bucket, metric, detail, platform, count) for (metric, detail, bucket), count in totals.items()])
     return accepted
+
+
+def perf_table(days=7):
+    """The apps' API-014 performance counts of the last `days` days per metric and bucket (iOS, Android, all): the
+    staff diagnostics overview (diagnostics.hooks.perf_table)."""
+    from django.db.models import Sum
+    since = timezone.now() - timedelta(days=days)
+    rows = (UsageCount.objects.filter(metric__in=list(PERF_METRICS), bucket__gte=since)
+            .values('metric', 'detail', 'platform').annotate(n=Sum('count')))
+    table = {}
+    for row in rows:
+        metric = table.setdefault(row['metric'], {'metric': row['metric'], 'buckets': {}, 'total': 0})
+        bucket = metric['buckets'].setdefault(row['detail'], {'ios': 0, 'android': 0, 'all': 0})
+        bucket[row['platform'] or 'all'] = bucket.get(row['platform'] or 'all', 0) + row['n']
+        if row['platform']:
+            bucket['all'] += row['n']
+        metric['total'] += row['n']
+    out = []
+    for name, buckets in PERF_METRICS.items():
+        if name not in table:
+            continue
+        metric = table[name]
+        metric['rows'] = [{'bucket': b or '(none)', **metric['buckets'][b]} for b in buckets if b in metric['buckets']]
+        out.append(metric)
+    return out

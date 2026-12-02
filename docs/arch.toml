@@ -1,0 +1,684 @@
+# attnd-web's architecture rules for scripts/arch/check.py (docs/system/architecture-checks.md).
+# Every rule starts at severity "warn" (reported, never fails CI); flip one to "error" once it is clean.
+# Allow-lists say why next to each entry: an entry without a reason is a finding waiting to happen.
+
+[repo]
+name = "attnd-web"
+
+[report]
+annotations_per_rule = 10   # GitHub annotations per rule; the full list is in arch-report.json
+
+[plugins.django]
+settings = "attnd.settings"
+module = "attnd.arch_rules"
+
+# --- layering -------------------------------------------------------------------------------------------------------
+
+[[rule]]
+id = "layering"
+area = "layering"
+severity = "error"
+matcher = "layering"
+description = "Django apps import only the apps below them: kit → events (core) → scrape → features → console / agent / platform admin → MCP."
+doc = "docs/system/architecture-checks.md#the-layering-graph"
+hint = "Move the shared piece down (into events, attnd or a service module), let the lower app declare a hook the higher one registers in AppConfig.ready (attnd/hooks.py, events/hooks.py, scrape/hooks.py), or call it through Ask Attnd's dispatch; if the edge is intended, add it to `allow` in docs/arch.toml with the reason."
+packages = ["attnd", "attestation", "background", "credit", "design", "diagnostics", "events", "scrape", "studio",
+            "prospects", "home", "join", "console", "agent", "platform_admin", "mcp_server"]
+# Any app may import these: the project kit, logging, background tasks, the AI ledger, the one mail sender, Ask
+# Attnd's @agent_action decorator and confirm summaries, and the shared paging helper.
+shared = ["attnd", "diagnostics.log", "background", "credit.ledger", "credit.decorators", "console.mail",
+          "console.organizer_mail", "console.paging", "agent.registry", "agent.summaries"]
+deny = { mcp_server = ["console.views*", "studio.views*", "*.views", "*.views_*"] }  # MCP writes go through agent dispatch
+[rule.exempt]   # composition roots: they wire everything together on purpose
+"attnd/urls.py" = "the root URLconf includes every app"
+"attnd/asgi.py" = "the server entry point mounts the MCP app"
+"attnd/longpoll_asgi.py" = "the ASGI front: waits on events, agent runs and attestation before Django"
+"attnd/settings.py" = "settings"
+"attnd/arch_rules.py" = "the architecture check's own rules read every app on purpose"
+"**/management/commands/**" = "commands are entry points (the scheduler runs every app's jobs)"
+"**/tests*.py" = "tests"
+"**/tests/**" = "test packages"
+"**/migrations/**" = "migrations"
+[rule.allow]   # every edge points down the layer order (or sideways within a layer); none points up
+attnd = ["credit"]
+attestation = []
+background = ["diagnostics"]
+credit = ["diagnostics"]
+design = []
+diagnostics = ["credit"]
+events = ["attestation", "credit", "diagnostics"]
+scrape = ["events", "diagnostics", "credit"]
+studio = ["events", "scrape", "credit", "diagnostics"]
+prospects = ["events", "scrape", "credit", "diagnostics"]
+home = ["events", "scrape", "prospects", "credit", "design"]
+join = ["events"]
+console = ["events", "scrape", "studio", "prospects", "home", "agent", "platform_admin", "credit", "diagnostics", "design"]
+agent = ["events", "scrape", "studio", "prospects", "console", "credit", "diagnostics", "design"]
+platform_admin = ["events", "scrape", "studio", "prospects", "console", "agent", "credit", "diagnostics", "design"]
+mcp_server = ["agent", "events", "console.components", "console.recent_auth", "console.twofactor", "design", "diagnostics",
+              "prospects", "scrape", "studio.models", "studio.access", "studio.tasks", "platform_admin.models",
+              "platform_admin.hooks", "home.onboarding"]  # reads only: writes go through Ask Attnd's dispatch (deny)
+
+# --- permissions ----------------------------------------------------------------------------------------------------
+
+[[rule]]
+id = "views-declare-permission"
+area = "permissions"
+severity = "error"
+matcher = "django:views_declare_permission"
+description = "Every URL pattern's view declares its permission (@event_view, @requires, @signed_in, public, @declare)."
+doc = "docs/web/security.md#declaring-permissions-for-new-views"
+hint = "Add the decorator (DeclaredPermissionMiddleware refuses undeclared views at runtime: 404 / 403)."
+trigger = ["**/views*.py", "**/urls*.py", "attnd/permissions.py", "**/components/**"]
+
+[[rule]]
+id = "event-routes-per-event-permission"
+area = "permissions"
+severity = "error"
+matcher = "django:event_routes_per_event_permission"
+description = "A view whose URL names an event declares a per-event permission."
+doc = "docs/web/security.md#declaring-permissions-for-new-views"
+hint = "Use @event_view (or @event_view(perm='events.manage_event')); a platform-wide view that checks itself goes in own_check."
+trigger = ["**/views*.py", "**/urls*.py", "attnd/permissions.py"]
+[rule.own_check]
+"platform:event" = "Platform admin: every event"
+"platform:event_save" = "Platform admin: every event"
+"platform:record_payment" = "Platform admin: every event"
+"platform:send_invoice" = "Platform admin: every event"
+
+[[rule]]
+id = "components-declare-permission"
+area = "permissions"
+severity = "error"
+matcher = "django:components_declare_permission"
+description = "Every console component declares permission= (event ones default to events.view_event)."
+doc = "docs/web/security.md#declaring-permissions-for-new-views"
+hint = "Pass permission= to @component (the area's permission, or 'signed_in' for the person's own cards)."
+trigger = ["console/components/**", "platform_admin/components.py", "agent/proposals.py"]
+
+[[rule]]
+id = "agent-actions-declare-permission"
+area = "permissions"
+severity = "error"
+matcher = "django:agent_actions_declare_permission"
+description = "Every Ask Attnd action has a (non-public) permission, taken from its view or given with permission=."
+doc = "docs/web/ask-attnd.md"
+hint = "Declare the view's permission, or pass permission= to @agent_action."
+trigger = ["**/views*.py", "agent/registry.py"]
+
+# --- data -----------------------------------------------------------------------------------------------------------
+
+[[rule]]
+id = "scoped-lookups"
+area = "data"
+severity = "error"
+matcher = "queries"
+description = "Views and components look up events and their rows through for_user(...) or the event they already checked."
+doc = "docs/web/security.md#declaring-permissions-for-new-views"
+hint = "Use Model.objects.for_user(user, perm) or filter by the checked event; if it's safe, add \"file::function\" to `allow` with the reason."
+paths = ["*/views*.py", "console/components/catalog*.py", "agent/components.py", "agent/proposals.py"]
+models = ["Event", "Location", "ScheduledItem", "Notification", "ChangeSet", "EventRevision", "StudioAsset",
+          "SiteVersion", "EventMember", "EventInvite", "Site", "StudioRun", "Change", "IngestJob", "ChangeProposal",
+          "UndoEntry", "AgentRun", "Prospect", "ProspectContact"]
+methods = ["get", "filter", "exclude", "get_or_create", "update_or_create"]
+scoped_by = ["event", "event_id", "site", "site__event", "event__in", "event_id__in", "user", "created_by", "run",
+             "run__user", "changeset", "prospect"]
+scoping_decorators = ["requires", "staff_required"]   # a platform permission (staff_required = requires(...)): that area sees every row
+[rule.allow]
+"events/views_photos.py::place_photo" = "public photo of a published event, team only for drafts, checked right after"
+"console/views.py::account" = "names of the events in the person's own remembered notes"
+"console/views_events.py::wrapper" = "event_view: has_perm on the event right after"
+"console/views_events.py::event_view" = "event_view: has_perm on the event right after"
+"console/views_events.py::job_detail" = "created_by or can_edit on the job's event right after"
+"console/views_events.py::_job_for" = "created_by, can_edit on the job's event, or prospects.view_prospect for a prospect import, right after"
+"console/views_events.py::tasks_feed" = "Q(created_by=user) | Q(event__in=for_user) as a positional Q"
+"console/views_events.py::changeset_detail" = "can_edit on the review's event right after"
+"console/views_events.py::_set_owner" = "the event the team view already checked"
+"console/views_events.py::admin_usage" = "events.view_all_usage (platform admins)"
+"console/views_undo.py::undo_change" = "_answer checks entry.user and undo() the event role"
+"studio/views.py::site_settings" = "address uniqueness check, nothing is read back"
+"studio/views.py::reports" = "studio.view_sitereport (staff)"
+"platform_admin/views.py::record_payment" = "platform admins: any event (change_platformsettings)"
+"platform_admin/views.py::send_invoice" = "platform admins: any event (change_platformsettings)"
+"platform_admin/views.py::event_detail" = "the Platform admin (every event)"
+"platform_admin/views.py::save_event" = "the Platform admin (every event)"
+"agent/views.py::start" = "can_edit on the event right after (else no event)"
+"agent/views.py::assistant_page" = "can_edit on the event right after (else no event)"
+"agent/views.py::_wait_for_news" = "the run was loaded for request.user"
+"agent/components.py::act" = "the run was loaded for request.user"
+"agent/components.py::matching_events" = "ids from the person's own event list"
+"agent/proposals.py::propose_tool" = "can_edit on the event right after"
+"diagnostics/views.py::_event_names" = "staff diagnostics: names only"
+"diagnostics/views.py::overview" = "staff diagnostics"
+"diagnostics/views.py::session_detail" = "staff diagnostics"
+"console/components/catalog.py::editable_event" = "has_perm on the event right after"
+"console/components/catalog.py::annotated_events" = "a count subquery of the events already listed"
+"console/components/catalog_prospects.py::_expand_prospects" = "staff components: permission prospects.view_prospect"
+"console/components/catalog_prospects.py::prospect_row" = "staff components: permission prospects.view_prospect"
+"console/components/catalog_prospects.py::prospect_detail" = "staff components: permission prospects.view_prospect"
+"prospects/views.py::_filtered" = "called only from @staff_required views"
+"prospects/views.py::_selected" = "called only from @staff_required views"
+"diagnostics/views_logs.py::_events" = "staff diagnostics: names only"
+"join/views.py::_visible_event" = "public: a published event by its join code"
+"join/views.py::join_qr" = "public: a published event by its join code"
+"mcp_server/views.py::confirm" = "the step was loaded with run__user=request.user"
+"studio/views_sites.py::sitemap" = "public: published, live sites only"
+
+# --- calls to outside services --------------------------------------------------------------------------------------
+
+[[rule]]
+id = "google-calls-in-helper"
+area = "calls"
+severity = "error"
+matcher = "pattern"
+description = "Server-side Google Maps Platform calls (Places, Geocoding, Routes) go only through attnd/google.py."
+doc = "docs/web/google-and-images.md"
+hint = "Call google.text_search / place_website / geocode (caching, quotas and counters live there)."
+paths = ["**/*.py"]
+exclude = ["**/tests*.py", "live_tests/**", "scripts/**", "**/migrations/**"]
+pattern = '(?:places|maps|geocoding|routes|roads|addressvalidation)\.googleapis\.com'
+message = "a Google Maps Platform host outside attnd/google.py: {match}"
+[rule.allow]
+"attnd/google.py" = "the one helper"
+"platform_admin/architecture.py" = "names the hosts for the Architecture page"
+
+[[rule]]
+id = "ai-clients-in-helpers"
+area = "calls"
+severity = "error"
+matcher = "python"
+description = "The Anthropic and OpenAI SDKs are imported only by the shared AI helpers (which charge the spend ledger inside spend_context)."
+doc = "docs/web/ai-credit.md"
+hint = "Call attnd.claude (or attnd.ai / Studio's studio.ai) inside a spend_context instead of the SDK."
+paths = ["**/*.py"]
+exclude = ["**/tests*.py", "live_tests/**", "scripts/**"]
+imports = ["anthropic", "openai"]
+message = "{name} outside the shared AI helpers"
+[rule.allow]
+"attnd/claude.py" = "the shared Claude helper (_ledger)"
+"agent/providers.py" = "Ask Attnd's model provider (charged per step)"
+"studio/ai.py" = "Studio's text calls (charged)"
+"attnd/ai.py" = "the image model (charged per image)"
+
+[[rule]]
+id = "email-through-console-mail"
+area = "calls"
+severity = "error"
+matcher = "python"
+description = "Email goes only through console.mail.send (kinds, unsubscribe, the allow-list, the Emails log)."
+doc = "docs/web/emails.md"
+hint = "Call console.mail.send(kind, to, subject, …)."
+paths = ["**/*.py"]
+exclude = ["**/tests*.py", "live_tests/**", "scripts/**", "**/migrations/**"]
+imports = ["django.core.mail.send_mail", "django.core.mail.send_mass_mail", "django.core.mail.EmailMessage",
+           "django.core.mail.EmailMultiAlternatives", "django.core.mail.mail_admins", "django.core.mail.mail_managers",
+           "smtplib"]
+calls = ["send_mail", "send_mass_mail", "mail_admins", "mail_managers"]
+message = "{name}: send email through console.mail.send"
+[rule.allow]
+"console/mail.py" = "the one sender"
+
+[[rule]]
+id = "raw-http-in-fetchers"
+area = "calls"
+severity = "error"
+matcher = "python"
+description = "Raw HTTP clients (httpx, urllib.request, http.client, requests) only in the modules that own an outside service."
+doc = "docs/system/architecture-checks.md#web-rules"
+hint = "Call the module that owns the service (attnd.google, the crawler, attnd.fetch's SSRF-guarded fetcher), or add a new client module to `allow` with the service it talks to (and docs/system/architecture.toml)."
+paths = ["**/*.py"]
+exclude = ["**/tests*.py", "live_tests/**", "scripts/**"]
+imports = ["httpx", "requests", "urllib.request", "urllib3", "http.client", "aiohttp"]
+message = "{name} outside the allowed client modules"
+[rule.allow]
+"attnd/google.py" = "Google Maps Platform"
+"attnd/indexnow.py" = "IndexNow pings"
+"events/push.py" = "APNs (HTTP/2) and FCM"
+"events/music.py" = "Apple Music catalogue search"
+"events/place_images.py" = "Wikimedia Commons lookups for place photos"
+"console/places.py" = "Nominatim (OpenStreetMap) search without a Google key"
+"attestation/android_attest.py" = "Play Integrity"
+"diagnostics/symbolicate.py" = "symbol downloads"
+"scrape/service.py" = "the AI import crawler"
+"scrape/watch.py" = "website watching"
+"attnd/fetch.py" = "the SSRF-guarded fetcher"
+
+[[rule]]
+id = "architecture-toml-drift"
+area = "calls"
+severity = "error"
+matcher = "django:architecture_drift"
+description = "docs/system/architecture.toml names every Django app, outside host the code calls, settings env var and push type."
+doc = "docs/web/platform-and-billing.md"
+hint = "Add the node / host / env var / push type to docs/system/architecture.toml."
+
+# --- packages -------------------------------------------------------------------------------------------------------
+
+[[rule]]
+id = "approved-dependencies"
+area = "packages"
+severity = "error"
+matcher = "dependencies"
+description = "Every Python dependency is on the approved list of docs/web/stack.md (Django and the standard library first)."
+doc = "docs/web/stack.md#dependency-policy"
+hint = "Use Django or the standard library; an agreed exception goes into docs/web/stack.md and this list."
+manifest = "pyproject.toml"
+format = "pyproject"
+paths = ["pyproject.toml"]
+# As docs/web/stack.md names them (Dependency policy, Tech Stack).
+approved = ["django", "psycopg", "pillow", "anthropic", "openai", "google-auth", "httpx", "cbor2", "cryptography",
+            "stripe", "mcp", "django-oauth-toolkit", "cloudinary", "whitenoise", "gunicorn",
+            "dj-database-url", "django-cloudinary-storage", "qrcode", "beautifulsoup4", "pyjwt", "tblib"]
+
+# --- components and the console --------------------------------------------------------------------------------------
+
+[[rule]]
+id = "console-urls-ask-attnd"
+area = "components"
+severity = "error"
+matcher = "django:console_urls_registered"
+description = "Every console URL is an Ask Attnd read and/or write action, or in agent/registry.py EXCLUDED with a reason."
+doc = "docs/web/ask-attnd.md"
+hint = "Stack @agent_action on the view (a read for pages, a write for POST), or add it to EXCLUDED / POST_EXCLUDED with the reason."
+trigger = ["console/**", "agent/**", "studio/**", "prospects/**", "platform_admin/**", "diagnostics/**", "credit/**"]
+must_read = ["console:event", "console:event_edit", "console:locations", "console:location_edit", "console:schedule",
+             "console:item_edit", "console:notifications", "console:display", "console:team", "console:history",
+             "console:usage", "console:changesets"]
+
+[[rule]]
+id = "always-ask-pin"
+area = "components"
+severity = "error"
+matcher = "django:always_ask_pin"
+description = "The always-ask set (confirm=True) is exactly the pinned list: public, outside people or money, access or security, permanent."
+doc = "docs/web/ask-attnd.md"
+hint = "Moving an action in or out of always-ask is deliberate: change its decorator, this list and docs/web/ask-attnd.md together."
+trigger = ["**/views*.py", "agent/**", "docs/arch.toml"]
+# Undoable and inside Attnd: Ask Attnd and MCP run these directly (their page buttons may still ask).
+run_directly = ["create_test_event", "create_test_events", "delete_location", "delete_schedule_item",
+                "delete_scheduled_notification", "apply_ai_changes", "discard_changes", "restore_version",
+                "restore_website_version", "fill_in_details", "design_website", "create_prospect", "dismiss_prospect",
+                "add_prospect_contact", "set_prospect_follow_up"]
+[rule.actions]
+# Public or customer-facing: attendees, the public site, nearby listings.
+publish_event = "public"
+unpublish_event = "attendees lose the event"
+archive_event = "attendees see it ended"
+list_event_nearby = "public listing"
+publish_changes = "goes to attendees' phones"
+send_notification = "reaches attendees"
+send_scheduled_notification = "reaches attendees"
+edit_scheduled_notification = "what attendees will get"
+publish_website = "public site"
+publish_website_version = "public site"
+unpublish_website = "public site"
+studio_site_settings = "the public address"
+approve_held_site = "public site"
+feature_on_home = "the public attnd.app home page"
+set_home_card_cities = "public text on the attnd.app home page"
+reject_held_site = "a customer's site stays offline"
+take_down_studio_site = "takes a customer's site down"
+# Reaches someone outside Attnd, or moves money.
+hand_over_test_event = "an outside organizer gets the event"
+approve_event_claim = "an outside person"
+approve_upgrade_request = "money"
+decline_upgrade_request = "a customer"
+send_invoice = "money, email"
+send_receipt = "email"
+mark_event_paid = "money"
+record_payment = "money"
+save_event_overrides = "plan / limits"
+save_platform_pricing = "prices"
+save_ai_limits = "AI limits"
+set_ai_limit_override = "AI limits"
+remove_ai_limit_override = "AI limits"
+invite_team_member = "emails a person"
+cancel_team_invite = "a person's invitation"
+remove_team_member = "access"
+change_team_role = "access"
+transfer_event_ownership = "ownership"
+assign_event_owner = "ownership"
+leave_event = "your own access"
+# Security-sensitive.
+revoke_connected_app = "OAuth grants"
+reset_studio_preview_links = "links people hold stop working"
+# Permanent: Undo can't bring it back.
+delete_event = "permanent"
+delete_prospect = "permanent"
+remove_prospect_contact = "permanent"
+discard_ai_changes = "the suggestions are gone (no Undo)"
+delete_studio_asset = "permanent"
+delete_studio_form_entry = "permanent"
+delete_diagnostics_session = "permanent"
+delete_diagnostics_report = "permanent"
+delete_symbol_mapping = "permanent"
+
+[[rule]]
+id = "data-confirm-declared"
+area = "components"
+severity = "error"
+matcher = "django:data_confirm_declared"
+description = "Every data-confirm button belongs to an action that always asks (confirm) or whose page asks (page_confirm)."
+doc = "docs/web/ask-attnd.md"
+hint = "Declare the action confirm=True (always ask) or page_confirm=True (undoable: only the page asks) and list the button in `buttons`."
+paths = ["**/templates/**/*.html"]
+trigger = ["**/templates/**/*.html", "**/views*.py", "agent/registry.py"]
+buttons = [
+  { template = "components/prospect_detail.html", near = 'name="city"', action = "set_home_card_cities" },
+  { template = "prospects/detail.html", near = "delete_contact", action = "remove_prospect_contact" },
+  { template = "console/team.html", near = "transfer", action = "transfer_event_ownership" },
+  { template = "console/team.html", near = "leave", action = "leave_event" },
+  { template = "console/history.html", near = "revision", action = "restore_version" },
+  { template = "console/changeset.html", near = "discard", action = "discard_ai_changes" },
+  { template = "components/changeset_review.html", near = "", action = "apply_ai_changes" },
+]
+[rule.skip_templates]
+"console/account.html" = "off-limits (account security)"
+"components/_form.html" = "a submit's data-confirm only on forms with confirm_action (an always-ask action, checked in credit.tests)"
+"components/_actions.html" = "components' data-confirm buttons: console.tests_components checks each is declared"
+
+[[rule]]
+id = "components-drawn-by-page"
+area = "components"
+severity = "error"
+matcher = "django:components_drawn_by_page"
+description = "Every component is drawn by some page template, or says why not (chat_only=<why>)."
+doc = "docs/web/console.md"
+hint = "Use the component on its page ({% component \"name\" … %}), or set chat_only= with the reason."
+trigger = ["console/components/**", "**/templates/**/*.html", "platform_admin/components.py", "agent/proposals.py"]
+
+[[rule]]
+id = "console-parity"
+area = "components"
+severity = "error"
+matcher = "django:console_parity"
+needs_db = true
+description = "Page ↔ chat parity: every console write has a button or form in some component (or TOOL_ONLY / SHOWN_WHEN), every page is drawn by components (or BESPOKE), docs/web/parity.md is current."
+doc = "docs/web/console.md"
+hint = "Offer the write from a component, or add it to console/parity.py TOOL_ONLY / SHOWN_WHEN / BESPOKE with the reason; refresh the doc with UPDATE_PARITY=1."
+trigger = ["console/**", "agent/**", "studio/**", "prospects/**", "platform_admin/**", "diagnostics/**", "credit/**", "**/templates/**"]
+
+[[rule]]
+id = "console-raw-markup"
+area = "components"
+severity = "error"
+matcher = "pattern"
+description = "Console pages draw tables, forms and styling through components, not raw <table>, <form> or inline style=: a table is {% data_table %}, a button that POSTs is an {% action_button %}, a form with fields an {% action_form %} or the form component."
+doc = "docs/web/console.md"
+hint = "A one-button POST: {% action_button %}; fields a person fills in: {% action_form %} + {% submit_button %}, or the form component (form_json + _form.html) for a Django form; a table: {% data_table \"Label\" \"Count:num\" … %} with {% row %}s; style with classes and tokens."
+paths = ["console/templates/console/**/*.html", "agent/templates/**/*.html", "platform_admin/templates/**/*.html",
+         "prospects/templates/**/*.html", "studio/templates/studio/**/*.html", "credit/templates/**/*.html",
+         "diagnostics/templates/**/*.html"]
+pattern = '<(?:table|form)\b|\sstyle="(?!\s*--|\{\{)'
+message = "raw markup: {match}"
+[rule.allow]
+"console/templates/console/base.html" = "the page shell (the chat switch, sign-out)"
+"agent/templates/agent/_panel.html" = "the Ask Attnd composer: agent.js sends it with fetch (attachments, voice, Stop), never a page POST"
+"studio/templates/studio/site_report.html" = "a page of an organizer's hosted Studio site (its own site styles, served on the site's host, not the console)"
+
+[[rule]]
+id = "console-lists-without-components"
+area = "components"
+severity = "error"
+matcher = "pattern"
+description = "Console templates that loop out list or table rows themselves, with no component on the page: rows are {% row %} in a {% data_table %}, {% item %} in an {% item_list %}, a {% text_list %}, or a component's row template."
+doc = "docs/web/console.md"
+hint = "Rows the chat shows too: the component's row template (location_row, …); page-only rows: {% data_table %} + {% row %}, {% item_list %} + {% item %}, or {% text_list %} for plain strings."
+paths = ["console/templates/console/**/*.html", "agent/templates/**/*.html", "platform_admin/templates/**/*.html",
+         "prospects/templates/**/*.html", "studio/templates/studio/**/*.html", "credit/templates/**/*.html",
+         "diagnostics/templates/**/*.html"]
+pattern = '\{%\s*for\b[^%]*%\}\s*<(?:tr|li)\b'
+file_unless = '\{%\s*component\b'
+once_per_file = true
+message = "renders its own rows ({match}) and uses no component"
+
+# --- conventions: design system, templates, JavaScript ---------------------------------------------------------------
+
+[[rule]]
+id = "css-breakpoints"
+area = "conventions"
+severity = "error"
+matcher = "pattern"
+description = "The only @media widths are the named breakpoints: phone ≤ 600px, medium, wide ≥ 1024px, ultra ≥ 1920px / 2560px."
+doc = "docs/web/console.md"
+hint = "Use the named breakpoints, or container queries inside a component."
+paths = ["{design,console,agent,platform_admin,studio,diagnostics,credit,prospects,home}/**/*.css"]
+exclude = ["**/site_static/**"]
+pattern = '@media[^{]*?(\((?:min|max)-width:[^)]*\))'
+allow_values = ["(max-width: 600px)", "(min-width: 601px)", "(max-width: 1023px)", "(min-width: 1024px)",
+                "(min-width: 1920px)", "(min-width: 2560px)"]
+message = "breakpoint {value}"
+
+[[rule]]
+id = "breakpoints-documented"
+area = "conventions"
+severity = "error"
+matcher = "required"
+description = "The breakpoints are written once: named at the top of layout.css and in screen.js."
+doc = "docs/web/console.md"
+hint = "Keep the names in design/static/design/layout.css and the queries in console/static/console/screen.js."
+paths = ["design/static/design/layout.css", "console/static/console/screen.js"]
+patterns = ['phone|\(max-width: 600px\)', 'wide|\(min-width: 1024px\)']
+
+[[rule]]
+id = "js-width-checks"
+area = "conventions"
+severity = "error"
+matcher = "pattern"
+description = "JavaScript asks window.attndScreen for the width; no matchMedia width checks, innerWidth or screen.width elsewhere."
+doc = "docs/web/console.md"
+hint = "Use window.attndScreen.is('phone' | 'medium' | 'wide' | 'ultra')."
+paths = ["**/*.js"]
+exclude = ["**/site_static/**", "scripts/**", "live_tests/**", "node_modules/**"]
+pattern = 'matchMedia\([^)]*width|\binnerWidth\b|screen\.width'
+[rule.allow]
+"console/static/console/screen.js" = "the one shared helper"
+
+[[rule]]
+id = "user-agent-checks"
+area = "conventions"
+severity = "error"
+matcher = "pattern"
+description = "No user-agent checks for layout; only where the OS decides a capability (store buttons, passkey names, join redirects…)."
+doc = "docs/web/console.md"
+hint = "Follow the width (CSS / attndScreen); a real OS capability check goes on the allow-list with its reason."
+paths = ["**/*.py", "**/*.js", "**/*.html"]
+exclude = ["**/site_static/**", "scripts/**", "live_tests/**", "**/tests*.py", "**/migrations/**"]
+pattern = 'navigator\.userAgent|navigator\.platform|HTTP_USER_AGENT|headers\.get\([\x27"]User-Agent'
+once_per_file = true
+[rule.allow]
+"console/static/console/console.js" = "Open in Attnd: a www Universal Link on iPhone, intent:// on Android"
+"home/static/home/home.js" = "the home page's App Store / Google Play buttons"
+"console/static/console/passkeys.js" = "which passkey manager to name on Apple devices"
+"console/passkeys.py" = "passkey names"
+"console/webauthn.py" = "passkey names"
+"console/views_auth.py" = "passkey names"
+"console/views.py" = "passkey names"
+"console/user_sessions.py" = "'Safari on iPhone' in Account, new-device emails"
+"diagnostics/views_logs.py" = "a browser log record's os: 'Chrome on Mac'"
+"join/views.py" = "/join/ and /p/: App Store, Google Play or the landing page"
+"events/app_status.py" = "a retired API version: the App Store or Google Play update link"
+
+[[rule]]
+id = "css-root-tokens-only"
+area = "conventions"
+severity = "error"
+matcher = "django:css_root_tokens_only"
+description = "Only design/tokens.css sets tokens on :root."
+doc = "docs/web/design-system.md"
+hint = "Add the token to design/static/design/tokens.css."
+trigger = ["**/*.css", "design/bundles.py"]
+
+[[rule]]
+id = "css-literal-colours"
+area = "conventions"
+severity = "error"
+matcher = "django:css_literal_colours"
+description = "No literal colours (#hex, rgb(), hsl()) in stylesheets outside tokens.css (masks excepted)."
+doc = "docs/web/design-system.md"
+hint = "Add a token to design/tokens.css and use var(--…)."
+trigger = ["**/*.css", "design/bundles.py"]
+
+[[rule]]
+id = "css-vars-defined"
+area = "conventions"
+severity = "error"
+matcher = "django:css_vars_defined"
+description = "Every var(--name) in a stylesheet is defined somewhere (a stylesheet, template, Python or JavaScript)."
+doc = "docs/web/design-system.md"
+hint = "Fix the typo, or define the token."
+trigger = ["**/*.css", "**/*.html", "**/*.js", "design/bundles.py", "events/theme.py"]
+
+[[rule]]
+id = "css-shared-components-once"
+area = "conventions"
+severity = "error"
+matcher = "django:css_shared_components_once"
+description = "Shared components are defined once, in the design layers; areas only adjust them inside their scope."
+doc = "docs/web/design-system.md"
+hint = "Move the rule into design/components.css, or scope it inside the area."
+trigger = ["**/*.css", "design/bundles.py"]
+classes = [".button", ".panel", ".badge", ".chip", ".notice", ".meter", ".segmented", ".spinner", ".brand",
+           ".live-dot", ".visually-hidden", ".grid", ".cluster", ".stack", ".page", ".section", ".split"]
+
+[[rule]]
+id = "css-no-fixed-width"
+area = "conventions"
+severity = "error"
+matcher = "django:css_no_fixed_width"
+description = "No fixed page widths in stylesheets (.wrap, .column, --page-width)."
+doc = "docs/web/design-system.md"
+hint = "Use the layout primitives (.page, .section, .split, .grid)."
+trigger = ["**/*.css", "design/bundles.py"]
+
+[[rule]]
+id = "css-fixed-width-classes"
+area = "conventions"
+severity = "error"
+matcher = "pattern"
+description = "No fixed-width wrapper classes (wrap, column) in templates."
+doc = "docs/web/design-system.md"
+hint = "Use the layout primitives (.page, .section, .split, .grid)."
+paths = ["*/templates/**/*.html", "templates/**/*.html"]
+pattern = 'class="(?:wrap|column)\b'
+
+[[rule]]
+id = "css-bundle-layers"
+area = "conventions"
+severity = "error"
+matcher = "django:css_bundle_layers"
+description = "Each stylesheet bundle is the shared layers, then one area file."
+doc = "docs/web/design-system.md"
+hint = "Fix design/bundles.py: LAYERS + the area's file."
+trigger = ["design/bundles.py"]
+
+[[rule]]
+id = "style-attributes"
+area = "conventions"
+severity = "error"
+matcher = "pattern"
+description = "A style=\"\" attribute sets only custom properties (style=\"--value: 40%\"); emails are exempt (mail clients read inline styles)."
+doc = "docs/web/design-system.md"
+hint = "Move the styling to a class; pass values as custom properties."
+paths = ["*/templates/**/*.html", "templates/**/*.html"]
+exclude = ["templates/emails/**"]
+pattern = '\sstyle="[^"]*"'
+unless = '^\sstyle="\s*(?:(?:--|\{\{)[^;"]*(?:;\s*|(?=")))*"$'
+message = "style= sets more than custom properties: {match}"
+
+[[rule]]
+id = "stylesheets-through-tag"
+area = "conventions"
+severity = "error"
+matcher = "pattern"
+description = "Pages load area stylesheets through {% stylesheets %}, never a direct <link>."
+doc = "docs/web/design-system.md"
+hint = "Use {% stylesheets 'area' %}."
+paths = ["*/templates/**/*.html", "templates/**/*.html"]
+pattern = '<link[^>]+href="\{% static \x27(?:console/console|home/site|home/onboarding|agent/agent)\.css\x27'
+
+[[rule]]
+id = "img-dimensions"
+area = "conventions"
+severity = "error"
+matcher = "pattern"
+description = "Every <img> goes through {% img %} or has explicit width and height (no layout shift)."
+doc = "docs/web/google-and-images.md"
+hint = "Use {% load attnd_images %}{% img url w h %}, or give width= and height=."
+paths = ["*/templates/**/*.html"]
+pattern = '<img\b[^>]*>'
+unless = '^(?=.*\bwidth=)(?=.*\bheight=)'
+message = "an <img> without width and height: {match}"
+
+[[rule]]
+id = "no-system-dialogs"
+area = "conventions"
+severity = "error"
+matcher = "pattern"
+description = "No window.confirm / alert / prompt: the console's own confirm (window.attndConfirm) and toasts."
+doc = "docs/web/console.md"
+hint = "Use data-confirm, window.attndConfirm(message, {…}) or window.attndToast(…)."
+paths = ["*/static/**/*.js", "*/templates/**/*.html"]
+exclude = ["**/site_static/**"]
+pattern = '(?<![\w.])(?:window\.)?(?:confirm|alert|prompt)\s*\('
+ignore_after = "//"
+
+# --- conventions: Python ---------------------------------------------------------------------------------------------
+
+[[rule]]
+id = "no-silent-except"
+area = "conventions"
+severity = "error"
+matcher = "silent_except"
+description = "Every except logs, re-raises or says why not (`# Not logged: <why>`); no bare except."
+doc = "docs/shared/logging.md"
+hint = "Log it (diagnostics.log / the module's logger), re-raise, or add `# Not logged: <why>` on the except line."
+paths = ["**/*.py"]
+exclude = ["**/tests*.py", "**/testing.py", "**/migrations/**", "live_tests/**", "scripts/**"]
+marker = "Not logged"
+
+[[rule]]
+id = "log-events-in-catalogue"
+area = "conventions"
+severity = "error"
+matcher = "log_catalogue"
+description = "Events passed to diagnostics.log are in the catalogue (diagnostics/log_catalogue.json)."
+doc = "docs/shared/logging.md"
+hint = "Add the event to diagnostics/log_catalogue.json and run python3 scripts/logging/gen.py."
+paths = ["**/*.py"]
+exclude = ["**/tests*.py", "live_tests/**", "scripts/**"]
+catalogue = "diagnostics/log_catalogue.json"
+module = "diagnostics"
+logger = "log"
+
+[[rule]]
+id = "no-print"
+area = "conventions"
+severity = "error"
+matcher = "python"
+description = "No print() in app code: log through diagnostics.log, or write to self.stdout in commands."
+doc = "docs/shared/logging.md"
+hint = "Use diagnostics.log (or the module's logger); management commands write to self.stdout."
+paths = ["**/*.py"]
+exclude = ["**/tests*.py", "live_tests/**", "scripts/**", "manage.py", "**/migrations/**"]
+calls = ["print"]
+message = "{name} in app code"
+
+[[rule]]
+id = "docs-check"
+area = "conventions"
+severity = "error"
+matcher = "docs_check"
+description = "scripts/docs/check.py: front matter, ownership, paths, budgets, no history in reference docs, generated parts current."
+doc = "docs/README.md#keeping-docs-true"
+hint = "python3 scripts/docs/check.py --write, then fix what it reports."
+
+[[rule]]
+id = "docs-data-model-current"
+area = "conventions"
+severity = "error"
+matcher = "django:data_model_doc_current"
+description = "docs/web/data-model.md matches the models."
+doc = "docs/web/data-model.md"
+hint = "uv run python manage.py docs_models"
+trigger = ["**/models.py", "**/models/**", "**/migrations/**", "docs/web/data-model.md"]

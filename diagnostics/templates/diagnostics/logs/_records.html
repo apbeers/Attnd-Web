@@ -1,7 +1,6 @@
 {# Log records (query.record_dict + views_logs._row). All text comes from apps / browsers: escaped, never markup. #}
-<div class="scroll-x"><table class="data-table data-table--compact log-table">
-  <thead><tr><th>Time (UTC)</th><th>Level</th><th>Source</th><th>Event</th><th>Message</th><th>Links</th></tr></thead>
-  <tbody>{% for r in rows %}<tr{% if r.crumb %} class="log-row--crumb"{% endif %}>
+{% load console_tags %}{% data_table "Time (UTC)" "Level" "Source" "Event" "Message" "Links" compact=True class="log-table" empty=empty|default:"No lines." %}
+  {% for r in rows %}{% row class=r.crumb|yesno:"log-row--crumb," %}
     <td class="nowrap mono small">{{ r.when }}</td>
     <td><span class="badge badge--{{ r.tone }}">{{ r.level }}</span></td>
     <td class="small">{{ r.source }}{% if r.app %} <span class="muted">{{ r.app }}</span>{% endif %}</td>
@@ -18,5 +17,5 @@
       {% if r.group_id %}<a href="{% url 'diagnostics:log_error' r.group_id %}" title="Its error group">group</a>{% endif %}
       {% if r.task %}<a href="{% url 'diagnostics:logs' %}?task={{ r.task|urlencode }}" title="Lines of this task">{{ r.task|truncatechars:24 }}</a>{% endif %}
     </td>
-  </tr>{% empty %}<tr><td colspan="6" class="muted">{{ empty|default:"No lines." }}</td></tr>{% endfor %}</tbody>
-</table></div>
+  {% endrow %}{% endfor %}
+{% enddata_table %}

@@ -10,31 +10,25 @@
     <p class="small muted">The pre-publish content scan held these versions. Approve publishes them as their organizer asked; Reject keeps them offline and emails the owner.</p>
     {% for s in held %}<div class="stack stack--tight"><div class="cluster"><span class="grow"><span class="mono">{{ s.slug }}</span> · {{ s.event.name }} · version {{ s.held_version.number }}<span class="small muted"> · {{ s.held_by.email|default:"" }} · {{ s.held_at|date:"M j, g:i A" }}</span></span>
       {% if s.held_version %}<a class="button button--outline button--small" href="{% url 'studio:version_preview' s.event_id s.held_version_id %}" target="_blank" rel="noopener">Preview ↗</a>{% endif %}
-      {% if perms.studio.review_site %}<form method="post">{% csrf_token %}<input type="hidden" name="site" value="{{ s.pk }}"><input type="hidden" name="action" value="approve"><button class="button button--primary button--small" data-confirm="Approve {{ s.slug }}? Its version goes live now.">Approve</button></form>
-      <form method="post">{% csrf_token %}<input type="hidden" name="site" value="{{ s.pk }}"><input type="hidden" name="action" value="reject"><button class="button button--danger button--small" data-confirm="Reject {{ s.slug }}? It stays offline and the owner is emailed.">Reject</button></form>{% endif %}</div>
-      {% if s.held_version.scan.reasons %}<ul class="small">{% for r in s.held_version.scan.reasons %}<li>{{ r }}</li>{% endfor %}</ul>{% endif %}</div>{% endfor %}</div>{% endif %}
+      {% if perms.studio.review_site %}{% action_button "Approve" variant="primary" hidden_site=s.pk hidden_action="approve" confirm="Approve "|add:s.slug|add:"? Its version goes live now." agent_action="approve_held_site" %}
+      {% action_button "Reject" variant="danger" hidden_site=s.pk hidden_action="reject" confirm="Reject "|add:s.slug|add:"? It stays offline and the owner is emailed." agent_action="reject_held_site" %}{% endif %}</div>
+      {% if s.held_version.scan.reasons %}{% text_list s.held_version.scan.reasons class="small" %}{% endif %}</div>{% endfor %}</div>{% endif %}
   {% if suspended %}<div class="panel stack stack--tight"><h2 class="title-4">Taken down</h2>
     {% for s in suspended %}<div class="cluster"><span class="grow mono">{{ s.slug }}</span><span class="small muted">{{ s.event.name }} · {{ s.suspended_reason }}</span>
-      <form method="post">{% csrf_token %}<input type="hidden" name="site" value="{{ s.pk }}"><input type="hidden" name="action" value="reinstate">
-        <button class="button button--secondary button--small">Restore</button></form></div>{% endfor %}</div>{% endif %}
+      {% action_button "Restore" hidden_site=s.pk hidden_action="reinstate" %}</div>{% endfor %}</div>{% endif %}
   <div class="panel panel--flush">
-    <table class="data-table">
-      <thead><tr><th>When</th><th>Site</th><th>Reason</th><th>Details</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
-      <tbody>
+    {% data_table "When" "Site" "Reason" "Details" "Status" "Actions:hidden" empty="No reports." %}
       {% for r in reports %}
-        <tr><td class="nowrap small">{{ r.created_at|date:"M j, g:i A" }}</td>
+        {% row %}<td class="nowrap small">{{ r.created_at|date:"M j, g:i A" }}</td>
           <td><span class="mono">{{ r.site.slug }}</span><div class="small muted">{{ r.site.event.name }}</div></td>
           <td>{{ r.get_reason_display }}</td>
           <td class="small break">{{ r.details|truncatechars:300 }}{% if r.page %}<div class="muted">Page: {{ r.page }}</div>{% endif %}{% if r.email %}<div class="muted">{{ r.email }}</div>{% endif %}</td>
           <td>{% if r.status == 'open' %}<span class="badge badge--warning">Open</span>{% else %}<span class="badge badge--neutral">Resolved</span>{% endif %}</td>
           <td><div class="cluster cluster--tight">
-            {% if not r.site.suspended %}<form method="post">{% csrf_token %}<input type="hidden" name="site" value="{{ r.site.pk }}"><input type="hidden" name="action" value="suspend">
-              <input type="hidden" name="reason" value="{{ r.get_reason_display }}"><button class="button button--danger button--small" data-confirm="Take {{ r.site.slug }} down?">Take down</button></form>{% endif %}
-            {% if r.status == 'open' %}<form method="post">{% csrf_token %}<input type="hidden" name="site" value="{{ r.site.pk }}"><input type="hidden" name="action" value="resolve">
-              <button class="button button--ghost button--small">Resolve</button></form>{% endif %}</div></td></tr>
-      {% empty %}<tr><td colspan="6" class="muted">No reports.</td></tr>{% endfor %}
-      </tbody>
-    </table>
+            {% if not r.site.suspended %}{% action_button "Take down" variant="danger" hidden_site=r.site.pk hidden_action="suspend" hidden_reason=r.get_reason_display confirm="Take "|add:r.site.slug|add:" down?" agent_action="take_down_studio_site" %}{% endif %}
+            {% if r.status == 'open' %}{% action_button "Resolve" variant="ghost" hidden_site=r.site.pk hidden_action="resolve" %}{% endif %}</div></td>{% endrow %}
+      {% endfor %}
+    {% enddata_table %}
   </div>
 </div>
 {% endblock %}

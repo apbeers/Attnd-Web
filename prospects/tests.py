@@ -28,7 +28,7 @@ def fake_fetch(url, limit):
     pages = {'https://deepellumarts.org/walk': PAGE, 'https://deepellumarts.org/contact/': CONTACT_PAGE,
              'https://grapevinefest.com/': '<html><body>Grapevine wine walk downtown</body></html>'}
     if url not in pages:
-        from studio.importer import SiteImportError
+        from attnd.fetch import FetchError as SiteImportError
         raise SiteImportError(f'Could not load {url}')
     return pages[url].encode(), 'text/html', url
 
@@ -77,8 +77,8 @@ class Mocked:
 
 def run_with(replies, cost='0.01', **kwargs):
     fake = Mocked(*replies, cost=cost)
-    with mock.patch('prospects.discover.respond', fake), mock.patch('studio.importer.fetch', fake_fetch), \
-            mock.patch('studio.importer._public_host', return_value=True):
+    with mock.patch('prospects.discover.respond', fake), mock.patch('attnd.fetch.fetch', fake_fetch), \
+            mock.patch('attnd.fetch._public_host', return_value=True):
         run = discover.execute(discover.create_run(ProspectRun.MANUAL).pk, **kwargs)
     return run, fake
 
@@ -425,5 +425,5 @@ class CsvTests(Base):
 
 
 def views_csv_safe(value):
-    from prospects.views import csv_safe
+    from attnd.csv_export import csv_safe
     return csv_safe(value)

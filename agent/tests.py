@@ -2,10 +2,8 @@
 scripted provider (confirm gates, caps, stop, prompt injection, undo all), the endpoints and the panel."""
 
 import json
-import re
 from datetime import timedelta
 from decimal import Decimal
-from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
@@ -71,7 +69,7 @@ class FakeProvider:
 class AgentTestCase(TestCase):
     def always_ask(self, name):
         """Make an action always-ask for this test: the gate tests use delete_location (one easy row to check) as a
-        stand-in, though it runs directly in real life (Undo brings it back; test_the_always_ask_set)."""
+        stand-in, though it runs directly in real life (Undo brings it back; the always-ask-pin rule in docs/arch.toml)."""
         patcher = mock.patch.object(registry.registry()['writes'][name], 'confirm', True)
         patcher.start()
         self.addCleanup(patcher.stop)
@@ -148,33 +146,6 @@ class RegistryTests(AgentTestCase):
         event = registry.tool_schema(registry.registry()['writes']['edit_event'])['properties']
         self.assertNotIn('enum', event['timezone'])  # 400 time zones: a described string, not an enum
 
-    def test_every_console_url_is_registered_or_excluded(self):
-        """The "always in sync" guarantee: a new console page or POST view fails CI until it is registered with
-        @agent_action (agent/registry.py) or excluded with a reason."""
-        reg = registry.registry()
-        reads = set(reg['reads'])
-        writes = {a.url_name for a in reg['writes'].values()}
-        problems = []
-        names = set()
-        for route, name, pattern in registry.console_patterns():
-            names.add(name)
-            if name in registry.EXCLUDED:
-                continue
-            if name not in reads and name not in writes:
-                problems.append(f'{name} (/{route}) is neither registered nor excluded')
-            if registry.handles_post(pattern.callback) and name not in writes and name not in registry.POST_EXCLUDED:
-                problems.append(f'{name} (/{route}) handles POST but has no write action')
-            if not re.search(r'<|\.\w+$', route) and name not in reads and name not in writes:
-                problems.append(f'{name}: no read coverage')
-        self.assertEqual(problems, [])
-        self.assertEqual(sorted(set(registry.EXCLUDED) - names), [], 'stale exclusions')
-        self.assertTrue(all(len(reason) > 15 for reason in registry.EXCLUDED.values()))
-        # Every GET page of the main event views can be read.
-        for name in ('console:event', 'console:event_edit', 'console:locations', 'console:location_edit',
-                     'console:schedule', 'console:item_edit', 'console:notifications', 'console:display',
-                     'console:team', 'console:history', 'console:usage', 'console:changesets'):
-            self.assertIn(name, reads)
-
     def test_off_limits_never_registered(self):
         for action in [*registry.registry()['writes'].values(), *registry.registry()['reads'].values()]:
             self.assertFalse(registry.off_limits('/' + action.route), action.name)
@@ -199,102 +170,6 @@ class RegistryTests(AgentTestCase):
         tool_names = {t['name'] for t in loop.tools_for(self.owner)}
         self.assertIn('edit_schedule_item', tool_names)
         self.assertNotIn('retrace_stack', tool_names)
-
-    # Everything Ask Attnd and MCP always ask about, and why (docs/web/ask-attnd.md → Always ask). Moving an action in
-    # or out of this set is a deliberate change here, in the doc and in the action's decorator.
-    ALWAYS_ASK = {
-        # Public or customer-facing: attendees, the public site, nearby listings.
-        'publish_event': 'public', 'unpublish_event': 'attendees lose the event', 'archive_event': 'attendees see it ended',
-        'list_event_nearby': 'public listing', 'publish_changes': 'goes to attendees\' phones',
-        'send_notification': 'reaches attendees', 'send_scheduled_notification': 'reaches attendees',
-        'edit_scheduled_notification': 'what attendees will get', 'publish_website': 'public site',
-        'publish_website_version': 'public site', 'unpublish_website': 'public site',
-        'studio_site_settings': 'the public address', 'approve_held_site': 'public site',
-        'feature_on_home': 'the public attnd.app home page',
-        'set_home_card_cities': 'public text on the attnd.app home page',
-        'reject_held_site': "a customer's site stays offline", 'take_down_studio_site': "takes a customer's site down",
-        # Reaches someone outside Attnd, or moves money.
-        'hand_over_test_event': 'an outside organizer gets the event', 'approve_event_claim': 'an outside person',
-        'approve_upgrade_request': 'money', 'decline_upgrade_request': 'a customer', 'send_invoice': 'money, email',
-        'send_receipt': 'email', 'mark_event_paid': 'money', 'record_payment': 'money',
-        'save_event_overrides': 'plan / limits', 'save_platform_pricing': 'prices',
-        'save_ai_limits': 'AI limits', 'set_ai_limit_override': 'AI limits', 'remove_ai_limit_override': 'AI limits',
-        'invite_team_member': 'emails a person', 'cancel_team_invite': "a person's invitation",
-        'remove_team_member': 'access', 'change_team_role': 'access', 'transfer_event_ownership': 'ownership',
-        'assign_event_owner': 'ownership', 'leave_event': 'your own access',
-        # Security-sensitive.
-        'revoke_connected_app': 'OAuth grants', 'reset_studio_preview_links': 'links people hold stop working',
-        # Permanent: Undo can't bring it back.
-        'delete_event': 'permanent', 'delete_prospect': 'permanent', 'remove_prospect_contact': 'permanent',
-        'discard_ai_changes': 'the suggestions are gone (no Undo)', 'delete_studio_asset': 'permanent',
-        'delete_studio_form_entry': 'permanent', 'delete_diagnostics_session': 'permanent',
-        'delete_diagnostics_report': 'permanent', 'delete_symbol_mapping': 'permanent',
-    }
-
-    def test_the_always_ask_set(self):
-        writes = registry.registry()['writes']
-        self.assertEqual({n for n, a in writes.items() if a.confirm}, set(self.ALWAYS_ASK))
-        # Undoable and inside Attnd: the agent and MCP run them directly (their page buttons may still ask).
-        for name in ('create_test_event', 'create_test_events', 'delete_location', 'delete_schedule_item',
-                     'delete_scheduled_notification', 'apply_ai_changes', 'discard_changes', 'restore_version',
-                     'restore_website_version', 'fill_in_details', 'design_website', 'create_prospect',
-                     'dismiss_prospect', 'add_prospect_contact', 'set_prospect_follow_up'):
-            self.assertFalse(writes[name].confirm, name)
-        self.assertFalse([n for n, a in writes.items() if a.confirm and a.page_confirm])
-
-    def test_every_data_confirm_button_is_an_always_ask_action(self):
-        """Buttons the UI guards with data-confirm are declared: always ask (confirm) or the page asks (page_confirm)."""
-        expected = {
-            ('prospects/list.html', 'feature_on_home'): 'feature_on_home',  # before create_test_events: same form
-            ('prospects/list.html', 'create_test_events'): 'create_test_events',
-            ('components/prospect_detail.html', 'name="city"'): 'set_home_card_cities',
-            ('prospects/detail.html', 'delete_contact'): 'remove_prospect_contact',
-            ('prospects/edit.html', 'prospects:delete'): 'delete_prospect',
-            ('diagnostics/report.html', 'delete'): 'delete_diagnostics_report',
-            ('diagnostics/symbols.html', 'delete'): 'delete_symbol_mapping',
-            ('diagnostics/session.html', ''): 'delete_diagnostics_session',
-            ('prospects/claims.html', ''): 'approve_event_claim',
-            ('studio/reports.html', 'suspend'): 'take_down_studio_site',
-            ('studio/reports.html', 'approve'): 'approve_held_site',
-            ('studio/reports.html', 'reject'): 'reject_held_site',
-            ('console/team.html', 'transfer'): 'transfer_event_ownership',
-            ('console/team.html', 'leave'): 'leave_event',
-            ('console/history.html', 'revision'): 'restore_version',
-            ('console/changeset.html', 'discard'): 'discard_ai_changes',
-            ('components/changeset_review.html', ''): 'apply_ai_changes',
-            ('platform_admin/home.html', 'platform:pricing'): 'save_platform_pricing',
-            ('platform_admin/home.html', 'platform:approve'): 'approve_upgrade_request',
-            ('platform_admin/home.html', 'platform:decline'): 'decline_upgrade_request',
-            ('platform_admin/event.html', 'platform:event_save'): 'save_event_overrides',
-            ('platform_admin/event.html', 'platform:record_payment'): 'record_payment',
-            ('platform_admin/connected_apps.html', ''): 'revoke_connected_app',
-        }
-        root = Path(settings.BASE_DIR)
-        found = []
-        for path in sorted(root.glob('*/templates/**/*.html')):
-            rel = '/'.join(path.parts[path.parts.index('templates') + 1:])
-            if rel == 'console/account.html':
-                continue  # off-limits (account security)
-            if rel == 'components/_form.html':
-                continue  # a submit's data-confirm only on forms with confirm_action (an always-ask action, checked in credit.tests)
-            if rel == 'components/_actions.html':
-                continue  # components' data-confirm buttons: console.tests_components checks each is declared
-            text = path.read_text()
-            for match in re.finditer(r'data-confirm=', text):
-                form_start = text.rfind('<form', 0, match.start())
-                chunk = text[form_start:match.end() + 200]
-                key = next((k for (tpl, k) in expected if tpl == rel and k and k in chunk), '')
-                found.append((rel, key))
-        writes = registry.registry()['writes']
-        for key in found:
-            self.assertIn(key, expected, f'{key}: a new data-confirm button; declare its action confirm=True (always '
-                                         'ask) or page_confirm=True (undoable: only the page asks)')
-            action = writes[expected[key]]
-            self.assertTrue(action.confirm or action.page_confirm, expected[key])
-        for name in ('send_notification', 'send_scheduled_notification', 'publish_event', 'invite_team_member',
-                     'publish_website', 'delete_event', 'remove_team_member', 'hand_over_test_event'):
-            self.assertTrue(writes[name].confirm, name)
-
 
 # ---------------------------------------------------------------------------
 # Pages

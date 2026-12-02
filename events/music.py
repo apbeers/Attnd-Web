@@ -131,7 +131,7 @@ def _count(what, n=1):
     key = f'music:n:{_today()}:{what}'
     try:
         cache.incr(key, n)
-    except ValueError:
+    except ValueError:  # Not logged: the counter expired; started again
         cache.set(key, n, 3 * 24 * 3600)
 
 
@@ -155,6 +155,15 @@ def _search(term):
 
 def paused():
     return bool(cache.get(PAUSE_KEY))
+
+
+def usage_rows():
+    """API-030 Apple Music lookups per UTC day, today and the two days before: Diagnostics → Endpoints
+    (diagnostics.hooks.music_usage)."""
+    from datetime import date, timedelta
+    today = date.fromisoformat(_today())
+    return {'enabled': enabled(), 'paused': paused(),
+            'days': [{'day': d, **usage(d)} for d in ((today - timedelta(days=n)).isoformat() for n in range(3))]}
 
 
 class Paused(Exception):
@@ -244,9 +253,9 @@ def refresh_item(item, force=False, budget=None):
             break
         try:
             result = lookup(performer['name'], performer.get('genres'))
-        except Paused:
+        except Paused:  # Not logged: lookup() logs the pause; the rest wait for the next run
             break
-        except Exception:
+        except Exception:  # Not logged: lookup() logs search failures; tried again next time
             continue  # nothing remembered: tried again next time
         budget[0] -= 1
         looked += 1

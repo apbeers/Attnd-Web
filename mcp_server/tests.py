@@ -669,7 +669,7 @@ class ApprovalInChatTests(McpTestCase):
         from agent import registry
         from events.models import ScheduledItem
         # delete_schedule_item stands in for any always-ask action (one row to check, an Undo entry to find); in
-        # real life it runs directly (Undo brings it back: agent.tests test_the_always_ask_set).
+        # real life it runs directly (Undo brings it back: the always-ask-pin rule in docs/arch.toml).
         patcher = mock.patch.object(registry.registry()['writes']['delete_schedule_item'], 'confirm', True)
         patcher.start()
         self.addCleanup(patcher.stop)

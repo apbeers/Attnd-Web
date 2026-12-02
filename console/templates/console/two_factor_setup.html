@@ -42,19 +42,17 @@
         <details class="small muted field"><summary>Setup link</summary>
           <code class="break">{{ otpauth_uri }}</code></details>
         {% if error %}<div class="notice notice--error notice--compact" role="alert">{{ error }}</div>{% endif %}
-        <form method="post">{% csrf_token %}
-          <input type="hidden" name="next" value="{{ next }}">
+        {% action_form next=next %}
           <div class="field"><label class="field__label" for="id_code">6-digit code from the app</label>
             <input class="mono" type="text" name="code" id="id_code" inputmode="numeric" pattern="[0-9 ]*"
                    autocomplete="one-time-code" maxlength="10" {% if not offer_passkey or error %}autofocus{% endif %} required></div>
-          <button class="button {% if offer_passkey %}button--outline{% else %}button--primary{% endif %} button--block">Turn on</button>
-        </form>
+          {% if offer_passkey %}{% submit_button "Turn on" variant="outline" button_class="button--block" %}{% else %}{% submit_button "Turn on" button_class="button--block" %}{% endif %}
+        {% endaction_form %}
       </section>
     </details>
 
     {% if required %}
-      <form method="post" action="{% url 'logout' %}" class="center">{% csrf_token %}
-        <button class="button button--ghost button--small muted">Sign out</button></form>
+      {% action_button "Sign out" "logout" variant="ghost" button_class="muted" form_class="center" %}
     {% else %}
       <p class="center small"><a href="{% url 'console:account' %}">Cancel</a></p>
     {% endif %}

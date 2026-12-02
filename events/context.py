@@ -84,7 +84,7 @@ def https_url(value):
         return ''
     try:
         parsed = urlparse(url)
-    except ValueError:
+    except ValueError:  # Not logged: an unparsable URL is no URL
         return ''
     return url if parsed.scheme == 'https' and parsed.hostname else ''
 

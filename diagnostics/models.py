@@ -10,7 +10,7 @@ from django.contrib.postgres.indexes import BrinIndex, GinIndex, OpClass
 from django.db import models
 from django.db.models.functions import Upper
 
-from events.models import json_is
+from attnd.db import json_is
 
 LEVELS = ('trace', 'debug', 'info', 'notice', 'warning', 'error', 'fault')
 LEVEL_ERROR = LEVELS.index('error')

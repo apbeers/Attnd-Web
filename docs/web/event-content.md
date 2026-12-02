@@ -9,6 +9,28 @@ shared:
 ---
 # Event content and its rules
 
+## What the core asks of the apps above it (`events/hooks.py`)
+
+`events` never imports Studio, the Platform admin, Prospects or the console (the layering graph,
+[`architecture-checks.md`](../system/architecture-checks.md#the-layering-graph)). Where it needs them it declares an
+extension point (`attnd/hooks.py`) and they plug in from their `AppConfig.ready`:
+
+| Hook | Kind | Provided / received by | Used by |
+|---|---|---|---|
+| `website_url(event)` | provider | `studio/apps.py` → `studio.publishing.website_url` | the bundle's `event.website_url` (API-016), the theme's sources |
+| `published_site_files(event)` | provider | `studio/apps.py` → `studio.publishing.published_files` | the theme's colours (`events/theme_ai.py`) |
+| `event_override(event)`, `platform_settings()` | providers | `platform_admin/apps.py` → `EventOverride.of`, `PlatformSettings.load` | the free limit (`events/free_limit.py`) |
+| `event_opened` (event, request / device) | signal | `prospects/apps.py` → `prospects.looked.note_open` | `join/views._count_open`, `events.apis.register_device` |
+| `wholesale_change` (event) | signal | `console/undo.py` → `undo.own_step` | `events.content.restore` (a revision, a discarded draft) |
+| `record_history(user, operations, via)` | provider | `console/apps.py` → `console.history.record` | Studio's rights confirmation (`studio.safety.confirm_rights`) |
+| `email_confirmed(user)` | provider | `console/apps.py` → `console.email_confirm.is_confirmed` | `prospects.handover`, `prospects.claims.request_claim`, `home.onboarding.consume` |
+
+The core provides the kit's hooks the same way (`events/apps.py`): `attnd.permissions.event_of` (the event behind an
+object permission, `events.models.event_of`) and the staff diagnostics pages' reads (`diagnostics/hooks.py`). After a
+save or a publish, `Event.index_changed(before)` queues the join page for IndexNow (`attnd/indexnow.py`).
+
+A provider called before its app registered raises `ImproperlyConfigured` (never a silent default).
+
 ## Data Models (`events/models.py`)
 
 | Model | Key fields |
@@ -58,8 +80,8 @@ shared:
   background (one worker thread, after commit, `events/signals.py`): the event's own pages (images whose alt / caption /
   file name name the place), the place's website (og:image; the site from `Location.website` or Google Places'
   `websiteUri`, never Places photos), Wikimedia Commons (near the pin or by name, author + licence). ≥ 600 px, no logos /
-  maps / icons, no duplicate of another place's picture, Claude Haiku's vision must confirm it (≥ 0.75); Studio's
-  SSRF-guarded `fetch`; Pillow re-encode (JPEG ≤ 2000 px, no EXIF / GPS) into `Location.image` with `image_auto`,
+  maps / icons, no duplicate of another place's picture, Claude Haiku's vision must confirm it (≥ 0.75); the kit's
+  SSRF-guarded `fetch` (`attnd/fetch.py`); Pillow re-encode (`attnd.images.reencode`: JPEG ≤ 2000 px, no EXIF / GPS) into `Location.image` with `image_auto`,
   `image_source_url`, `image_credit` (in the bundle), `image_license`. Never touches organizer or locked images; the
   location form shows "Found automatically · credit" with **Replace photo** / **Remove photo** (`image_never_refetch`)
   / **Find a photo** (agent actions `find_location_image`, `remove_location_image`; undoable). Every look is a

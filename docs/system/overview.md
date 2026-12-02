@@ -68,4 +68,5 @@ two, see `../Attnd-Android/docs/ios-parity-plan.md`).
 - [ci-pipelines](ci-pipelines.md) and [release-and-ci](release-and-ci.md): CI and deployment for all three
 - [legal-entity](legal-entity.md): Attnd is a service of Attnd, LLC
 - [`architecture.toml`](architecture.toml): the machine-readable map (apps, services, hosts, env vars, flows), drawn
-  on Platform → Architecture and checked by `attnd/tests_architecture.py`
+  on Platform → Architecture and checked by the `architecture-toml-drift` rule;
+  [architecture-checks](architecture-checks.md): the structural rules of all three repos (`scripts/arch/check.py`)

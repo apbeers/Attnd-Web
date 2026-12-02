@@ -1,4 +1,5 @@
 {% extends 'console/base.html' %}
+{% load console_tags %}
 {% block title %}Error group #{{ group.id }} · Logs{% endblock %}
 {% block content %}
 {% include 'diagnostics/_nav.html' %}
@@ -21,22 +22,19 @@
   {% if perms.diagnostics.change_errorgroup %}
   <div class="cluster">
     {% for value, label in statuses %}{% if value != group.status %}
-    <form method="post" action="{% url 'diagnostics:log_error_status' group.id %}">{% csrf_token %}
-      <input type="hidden" name="status" value="{{ value }}">
-      <button class="button button--small {% if value == 'fixed' %}button--primary{% else %}button--secondary{% endif %}">Mark {{ label|lower }}</button>
-    </form>{% endif %}{% endfor %}
+    {% with lower_label=label|lower %}{% with mark="Mark "|add:lower_label %}{% if value == 'fixed' %}{% action_button mark "diagnostics:log_error_status" group.id variant="primary" hidden_status=value %}{% else %}{% action_button mark "diagnostics:log_error_status" group.id hidden_status=value %}{% endif %}{% endwith %}{% endwith %}{% endif %}{% endfor %}
   </div>{% endif %}
 </div>
 <div class="split">
   <div class="split__main panel">
     <h2 class="title-4">Affected events</h2>
-    <ul class="list">{% for e in events %}<li><a href="{% url 'diagnostics:logs' %}?event={{ e.id }}&amp;level=error">{{ e.name|default:e.id }}</a> <span class="mono small muted">{{ e.code }}</span> ×{{ e.n }}</li>{% empty %}<li class="muted">None named.</li>{% endfor %}</ul>
+    {% item_list class="list" empty="None named." %}{% for e in events %}{% item %}<a href="{% url 'diagnostics:logs' %}?event={{ e.id }}&amp;level=error">{{ e.name|default:e.id }}</a> <span class="mono small muted">{{ e.code }}</span> ×{{ e.n }}{% enditem %}{% endfor %}{% enditem_list %}
   </div>
   <div class="split__aside panel">
     <h2 class="title-4">Releases</h2>
-    <ul class="list">{% for r in releases %}<li class="mono small">{{ r.release|default:"(none)" }} ×{{ r.n }}</li>{% empty %}<li class="muted">–</li>{% endfor %}</ul>
+    {% item_list class="list" empty="–" %}{% for r in releases %}{% item class="mono small" %}{{ r.release|default:"(none)" }} ×{{ r.n }}{% enditem %}{% endfor %}{% enditem_list %}
     {% if task_runs %}<h2 class="title-4">Task runs</h2>
-    <ul class="list">{% for t in task_runs %}<li class="small"><a href="{% url 'diagnostics:log_task' t.id %}">{{ t.name }}</a> {{ t.outcome }}</li>{% endfor %}</ul>{% endif %}
+    {% item_list class="list" %}{% for t in task_runs %}{% item class="small" %}<a href="{% url 'diagnostics:log_task' t.id %}">{{ t.name }}</a> {{ t.outcome }}{% enditem %}{% endfor %}{% enditem_list %}{% endif %}
   </div>
 </div>
 <h2 class="title-4">Latest occurrences</h2>

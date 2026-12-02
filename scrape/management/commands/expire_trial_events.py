@@ -29,7 +29,7 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         try:
             trial_user = User.objects.get(username=TRIAL_USERNAME)
-        except User.DoesNotExist:
+        except User.DoesNotExist:  # Not logged: no trial user: nothing to expire
             self.stdout.write("trialuser does not exist — nothing to expire.")
             return
 

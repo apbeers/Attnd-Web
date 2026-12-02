@@ -1,12 +1,10 @@
 """Architecture corrections (stage A-fix): long lists page instead of stopping at 12, list components don't query per
-row, every component is drawn by a page (or says why not), partial event forms save only their own fields."""
+row, partial event forms save only their own fields (every component drawn by a page: the components-drawn-by-page
+rule, scripts/arch/check.py)."""
 
 import json
-import re
 from datetime import timedelta
-from pathlib import Path
 
-from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import connection
 from django.test import TestCase
@@ -61,21 +59,6 @@ class ListTests(TestCase):
                 self.assertTrue(found)
         for name, (few, many) in counts.items():
             self.assertEqual(few, many, f'{name}: {few} queries for 3 rows, {many} for 15')
-
-
-class DrawnOnceTests(TestCase):
-    def test_every_component_is_drawn_by_a_page_or_says_why_not(self):
-        used = set()
-        for root in [Path(settings.BASE_DIR)]:
-            for path in root.glob('*/templates/**/*.html'):
-                if '/components/' in str(path):
-                    continue
-                used |= set(re.findall(r'\{% component "([a-z_]+)"', path.read_text()))
-        for name, comp in C.registry().items():
-            parts_used = any(name in C.get(p).parts for p in used if p in C.registry())
-            if name in used or parts_used:
-                continue
-            self.assertTrue(comp.chat_only, f'{name} is drawn by no page: use it on its page, or set chat_only=<why>')
 
 
 class PartialEventFormTests(TestCase):

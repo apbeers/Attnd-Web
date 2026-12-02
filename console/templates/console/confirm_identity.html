@@ -28,8 +28,7 @@
     </div>
     {% endif %}
 
-    <form method="post" class="stack">{% csrf_token %}
-      <input type="hidden" name="next" value="{{ next }}">
+    {% action_form class="stack" next=next %}
       <input type="text" name="username" value="{{ user.email }}" autocomplete="username" hidden>
       <div class="field"><label class="field__label" for="id_password">Password</label>
         <input type="password" name="password" id="id_password" autocomplete="current-password" required{% if not has_passkeys %} autofocus{% endif %}></div>
@@ -39,15 +38,12 @@
                maxlength="20" aria-describedby="code_help" required>
         <div class="field__help" id="code_help">{{ code_help }}</div></div>
       {% endif %}
-      <button class="button {% if has_passkeys %}button--outline{% else %}button--primary{% endif %} button--block">Continue</button>
-    </form>
+      {% if has_passkeys %}{% submit_button "Continue" variant="outline" button_class="button--block" %}{% else %}{% submit_button "Continue" button_class="button--block" %}{% endif %}
+    {% endaction_form %}
 
     <div class="center">
       {% if email_on %}
-      <form method="post">{% csrf_token %}
-        <input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="action" value="send_email">
-        <button class="button button--ghost button--small">{% icon "mail" %} {% if email_sent %}Email me a new code{% else %}Email me a code{% endif %}</button>
-      </form>
+      {% if email_sent %}{% action_button "Email me a new code" variant="ghost" icon="mail" next=next hidden_action="send_email" %}{% else %}{% action_button "Email me a code" variant="ghost" icon="mail" next=next hidden_action="send_email" %}{% endif %}
       {% endif %}
       <a class="button button--ghost button--small muted" href="{{ next }}">Cancel</a>
     </div>

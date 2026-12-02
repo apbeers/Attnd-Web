@@ -169,7 +169,7 @@ def find(user, name='', website='', start_date=''):
         return {'error': 'Give a name, a website or both.'}
     try:
         rows = duplicates(str(name)[:256], str(website)[:1024], _day(str(start_date or ''), 'start_date'))
-    except Invalid as exc:
+    except Invalid as exc:  # Not logged: the reason is returned to the caller
         return {'error': str(exc)}
     return {'duplicates': rows, 'text': (f'{len(rows)} existing prospect(s) look like this event: use them '
                                          '(edit_prospect) instead of create_prospect.' if rows else

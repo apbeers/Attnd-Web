@@ -24,9 +24,11 @@ Working rules in lean mode (Claude follows these):
 - **iOS**: batch commits and push when a change is ready to try on the phone (each push = one ~8-minute Mac archive).
   Before pushing, run the pure-logic tests in the Swift-on-Linux harness (the planner/assistant/tab/proposal tests);
   run the full XCTest suite by hand ("Run workflow" on develop) before a release, or when something risky changed.
-- **Web**: Linux minutes are cheap; normal pushes are fine. Docs-only commits (`*.md`, `docs/**`) never run.
+- **Web**: Linux minutes are cheap; normal pushes are fine. Docs-only commits (`*.md`, `docs/**`) never run, except a change to `docs/arch.toml` or `docs/docs.toml` (a rule flip runs the check).
 - Newer pushes cancel older runs on develop (all repos).
-- Artifacts: iOS dSYMs kept 30 days (was 90), test results 7 days.
+- Artifacts: iOS dSYMs kept 30 days (was 90), test results 7 days, web `arch-report` 14 days.
+- The architecture check (`scripts/arch/check.py`) runs only in web.yml for now; the app repos carry the same engine
+  and an empty `docs/arch.toml` until their rules and CI steps come.
 
 ## Full mode (restore before real customers)
 1. In each repo, set the repository variable **`CI_FULL` = `true`** (Settings → Secrets and variables → Actions →
@@ -40,7 +42,9 @@ Working rules in lean mode (Claude follows these):
 4. iOS: dSYM retention back to 90 days if symbolication needs older builds.
 
 What the full pipelines do (as built through Nov 15, 2026):
-- **Web**: tests on Postgres 18 (`--parallel auto`), deploy dev (develop) / production (main) via
+- **Web**: tests on Postgres 18 (`--parallel auto`), then the **Architecture check** step
+  ([`architecture-checks.md`](architecture-checks.md): always runs, warnings only annotate and fill the step summary,
+  only `error` rules fail the job; the `arch-report` artifact holds the JSON), deploy dev (develop) / production (main) via
   `scripts/ci/heroku_deploy.sh` with a health check, live integration suites (`live_tests/`) against dev after its
   deploy and against production with the DEMO-only CI key (informational), weekly `upgrade_deps.py`.
 - **iOS** (`ios.yml`): Test (Mac, `xcode-27`, Xcode 27.2): build-for-testing once while the simulator boots, then

@@ -132,7 +132,7 @@ class CrawlerTests(TestCase):
         self.assertFalse(crawler.is_detail_url('https://x.example/speakers/'))
 
     def test_every_fetch_is_ssrf_guarded(self):
-        from studio.importer import SiteImportError
+        from attnd.fetch import FetchError as SiteImportError
         with self.assertRaises(SiteImportError):
             crawler.default_fetch('http://127.0.0.1/admin', 1000)
 

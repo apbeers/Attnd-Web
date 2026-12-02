@@ -19,37 +19,31 @@
     {% if notice %}<div class="notice notice--success notice--compact" role="status">{{ notice }}</div>{% endif %}
     {% if dev_console_mail %}<div class="notice notice--info notice--compact" role="note">Email isn’t set up on this server: the code is in the server’s console output.</div>{% endif %}
 
-    <form method="post">{% csrf_token %}
-      <input type="hidden" name="next" value="{{ next }}">
+    {% action_form next=next %}
       <div class="field"><label class="field__label" for="id_code">Code</label>
         <input class="mono" type="text" name="code" id="id_code" inputmode="numeric"
                autocomplete="one-time-code" maxlength="20" aria-describedby="code_help" required autofocus>
         <div class="field__help" id="code_help">It works once, for {{ code_minutes }} minutes. Not there? Look in your spam folder.</div></div>
-      <button class="button button--primary button--block">Confirm</button>
-    </form>
+      {% submit_button "Confirm" button_class="button--block" %}
+    {% endaction_form %}
 
     {% if new_account %}
     <p class="small muted">Until you confirm, nothing is added to your account: no team invitations, events offered to
       you or events you started on the home page. They’re waiting for you.</p>
     <details class="stack">
       <summary class="strong small">Wrong address? Use a different email</summary>
-      <form method="post" class="details-body stack">{% csrf_token %}
-        <input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="action" value="change_email">
+      {% action_form class="details-body stack" next=next hidden_action="change_email" %}
         <div class="field"><label class="field__label" for="id_email">Email</label>
           <input type="email" name="email" id="id_email" autocomplete="email" required></div>
-        <button class="button button--outline button--small">Send the code there</button>
-      </form>
+        {% submit_button "Send the code there" variant="outline" small=True %}
+      {% endaction_form %}
     </details>
     {% endif %}
 
     <div class="center">
-      <form method="post">{% csrf_token %}
-        <input type="hidden" name="next" value="{{ next }}"><input type="hidden" name="action" value="resend">
-        <button class="button button--ghost button--small">{% icon "mail" %} Email me a new code</button>
-      </form>
+      {% action_button "Email me a new code" variant="ghost" icon="mail" next=next hidden_action="resend" %}
       {% if new_account %}
-      <form method="post" action="{% url 'logout' %}">{% csrf_token %}
-        <button class="button button--ghost button--small muted">Sign out</button></form>
+      {% action_button "Sign out" "logout" variant="ghost" button_class="muted" %}
       {% else %}
       <a class="button button--ghost button--small muted" href="{% url 'console:account' %}">Back to Account</a>
       {% endif %}

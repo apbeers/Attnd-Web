@@ -1,4 +1,5 @@
 {% extends 'console/base.html' %}
+{% load console_tags %}
 {% block title %}Tasks · Logs{% endblock %}
 {% block content %}
 {% include 'diagnostics/_nav.html' %}
@@ -7,24 +8,23 @@
   <h1 class="title-3 grow">Task runs</h1>
   {% include 'diagnostics/logs/_copy.html' %}
 </div>
-<form method="get" class="panel cluster">
+{% action_form method="get" class="panel cluster" %}
   <label class="field field--small"><span class="field__label">Name starts with</span><input name="name" value="{{ filters.name }}" placeholder="scheduler:"></label>
   <label class="field field--small"><span class="field__label">Event (code or id)</span><input name="event" value="{{ filters.event }}"></label>
   <label class="field field--small"><span class="field__label">Since</span><input name="since" value="{{ filters.since }}" placeholder="24h"></label>
   <label class="field field--check"><input type="checkbox" name="failed" value="1"{% if filters.failed %} checked{% endif %}> Failed only</label>
   <button class="button button--primary">Show</button>
-</form>
+{% endaction_form %}
 {% if problem %}<p class="notice notice--error" role="alert">{{ problem }}</p>{% endif %}
-<div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
-  <thead><tr><th>Started (UTC)</th><th>Task</th><th>Outcome</th><th class="num">Time</th><th class="num">DB</th><th>Detail</th></tr></thead>
-  <tbody>{% for t in runs %}<tr>
+<div class="panel panel--flush">{% data_table "Started (UTC)" "Task" "Outcome" "Time:num" "DB:num" "Detail" empty="No task runs match." %}
+  {% for t in runs %}{% row %}
     <td class="nowrap mono small"><a href="{% url 'diagnostics:log_task' t.id %}">{{ t.when }}</a></td>
     <td class="mono small">{{ t.name }}{% if t.key and t.key != t.name %} <span class="muted">{{ t.key }}</span>{% endif %}</td>
     <td><span class="badge badge--{% if t.outcome == 'failed' %}danger{% elif t.outcome == 'skipped' %}muted{% else %}success{% endif %}">{{ t.outcome }}</span>{% if t.group_id %} <a class="small" href="{% url 'diagnostics:log_error' t.group_id %}">group</a>{% endif %}</td>
     <td class="num">{{ t.ms }} ms</td><td class="num small">{{ t.db_ms }} ms / {{ t.db_queries }}</td>
     <td class="log-msg small">{{ t.detail }}</td>
-  </tr>{% empty %}<tr><td colspan="6" class="muted">No task runs match.</td></tr>{% endfor %}</tbody>
-</table></div>
+  {% endrow %}{% endfor %}
+{% enddata_table %}
 {% include 'console/_pager.html' with label='Task pages' newer='Newer' older='Older' %}
 </div>
 </div>

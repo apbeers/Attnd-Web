@@ -8,8 +8,7 @@
 <h2 class="title-3">{% if p %}Edit prospect{% else %}Add prospect{% endif %}</h2>
 {% if not p %}<p class="muted small">An event discovery missed. Attnd checks the website and the name against the prospects it has and won't add the same event twice.</p>{% endif %}
 
-<form method="post" action="{% if p %}{% url 'prospects:edit' p.pk %}{% else %}{% url 'prospects:new' %}{% endif %}" class="panel stack">
-  {% csrf_token %}
+{% if p %}{% url 'prospects:edit' p.pk as save_url %}{% else %}{% url 'prospects:new' as save_url %}{% endif %}{% action_form url=save_url class="panel stack" %}
   <div class="grid grid--2">
     <label class="field"><span class="field__label">Event name</span><input name="name" value="{{ p.name }}" required maxlength="256"></label>
     <label class="field"><span class="field__label">Official website</span><input name="website" value="{{ p.primary_url }}" placeholder="https://"></label>
@@ -30,8 +29,8 @@
   <label class="field"><span class="field__label">Summary</span><textarea name="summary" rows="2" maxlength="2000">{{ p.summary }}</textarea></label>
   <label class="field"><span class="field__label">Notes</span><textarea name="notes" rows="3">{{ p.notes }}</textarea></label>
   <label class="field field--check"><input type="checkbox" name="allow_duplicate" value="on"> Add it even if a prospect with the same website or name exists (another event)</label>
-  <div class="cluster"><button class="button button--primary">{% if p %}Save{% else %}Add prospect{% endif %}</button></div>
-</form>
+  <div class="cluster">{% if p %}{% submit_button "Save" %}{% else %}{% submit_button "Add prospect" %}{% endif %}</div>
+{% endaction_form %}
 
 {% if p %}
 <section class="panel stack">
@@ -39,27 +38,23 @@
   <p class="muted small">An email on the do-not-contact list is saved as do not contact. Remove contacts on the prospect's page.</p>
   {% for c in contacts %}<details>
     <summary class="strong">{{ c }}{% if c.do_not_contact %} <span class="badge badge--muted">Do not contact</span>{% endif %}</summary>
-    <form method="post" action="{% url 'prospects:contact' p.pk %}" class="stack stack--tight details-body">{% csrf_token %}
-      <input type="hidden" name="action" value="edit"><input type="hidden" name="contact" value="{{ c.pk }}">
+    {% action_form "prospects:contact" p.pk class="stack stack--tight details-body" hidden_action="edit" hidden_contact=c.pk %}
       {% include 'prospects/_contact_fields.html' %}
-      <div class="cluster"><button class="button button--outline button--small">Save contact</button></div>
-    </form>
+      <div class="cluster">{% submit_button "Save contact" variant="outline" small=True %}</div>
+    {% endaction_form %}
   </details>{% empty %}<p class="muted small">No contacts yet.</p>{% endfor %}
-  <form method="post" action="{% url 'prospects:contact' p.pk %}" class="stack stack--tight">{% csrf_token %}
-    <input type="hidden" name="action" value="add">
+  {% action_form "prospects:contact" p.pk class="stack stack--tight" hidden_action="add" %}
     <h3 class="title-5">Add a contact</h3>
     {% include 'prospects/_contact_fields.html' with c=None %}
-    <div class="cluster"><button class="button button--secondary button--small">{% icon "plus" %} Add contact</button></div>
-  </form>
+    <div class="cluster">{% submit_button "Add contact" variant="secondary" small=True icon="plus" %}</div>
+  {% endaction_form %}
 </section>
 
 <div class="panel panel--danger stack stack--tight">
   <h2 class="title-4 tone-danger">Delete prospect</h2>
   {% if cannot_delete %}<p class="small muted">{{ cannot_delete }}</p>{% else %}
   <p class="small muted">For mistakes and duplicates; dismiss it otherwise. {% if p.event %}Its test event {{ p.event.event_code }} stays.{% endif %}</p>
-  <form method="post" action="{% url 'prospects:delete' p.pk %}">{% csrf_token %}
-    <button class="button button--danger button--small" data-confirm="Delete this prospect, its contacts and activity? This can't be undone.">Delete prospect</button>
-  </form>{% endif %}
+  {% action_button "Delete prospect" "prospects:delete" p.pk variant="danger" confirm="Delete this prospect, its contacts and activity? This can't be undone." agent_action="delete_prospect" %}{% endif %}
 </div>
 {% endif %}
 </div>

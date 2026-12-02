@@ -77,7 +77,7 @@ def put(kind, item):
         return
     try:
         _queue.put_nowait((kind, item))
-    except queue.Full:
+    except queue.Full:  # Not logged: counted in `dropped` and reported as logging.dropped
         dropped += 1
         return
     _ensure_thread()
@@ -86,7 +86,7 @@ def put(kind, item):
 def level_of(record):
     try:
         return LEVELS.index(record.get('level'))
-    except ValueError:
+    except ValueError:  # Not logged: an unknown level counts as info
         return INFO
 
 
@@ -148,7 +148,7 @@ def _drain(limit=MAX_BATCH):
     while len(items) < limit:
         try:
             items.append(_queue.get_nowait())
-        except queue.Empty:
+        except queue.Empty:  # Not logged: the queue is drained
             break
     return items
 
@@ -183,7 +183,7 @@ def _at_exit():
     if mode() == 'thread' and not _queue.empty():
         try:
             flush(timeout=5.0)
-        except Exception:
+        except Exception:  # Not logged: at exit the logging system has nowhere left to log
             pass
 
 
@@ -192,7 +192,7 @@ def _dt(value):
         return value
     try:
         return datetime.fromisoformat(str(value).replace('Z', '+00:00'))
-    except ValueError:
+    except ValueError:  # Not logged: a bad timestamp is stored as now
         return datetime.now(dt_timezone.utc)
 
 
@@ -326,10 +326,10 @@ class CaptureHandler(logging.Handler):
                 return  # 4xx: the request log has them
             from diagnostics import log
             log.from_logging(record)
-        except Exception:  # a log line must never break the caller
+        except Exception:  # Not logged: the logging system itself; reported on stderr
             try:
                 sys.stderr.write('diagnostics capture: could not capture a log line\n')
-            except Exception:
+            except Exception:  # Not logged: stderr is gone; nothing left to report to
                 pass
 
 

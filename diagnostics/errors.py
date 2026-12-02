@@ -171,7 +171,7 @@ def assign(record, now=None):
                 reason = _alert(group, reason, now) if reason else None
                 group.save()
                 return group, reason
-        except IntegrityError:  # another process created it at the same moment: count into that one
+        except IntegrityError:  # Not logged: another process created the group; counted into that one
             continue
     return None, None
 

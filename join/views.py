@@ -60,8 +60,8 @@ def _count_open(event, kind, user_agent, request=None):
     if kind != 'bot' and 'attnd-ci' not in user_agent.lower():
         from events import usage
         usage.record(event, 'link_open', detail=kind)
-        from prospects.looked import note_open  # a prospect test event: "the organizer looked" (not staff)
-        note_open(event, request=request)
+        from events import hooks  # e.g. a prospect test event: "the organizer looked" (prospects/looked.py)
+        hooks.event_opened.send(sender=type(event), event=event, request=request)
 
 
 def _landing(request, event, kind, extra=None):
@@ -78,10 +78,9 @@ def _landing(request, event, kind, extra=None):
             'app_store_id': _app_store_id(),
             'clip_bundle_id': f"{os.getenv('APPLE_APP_BUNDLE_ID', 'com.arcu.Attnd')}.clip",
         }
-        from home.sitemaps import indexable_event
         site = getattr(settings, 'SITE_URL', 'https://attnd.app').rstrip('/')
         context['canonical'] = site + request.path.split('?')[0]
-        context['noindex'] = not indexable_event(event) or bool(extra)  # shared plans: personal, never indexed
+        context['noindex'] = not event.indexable or bool(extra)  # shared plans: personal, never indexed
         context.update(extra or {})
         response = render(request, 'join/landing.html', context)
     response['Cache-Control'] = 'no-cache'
@@ -153,7 +152,7 @@ def decode_share_payload(payload):
     try:
         raw = base64.urlsafe_b64decode(payload.rstrip('=') + '=' * (-len(payload.rstrip('=')) % 4))
         data = json.loads(raw.decode('utf-8'))
-    except (binascii.Error, ValueError, UnicodeDecodeError):
+    except (binascii.Error, ValueError, UnicodeDecodeError):  # Not logged: a malformed or tampered link opens nothing
         return None
     if not isinstance(data, dict) or data.get('v') != 1 or not isinstance(data.get('ids'), list):
         return None
@@ -167,7 +166,7 @@ def decode_share_payload(payload):
     if isinstance(data.get('d'), str):
         try:
             day = date.fromisoformat(data['d'])
-        except ValueError:
+        except ValueError:  # Not logged: a bad day in the share link is ignored
             day = None
     return ids, day
 

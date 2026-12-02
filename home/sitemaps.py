@@ -30,8 +30,3 @@ class EventSitemap(Sitemap):
     def lastmod(self, event):
         return event.content_updated_at
 
-
-def indexable_event(event):
-    from events.models import Event
-    return (event.status == Event.STATUS_PUBLISHED and event.public and event.paid and not event.testing_only
-            and not event.showcase)

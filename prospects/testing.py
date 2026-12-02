@@ -70,6 +70,16 @@ def facts(prospect):
     return 'About this event (Attnd\'s records)\n' + '\n'.join(lines)
 
 
+
+def event_facts(event):
+    """A prospect's test event: the prospect's own details as text (`facts`), the fallback for Fill in details when the
+    event's pages give nothing; '' for any other event."""
+    if not event.testing_only:
+        return ''
+    prospect = Prospect.objects.filter(event=event).first()
+    return facts(prospect) if prospect else ''
+
+
 def _enough_facts(prospect):
     return bool(prospect.start_date or prospect.city or prospect.venue or prospect.summary.strip()
                 or prospect.notes.strip())
@@ -171,7 +181,7 @@ def align_dates(event, start_date, end_date=None):
     (`dates_unknown`) gets the prospect's dates as they are (start at 00:00, end at 23:59 of `end_date`, or of the
     start day) and is no longer date-unknown. Returns the days moved (0 = none; check `dates_unknown` before)."""
     from events.content import batch_changes
-    from scrape.diff import tz_or_utc
+    from attnd.zones import tz_or_utc
     if not start_date or not event.start_time:
         return 0
     tz = tz_or_utc(event.timezone)
@@ -206,7 +216,7 @@ def moved_text(days, start_date):
 def dates_warning(event, now=None):
     """Without the prospect's dates: what the import's dates are worth ('' when they look current)."""
     from django.utils import timezone
-    from scrape.diff import tz_or_utc
+    from attnd.zones import tz_or_utc
     if event.dates_unknown:
         return ("The sources give no date: the event's dates are unknown, so it stays off the home page. Set the "
                 "prospect's next date (edit_prospect start_date / end_date) and run align_test_event_dates.")
@@ -270,6 +280,16 @@ def _take_over(old_id, event):
         event.save(update_fields=['event_code'])
 
 
+def follow_restart(sender, job, again, **kwargs):
+    """scrape.hooks job_restarted: the prospect that was importing `job` follows its copy `again`."""
+    from django.utils import timezone
+    Prospect.objects.filter(ingest_job=job).update(ingest_job=again, updated_at=timezone.now())
+
+
+def on_test_import_done(sender, job, **kwargs):
+    job_finished(job)
+
+
 def job_finished(job):
     """Called by scrape.jobs when a testing-only import is done: link the event, move the status on."""
     replaces = (job.result or {}).get('replaces_event_id')
@@ -313,7 +333,7 @@ def feature_on_home(ids, featured, user):
     near …") whatever their start date. Only testing-only events made for a prospect can be featured; each one says
     whether it actually shows now and why not. Returns {'text', 'featured', 'events': [...], 'refused': [...]}."""
     from events.models import Event
-    from home import onboarding
+    from prospects import gallery
     from prospects.models import ClaimRequest
     found = {e.pk: e for e in Event.objects.filter(pk__in=ids).prefetch_related('prospects')}
     claimed = set(ClaimRequest.objects.filter(event_id__in=ids, status=ClaimRequest.APPROVED)
@@ -344,20 +364,20 @@ def feature_on_home(ids, featured, user):
                     prospect=prospect, user=user,
                     text=('Test event featured on the attnd.app home page' if featured else
                           'Test event no longer featured on the attnd.app home page'))
-        status = onboarding.gallery_status(event, claimed=pk in claimed)
+        status = gallery.gallery_status(event, claimed=pk in claimed)
         rows.append({'event_id': pk, 'code': event.event_code, 'name': event.name, 'home_featured': featured,
                      'on_home_page': status['qualifies'], 'why_not': status['why_not']})
     if changed:
-        onboarding.forget_gallery()
+        gallery.forget_gallery()
     showing = [r for r in rows if r['on_home_page']]
     hidden = [r for r in rows if not r['on_home_page']]
     if featured:
         parts = [f'Featured {len(rows)} test event(s) on the attnd.app home page ({changed} changed); '
                  f'{len(showing)} show now (to a visitor whose location is known: within '
-                 f'{onboarding.NEAR_MILES} miles).']
+                 f'{gallery.NEAR_MILES} miles).']
     else:
         parts = [f'{len(rows)} test event(s) no longer featured ({changed} changed); {len(showing)} can still show '
-                 f'without it (they start within {onboarding.WINDOW_DAYS} days: the {onboarding.NEAR_OTHERS} nearest '
+                 f'without it (they start within {gallery.WINDOW_DAYS} days: the {gallery.NEAR_OTHERS} nearest '
                  'show).']
     if featured and hidden:
         parts.append('Not shown: ' + '; '.join(f'{r["name"]} ({", ".join(r["why_not"])})' for r in hidden[:10]) + '.')
@@ -400,7 +420,7 @@ def set_home_card_cities(labels, user):
     (Event.home_city). Only events the gallery can show (prospect test events, showcase events) take one. Each row
     says the label the card shows now and where it comes from. Returns {'text', 'events': [...], 'refused': [...]}."""
     from events.models import Event
-    from home import onboarding
+    from prospects import gallery
     found = {e.pk: e for e in Event.objects.filter(pk__in=[pk for pk, _ in labels]).prefetch_related('prospects')}
     rows, refused, changed = [], [], 0
     for pk, city in labels:
@@ -421,11 +441,11 @@ def set_home_card_cities(labels, user):
                 ProspectActivity.objects.create(
                     prospect=prospect, user=user,
                     text=(f'Home page card city set to “{city}”' if city else 'Home page card city override cleared'))
-        label, source = onboarding.card_city(event)
+        label, source = gallery.card_city(event)
         rows.append({'event_id': pk, 'code': event.event_code, 'name': event.name, 'override': city,
                      'city': label, 'city_source': source})
     if changed:
-        onboarding.forget_gallery()
+        gallery.forget_gallery()
     parts = [f'{len(rows)} home page card(s) ({changed} changed): '
              + '; '.join(f'{r["name"]} → {r["city"] or "no city"}' for r in rows[:20]) + '.'] if rows else []
     if refused:

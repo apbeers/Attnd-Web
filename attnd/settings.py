@@ -102,7 +102,7 @@ MIDDLEWARE = [
     'console.user_sessions.SessionTrackingMiddleware',
     # Every view needs a sign-in unless it is marked public (attnd/public.py; the list: attnd/tests_public.py).
     'django.contrib.auth.middleware.LoginRequiredMiddleware',
-    # Deny by default: a view that declares no permission is refused (attnd/permissions.py, tests_permissions.py).
+    # Deny by default: a view that declares no permission is refused (attnd/permissions.py; scripts/arch/check.py reports one).
     'attnd.permissions.DeclaredPermissionMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'console.middleware.TwoFactorMiddleware',

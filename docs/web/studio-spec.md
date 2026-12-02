@@ -18,7 +18,7 @@ Server-only feature plus one additive API key (**API-016** `event.website_url`).
 - **Every organizer designs** (D1, owner Nov 21, 2026; before: admins only): any signed-in team member builds, edits
   and previews the event's site (AI spend counts toward their monthly credit; the per-event daily cap stays). There is
   no switch-to-Studio step. **Publishing** needs the Studio plan ($499) or the Platform admin's per-event override
-  (`platform_admin.plans.can_go_live`); otherwise Publish reads "Upgrade to publish · $499" and makes an upgrade
+  (`studio.access.can_go_live`); otherwise Publish reads "Upgrade to publish · $499" and makes an upgrade
   request the owner approves in the Platform admin. Automatic "bring into Studio" on AI imports stays staff-only.
 - **Who edits**: the event's team with today's roles. Any team member (with Studio access) edits drafts, chats with the
   AI, uploads assets and reads form submissions; publishing, unpublishing, the site address and switching the plan

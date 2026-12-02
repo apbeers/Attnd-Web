@@ -21,7 +21,7 @@ def default_shift(event):
 
 def shift_for(event, new_start_date):
     """The shift that moves the event's first day to `new_start_date` (a date), keeping the clock times in its zone."""
-    from scrape.diff import tz_or_utc
+    from attnd.zones import tz_or_utc
     tz = tz_or_utc(event.timezone)
     local = timezone.localtime(event.start_time, tz)
     return timedelta(days=(new_start_date - local.date()).days)

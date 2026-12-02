@@ -13,6 +13,7 @@ from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
 
 from agent import loop
+from diagnostics import log
 from agent.components import BUTTONS_GOAL
 from agent.models import AgentAttachment, AgentRun, AgentStep
 
@@ -40,10 +41,10 @@ def sniff(head):
     if b'\x00' not in head:
         try:
             head.decode('utf-8')
-        except UnicodeDecodeError:
+        except UnicodeDecodeError:  # Not logged: not UTF-8 at the cut; tried once more below
             try:
                 head[:-3].decode('utf-8')  # (a multi-byte character cut at 64 bytes)
-            except UnicodeDecodeError:
+            except UnicodeDecodeError:  # Not logged: not text: the file is refused as unknown
                 return None
         return 'text'
     return None
@@ -141,7 +142,7 @@ def started_task(step):
         return ''
     try:
         return str((json.loads(step.result).get('task') or {}).get('id') or '')
-    except ValueError:  # (trimmed at 4,000 characters)
+    except ValueError:  # Not logged: the result was trimmed; the id is read with a regex
         import re
         found = re.match(r'\{"task": \{"id": "([0-9a-z-]{1,40})"', step.result)
         return found.group(1) if found else ''
@@ -199,7 +200,8 @@ def credit_note(user):
     from credit import ledger
     try:
         s = ledger.status(user)
-    except Exception:
+    except Exception as exc:  # the note is optional: the answer still shows
+        log.caught(exc, 'server', where='agent.credit_note', level='warning')
         return ''
     if s['unlimited'] or s['percent'] < 80:
         return ''
@@ -278,7 +280,7 @@ def start(request):
             raw = json.loads(request.POST['target'])
             target = {'component': str(raw.get('component', ''))[:64],
                       'ids': {k: int(v) for k, v in (raw.get('ids') or {}).items() if str(v).isdigit()}}
-        except (ValueError, AttributeError, TypeError):
+        except (ValueError, AttributeError, TypeError):  # Not logged: a malformed target is ignored
             target = {}
     # One chat (Nov 22, 2026): a new request supersedes an earlier one that only waits (for a confirmation or an
     # answer, maybe in another tab or a card scrolled out of view): it is stopped, its pending confirmations expire.
@@ -405,7 +407,7 @@ def confirm(request, run_id):
                              'reauth_step': waiting.pk}, status=403)
     try:
         step = loop.confirm(r, int(request.POST.get('step') or 0), request.POST.get('hash', ''))
-    except loop.GateError as exc:
+    except loop.GateError as exc:  # Not logged: a stale or repeated tap, answered 409
         return _error(str(exc), status=409)
     r.refresh_from_db()
     # Undo all and chat buttons ran right here: the panel shows their outcome (and refreshes components).
@@ -419,7 +421,7 @@ def cancel(request, run_id):
     r = _run(request, run_id)
     try:
         loop.cancel(r, int(request.POST.get('step') or 0))
-    except loop.GateError as exc:
+    except loop.GateError as exc:  # Not logged: a stale or repeated tap, answered 409
         return _error(str(exc), status=409)
     r.refresh_from_db()
     return JsonResponse({'run': run_json(r)})
@@ -434,7 +436,7 @@ def reply(request, run_id):
         return _error('Write a reply.')
     try:
         loop.reply(r, text)
-    except loop.GateError as exc:
+    except loop.GateError as exc:  # Not logged: a stale or repeated tap, answered 409
         return _error(str(exc), status=409)
     r.refresh_from_db()
     return JsonResponse({'run': run_json(r)})
@@ -507,7 +509,7 @@ def undo(request, run_id):
     r = _run(request, run_id)
     try:
         loop.request_undo(r)
-    except loop.GateError as exc:
+    except loop.GateError as exc:  # Not logged: a stale or repeated tap, answered 409
         return _error(str(exc), status=409)
     return JsonResponse({'run': run_json(r)})
 

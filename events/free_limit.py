@@ -24,18 +24,17 @@ REVIEW_CODES = {'FWFM2026', 'ATIS2026', 'DACN2026'}
 def limit(event=None):
     """Free phones of an unpaid event: the owner's per-event override, else the Platform admin's setting
     (PlatformSettings; its first value FREE_DEVICE_LIMIT)."""
+    from events import hooks  # the Platform admin provides both (platform_admin/apps.py)
     if event is not None:
-        from platform_admin.models import EventOverride
-        override = EventOverride.of(event)
+        override = hooks.event_override(event)
         if override is not None and override.free_device_limit is not None:
             return int(override.free_device_limit)
-    from platform_admin.models import PlatformSettings
-    return int(PlatformSettings.load().free_device_limit)
+    return int(hooks.platform_settings().free_device_limit)
 
 
 def exempt(event):
-    from platform_admin.models import EventOverride
-    override = EventOverride.of(event)
+    from events import hooks
+    override = hooks.event_override(event)
     if override is not None and override.no_free_limit:
         return True
     code = (event.event_code or '').upper()
@@ -68,7 +67,7 @@ def status(event):
         result = {'limited': True, 'used': n, 'limit': cap, 'left': max(cap - n, 0), 'full': n >= cap}
     try:
         event._free_limit_status = result
-    except AttributeError:
+    except AttributeError:  # Not logged: an object that can't hold the cached status
         pass
     return result
 
@@ -84,7 +83,7 @@ def admit(event, device_id):
     try:
         with transaction.atomic():
             EventJoin.objects.create(event=event, device_id=device_id)
-    except IntegrityError:
+    except IntegrityError:  # Not logged: joined twice at once; one row is enough
         pass  # joined twice at once
     return True
 

@@ -11,6 +11,33 @@ from events import push
 from scrape import jobs, watch
 
 
+# Dec 1, 2026 (dev): the scheduler dyno's first connection didn't open within the pool's 20 s while the database stalled
+# (a trivial query on the web dyno took 2.8 s), the first step failed and the whole run stopped with it. The run now
+# starts once the database answers: up to DB_ATTEMPTS tries (each the pool's timeout), DB_PAUSE_SECONDS apart.
+DB_ATTEMPTS = 3
+DB_PAUSE_SECONDS = 10
+
+
+def wait_for_database(attempts=DB_ATTEMPTS, pause=DB_PAUSE_SECONDS, sleep=None):
+    """True once a connection answers `SELECT 1`. Returns (ok, tries, ms)."""
+    import time
+
+    from django.db import OperationalError, connection
+    sleep = sleep or time.sleep
+    started = time.monotonic()
+    for attempt in range(1, attempts + 1):
+        try:
+            with connection.cursor() as cursor:
+                cursor.execute('SELECT 1')
+            return True, attempt, round((time.monotonic() - started) * 1000)
+        except OperationalError:  # Not logged: the caller logs task.scheduler.db_wait with the tries
+            if not connection.in_atomic_block:
+                connection.close()  # a half-open connection goes back; the next try asks the pool afresh
+            if attempt < attempts:
+                sleep(pause)
+    return False, attempts, round((time.monotonic() - started) * 1000)
+
+
 def keep_demo_current(stdout=None):
     """Reload the demo event (same id, same owner) when it is about to end or has ended."""
     from datetime import timedelta
@@ -47,7 +74,18 @@ class Command(BaseCommand):
             capture.flush()  # this one-off dyno exits soon: write the task runs and records now
 
     def _handle(self):
+        from diagnostics import log
         from diagnostics.log import task_run
+
+        ok, tries, ms = wait_for_database()
+        if not ok:
+            log.warning('task.scheduler.db_wait', f'The database did not answer after {tries} tries ({ms} ms): '
+                        'this run is skipped, the next one does the work', attempts=tries, ms=ms, ok=False)
+            self.stdout.write('database unavailable: run skipped')
+            return
+        if tries > 1:
+            log.info('task.scheduler.db_wait', f'The database answered on try {tries} ({ms} ms)', attempts=tries, ms=ms,
+                     ok=True)
 
         def step(name, fn, guarded=True):
             """One scheduler step as a task run `scheduler:<name>` (docs/shared/logging.md); guarded steps never stop the
@@ -125,6 +163,10 @@ class Command(BaseCommand):
         # dyno by the next run, 10 minutes after it started).
         import threading
         import time
+
+        from django.db import connection
+        if not connection.in_atomic_block:
+            connection.close()  # the wait below needs no connection: give it back while the job threads finish
         deadline = max(self.started + 510, time.monotonic() + 60)
         while time.monotonic() < deadline and any(t.name.startswith('ingest-') for t in threading.enumerate()):
             time.sleep(2)

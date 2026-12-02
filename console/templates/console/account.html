@@ -15,35 +15,32 @@
       <p>We sent a code to <strong>{{ user.email }}</strong> to verify it.</p>
       <div class="cluster">
         <a class="button button--primary button--small" href="{% url 'confirm_email' %}?next={% url 'console:account' %}">Enter the code</a>
-        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="email_cancel">
-          <button class="button button--ghost button--small">Not now</button></form>
+        {% action_button "Not now" variant="ghost" hidden_action="email_cancel" %}
       </div>
     </div>
     {% elif not email_verified %}
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="email_verify">
-      <p class="small">Optional: we email you a code to prove this address is yours.</p>
-      <button class="button button--outline button--small">Verify email</button></form>
+    <p class="small">Optional: we email you a code to prove this address is yours.</p>
+    {% action_button "Verify email" variant="outline" hidden_action="email_verify" %}
     {% endif %}
     {% if pending_email and not verifying_current %}
     <div class="notice notice--info notice--compact stack" role="status">
       <p>We sent a code to <strong>{{ pending_email }}</strong>. You keep signing in with {{ user.email }} until you enter it.</p>
       <div class="cluster">
         <a class="button button--primary button--small" href="{% url 'confirm_email' %}?next={% url 'console:account' %}">Enter the code</a>
-        <form method="post">{% csrf_token %}<input type="hidden" name="action" value="email_cancel">
-          <button class="button button--ghost button--small">Keep {{ user.email }}</button></form>
+        {% action_button "Keep "|add:user.email variant="ghost" hidden_action="email_cancel" %}
       </div>
     </div>
     {% endif %}
     {% if email_confirm_required %}<p class="small muted">We’ll email a code to the new address. It takes over once you enter the code.</p>{% endif %}
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="email">
+    {% action_form hidden_action="email" %}
       {% for field in email_form %}{% include 'console/_field.html' %}{% endfor %}
-      <button class="button button--primary">Change email</button></form>
+      {% submit_button "Change email" %}{% endaction_form %}
   </div>
   <div class="panel">
     <h2 class="title-4">Password</h2>
-    <form method="post">{% csrf_token %}<input type="hidden" name="action" value="password">
+    {% action_form hidden_action="password" %}
       {% for field in password_form %}{% include 'console/_field.html' %}{% endfor %}
-      <button class="button button--primary">Change password</button></form>
+      {% submit_button "Change password" %}{% endaction_form %}
   </div>
   {% if recovery_codes %}<div class="panel">
     <h2 class="title-4">{% icon "lock" %} Your recovery codes</h2>
@@ -55,9 +52,9 @@
     <p class="small">Sign in with Face ID, Touch ID, Windows Hello or your phone’s screen lock instead of your password and a code.
       A passkey works only on this site{% if passkeys %}; you can still sign in with your password and a second step{% endif %}.</p>
     {% if passkeys %}
-    <ul class="list list--boxed field">
+    {% item_list class="list list--boxed field" %}
       {% for key in passkeys %}
-      <li class="cluster cluster--loose">
+      {% item class="cluster cluster--loose" %}
         <div class="grow">
           <strong>{{ key.name }}</strong>
           {% if key.backed_up %}<span class="badge badge--neutral" title="Saved in a password manager or cloud keychain, so it’s on your other devices too">Synced</span>
@@ -66,19 +63,16 @@
           <div class="small muted">Added {{ key.created_at|date:"M j, Y" }} ·
             {% if key.last_used_at %}last used {{ key.last_used_at|naturaltime }}{% else %}not used yet{% endif %}</div>
         </div>
-        <form method="post" class="cluster cluster--bottom">{% csrf_token %}
-          <input type="hidden" name="action" value="passkey_rename"><input type="hidden" name="passkey" value="{{ key.pk }}">
+        {% action_form class="cluster cluster--bottom" hidden_action="passkey_rename" hidden_passkey=key.pk %}
           <div class="field field--small field--bare"><label class="field__label" for="id_passkey_name_{{ key.pk }}">Name</label>
             <input id="id_passkey_name_{{ key.pk }}" name="name" value="{{ key.name }}" maxlength="64" required></div>
-          <button class="button button--secondary button--small">Rename</button></form>
+          {% submit_button "Rename" variant="secondary" small=True %}{% endaction_form %}
         {% if key.removable %}
-        <form method="post">{% csrf_token %}
-          <input type="hidden" name="action" value="passkey_remove"><input type="hidden" name="passkey" value="{{ key.pk }}">
-          <button class="button button--danger button--small" data-confirm="Remove the passkey “{{ key.name }}”? You won’t be able to sign in with it any more.">Remove</button></form>
+        {% action_button "Remove" variant="danger" hidden_action="passkey_remove" hidden_passkey=key.pk confirm="Remove the passkey “"|add:key.name|add:"”? You won’t be able to sign in with it any more." %}
         {% else %}<span class="small muted" title="Admin accounts need a passkey or an authenticator app">Your only way to sign in safely: add another before removing it</span>{% endif %}
-      </li>
+      {% enditem %}
       {% endfor %}
-    </ul>
+    {% enditem_list %}
     {% endif %}
     <div data-passkey-ui hidden>
       <div class="notice notice--error notice--compact" role="alert" data-passkey-error hidden></div>
@@ -98,10 +92,10 @@
     {% if two_factor %}
       <p class="small">On since {{ two_factor.confirmed_at|date:"M j, Y" }}. After your password, you can enter a code from your authenticator app.</p>
       {% if totp_removable %}
-      <form method="post" class="cluster cluster--bottom">{% csrf_token %}<input type="hidden" name="action" value="2fa_disable">
+      {% action_form class="cluster cluster--bottom" hidden_action="2fa_disable" %}
         <div class="field field--small field--bare"><label class="field__label" for="id_disable_code">Code or recovery code</label>
           <input class="mono" id="id_disable_code" name="code" inputmode="numeric" autocomplete="one-time-code" required></div>
-        <button class="button button--danger button--small" data-confirm="Turn off the authenticator app?">Turn off</button></form>
+        {% submit_button "Turn off" variant="danger" small=True confirm="Turn off the authenticator app?" %}{% endaction_form %}
       {% else %}<p class="small muted">Admin accounts need a passkey or an authenticator app: add a passkey before turning this off.</p>{% endif %}
     {% else %}
       <p class="small">A 6-digit code from an app on your phone (iOS Passwords, Google Authenticator, 1Password …) as a second step after your password.</p>
@@ -115,12 +109,10 @@
       <p class="small muted">Admin accounts use a passkey or an authenticator app; emailed codes aren’t available for them.</p>
     {% elif email_codes_on %}
       <p class="small">On. After your password, we can email a one-time code to {{ user.email }}.</p>
-      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="email_codes_off">
-        <button class="button button--danger button--small" data-confirm="Turn off emailed codes?">Turn off</button></form>
+      {% action_button "Turn off" variant="danger" hidden_action="email_codes_off" confirm="Turn off emailed codes?" %}
     {% elif email_available %}
       <p class="small">Get a one-time code by email as a second step after your password. Simple, but weaker than a passkey or an authenticator app: anyone who can read your email could also reset your password.</p>
-      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="email_codes_on">
-        <button class="button button--outline button--small">Turn on emailed codes</button></form>
+      {% action_button "Turn on emailed codes" variant="outline" hidden_action="email_codes_on" %}
     {% else %}
       <p class="small muted">Email isn’t set up on this server, so emailed codes aren’t available.</p>
     {% endif %}
@@ -134,7 +126,7 @@
     {% else %}
     <p class="small muted">Optional: one-time codes to keep somewhere safe, in case you ever lose your phone or passkey.</p>
     {% endif %}
-    <form method="post" class="cluster cluster--bottom">{% csrf_token %}<input type="hidden" name="action" value="2fa_codes">
+    {% action_form class="cluster cluster--bottom" hidden_action="2fa_codes" %}
       {% if two_factor %}
       <div class="field field--small field--bare"><label class="field__label" for="id_codes_code">Code from your app</label>
         <input class="mono" id="id_codes_code" name="code" inputmode="numeric" autocomplete="one-time-code" required></div>
@@ -142,37 +134,34 @@
       <div class="field field--small field--bare"><label class="field__label" for="id_codes_password">Your password</label>
         <input type="password" id="id_codes_password" name="password" autocomplete="current-password" required></div>
       {% endif %}
-      <button class="button button--secondary button--small">{% if recovery_codes_left %}New recovery codes{% else %}Set up recovery codes{% endif %}</button></form>
+      {% if recovery_codes_left %}{% submit_button "New recovery codes" variant="secondary" small=True %}{% else %}{% submit_button "Set up recovery codes" variant="secondary" small=True %}{% endif %}{% endaction_form %}
   </div>
   {% endif %}
   <div class="panel" id="ai-credit">{% component "ai_credit_meter" %}</div>
   <div class="panel span-2" id="sessions">
     <h2 class="title-4">{% icon "phone" %} Signed in on other devices</h2>
     <p class="small muted">Every browser signed in to your account. Sign out any you don’t recognise, then change your password.</p>
-    <ul class="list list--boxed">{% for s in sign_in_sessions %}<li class="cluster">
+    {% item_list class="list list--boxed" %}{% for s in sign_in_sessions %}{% item class="cluster" %}
       <span class="grow"><strong>{{ s.label }}</strong>{% if s.current %} <span class="badge badge--success badge--pill">This device</span>{% endif %}<br>
         <span class="small muted">Last active {{ s.last_active|timesince }} ago · signed in {{ s.created_at|date:"M j, Y" }}</span></span>
-      {% if not s.current %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="session_signout"><input type="hidden" name="session" value="{{ s.id }}">
-        <button class="button button--ghost button--small tone-danger">Sign out</button></form>{% endif %}
-    </li>{% endfor %}</ul>
-    {% if other_sessions %}<form method="post">{% csrf_token %}<input type="hidden" name="action" value="sessions_signout_others">
-      <button class="button button--secondary button--small" data-confirm="Sign out every other device?">Sign out everywhere else</button></form>{% endif %}
+      {% if not s.current %}{% action_button "Sign out" variant="ghost" button_class="tone-danger" hidden_action="session_signout" hidden_session=s.id %}{% endif %}
+    {% enditem %}{% endfor %}{% enditem_list %}
+    {% if other_sessions %}{% action_button "Sign out everywhere else" hidden_action="sessions_signout_others" confirm="Sign out every other device?" %}{% endif %}
   </div>
   <div class="panel" id="emails">
     <h2 class="title-4">{% icon "mail" %} Email me when…</h2>
-    <form method="post" class="stack stack--tight">{% csrf_token %}<input type="hidden" name="action" value="notify">
+    {% action_form class="stack stack--tight" hidden_action="notify" %}
       {% for k in notify_kinds %}<label class="check" for="notify-{{ k.key }}"><input type="checkbox" id="notify-{{ k.key }}" name="{{ k.key }}"{% if k.on %} checked{% endif %}> {{ k.label }}</label>{% endfor %}
       <p class="small muted">For your events and those you help run as an admin. While a console tab is open, background tasks also show as browser notifications.</p>
-      <div><button class="button button--secondary button--small">Save</button></div>
-    </form>
+      <div>{% submit_button "Save" variant="secondary" small=True %}</div>
+    {% endaction_form %}
   </div>
   <div class="panel" id="ask-attnd-memory">
     <h2 class="title-4">{% icon "stars" %} What Ask Attnd remembers</h2>
     {% if agent_notes %}<p class="small muted">Ask Attnd follows these in every request (it learns them when you say something should always apply). Remove any you no longer want.</p>
-    <ul class="list list--boxed">{% for n in agent_notes %}<li class="cluster">
+    {% item_list class="list list--boxed" %}{% for n in agent_notes %}{% item class="cluster" %}
       <span class="grow">{{ n.text }}<span class="small muted"> · {% if n.event %}{{ n.event }}{% else %}every event{% endif %}</span></span>
-      <form method="post">{% csrf_token %}<input type="hidden" name="action" value="forget_note"><input type="hidden" name="note" value="{{ n.id }}">
-        <button class="button button--ghost button--small">Remove</button></form></li>{% endfor %}</ul>
+      {% action_button "Remove" variant="ghost" hidden_action="forget_note" hidden_note=n.id %}{% enditem %}{% endfor %}{% enditem_list %}
     {% else %}<p class="small muted">Nothing yet. Tell Ask Attnd what should always apply (“always call it Main Stage”, “keep notifications short”) and it shows up here.</p>{% endif %}
   </div>
 </div>

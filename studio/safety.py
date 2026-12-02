@@ -182,10 +182,10 @@ def needs_rights(site):
 
 def confirm_rights(site, user):
     """Store it and log it in the event's History (who, when)."""
-    from console import history
+    from events import hooks
     site.rights_confirmed_at, site.rights_confirmed_by = timezone.now(), user
     site.save(update_fields=['rights_confirmed_at', 'rights_confirmed_by'])
-    history.record(user, [{'model': 'studio.site', 'pk': site.pk, 'op': 'update', 'event': site.event_id,
+    hooks.record_history(user, [{'model': 'studio.site', 'pk': site.pk, 'op': 'update', 'event': site.event_id,
                            'fields': ['rights_confirmed_at'],
                            'before': {'fields': {'rights_confirmed_at': None}},
                            'after': {'rights_confirmed_at': f'Confirmed: {RIGHTS_TEXT}'}}], via='console')

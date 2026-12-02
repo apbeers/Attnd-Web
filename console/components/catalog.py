@@ -34,7 +34,7 @@ def fmt(dt, pattern):
 
 
 def _tz(event):
-    from scrape.diff import tz_or_utc
+    from attnd.zones import tz_or_utc
     return tz_or_utc(event.timezone)
 
 
@@ -235,7 +235,7 @@ def _audience(event):
 @component('event_stats', 'Event numbers', "When the event is on, its locations, schedule items, attendees joined, "
            'active today, with notifications, iPhone/Android, and the most liked places and items.', page=event_url)
 def event_stats(user, event_id=None, event=None):
-    from console.usage import most_hearted
+    from events.usage_summary import most_hearted
     from events.display import event_stats as content_stats
     event = editable_event(user, event_id, event)
     with timezone.override(_tz(event)):
@@ -356,7 +356,7 @@ def _location(user, event_id, location_id, event=None, location=None):
 
 
 def _expand_locations(user, event_id=None, **_):
-    from console.usage import net_hearts
+    from events.usage_summary import net_hearts
     event = editable_event(user, event_id)
     hearts = net_hearts(event)['location']
     locs = event.location_set.annotate(n_items=_count(ScheduledItemModel().objects.all(), 'location'))
@@ -372,7 +372,7 @@ def _expand_locations(user, event_id=None, **_):
 def location_row(user, event_id=None, location_id=None, event=None, location=None, hearts=None):
     event, loc = _location(user, event_id, location_id, event, location)
     if hearts is None:
-        from console.usage import net_hearts
+        from events.usage_summary import net_hearts
         hearts = getattr(loc, 'hearts', None)
         hearts = net_hearts(event)['location'].get(loc.pk, 0) if hearts is None else hearts
     items = loc.n_items if hasattr(loc, 'n_items') else loc.scheduleditem_set.count()
@@ -501,7 +501,7 @@ def _item(user, event_id, item_id, event=None, item=None):
 
 
 def _expand_items(user, event_id=None, location_id=None, **_):
-    from console.usage import net_hearts
+    from events.usage_summary import net_hearts
     event = editable_event(user, event_id)
     hearts = net_hearts(event)['item']
     items = event.scheduleditem_set.select_related('location').order_by('start_time', 'name')
@@ -519,7 +519,7 @@ def _expand_items(user, event_id=None, location_id=None, **_):
 def schedule_item_row(user, event_id=None, item_id=None, event=None, item=None, hearts=None):
     event, it = _item(user, event_id, item_id, event, item)
     if hearts is None:
-        from console.usage import net_hearts
+        from events.usage_summary import net_hearts
         hearts = net_hearts(event)['item'].get(it.pk, 0)
     with timezone.override(_tz(event)):
         time = fmt(it.start_time, 'g:i A') + (f'–{fmt(it.end_time, "g:i A")}' if it.end_time else '')
@@ -826,7 +826,7 @@ def event_team(user, event_id=None, event=None, form=None):
            'opens, views, searches, likes and the most liked places and items, the iOS / Android split and how many '
            'devices push notifications reach.', page=lambda ids: reverse('console:usage', args=[ids['event_id']]))
 def event_metrics(user, event_id=None, event=None, usage=None):
-    from console.usage import event_usage
+    from events.usage_summary import event_usage
     from events.models import Device
     event = editable_event(user, event_id, event)
     tz = _tz(event)

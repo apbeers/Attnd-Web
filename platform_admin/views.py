@@ -33,6 +33,19 @@ def _back(tab, **extra):
     return redirect(reverse('platform:home') + '?' + urlencode({'tab': tab, **extra}))
 
 
+def _as_component(form, action, confirm, confirm_action):
+    """A platform form drawn by the generic form component (_form.html): Save asks with the page's confirm dialog,
+    as the action always asks (confirm=True)."""
+    from console.components import form_json
+    return form_json(form, [bf.name for bf in form], action=action, confirm_action=confirm_action,
+                     submit=[{'label': 'Save', 'style': 'primary', 'confirm': confirm}])
+
+
+def _pricing_component(form):
+    return _as_component(form, reverse('platform:pricing'), 'Change the prices and limits for everyone?',
+                         'save_platform_pricing')
+
+
 def _pricing_form(post=None):
     from credit.ledger import limits
     conf = PlatformSettings.load()
@@ -58,6 +71,7 @@ def home(request):
     ctx = {'tabs': TABS, 'tab': tab, 'q': q, 'area': areas.HOME_TABS[tab]}
     if tab == 'pricing':
         ctx['form'] = _pricing_form()
+        ctx['pricing'] = _pricing_component(ctx['form'])
     elif tab == 'customers':
         ctx['rows'] = data.customer_rows(data.customers(q, request.GET.get('sort') or '-date_joined', 300))
         ctx['sort'] = request.GET.get('sort') or '-date_joined'
@@ -81,8 +95,9 @@ def home(request):
 def save_pricing(request):
     from credit.models import AiLimits
     if request.method != 'POST':  # the form on its own (Ask Attnd's prefill reads it here)
+        form = _pricing_form()
         return render(request, 'platform_admin/home.html', {'tabs': TABS, 'tab': 'pricing', 'area': 'pricing',
-                                                            'form': _pricing_form()})
+                                                            'form': form, 'pricing': _pricing_component(form)})
     conf = PlatformSettings.load()
     if conf._state.adding:
         conf.save()
@@ -143,7 +158,10 @@ def event_detail(request, event_id):
     override = EventOverride.of(event) or EventOverride(event=event)
     form = _override_form(event, override)
     return render(request, 'platform_admin/event.html', {
-        'tabs': TABS, 'tab': 'events', 'event': event, 'form': form, 'plan': plans.LABELS[plans.plan_of(event)],
+        'tabs': TABS, 'tab': 'events', 'event': event, 'form': form,
+        'overrides': _as_component(form, reverse('platform:event_save', args=[event.pk]),
+                                   "Change this event's plan and overrides?", 'save_event_overrides'),
+        'plan': plans.LABELS[plans.plan_of(event)],
         'payments': PaymentRecord.objects.filter(event=event), 'requests': event.upgrade_requests.all()})
 
 
@@ -212,7 +230,7 @@ def customer(request, user_id):
 @superuser_required
 def customers_csv(request):
     rows = data.customer_rows(data.customers(request.GET.get('q', ''), limit=100000))
-    from prospects.views import csv_safe
+    from attnd.csv_export import csv_safe
     response = HttpResponse(content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = 'attachment; filename="attnd-customers.csv"'
     w = csv.writer(response)
@@ -248,11 +266,11 @@ def send_invoice(request, event_id):
     if request.POST.get('amount'):
         try:
             amount = Decimal(request.POST['amount'])
-        except InvalidOperation:
+        except InvalidOperation:  # Not logged: a bad amount is refused below as -1
             amount = Decimal('-1')
     try:
         validate_email(to)
-    except ValidationError:
+    except ValidationError:  # Not logged: a bad address is refused below as empty
         to = ''
     if kind not in (plans.STANDARD, plans.STUDIO) or not to or (amount is not None and amount < 0):
         messages.error(request, 'Pick a plan, an email address and (optionally) an amount.')
@@ -280,7 +298,7 @@ def record_payment(request, event_id):
     kind = request.POST.get('plan')
     try:
         amount = Decimal(request.POST.get('amount') or '')
-    except InvalidOperation:
+    except InvalidOperation:  # Not logged: a bad amount is refused below
         amount = None
     if kind not in (plans.STANDARD, plans.STUDIO) or amount is None or amount < 0:
         messages.error(request, 'Pick a plan and an amount.')

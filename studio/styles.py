@@ -192,7 +192,7 @@ def sample(event=None):
     from events.content import models_q_visible_location
     try:
         tz = ZoneInfo(event.timezone or 'UTC')
-    except Exception:
+    except Exception:  # Not logged: an unknown zone name: sample times without a zone
         tz = None
     items = []
     for item in (event.scheduleditem_set.filter(hidden=False).filter(models_q_visible_location())

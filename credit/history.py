@@ -1,5 +1,6 @@
 """Limit changes in Django's History (LogEntry), like every other change in the console."""
 import json
+import logging
 
 from django.contrib.admin.models import ADDITION, CHANGE, DELETION, LogEntry
 from django.contrib.contenttypes.models import ContentType
@@ -20,7 +21,8 @@ def log(user, obj, before=None, after=None, flag=CHANGE):
             object_id=str(obj.pk), object_repr=str(obj)[:200], action_flag=flag,
             change_message=json.dumps(message) if flag != DELETION else '')
     except Exception:  # never fails the save
-        pass
+        logging.getLogger(__name__).warning('Could not write the History entry for %s %s', type(obj).__name__, obj.pk,
+                                            exc_info=True)
     return {k: [str((before or {}).get(k)), str((after or {}).get(k))] for k in changed}
 
 
@@ -28,7 +30,7 @@ def _has_field(obj, name):
     try:
         obj._meta.get_field(name)
         return True
-    except Exception:
+    except Exception:  # Not logged: not a model field
         return False
 
 

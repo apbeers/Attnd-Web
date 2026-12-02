@@ -129,7 +129,7 @@ def parse(source):
     try:
         page.feed(source or '')
         page.close()
-    except Exception:  # never let a broken page stop the check
+    except Exception:  # Not logged: a page the parser can't read is checked as far as it got
         pass
     return page
 

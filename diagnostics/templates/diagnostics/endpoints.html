@@ -8,38 +8,34 @@
   <p class="muted small grow">Server time per API endpoint (path templates, from the request log), slowest p95 first. Percentiles are interpolated from histogram buckets.</p>
   <div class="cluster cluster--tight">{% for w in windows %}<a class="button button--small {% if w == window %}button--primary{% else %}button--outline{% endif %}" href="?window={{ w }}">{{ w }}</a>{% endfor %}</div>
 </div>
-<div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
-  <thead><tr><th>Method</th><th>Endpoint</th><th class="num">Requests</th><th class="num">4xx</th><th class="num">5xx</th><th class="num">Avg</th><th class="num">p50</th><th class="num">p95</th><th class="num">Max</th></tr></thead>
-  <tbody>{% for r in rows %}<tr>
+<div class="panel panel--flush">{% data_table "Method" "Endpoint" "Requests:num" "4xx:num" "5xx:num" "Avg:num" "p50:num" "p95:num" "Max:num" empty="No API requests in this window yet." %}
+  {% for r in rows %}{% row %}
     <td>{{ r.method }}</td><td class="mono">{{ r.route }}</td><td class="num">{{ r.count }}</td>
     <td class="num">{{ r.client_errors }}</td><td class="num">{% if r.server_errors %}<span class="tone-danger strong">{{ r.server_errors }}</span>{% else %}0{% endif %}</td>
     <td class="num">{{ r.avg|default:"–" }} ms</td><td class="num">{{ r.p50|default:"–" }} ms</td><td class="num strong">{{ r.p95|default:"–" }} ms</td><td class="num">{{ r.max }} ms</td>
-  </tr>{% empty %}<tr><td colspan="9" class="muted">No API requests in this window yet.</td></tr>{% endfor %}</tbody>
-</table></div></div>
+  {% endrow %}{% endfor %}
+{% enddata_table %}</div>
 <h2 class="title-3" id="google">Google APIs</h2>
 <p class="muted small">Server-side Google calls (attnd/google.py) per Pacific day, when Google's daily quotas reset: calls
   made, answers from our cache, errors, and quota refusals (the API then answers “nothing” until midnight Pacific).</p>
-<div class="panel panel--flush"><div class="scroll-x"><table class="data-table data-table--compact">
-  <thead><tr><th>Day</th><th>API</th><th class="num">Calls</th><th class="num">Cache hits</th><th class="num">Errors</th><th class="num">Quota</th></tr></thead>
-  <tbody>{% for n in google %}<tr>
+<div class="panel panel--flush">{% data_table "Day" "API" "Calls:num" "Cache hits:num" "Errors:num" "Quota:num" compact=True %}
+  {% for n in google %}{% row %}
     <td>{{ n.day }}</td><td class="mono">{{ n.api }}{% if n.over %} <span class="badge badge--danger">over quota</span>{% endif %}</td>
     <td class="num">{{ n.calls }}</td><td class="num">{{ n.hits }}</td><td class="num">{{ n.errors }}</td><td class="num">{% if n.quota %}<span class="tone-danger strong">{{ n.quota }}</span>{% else %}0{% endif %}</td>
-  </tr>{% endfor %}</tbody>
-</table></div></div>
+  {% endrow %}{% endfor %}
+{% enddata_table %}</div>
 <h2 class="title-3" id="music">Apple Music links (API-030)</h2>
 <p class="muted small">Artist lookups per UTC day (events/music.py): calls to Apple, answers from our cache, confident
   matches, nothing confident, errors, and lookups skipped while Apple asked us to slow down.
   {% if not music.enabled %}<strong>Off</strong>: APPLE_MUSIC_KEY_ID / APPLE_MUSIC_PRIVATE_KEY aren't set.{% elif music.paused %}<span class="badge badge--danger">paused (429)</span>{% endif %}</p>
-<div class="panel panel--flush"><div class="scroll-x"><table class="data-table data-table--compact">
-  <thead><tr><th>Day</th><th class="num">Calls</th><th class="num">Cache hits</th><th class="num">Found</th><th class="num">Nothing</th><th class="num">Errors</th><th class="num">Paused</th></tr></thead>
-  <tbody>{% for n in music.days %}<tr><td>{{ n.day }}</td><td class="num">{{ n.calls }}</td><td class="num">{{ n.hits }}</td><td class="num">{{ n.found }}</td><td class="num">{{ n.none }}</td><td class="num">{{ n.errors }}</td><td class="num">{{ n.paused }}</td></tr>{% endfor %}</tbody>
-</table></div></div>
+<div class="panel panel--flush">{% data_table "Day" "Calls:num" "Cache hits:num" "Found:num" "Nothing:num" "Errors:num" "Paused:num" compact=True %}
+  {% for n in music.days %}{% row %}<td>{{ n.day }}</td><td class="num">{{ n.calls }}</td><td class="num">{{ n.hits }}</td><td class="num">{{ n.found }}</td><td class="num">{{ n.none }}</td><td class="num">{{ n.errors }}</td><td class="num">{{ n.paused }}</td>{% endrow %}{% endfor %}
+{% enddata_table %}</div>
 <h2 class="title-3" id="indexnow">IndexNow</h2>
 <p class="muted small">Changed public pages (listed events' join pages, Studio sites) queued for search engines and sent
   in one batch per host every 10 minutes (attnd/indexnow.py). {% if not indexnow.enabled %}<strong>Off</strong>: production only, with INDEXNOW_KEY set.{% else %}{{ indexnow.pending }} waiting.{% endif %}</p>
-<div class="panel panel--flush"><div class="scroll-x"><table class="data-table data-table--compact">
-  <thead><tr><th>Day</th><th class="num">Queued</th><th class="num">Calls</th><th class="num">URLs sent</th><th class="num">Errors</th></tr></thead>
-  <tbody>{% for n in indexnow.days %}<tr><td>{{ n.day }}</td><td class="num">{{ n.queued }}</td><td class="num">{{ n.calls }}</td><td class="num">{{ n.urls }}</td><td class="num">{{ n.errors }}</td></tr>{% endfor %}</tbody>
-</table></div></div>
+<div class="panel panel--flush">{% data_table "Day" "Queued:num" "Calls:num" "URLs sent:num" "Errors:num" compact=True %}
+  {% for n in indexnow.days %}{% row %}<td>{{ n.day }}</td><td class="num">{{ n.queued }}</td><td class="num">{{ n.calls }}</td><td class="num">{{ n.urls }}</td><td class="num">{{ n.errors }}</td>{% endrow %}{% endfor %}
+{% enddata_table %}</div>
 </div>
 {% endblock %}

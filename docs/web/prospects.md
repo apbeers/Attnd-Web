@@ -26,10 +26,10 @@ organizer contacts their own pages publish, and make testing-only copies of them
 - **Discovery** (`prospects/discover.py`): A) **Claude Sonnet with Anthropic's web search** (`web_search_20260209`,
   `PROSPECT_MODEL`; Haiku can't search; JSON in the reply, `pause_turn` resumed), 5 themes per call;
   B) each unknown candidate (not a known prospect by either key, not an `Event.source_urls`) is read with Studio's
-  SSRF-guarded `studio.importer.fetch` + `scrape.service._page_text` (its page plus ≤ 2 same-site about / contact /
+  SSRF-guarded `attnd.fetch.fetch` + `scrape.service._page_text` (its page plus ≤ 2 same-site about / contact /
   sponsor / vendor pages), then one Claude Haiku structured call (`PROSPECT_SCORE_MODEL`) scores the fit and lists contacts. **Contacts are checked in code**:
   the `source_url` must be a page we fetched and an email / phone is kept only when it is written on that page (never
-  guessed). Known prospects are merged (dates, links, blanks), never their status or notes. Cost = `studio.ai.token_cost`
+  guessed). Known prospects are merged (dates, links, blanks), never their status or notes. Cost = `attnd.ai.token_cost`
   (`STUDIO_PRICES`) + `PROSPECT_WEB_SEARCH_CALL_USD` per `web_search_call`. A run stops at `PROSPECT_RUN_MAX_MINUTES`,
   at its cap of new events, or at `PROSPECT_DAILY_SPEND_CAP_USD` (all runs, UTC day). `claim` locks the settings row,
   so runs never overlap (a running one older than the time cap + 10 min counts as interrupted).
@@ -52,7 +52,8 @@ organizer contacts their own pages publish, and make testing-only copies of them
   kept, in the event's time zone; `align_dates`), with a note. `align_test_event_dates` (`prospects:detail`
   `action=align_dates`) does it for an existing test event (row by row: History / Undo; republished at once). Every
   import path (create_test_event(s), `replace`, `restart_import`, the task card's Retry, the website fallback) builds
-  its instructions from the prospect's current dates and ends in `align_job_dates`. **Without prospect dates nothing
+  its instructions from the prospect's current dates and ends in `align_job_dates` (`scrape.hooks.test_import_dates`,
+  registered in `prospects/apps.py` with `job_restarted` and `test_import_done`). **Without prospect dates nothing
   is invented**: the dates the source states are kept even when past, and a past edition is said in the result
   (`result.dates_note`, the task card's summary, the activity: "The source dates are from 2023 (a past edition): set
   the prospect's next date … and run align_test_event_dates"); a source with no date at all leaves the event
@@ -75,14 +76,14 @@ organizer contacts their own pages publish, and make testing-only copies of them
   approval for the batch (summary "Show 21 test events on the attnd.app home page …"). Only testing-only events
   linked to a prospect can be featured: others are refused with a reason per event (`refused`); the result says per
   event whether it shows now (`on_home_page`) and why not (`why_not`: dates unknown, over, no map pin, claimed, not
-  published; `home.onboarding.gallery_status`). An activity line on the prospect; the gallery cache is dropped so
+  published; `prospects.gallery.gallery_status`). An activity line on the prospect; the gallery cache is dropped so
   the page shows it at once. The console: the detail card's **Show on the home page / Take off the home page** with
   the status line, the list's bulk **Show on home page / Take off home page** (prospect ids → their test events), a
   "Home page" badge on the list and the prospect rows. `list_prospects` rows carry `test_event_id` and `home_page`
   (`featured`, `qualifies`, `why_not`, `card_city`, `city_source`).
 - **The card's city** (`set_home_card_cities`, `prospects:set_home_card_cities` POST, `testing.set_home_card_cities`;
   always asks: public text): a card shows the prospect's city, else the address's city
-  (`home.onboarding.card_city`, `docs/web/home-and-onboarding.md`). `set_home_card_cities(labels: [{event_id, city}])`
+  (`prospects.gallery.card_city`, `docs/web/home-and-onboarding.md`). `set_home_card_cities(labels: [{event_id, city}])`
   sets `Event.home_city` (at most 60 characters) for wrong or missing ones; an empty city clears it. One approval for
   the batch; only prospect test events and showcase / featured events (others refused per event). Per event the
   result gives the label the card now shows (`city`) and its source (`override` / `locality` / `address`); an
@@ -91,7 +92,7 @@ organizer contacts their own pages publish, and make testing-only copies of them
 - **Outreach rules**: Attnd never emails prospects itself. People who reach out (the owner from his own Gmail, with
   Claude drafting and asking: `docs/ops/go-to-market.md`) identify the sender, mark it promotional, offer an easy
   opt-out that is honoured, and never contact a contact marked do not contact (the CSV leaves out their email, phone
-  and profile). The dashboard says so. CSV export is formula-safe (`csv_safe`).
+  and profile). The dashboard says so. CSV export is formula-safe (`attnd.csv_export.csv_safe`, shared by every CSV download).
 - **Pitch drafts** (`prospects/pitch.py`, `draft_prospect_pitch`): the organizer's test event with its join link and
   QR, signed by the person, the promotional marking, where the address was found and the opt-out line
   (`pitch.footer`, shared with recaps). The postal address line is added only when `LEGAL_ADDRESS` is set
@@ -104,8 +105,8 @@ organizer contacts their own pages publish, and make testing-only copies of them
   `action=follow_up`, date `YYYY-MM-DD` or empty to clear; the detail card's form). `due(user)` = due today (in the
   Prospects time zone) or overdue, not lost / dismissed: the Pipeline page, `list_prospects due`, MCP
   `prospect_follow_ups` and `whats_new.follow_ups_due`.
-- **"The organizer looked"** (`prospects/looked.py`, `note_open`): a testing-only event's join page / QR / App Clip
-  page open (`join/views._count_open`: not bots or `attnd-ci`, not a signed-in staff member) and a new app join
+- **"The organizer looked"** (`prospects/looked.py`, `note_open`, connected to `events.hooks.event_opened` in
+  `prospects/apps.py`): a testing-only event's join page / QR / App Clip page open (`join/views._count_open`: not bots or `attnd-ci`, not a signed-in staff member) and a new app join
   (`events.apis.register_device`: not CI devices, not a device that is a preview phone at that moment) add to
   `Prospect.view_count` and set `first_viewed_at` / `last_viewed_at` (one indexed update; other events skip it on
   `testing_only`). Staff scanning their own QR on a phone that isn't signed in still counts (the server can't tell).
@@ -131,7 +132,7 @@ organizer contacts their own pages publish, and make testing-only copies of them
 - **Recap drafts** (`prospects/recap.py`, `draft_event_recap` = `prospects:recap`, POST `event_id`, JSON; tool only):
   for an ended event the person can see (`Event.objects.for_user(user, 'events.view_event')`), an email to its owner
   (or, when the owner is staff, the first contactable prospect contact; or `to`) with numbers from
-  `console.usage.event_usage`: phones joined, QR / link opens, interactions and the busiest hour, the most liked (or
+  `events.usage_summary.event_usage`: phones joined, QR / link opens, interactions and the busiest hour, the most liked (or
   viewed) places and items, notifications sent / urgent / delivered / opened; a next-year line (copy or roll over)
   and the Studio offer, the promotional footer and opt-out. Stored as `RecapDraft` (with its numbers), returned as
   text; never sent. Refused before the event ends and for do-not-contact addresses.

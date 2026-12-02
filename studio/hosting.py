@@ -30,7 +30,7 @@ def is_old_sites_request(request):
         return False
     try:
         requested = request.get_host()
-    except Exception:  # DisallowedHost
+    except Exception:  # Not logged: DisallowedHost: the raw Host header is checked instead
         requested = request.META.get('HTTP_HOST', '')
     return _strip_port(requested) == old
 
@@ -41,7 +41,7 @@ def is_sites_request(request):
         return False
     try:
         requested = request.get_host()
-    except Exception:  # DisallowedHost
+    except Exception:  # Not logged: DisallowedHost: the raw Host header is checked instead
         requested = request.META.get('HTTP_HOST', '')
     return _strip_port(requested) == host
 
@@ -76,7 +76,7 @@ def read_preview_token(site, token):
     """The payload if the token is genuine, for this site, not expired and not revoked; else None."""
     try:
         payload = signing.loads(token, salt=PREVIEW_SALT)
-    except signing.BadSignature:
+    except signing.BadSignature:  # Not logged: a bad or tampered preview link; answered as not found
         return None
     if not isinstance(payload, dict) or payload.get('s') != site.pk:
         return None

@@ -22,12 +22,14 @@ from studio.access import can_publish, can_switch_plan, staff_required, studio_e
 from studio.assets import AssetError, asset_brief, create_asset, delete_asset, parse_tags
 from studio.models import (RESERVED_SLUGS, SLUG_RE, FormSubmission, Site, SiteReport, SiteVersion, StudioAsset,
                            StudioMessage, StudioRun)
+from studio.tasks import run_task
 
 MAX_UPLOAD_FILES = 20
 
 def _ctx(event, **extra):
-    from console.views_events import _ctx as console_ctx
-    return console_ctx(event, 'studio', **extra)
+    """The event page frame's context, as the console's event pages have it (console.views_events._ctx)."""
+    from scrape.diff import pending_reviews
+    return {'event': event, 'section': 'studio', 'pending_changes': pending_reviews(event), **extra}
 
 
 def _site_or_404(event):
@@ -74,34 +76,6 @@ def _state(site):
 # ---------------------------------------------------------------------------
 # Designing the website (Ask Attnd's design_website) + runs
 # ---------------------------------------------------------------------------
-
-def run_task(run):
-    """A Studio run as the console's task feed shows it (Ask Attnd's live task card, the tray)."""
-    running = run.status in (StudioRun.QUEUED, StudioRun.RUNNING)
-    title = ('Bringing your website into Studio' if run.kind == StudioRun.KIND_IMPORT else 'Working on the website')
-    steps = [{'text': st.get('done') or st.get('text', ''), 'state': 'done', 'running_text': st.get('text', '')}
-             for st in (run.steps or [])][-8:]
-    if steps and running:
-        steps[-1]['state'] = 'running'
-        steps[-1]['text'] = steps[-1]['running_text']  # still counting: "Copied 34 of 52…"
-    for st in steps:
-        st.pop('running_text', None)
-    if run.status == StudioRun.FAILED and steps:
-        steps[-1]['state'] = 'failed'
-    version = run.result_version.number if run.result_version_id else None
-    return {
-        'id': f'studio-{run.pk}', 'kind': 'website', 'title': title, 'status': run.status,
-        'progress': steps[-1]['text'] if steps and running else ('Waiting to start…' if run.status == StudioRun.QUEUED else ''),
-        'summary': (run.reply or (f'Draft version {version} is ready' if version else 'Done'))[:300]
-        if run.status == StudioRun.DONE else '',
-        'error': run.error if run.status == StudioRun.FAILED else '',
-        'url': reverse('studio:editor', args=[run.site.event_id]) if run.status == StudioRun.DONE else None,
-        'event_id': run.site.event_id, 'finished_at': run.finished_at.isoformat() if run.finished_at else None,
-        'steps': steps or ([{'text': 'Waiting to start…', 'state': 'running'}] if running else []),
-        'result_label': 'See the website' if run.status == StudioRun.DONE else '',
-        'retry_url': reverse('studio:run_retry', args=[run.site.event_id, run.pk]) if run.status == StudioRun.FAILED else '',
-    }
-
 
 def _budget_error(event):
     if ai.budget_left(event) <= 0:
@@ -225,9 +199,9 @@ def code(request, event):
             raise ValueError
         files = {agent.check_path(p): t for p, t in files.items()}
         agent.check_files(files)
-    except agent.ToolError as exc:
+    except agent.ToolError as exc:  # Not logged: the reason is returned to the editor
         return _json_error(str(exc))
-    except (ValueError, json.JSONDecodeError):
+    except (ValueError, json.JSONDecodeError):  # Not logged: unreadable files from the editor; answered with an error
         return _json_error('The files could not be read.')
     if site.draft and files == site.draft.files:
         return JsonResponse({'saved': False, 'number': site.draft.number})
@@ -546,7 +520,7 @@ def bring_in(request, event):
         return error
     try:
         run = importer.start_import(site, url, request.user, note=(request.POST.get('note') or '').strip())
-    except importer.SiteImportError as exc:
+    except importer.SiteImportError as exc:  # Not logged: the reason is returned to the page
         return _json_error(str(exc))
     return JsonResponse({'task': run_task(run)}, status=202)
 
@@ -571,7 +545,7 @@ def assets_upload(request, event):
             data = upload.read(25 * 1024 * 1024 + 1)
             asset = create_asset(event, data, upload.name, user=request.user)
             added.append(str(asset.id))
-        except AssetError as exc:
+        except AssetError as exc:  # Not logged: each refused file's reason is returned to the page
             errors.append(str(exc))
     return JsonResponse({'added': added, 'errors': errors, 'state': _state(site)},
                         status=200 if added or not errors else 400)

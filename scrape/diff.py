@@ -26,6 +26,7 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from attnd.zones import tz_or_utc
 from events import context as ctx
 from events.content import batch_changes, save_revision
 from events.models import Event, Location, ScheduledItem, normalize_tags
@@ -46,11 +47,10 @@ MINOR_FIELDS = {'description', 'snippet', 'image_url', 'website', 'category', 't
 # Helpers
 # ---------------------------------------------------------------------------
 
-def tz_or_utc(name):
-    try:
-        return ZoneInfo(name) if name else ZoneInfo('UTC')
-    except (ZoneInfoNotFoundError, ValueError):
-        return ZoneInfo('UTC')
+def pending_reviews(event):
+    """How many of the event's AI reviews (change sets) wait for a decision: the event pages' header (console, Studio)."""
+    from scrape.models import ChangeSet
+    return event.changesets.filter(status=ChangeSet.PENDING).count()
 
 
 def valid_tz(name):
@@ -58,7 +58,7 @@ def valid_tz(name):
         return None
     try:
         return ZoneInfo(name).key
-    except (ZoneInfoNotFoundError, ValueError):
+    except (ZoneInfoNotFoundError, ValueError):  # Not logged: an unknown zone name is not valid
         return None
 
 
@@ -70,7 +70,7 @@ def parse_local(raw, tz):
     if dt is None:
         try:
             dt = datetime.fromisoformat(raw.strip())
-        except ValueError:
+        except ValueError:  # Not logged: an unreadable date from the source is no date
             return None
     return dt if dt.tzinfo else dt.replace(tzinfo=tz)
 

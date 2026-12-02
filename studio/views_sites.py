@@ -52,7 +52,7 @@ def _target(slug, token, asset=False):
     if site is None:
         raise Http404
     if token is None:
-        from platform_admin.plans import can_go_live
+        from studio.access import can_go_live
         if asset and not site.suspended and can_go_live(site.event):
             # Assets stay reachable while the site is unpublished: the app's logo and flyer may point at them.
             files = site.published.files if site.published else {}
@@ -206,13 +206,14 @@ def _asset(target, rest):
     asset_id, _, name = rest.partition('/')
     try:
         asset = StudioAsset.objects.filter(pk=asset_id, event=target.site.event).first()
-    except Exception:  # not a UUID
+    except Exception:  # Not logged: not a UUID: answered 404
         asset = None
     if asset is None or name != asset.name:
         raise Http404
     try:
         url = asset.file.url
     except Exception:
+        logger.warning('No storage URL for Studio asset %s', asset.pk, exc_info=True)
         url = ''
     if asset.kind == StudioAsset.KIND_IMAGE and url.startswith('https://'):
         response = HttpResponseRedirect(url)  # straight from the storage CDN (Cloudinary)
@@ -267,7 +268,7 @@ def _form(request, target, name):
     honeypot = request.POST.get('_hp', '').strip()
     try:
         too_fast = request.POST.get('_ts') and time.time() * 1000 - float(request.POST['_ts']) < 2000
-    except ValueError:
+    except ValueError:  # Not logged: a tampered timestamp: not counted as too fast
         too_fast = False
     if honeypot or too_fast or not data:
         return _form_done(request, target)
@@ -351,7 +352,7 @@ def _hit(request, target):
     limit.hit(key)
     try:
         data = json.loads(request.body[:2000] or b'{}')
-    except ValueError:
+    except ValueError:  # Not logged: a malformed beacon from a visitor is ignored
         return HttpResponse(status=204)
     kind = data.get('k') if isinstance(data, dict) else None
     if kind not in HIT_KINDS:
@@ -369,7 +370,7 @@ def not_found(request, exception=None):
 def sitemap(request):
     """The sites host's sitemap: every published site that is up (not taken down, Studio plan)."""
     from xml.sax.saxutils import escape
-    from platform_admin.plans import can_go_live
+    from studio.access import can_go_live
     sites = [s for s in Site.objects.filter(published__isnull=False, suspended=False).select_related('event')
              .order_by('pk') if can_go_live(s.event)]
     rows = ''.join(f'<url><loc>{escape(hosting.sites_origin() + "/" + s.slug + "/")}</loc>'

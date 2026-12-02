@@ -6,9 +6,8 @@ from decimal import Decimal
 
 from django.contrib.auth.models import User
 from django.db import models
-from django.db.models import CharField, F, Func, Q
+from django.db.models import Q
 from django.db.models.functions import Upper
-from django.db.models.lookups import Exact
 from django.utils import timezone as dj_tz
 
 
@@ -57,14 +56,9 @@ def normalize_tags(values):
 
 
 
-def json_is(field, kind):
-    """A CHECK constraint that a JSON column holds `kind` ('object' / 'array'): jsonb_typeof in Postgres
-    (docs/archive/db-review.md §5). Code always writes dicts / lists there; this keeps a bad import or a hand edit in the
-    admin from storing `null` or a string that every reader would have to guard against."""
-    model_field = field
-    return models.CheckConstraint(
-        condition=Exact(Func(F(model_field), function='jsonb_typeof', output_field=CharField()), kind),
-        name=f'%(app_label)s_%(class)s_{field}_is_{kind}')
+# The JSON CHECK constraint is the kit's (attnd/db.py: diagnostics and the Platform admin use it too).
+from attnd.db import json_is  # noqa: E402,F401
+
 
 def generate_event_code(length: int = 8) -> str:
     """Return a random uppercase alphanumeric code that doesn't already exist."""
@@ -166,7 +160,7 @@ class Event(CoordinatesMixin, models.Model):
         default=False, help_text='Staff only: a prospect test event shown on the attnd.app home page gallery '
                                  'whatever its start date (feature_on_home)')
     # The city its home page card shows when the address doesn't parse to one (set_home_card_cities, owner Dec 1,
-    # 2026); blank = the prospect's city or the parsed address (home.onboarding.card_city). Not part of the API.
+    # 2026); blank = the prospect's city or the parsed address (prospects.gallery.card_city). Not part of the API.
     home_city = models.CharField(
         max_length=60, blank=True, help_text='Staff only: the city on its attnd.app home page card '
                                              '(set_home_card_cities); blank = from the address')
@@ -241,6 +235,13 @@ class Event(CoordinatesMixin, models.Model):
         return self.status != self.STATUS_DRAFT
 
     @property
+    def indexable(self):
+        """Search engines may list its join page: published, public, paid, not a test or showcase event (the sitemap,
+        IndexNow and the join page's noindex)."""
+        return (self.status == self.STATUS_PUBLISHED and self.public and self.paid and not self.testing_only
+                and not self.showcase)
+
+    @property
     def effective_end(self):
         return self.end_time or (self.start_time + timedelta(hours=12))
 
@@ -264,6 +265,17 @@ class Event(CoordinatesMixin, models.Model):
     @property
     def auto_accept_minor(self):
         return self.update_mode in (self.UPDATE_MINOR, self.UPDATE_AUTO)
+
+    def index_changed(self, before=None):
+        """After a save: queue the join page for IndexNow (attnd/indexnow.py) when it is (or was) meant to be found."""
+        from django.conf import settings
+        from django.urls import reverse
+
+        from attnd import indexnow
+        was = bool(before) and (before.get('status') == self.STATUS_PUBLISHED and before.get('public')
+                                and before.get('paid') and not self.testing_only and not self.showcase)
+        if self.indexable or was:
+            indexnow.queue(settings.SITE_URL.rstrip('/') + reverse('join:join_event', args=[self.event_code]))
 
     def role_for(self, user):
         """'owner', 'admin', 'contributor' or None. Site admins act as owners of every event."""
@@ -308,6 +320,20 @@ class Event(CoordinatesMixin, models.Model):
 
     def __str__(self):
         return self.name
+
+
+def event_of(obj):
+    """The event an object belongs to (an Event, or anything with .event / .site.event), else None: the object
+    permissions of attnd.permissions ask it through their `event_of` provider (events/apps.py)."""
+    if isinstance(obj, Event):
+        return obj
+    event = getattr(obj, 'event', None)
+    if isinstance(event, Event):
+        return event
+    site = getattr(obj, 'site', None)
+    if site is not None and isinstance(getattr(site, 'event', None), Event):
+        return site.event
+    return None
 
 
 class Location(CoordinatesMixin, models.Model):

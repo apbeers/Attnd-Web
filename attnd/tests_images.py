@@ -13,6 +13,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from attnd import images
+from events import self_host
 from events.models import Event, Location
 
 CLOUD = 'https://res.cloudinary.com/demo/image/upload/v1/media/place.jpg'
@@ -60,19 +61,6 @@ class VariantTests(TestCase):
 
 
 class TemplateRuleTests(TestCase):
-    def test_every_img_has_dimensions_or_goes_through_the_helper(self):
-        """Every <img> in our templates: {% img %} (right-sized, srcset, dimensions) or explicit width and height
-        (static files, QR SVGs)."""
-        root = Path(settings.BASE_DIR)
-        bad = []
-        for path in root.glob('*/templates/**/*.html'):
-            if '.venv' in path.parts:
-                continue
-            for tag in re.findall(r'<img\b[^>]*>', path.read_text()):
-                if not (re.search(r'\bwidth=', tag) and re.search(r'\bheight=', tag)):
-                    bad.append(f'{path.relative_to(root)}: {tag[:90]}')
-        self.assertEqual(bad, [])
-
     def test_content_images_use_the_helper(self):
         """Images that come from our storage or organizers (covers, location photos, flyers) never skip the helper."""
         root = Path(settings.BASE_DIR)
@@ -124,9 +112,9 @@ class SelfHostTests(TestCase):
 
     def test_location_and_logo_are_copied_and_shipped(self):
         loc = Location.objects.create(event=self.event, name='Stage', image_url='https://organizer.example/huge.jpg')
-        with patch('events.place_images._fetch', return_value=(_jpeg(), 'image/jpeg', '')):
-            self.assertEqual(images.host_location(loc), 'hosted')
-            self.assertEqual(images.host_event_logo(self.event), 'hosted')
+        with patch('attnd.images.fetch_image', return_value=(_jpeg(), 'image/jpeg', '')):
+            self.assertEqual(self_host.host_location(loc), 'hosted')
+            self.assertEqual(self_host.host_event_logo(self.event), 'hosted')
         loc.refresh_from_db()
         self.assertTrue(loc.image)
         self.assertIsNone(loc.image_url)
@@ -145,8 +133,8 @@ class SelfHostTests(TestCase):
     def test_google_places_photos_are_dropped_not_copied(self):
         loc = Location.objects.create(event=self.event, name='Stage',
                                       image_url='https://lh3.googleusercontent.com/places/abc=s4800')
-        with patch('events.place_images._fetch') as fetch, patch('events.place_images.schedule'):
-            self.assertEqual(images.host_location(loc), 'dropped')
+        with patch('attnd.images.fetch_image') as fetch, patch('events.place_images.schedule'):
+            self.assertEqual(self_host.host_location(loc), 'dropped')
         fetch.assert_not_called()
         loc.refresh_from_db()
         self.assertIsNone(loc.image_url)
@@ -161,7 +149,7 @@ class SelfHostTests(TestCase):
         call_command('self_host_images', '--dry-run', stdout=out)
         self.assertIn('would copy', out.getvalue())
         self.assertNotIn('place.jpg', out.getvalue())
-        with patch('events.place_images._fetch', return_value=(_jpeg(800, 600), 'image/jpeg', '')):
+        with patch('attnd.images.fetch_image', return_value=(_jpeg(800, 600), 'image/jpeg', '')):
             call_command('self_host_images', stdout=out)
         self.assertFalse(Location.objects.filter(image_url__startswith='https://organizer.example').exists())
 

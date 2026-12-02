@@ -45,7 +45,7 @@ def read_json(request, max_body=MAX_BODY_BYTES, max_decompressed=MAX_DECOMPRESSE
     """The request's JSON object, gzip-decoded when it is gzip (Content-Encoding: gzip or the gzip magic)."""
     try:
         length = int(request.META.get('CONTENT_LENGTH') or 0)
-    except ValueError:
+    except ValueError:  # Not logged: a bad Content-Length counts as unknown
         length = 0
     if length > max_body:
         raise Refused(413, f'Body larger than {max_body // 1024} KB')

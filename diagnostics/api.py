@@ -1,8 +1,13 @@
-"""Diagnostics endpoints (API-013, API_V2.md → Diagnostics).
+"""Diagnostics endpoints (API-013, API_V2.md → Diagnostics). The app uploads are v2 API views with the API's own
+auth (events/apis_v2.py: DiagnosticLogsV2, DiagnosticReportsV2), reading through `diagnostics.ingest` and answering
+refusals with `refused` below:
 
     POST /api/v2/diagnostics/logs/      app auth; a log batch (gzip JSON): v1 debug sessions, v2 dev / debug_mode /
                                         error uploads (API-032, docs/shared/logging.md §4)
     POST /api/v2/diagnostics/reports/   app auth; anonymous crash / hang / exit reports
+
+Here, outside the app API:
+
     POST /api/diagnostics/symbols/      CI only; an Android R8 mapping.txt for one build
     GET|POST /api/diagnostics/symbolicate/<report id>/   attnd-ios's symbolicate.yml (one-time token)
 """
@@ -14,11 +19,10 @@ from django.utils.decorators import method_decorator
 from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
-from attnd.ratelimit import RateLimit, client_ip
+from attnd.api_keys import ci_key_ok, static_key_ok
 from diagnostics import ingest, symbolicate
 from diagnostics.ingest import Refused
 from diagnostics.models import SymbolFile
-from events.apis import ApiKeyRequired, ci_key_ok, is_ci_request, static_key_ok
 
 MAX_SYMBOLS_BODY = 25 * 1024 * 1024  # gzip on the wire
 MAX_SYMBOLS_TEXT = 200 * 1024 * 1024
@@ -30,48 +34,6 @@ def refused(error):
     if error.retry_after:
         response['Retry-After'] = str(error.retry_after)
     return response
-
-
-def _ip_limited(request, name):
-    limit = RateLimit(name)
-    ip = client_ip(request)
-    if limit.hit(ip) > limit.limit:
-        return refused(Refused(429, 'Too many uploads from this network', retry_after=limit.window))
-    return None
-
-
-@method_decorator(csrf_exempt, name='dispatch')
-class DiagnosticLogsV2(ApiKeyRequired, View):
-    ci_scope = 'diagnostics'
-
-    def post(self, request):
-        if limited := _ip_limited(request, 'diagnostics_ip'):
-            return limited
-        try:
-            body = ingest.read_json(request)
-            if body.get('v') == 2 and body.get('reason') == 'error' and isinstance(body.get('anon_id'), str):
-                limit = RateLimit('diagnostics_anon')  # 20 error uploads per anon_id per hour (API-032)
-                if limit.hit(body['anon_id'].strip().lower()) > limit.limit:
-                    raise Refused(429, 'Too many error uploads from this app', retry_after=limit.window)
-            accepted, rejected = ingest.ingest_logs(body, save=not is_ci_request(request))
-        except Refused as error:
-            return refused(error)
-        return JsonResponse({'status': 'ok', 'accepted': accepted, 'rejected': rejected})
-
-
-@method_decorator(csrf_exempt, name='dispatch')
-class DiagnosticReportsV2(ApiKeyRequired, View):
-    ci_scope = 'diagnostics'
-
-    def post(self, request):
-        if limited := _ip_limited(request, 'diagnostics_reports_ip'):
-            return limited
-        try:
-            body = ingest.read_json(request)
-            accepted, rejected = ingest.ingest_reports(body, save=not is_ci_request(request))
-        except Refused as error:
-            return refused(error)
-        return JsonResponse({'status': 'ok', 'accepted': accepted, 'rejected': rejected})
 
 
 def _bearer(request):
@@ -104,7 +66,7 @@ class SymbolsUpload(View):
             text = ingest.gunzip(raw, MAX_SYMBOLS_TEXT) if raw[:2] == b'\x1f\x8b' else raw
             if len(text) > MAX_SYMBOLS_TEXT:
                 raise Refused(413, 'Mapping larger than 200 MB')
-        except Refused as error:
+        except Refused as error:  # Not logged: the refusal (size) is the answer to the upload
             return refused(error)
         if not _looks_like_mapping(text):
             return JsonResponse({'error': 'Body is not an R8 mapping file'}, status=400)
@@ -143,7 +105,7 @@ class SymbolicateCallback(View):
     def post(self, request, report_id):
         try:
             body = ingest.read_json(request, max_body=2 * 1024 * 1024, max_decompressed=8 * 1024 * 1024)
-        except Refused as error:
+        except Refused as error:  # Not logged: the refusal (size, shape) is the answer to the app
             return refused(error)
         stored = symbolicate.store_result(self.report, body)
         return JsonResponse({'status': 'ok', 'symbols': stored})

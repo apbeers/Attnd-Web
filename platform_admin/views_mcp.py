@@ -12,19 +12,18 @@ from django.views.decorators.http import require_POST
 from agent.registry import agent_action
 from agent.registry import param as P
 from attnd.permissions import requires
-from mcp_server import grants
-from mcp_server.models import McpGrant
+from platform_admin import hooks
 
 
 def _visible(user):
-    rows = McpGrant.objects.select_related('user', 'application')
+    rows = hooks.mcp_grants().select_related('user', 'application')
     return rows if user.has_perm('mcp_server.manage_mcp') else rows.filter(user=user)
 
 
 @agent_action('platform_connected_apps', 'Connected apps (staff): Claude and other assistants connected to Attnd '
               'through MCP, who they act for, when they were last used, the tools they get and what they did '
               'recently.', kind='read')
-@requires(grants.PERMISSION)
+@requires(hooks.MCP_PERMISSION)
 def connected_apps(request):
     from agent.models import AgentRun
     from agent.tools import mcp_tools_for
@@ -43,7 +42,7 @@ def connected_apps(request):
 
 
 def _revoke_summary(ctx):
-    grant = McpGrant.objects.select_related('user').filter(pk=ctx.args.get('grant_id')).first()
+    grant = hooks.mcp_grants().select_related('user').filter(pk=ctx.args.get('grant_id')).first()
     if grant is None:
         return 'Revoke a connected app'
     return f'Revoke {grant.client_name or "this assistant"}’s connection for {grant.user.email}'
@@ -53,10 +52,10 @@ def _revoke_summary(ctx):
               'working at once and it has to connect again.', confirm=True, summary=_revoke_summary,
               params={'grant_id': P('integer', 'The connection id (from the Connected apps page)')},
               title='Revoked a connected app')
-@requires(grants.PERMISSION)
+@requires(hooks.MCP_PERMISSION)
 @require_POST
 def revoke_connected_app(request):
     grant = get_object_or_404(_visible(request.user), pk=request.POST.get('grant_id'), revoked_at__isnull=True)
-    grants.revoke(grant, f'revoked by {request.user.email}')
+    hooks.revoke_mcp_grant(grant, f'revoked by {request.user.email}')
     messages.success(request, f'Revoked {grant.client_name or "the assistant"}’s connection for {grant.user.email}.')
     return redirect('platform:connected_apps')

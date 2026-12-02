@@ -16,7 +16,7 @@ hosts the site.
   JavaScript (studio.js / studio.css, editor.html, enable.html, the `chat` / `state` / `app_preview` /
   `runs/<id>/` endpoints) are gone. The engine stays (agent loop, file tools, set_app_look, generate_image, set_flyer,
   importer, versions, publishing) behind registered Ask Attnd actions: **`design_website(instruction)`**
-  (`studio:design`: a `StudioRun` in the background → `{"task": studio.views.run_task(run)}`, the chat's live task card;
+  (`studio:design`: a `StudioRun` in the background → `{"task": studio.tasks.run_task(run)}`, the chat's live task card;
   always offered to Studio users, `loop.ALWAYS_LOADED`, and the system prompt routes website requests to it),
   **`publish_website`** / **`unpublish_website`** / **`publish_website_version`** (always ask; versions by POST
   `version`), **`restore_website_version`** (runs at once: a new draft version, `undo_studio` takes it back), **`bring_into_studio`** (JSON task), `delete_studio_asset` (POST `asset`),
@@ -36,7 +36,7 @@ hosts the site.
   their event's website (`has_studio_access` = signed in; the team's roles decide which events; AI spend counts toward
   the person's monthly credit and Studio's per-event daily cap still applies). There is no "Use Studio for this
   event" step: every Website tab opens on `website_overview` (its empty state for a new site). **Publishing** needs the
-  **Studio plan** (`platform_admin.plans.can_go_live`: `Event.plan == studio`, or the Platform admin's per-event
+  **Studio plan** (`studio.access.can_go_live`: `Event.plan == studio`, or the Platform admin's per-event
   "allow site publishing" override) and the owner or an event admin (`can_publish`). Without it Publish is **Upgrade
   to publish · $499** (`request_upgrade`, `console:event_upgrade_request`: an `UpgradeRequest` + an email to `ADMINS`;
   "Upgrade requested · we'll email you" while it waits); the API's `website_url`, the sites host and its sitemap only
@@ -67,7 +67,7 @@ hosts the site.
   costs ~$2–4) over `StudioUsage` (cached input at a tenth); vision describes uploads. Asset descriptions (vision) run on Claude Haiku (`attnd/claude.py`); images stay on OpenAI.
 - **Import** (`importer.py`, spec §9): an AI import that creates an event brings its website into Studio
   automatically for staff and superusers only (opt-out checkbox shown only to them, `IngestJob.studio_import`,
-  checked again when the job runs; not refreshes); the Studio page's
+  checked again when the job runs, `bring_in_import` on `scrape.hooks.studio_import_requested`; not refreshes); the Studio page's
   "Bring into Studio" does the same. Crawls ≤ 25 same-host pages, copies every image (srcset, picture, lazy, CSS
   backgrounds, og:image, icons, logo, sponsors), self-hosted font and PDF as assets (deduped by SHA-256, library
   budget), per-run caps `STUDIO_IMPORT_SECONDS`/`STUDIO_IMPORT_MAX_MB`, SSRF guard on every fetch and redirect; the AI
@@ -84,7 +84,8 @@ hosts the site.
   `studio/safety.py`: the Claude Haiku content scan at Publish (hold → Platform → Studio reports → Held for review),
   links `rel="noopener nofollow ugc"`, forms / fields / scripts refused at save and neutralised at serve, a draft
   event's site preview-only, unpaid events' sites with a Demo ribbon, staff email at 2 open reports, EXIF stripped,
-  rights confirmed (and logged in History) before an imported site's first publish.
+  rights confirmed (and logged in History, through `events.hooks.record_history`) before an imported site's first
+  publish.
 - **Site styles**: five documented looks (Festival poster, Program,
   Market day, Course & countdown, One page: layout with the `attnd.js` elements, type scale, theme colour use, do /
   don't). A from-scratch design always names one (`starter_instruction` + `styles.pick(event)`); **Platform → Site

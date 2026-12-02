@@ -38,7 +38,8 @@ to the console (`console/tests_signin_flow.py`). People only ever see and sign i
   an unconfirmed account there from the console, the admin, `/claim/` and `/oauth/authorize/` (a confirmed account is
   remembered in the session, `_email_confirmed`, set at sign-in and on confirming, so pages pay no query). Until it confirms,
   `claim_invites` (also run at every sign-in), `prospects.handover`, `prospects.claims.request_claim`, the team page's
-  direct add / owner assignment and `home.onboarding.consume` skip it; confirming claims its invitations at once.
+  direct add / owner assignment and `home.onboarding.consume` skip it (Prospects and home ask through
+  `events.hooks.email_confirmed`, which the console provides); confirming claims its invitations at once.
   Passkey and staff second-factor sign-ins don't confirm anything. **Changing the email** (Account, recent sign-in +
   password) sets `pending_email` and sends the code there; the old address keeps working until the code is entered
   (or "Keep <old>" cancels; an address another account took meanwhile is refused). Only sign-up sets the flag:
@@ -62,7 +63,8 @@ decision is `user.has_perm(...)`: platform roles are Django Groups (**Staff**, *
 after every migrate; `is_staff` accounts have the Staff role, superusers everything), event roles (owner / admin /
 contributor) are object permissions from `PermissionMixin` (on the site's one auth backend) (`user.has_perm('events.change_location', event)`).
 - **Every view declares its permission**, or `DeclaredPermissionMiddleware` refuses it (404 when the URL names an
-  object, 403 otherwise) and `attnd/tests_permissions.py` fails CI:
+  object, 403 otherwise) and the architecture check reports it (`views-declare-permission`,
+  `event-routes-per-event-permission`; [`system/architecture-checks.md`](../system/architecture-checks.md)):
   - one event's page: `@event_view` (any team role, `events.change_event`) or `@event_view(perm='events.manage_event')`
     (owner + event admins; `events.delete_event` / `transfer_event` = owner); Studio: `@studio_event_view`;
   - a platform area: `@requires('<app>.<codename>')` (404 for everyone without it); add a new permission to the
@@ -71,8 +73,9 @@ contributor) are object permissions from `PermissionMixin` (on the site's one au
   - public pages: `attnd.public.public` (listed in `attnd/tests_public.py`); anything else: `@declare(perm)`.
 - **Querysets** of events and their rows: `Event.objects.for_user(user, perm)`, `Location / ScheduledItem /
   Notification.objects.for_user(user, perm)`, or filter by the event the view already checked. A raw
-  `get_object_or_404(Model, pk=…)` / `Model.objects.get|filter(pk=…)` of an event-owned model in a view fails
-  `RawLookupLintTests` unless it is in `LINT_ALLOWED` with its reason.
+  `get_object_or_404(Model, pk=…)` / `Model.objects.get|filter(pk=…)` of an event-owned model in a view is
+  reported by the `scoped-lookups` rule unless its function is in that rule's allow-list (`docs/arch.toml`) with the
+  reason.
 - **Components** declare `permission=` (event components get `events.view_event` and their data function checks the
   event with `editable_event`; platform ones the area's permission; the person's own cards `'signed_in'`). **Ask
   Attnd** tools take their view's permission (`agent_action(..., permission=)` when a view's action needs more, e.g.

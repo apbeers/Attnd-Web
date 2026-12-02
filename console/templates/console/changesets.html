@@ -1,23 +1,24 @@
 {% extends 'console/base.html' %}
+{% load console_tags %}
 {% block title %}AI updates · {{ event.name }}{% endblock %}
 {% block event_content %}
-<div class="panel panel--flush"><ul class="list list--roomy">
+<div class="panel panel--flush">{% item_list class="list list--roomy" empty="No AI suggestions yet. Use “Check for updates” on the Overview page, or turn on automatic refresh." empty_class="list__empty" %}
 {% for cs in changesets %}
-  <li class="cluster">
+  {% item class="cluster" %}
     <div class="grow"><a href="{% url 'console:changeset' cs.id %}" class="strong">{{ cs.summary }}</a>
       <div class="small muted">{{ cs.created_at|date:"M j, g:i A" }}{% if cs.applied_by %} · reviewed by {{ cs.applied_by.email }}{% endif %}</div></div>
     <span class="badge {% if cs.status == 'pending' %}badge--primary{% elif cs.status == 'applied' %}badge--success{% else %}badge--neutral{% endif %}">{{ cs.get_status_display }}</span>
-  </li>
-{% empty %}<li class="list__empty">No AI suggestions yet. Use “Check for updates” on the Overview page, or turn on automatic refresh.</li>{% endfor %}
-</ul></div>
+  {% enditem %}
+{% endfor %}
+{% enditem_list %}</div>
 <section class="section">
 <h2 class="eyebrow">AI runs</h2>
-<div class="panel panel--flush"><ul class="list small">
+<div class="panel panel--flush">{% item_list class="list small" empty="None yet." %}
 {% for job in jobs %}
-  <li class="cluster"><span class="grow">{{ job.get_kind_display }} · {{ job.created_at|date:"M j, g:i A" }} · {{ job.trigger }}</span>
+  {% item class="cluster" %}<span class="grow">{{ job.get_kind_display }} · {{ job.created_at|date:"M j, g:i A" }} · {{ job.trigger }}</span>
     {% if job.status == 'failed' %}<span class="tone-danger" title="{{ job.error }}">Failed</span>{% elif job.status == 'done' %}<span class="muted">{{ job.result.summary|default:"Done" }}</span>
-    {% else %}<a href="{% url 'console:job' job.pk %}">{{ job.get_status_display }}…</a>{% endif %}</li>
-{% empty %}<li class="muted">None yet.</li>{% endfor %}
-</ul></div>
+    {% else %}<a href="{% url 'console:job' job.pk %}">{{ job.get_status_display }}…</a>{% endif %}{% enditem %}
+{% endfor %}
+{% enditem_list %}</div>
 </section>
 {% endblock %}

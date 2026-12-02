@@ -51,7 +51,7 @@ def _create(**fields):
         try:
             with transaction.atomic():
                 return Invoice.objects.create(number=next_number(), **fields)
-        except IntegrityError:
+        except IntegrityError:  # Not logged: two invoices at once: the loser takes the next number
             continue
     raise RuntimeError('Could not number the invoice')
 
@@ -351,7 +351,7 @@ def send_receipt(invoice, to):
 
 
 def csv_export(invoices):
-    from prospects.views import csv_safe
+    from attnd.csv_export import csv_safe
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(['number', 'issued', 'description', 'amount_usd', 'tax_usd', 'total_paid_usd', 'status', 'paid_at',

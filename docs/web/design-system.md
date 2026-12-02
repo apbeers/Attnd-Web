@@ -27,7 +27,7 @@ A **bundle** (`design/bundles.py`) is the shared layers followed by one area fil
 | Tokens | `design/static/design/tokens.css` | Every colour (light and dark), space, radius, type size, shadow, the reading width, `--density`. The only file that sets tokens on `:root`. |
 | Base | `design/static/design/base.css` | Elements (body, headings, links, form controls) and text helpers (`muted`, `small`, `eyebrow`, `center`, `visually-hidden`…). |
 | Layout | `design/static/design/layout.css` | The layout primitives and the breakpoints (below). |
-| Components | `design/static/design/components.css` | Button, panel, notice, badge, chip, list, field, tabs, table, meter, segmented control, swatch, spinner, the wordmark, and the shared phone rules (44 px targets, 16 px fields). |
+| Components | `design/static/design/components.css` | Button (and its busy state, `aria-busy`), panel, notice, badge, chip, list, field, tabs, table (`.data-table`; console pages draw it with `{% data_table %}`, inside `.scroll-x` so a wide table scrolls within its panel on a phone), meter, segmented control, swatch, spinner, the wordmark, and the shared phone rules (44 px targets, 16 px fields). |
 | Motion | `design/static/design/motion.css` | Keyframes and reduced-motion rules. |
 
 **Area files** add only what is theirs: `console/console.css` (console chrome and features), `home/site.css` (the
@@ -36,6 +36,13 @@ public site's type, nav, footer, bands, join card, text pages), plus the extras 
 `platform_admin/architecture.css`. `design.finders.BundleFinder` builds the bundles into `.design-build/` (ignored by
 git); collectstatic hashes, minifies and compresses them like any static file. Tests and the MCP App read a bundle with
 `design.bundles.text('console')`.
+
+## The brand center (`design/brand.py`)
+
+Attnd's own brand (wordmark and app icon SVG, the PNG icons, colours, type, voice, do / don't, a zip of everything) is
+data here: `BRAND`, `MARK_SVG`, `ICON_SVG`, `brand_zip()` and `brand_response(request, template)` (the page, or
+`?download=zip` / `?file=wordmark.svg|icon.svg`). Both copies include `design/_brand_body.html`: the public `/brand/`
+(`home.views.brand_public`) and Platform → Brand (`platform_admin.views_arch.brand`, staff).
 
 ## Layout: use the whole screen
 
@@ -78,7 +85,8 @@ ultra `(min-width: 1920px)` and `(min-width: 2560px)`. JavaScript asks `window.a
 - Dark mode follows the system everywhere (`:root:not([data-theme="light"])` in the dark media query, and
   `[data-theme="dark"]`). An event's theme (`events/theme.py` `css`) overrides tokens in the same three places.
 
-Tests: `design/tests.py` (the rules above), `console/tests_breakpoints.py` (breakpoints, width checks in JS),
+Checks: the architecture check's design rules (`css-*`, `style-attributes`, `stylesheets-through-tag`,
+`css-breakpoints`, `js-width-checks`; [`system/architecture-checks.md`](../system/architecture-checks.md)); tests:
 `console/tests_contrast.py`, `console/tests_phone.py` (with `ATTND_BROWSER_CHECKS=1`: every console page and the
 public site at 360, 768, 1280, 2560 and 3440 px through `scripts/ci/phone_check.cjs`: no sideways scroll, 44 px
 targets and 16 px fields on phones, and at ≥ 1920 px content that spans at least 85 % of the screen; centred card

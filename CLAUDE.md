@@ -38,6 +38,8 @@ only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how th
 
 ## Rules for code here
 
+- **Before committing**, run `uv run python scripts/arch/check.py --changed origin/develop` and fix the warnings in
+  files you touched ([`docs/system/architecture-checks.md`](docs/system/architecture-checks.md)).
 - **Dependencies**: Django and the standard library first; no CSS/JS frameworks, CDNs, icon fonts or web fonts.
   Approved exceptions and the upgrade routine: [`docs/web/stack.md`](docs/web/stack.md).
 - **Every view declares its permission** (`@event_view`, `@requires(...)`, `@signed_in`, `public(...)`); querysets go
@@ -51,7 +53,7 @@ only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how th
 - **CSS**: tokens only, layout primitives, no inline event handlers, inline scripts carry the CSP nonce
   ([`docs/web/design-system.md`](docs/web/design-system.md)).
 - **Customer-facing surfaces** name Attnd, LLC ([`docs/system/legal-entity.md`](docs/system/legal-entity.md)); a new
-  outside service, host or env var goes into `docs/system/architecture.toml` (a test fails otherwise).
+  outside service, host or env var goes into `docs/system/architecture.toml` (the architecture check reports it otherwise).
 
 ## Commands
 
@@ -73,7 +75,7 @@ Detail lives in `docs/` ([`docs/README.md`](docs/README.md) is the index and the
 files it describes, and Claude Code loads a matching rule from `.claude/rules/docs/` when you open one of them.
 **A change that alters behaviour updates the doc that owns the file in the same commit**
 (`python3 scripts/docs/check.py --owner <path>` names it). Docs say how things work now; a decision that changes
-something gets one dated line in `docs/decisions.md`. `events/tests_docs.py` runs the checks.
+something gets one dated line in `docs/decisions.md`. The architecture check runs the docs check as a rule.
 
 Read before working on:
 
@@ -92,6 +94,7 @@ Read before working on:
 - `docs/shared/planner.md`: changing the planner, plan requests, the planner's example requests or onboarding in either app
 - `docs/shared/screens.md`: changing server-driven screens, Home, the details, tabs, display config, the theme, status pills or banners in either app
 - `docs/shared/search.md`: changing search in either app
+- `docs/system/architecture-checks.md`: adding or changing an architecture rule, reading the arch report, or before committing (run it with --changed)
 - `docs/system/auth-and-links.md`: changing API authentication, attestation, join links or app links
 - `docs/system/ci-pipelines.md`: changing CI workflows in any repo
 - `docs/system/coordination.md`: changing anything the apps consume, or working across repos
@@ -113,7 +116,7 @@ Read before working on:
 - `docs/web/home-and-onboarding.md`: changing the public site, sign-up onboarding, showcase events or gallery covers
 - `docs/web/mcp-design.md`: changing the MCP server design
 - `docs/web/mcp.md`: changing MCP tools, OAuth or the MCP cards
-- `docs/web/parity.md`: adding a console page or write action (console/tests_parity.py fails on a gap)
+- `docs/web/parity.md`: adding a console page or write action (the console-parity architecture rule reports a gap)
 - `docs/web/performance.md`: touching hot paths, the bundle, page loading or adding indexes
 - `docs/web/platform-and-billing.md`: changing plans, prices, billing, invoices, Stripe or Platform admin pages
 - `docs/web/prospects.md`: changing Prospects discovery, contacts, test events or pitches

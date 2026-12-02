@@ -11,6 +11,8 @@ from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST
 
+from attnd.public import public
+from design.brand import brand_response
 from home import onboarding
 
 
@@ -45,6 +47,12 @@ def home(request):
     context = onboarding.page_context(request)
     context.update(release=_release(), site_url=site_url, structured_data=_structured_data(site_url))
     return render(request, 'home/home.html', context)
+
+
+@public
+def brand_public(request):
+    """The public brand center (batch 7; staff see the same at Platform → Brand)."""
+    return brand_response(request, 'home/brand_public.html')
 
 
 def privacy(request):
@@ -88,7 +96,7 @@ def metric(request):
         limit.hit(ip)
         try:
             data = json.loads(request.body or b'{}')
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError):  # Not logged: a malformed beacon counts as empty
             data = {}
         if isinstance(data, dict):
             HomeMetric.add(str(data.get('name', ''))[:32], str(data.get('detail', ''))[:64])
@@ -103,7 +111,7 @@ def near(request):
         lat, lng = round(float(request.GET['lat']), 1), round(float(request.GET['lng']), 1)
         if not (-90 <= lat <= 90 and -180 <= lng <= 180):
             raise ValueError
-    except (KeyError, ValueError):
+    except (KeyError, ValueError):  # Not logged: missing or bad coordinates, answered 400
         return JsonResponse({'error': 'lat and lng are required numbers'}, status=400)
     limit, ip = RateLimit('home_near_ip'), client_ip(request)
     if limit.exceeded(ip):

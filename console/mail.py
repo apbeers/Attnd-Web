@@ -107,7 +107,7 @@ def read_unsubscribe_token(token):
     from django.core import signing
     try:
         data = signing.loads(token, salt=UNSUBSCRIBE_SALT)
-    except signing.BadSignature:
+    except signing.BadSignature:  # Not logged: a bad or tampered unsubscribe link; the page says so
         return None, None
     kind = data.get('k') if isinstance(data, dict) else None
     if not is_optional(kind):

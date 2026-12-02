@@ -5,6 +5,7 @@ read-when: adding an AI call or entry point, or changing AI limits
 owns:
   - "credit/**"
   - "attnd/claude.py"
+  - "attnd/ai.py"
 ---
 # AI credit
 
@@ -12,7 +13,8 @@ owns:
 
 Every AI call goes into one ledger and counts toward a monthly credit per person.
 - **Ledger** (`credit/ledger.py`, `AiSpend`): `ledger.record(cost, model, provider, tokens, request_id)` is called by the
-  shared helpers (`attnd/claude.py` `_ledger` for every Claude call, Ask Attnd's loop, Studio's text and image calls);
+  shared helpers (`attnd/claude.py` `_ledger` for every Claude call, Ask Attnd's loop, Studio's text calls, the image
+  model `attnd/ai.py` `generate_image` for Studio's art and the AI covers);
   who and what come from `spend_context(user, event, feature, background, visitor, exempt)`, a contextvar set by
   `SpendContextMiddleware` (the signed-in person, else a lazy visitor key; the feature by URL name) and by the
   background entry points (`scrape.jobs.run_job`, `place_images.find_for`, `plan_suggestions.generate`, `covers.ensure`,

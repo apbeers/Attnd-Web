@@ -68,7 +68,7 @@ class Site(models.Model):
 
     @property
     def is_live(self):
-        from platform_admin.plans import can_go_live
+        from studio.access import can_go_live
         # Publish limits (batch 7 §6): only while the event itself is published (a draft event's site stays
         # preview-only), on the Studio plan or the owner's override, and not taken down or held for review.
         return (bool(self.published_id) and not self.suspended and self.event.status != Event.STATUS_DRAFT

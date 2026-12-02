@@ -58,8 +58,8 @@ def hand_over(prospect, email, staff):
     email = check(prospect, email)
     event = prospect.event
     owner = User.objects.filter(email__iexact=email, is_active=True).first()
-    from console.email_confirm import is_confirmed
-    if owner is not None and not is_confirmed(owner):
+    from events import hooks
+    if owner is not None and not hooks.email_confirmed(owner):  # console.email_confirm.is_confirmed
         owner = None  # signed up with this email but never confirmed it: it stays an invitation until they do
     event.testing_only = False
     if owner is not None:

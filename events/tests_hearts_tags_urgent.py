@@ -78,7 +78,7 @@ class HeartTests(Base):
         self.assertFalse(UsageCount.objects.filter(metric='location_heart').exists())
 
     def test_net_hearts_never_go_below_zero(self):
-        from console.usage import most_hearted, net_hearts
+        from events.usage_summary import most_hearted, net_hearts
         usage.record(self.event, 'location_heart', detail=self.stage.id, count=5)
         usage.record(self.event, 'location_unheart', detail=self.stage.id, count=2)
         usage.record(self.event, 'location_unheart', detail=self.food.id, count=3)  # no hearts: clamps to 0

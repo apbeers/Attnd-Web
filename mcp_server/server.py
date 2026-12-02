@@ -132,7 +132,7 @@ async def _ask_in_chat(ctx, params, principal, out):
     try:
         with anyio.fail_after(ELICIT_SECONDS):
             response = await ctx.session.elicit_form(message, schema, related_request_id=ctx.request_id)
-    except TimeoutError:
+    except TimeoutError:  # Not logged: here; service.note logs the timeout
         await _closing(service.note)(name, 'link', 'timeout', protocol)
         return _tool_result(out)
     except Exception:  # the link fallback; the traceback goes to the Python log (server.log)

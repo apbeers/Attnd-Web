@@ -18,7 +18,8 @@ from django.test.client import MULTIPART_CONTENT, RequestFactory
 from django.urls import Resolver404, resolve, reverse
 from django.utils.datastructures import MultiValueDict
 
-from agent import context, pages, registry
+from agent import pages, registry
+from attnd import agent_context as context
 
 logger = logging.getLogger('attnd.agent')
 
@@ -67,7 +68,7 @@ class Response:
     def json(self):
         try:
             return json.loads(self.text())
-        except ValueError:
+        except ValueError:  # Not logged: callers treat a non-JSON response as None
             return None
 
 
@@ -103,7 +104,8 @@ def request(run, method, path, data=None, files=None, accept_json=False, step=No
     response = Response(raw, path)
     try:
         response.messages = [(m.level_tag or 'info', str(m)) for m in get_messages(req)]
-    except Exception:
+    except Exception as exc:
+        logger.warning('Could not read the messages of an Ask Attnd request', exc_info=exc)
         response.messages = []
     logger.info(json.dumps({'agent_run': run.pk, 'agent_step': step.seq if step else 0, 'method': method,
                             'path': path, 'status': response.status}))
@@ -175,7 +177,7 @@ def read(run, path, offset=0, step=None):
         target = urlsplit(response.location)
         try:
             resolve_console(target.path)
-        except ValueError:
+        except ValueError:  # Not logged: the redirect outside the console is reported to the model
             return 'Redirect', f'The page redirected outside the console ({target.path}).', target.path
         response = request(run, 'GET', target.path, step=step)
     if response.status == 404:
@@ -337,7 +339,7 @@ def build_data(run, action, args, step=None):
 def _int(value):
     try:
         return int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # Not logged: a missing or non-numeric value counts as 0
         return 0
 
 

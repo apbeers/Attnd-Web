@@ -23,7 +23,7 @@ from django.utils import timezone
 from events.models import Event
 from scrape import diff
 from scrape.models import Change, ChangeSet, IngestJob
-from scrape.service import scrape_event
+from scrape.service import NoContent, scrape_event
 
 logger = logging.getLogger(__name__)
 
@@ -256,8 +256,8 @@ def restart(job, user, **changes):
         urls=changes.get('urls', job.urls), text=changes.get('text', job.text),
         instructions=changes.get('instructions', job.instructions), timezone=job.timezone,
         studio_import=job.studio_import, testing_only=job.testing_only, result=changes.get('result', keep))
-    from prospects.models import Prospect
-    Prospect.objects.filter(ingest_job=job).update(ingest_job=again, updated_at=timezone.now())
+    from scrape import hooks
+    hooks.job_restarted.send(sender=IngestJob, job=job, again=again)  # the prospect follows (prospects/apps.py)
     enqueue(again)
     return again
 
@@ -379,7 +379,9 @@ def _run_job_traced(job_id, already_claimed, task):
                               exempt=exempt):
         job = _run_job(job)
     task.detail = f'{job.kind} · {job.trigger}'
-    if job.status == IngestJob.FAILED:
+    if job.status == IngestJob.FAILED and (job.result or {}).get('no_content'):
+        task.skip(f'{job.kind}: the sources gave no text')  # an expected outcome (_no_content), not an error
+    elif job.status == IngestJob.FAILED:
         task.fail(f'{job.kind}: {(job.error or "")[:200]}')
     return job
 
@@ -398,6 +400,8 @@ def _run_job(job):
             raise ValueError('This kind of job is no longer supported.')
     except Abandoned:
         logger.warning('Ingest job %s was stopped while it ran: its result is dropped', job.pk)
+    except NoContent:  # Not logged here: _no_content logs task.ingest.no_content (an expected outcome)
+        _no_content(job)
     except ValueError as exc:
         logger.warning('Ingest job %s failed: %s', job.pk, exc)
         _fail(job, str(exc))
@@ -405,6 +409,39 @@ def _run_job(job):
         logger.exception('Ingest job %s crashed', job.pk)
         _fail(job, f'Something went wrong while reading your event: {exc}')
     return IngestJob.objects.get(pk=job.pk)
+
+
+def no_content_message(job):
+    """What a person reads when the sources gave no text: what happened and what to do instead."""
+    why = 'it may block automated readers, need a sign-in or be down'
+    if job.kind == IngestJob.KIND_REFRESH and job.trigger == IngestJob.TRIGGER_WATCH:
+        return (f'The pages that changed gave no text this time ({why}). Nothing was changed: Attnd checks them again '
+                'later, less often while they stay unreadable.')
+    if job.kind == IngestJob.KIND_REFRESH:
+        return (f'Couldn’t read the event’s websites: they gave no text ({why}). Nothing was changed. Check that the '
+                'website is up and try again, or paste the new details or upload a flyer instead.')
+    if job.kind == IngestJob.KIND_DETAILS:
+        return (f'Couldn’t read the website: it gave no text ({why}). Nothing was changed. Try another page of the '
+                'site (source_url) or paste the details as text (source_text).')
+    prospect = (' For a prospect’s test event, import from the prospect’s details instead (from_prospect_fields).'
+                if job.trigger == IngestJob.TRIGGER_PROSPECT else '')
+    return (f'Couldn’t read anything at that website: it gave no text ({why}). Try another page of the site (its '
+            f'schedule or event page), paste the event’s details as text, or upload a flyer or PDF.{prospect}')
+
+
+def _no_content(job):
+    """The sources gave no text (NoContent): an expected outcome, not an error. The job ends failed with a message
+    saying what to do, its task run is `skipped` and `task.ingest.no_content` (warning) is logged, so no error group
+    opens; a watched refresh backs those pages off (scrape.watch.read_failed). Exceptions in our own code still go
+    through the error path."""
+    from diagnostics import log
+    log.warning('task.ingest.no_content', f'{job.kind} ({job.trigger}): the sources gave no text', kind=job.kind,
+                trigger=job.trigger, job_id=job.pk, pages=len(job.urls or []))
+    if job.kind == IngestJob.KIND_REFRESH and job.trigger == IngestJob.TRIGGER_WATCH and job.event_id:
+        from scrape import watch
+        watch.read_failed(job.event, job.urls or [])
+    job.result = {**(job.result or {}), 'no_content': True}
+    _fail(job, no_content_message(job))
 
 
 def _attachments(job):
@@ -461,8 +498,8 @@ def _run_create(job):
     if job.trigger == IngestJob.TRIGGER_PROSPECT:
         # The prospect's dates are the next edition: a website still showing last year's never leaves it in the past.
         # Without them nothing is invented: a past or unknown date is said (prospects.testing.align_job_dates).
-        from prospects.testing import align_job_dates
-        dates_note = align_job_dates(job, event)
+        from scrape import hooks
+        dates_note = hooks.test_import_dates(job, event)
         if dates_note:
             notes.append(dates_note)
     from scrape import watch
@@ -492,12 +529,12 @@ def _run_create(job):
     if job.created_by_id and job.trigger == IngestJob.TRIGGER_CONSOLE and not job.testing_only:
         from console import organizer_mail  # stage I16: "your event is ready" (each person can turn it off)
         organizer_mail.import_done(job, event)
+    from scrape import hooks
     if job.studio_import and job.urls and job.created_by_id and not job.testing_only:
-        _bring_into_studio(job, event)
+        hooks.studio_import_requested.send(sender=IngestJob, job=job, event=event)  # Studio (studio/apps.py)
     if job.testing_only:
         try:
-            from prospects.testing import job_finished
-            job_finished(job)
+            hooks.test_import_done.send(sender=IngestJob, job=job)  # Prospects links it (prospects/apps.py)
         except Exception:
             logger.exception('Could not link test event %s to its prospect', event.pk)
         # The home page card's cover (events/covers.py), after the place images had their chance.
@@ -565,8 +602,7 @@ def _run_details(job):
               done='Couldn’t read the website: used the prospect’s details instead')
         content, used_fallback = fallback, True
     if not content.strip():
-        raise ValueError('Could not read the website. Check that it is up and try again, or pass source_url / '
-                         'source_text.')
+        raise NoContent('The website gave no text.')
     steps('Adding details for the schedule and places…', done='Added details')
     done = detail_fill.fill_event(event, content, steps)
     steps.finish(detail_fill.done_text(done))
@@ -576,23 +612,6 @@ def _run_details(job):
     job.result = {'event_id': event.pk, 'details_items': done['items'], 'details_places': done['places'],
                   **({'source': 'prospect_details'} if used_fallback else {})}
     job.save()
-
-
-def _bring_into_studio(job, event):
-    """Attnd Studio (admins only): an import that creates an event brings its website into Studio automatically (the
-    organizer can untick it on the import form): the whole site is crawled, its files copied and the AI rebuilds it.
-    Only for staff and superusers (checked again here, when the job runs)."""
-    from studio.access import is_staff
-    if not is_staff(job.created_by) or event.testing_only:
-        return
-    try:
-        from studio import importer, publishing
-        site = publishing.ensure_site(event, job.created_by)  # building is free; publishing needs the Studio plan
-        importer.start_import(site, job.urls[0], job.created_by)
-        job.result = {**job.result, 'studio_import': True}
-        job.save(update_fields=['result'])
-    except Exception:
-        logger.exception('Could not bring %s into Studio', job.urls[0])
 
 
 def _run_refresh(job):

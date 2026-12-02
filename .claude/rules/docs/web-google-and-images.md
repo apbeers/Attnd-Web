@@ -2,6 +2,8 @@
 paths:
   - "attnd/google.py"
   - "attnd/images.py"
+  - "attnd/fetch.py"
+  - "events/self_host.py"
   - "console/templatetags/attnd_images.py"
   - "console/places.py"
 ---

@@ -30,6 +30,8 @@ from django.db.models.signals import post_save, pre_delete, pre_save
 from django.dispatch import receiver
 from django.utils import timezone
 
+from events import hooks as event_hooks
+
 logger = logging.getLogger(__name__)
 
 LIFETIME = timedelta(hours=24)
@@ -65,6 +67,12 @@ class Recorder:
 
     def key(self, obj):
         return (_label(obj), str(obj.pk))
+
+
+@receiver(event_hooks.wholesale_change)
+def _wholesale_change(sender, **kwargs):
+    """events.content.restore (a revision, a discarded draft) swaps whole rows back: one Undo step of its own."""
+    own_step()
 
 
 def own_step():
@@ -151,7 +159,7 @@ def same(a, b):
         from decimal import Decimal, InvalidOperation
         try:
             return Decimal(str(a)) == Decimal(str(b))
-        except (InvalidOperation, ValueError):
+        except (InvalidOperation, ValueError):  # Not logged: not numbers: compared as different
             return False
     return False
 
@@ -161,7 +169,7 @@ def _numeric(value):
     try:
         Decimal(str(value))
         return True
-    except (InvalidOperation, ValueError):
+    except (InvalidOperation, ValueError):  # Not logged: not a number
         return False
 
 
@@ -444,7 +452,7 @@ def _label_from_messages(request):
 
 
 def _via(request):
-    from agent.context import current
+    from attnd.agent_context import current
     from console.models import HistoryRecord
     if current() is not None:
         return HistoryRecord.VIA_AGENT  # Ask Attnd's internal request (also a confirmed chat button)

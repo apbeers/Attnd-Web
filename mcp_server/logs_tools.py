@@ -33,9 +33,9 @@ def _safe(fn):
     def run(user, args):
         try:
             return fn(user, args if isinstance(args, dict) else {})
-        except query.QueryError as exc:
+        except query.QueryError as exc:  # Not logged: a bad filter; the tool returns the reason
             return {'error': str(exc)}
-        except (TypeError, ValueError) as exc:
+        except (TypeError, ValueError) as exc:  # Not logged: a bad argument; the tool returns the reason
             return {'error': f'Bad argument: {exc}'}
     return run
 

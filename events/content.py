@@ -107,8 +107,8 @@ def event_v2(event, request=None):
 
 
 def _website_url(event):
-    from studio.publishing import website_url
-    return website_url(event)
+    from events import hooks
+    return hooks.website_url(event)  # Studio provides it (studio/apps.py)
 
 
 def _photo_abs(request, path):
@@ -274,7 +274,7 @@ def snapshot(event):
 
 
 def save_revision(event, summary, user=None):
-    from agent.context import current as agent_step
+    from attnd.agent_context import current as agent_step
     if agent_step() and 'Ask Attnd' not in summary:
         summary = f'{summary} (Ask Attnd)'  # made while Ask Attnd ran a console view for this person
     return EventRevision.objects.create(
@@ -288,9 +288,9 @@ def save_revision(event, summary, user=None):
 
 def restore(revision, user=None):
     """Replace the event's content with a revision's snapshot (itself saving a revision first)."""
-    from console import undo
-    undo.own_step()
+    from events import hooks
     event = revision.event
+    hooks.wholesale_change.send(sender=type(event), event=event)  # the console's Undo: a step of its own
     data = revision.snapshot
     with transaction.atomic():
         save_revision(event, f'Before restoring version {revision.content_version}', user)

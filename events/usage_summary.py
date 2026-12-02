@@ -1,4 +1,5 @@
-"""Summaries of anonymous usage counts (API-005) for the console's Usage pages."""
+"""Summaries of anonymous usage counts (API-005; events/usage.py records them) for the console's Usage pages, the
+event cards and Prospects' recap: in the core because both read them."""
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone as dt_timezone
 
@@ -103,7 +104,7 @@ def _named(event_rows, model, event):
     for detail, count in event_rows:
         try:
             name = names.get(int(detail))
-        except ValueError:
+        except ValueError:  # Not logged: a non-numeric detail has no name
             name = None
         if name:
             out.append({'name': name, 'count': count})

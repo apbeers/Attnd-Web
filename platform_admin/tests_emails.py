@@ -69,18 +69,6 @@ class SendTests(TestCase):
         row = EmailLog.objects.get()
         self.assertEqual((row.status, row.error), ('failed', 'OSError'))
 
-    def test_every_sender_goes_through_console_mail(self):
-        from pathlib import Path
-        root = Path(__file__).resolve().parent.parent
-        offenders = []
-        for path in root.glob('*/**/*.py'):
-            if '.venv' in path.parts or path.name.startswith('tests') or 'migrations' in path.parts:
-                continue
-            text = path.read_text()
-            if any(s in text for s in ('import send_mail', 'import EmailMessage', 'mail_admins(')):
-                offenders.append(str(path.relative_to(root)))
-        self.assertEqual(offenders, [])
-
     def test_purge(self):
         EmailLog.objects.create(kind='invite', to='a@example.com', subject='x', status='sent',
                                 created_at=timezone.now() - timedelta(days=100))

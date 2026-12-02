@@ -27,7 +27,7 @@ from mcp_server.models import McpGrant
 
 logger = logging.getLogger('attnd.mcp')
 
-PERMISSION = 'mcp_server.use_mcp'
+PERMISSION = 'mcp_server.use_mcp'  # platform_admin.hooks.MCP_PERMISSION names it too (the Connected apps page)
 TOUCH_EVERY = timedelta(minutes=1)  # last_used_at is written at most this often
 
 
@@ -117,7 +117,7 @@ def _family(access_token):
     for name in ('refresh_token', 'source_refresh_token'):
         try:
             refresh = getattr(access_token, name)
-        except Exception:  # RelatedObjectDoesNotExist
+        except Exception:  # Not logged: RelatedObjectDoesNotExist: the token has no refresh token
             refresh = None
         if refresh is not None and refresh.token_family:
             return refresh.token_family

@@ -115,7 +115,7 @@ class Mapping:
     def _comment(self, raw, current):
         try:
             data = json.loads(raw.lstrip('#').strip())
-        except ValueError:
+        except ValueError:  # Not logged: a comment that isn't R8 JSON metadata is skipped
             return
         if isinstance(data, dict) and data.get('id') == 'sourceFile' and data.get('fileName'):
             self.source_files[current.original] = data['fileName']

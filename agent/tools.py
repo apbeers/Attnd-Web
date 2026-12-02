@@ -113,7 +113,7 @@ def run_tool(run, name, args, call_id):
     call = SimpleNamespace(name=name, args=args if isinstance(args, dict) else {}, id=call_id)
     try:
         return loop._call(run, call), None
-    except loop.Pause as pause:
+    except loop.Pause as pause:  # Not logged: control flow: the action waits for the person
         step = pause.step
         if step.confirm_state != AgentStep.CONFIRM_PENDING:
             return 'That needs a reply in the chat; MCP clients can\'t answer it.', None
@@ -121,5 +121,5 @@ def run_tool(run, name, args, call_id):
         step.save(update_fields=['kind'])
         AgentRun.objects.filter(pk=run.pk).update(status=AgentRun.WAITING_CONFIRMATION)
         return step.confirm_summary, step
-    except loop.Finished as done:
+    except loop.Finished as done:  # Not logged: control flow: the model called finish
         return done.summary, None

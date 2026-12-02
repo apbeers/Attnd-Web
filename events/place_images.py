@@ -13,13 +13,12 @@ No Google Places photos (their terms forbid storing them and their links expire)
 
 Every candidate must be at least 600 px wide, not a logo / map / icon (by its name and then by Claude), not a copy of
 another place's image (SHA-256), and Claude Haiku (vision, structured output) must say with confidence that it is a
-usable photo of THIS place. Downloads go through Studio's SSRF-guarded fetcher; the picture is re-encoded with Pillow
+usable photo of THIS place. Downloads go through the SSRF-guarded fetcher (attnd/fetch.py); the picture is re-encoded with Pillow
 (EXIF and GPS dropped, at most 2000 px, JPEG). Organizer images, locked images and places whose found image was
 removed (`image_never_refetch`) are never touched. A daily cost cap (`PLACE_IMAGES_DAILY_CAP_USD`) covers every look.
 """
 
 import hashlib
-import io
 import json
 import logging
 import re
@@ -31,6 +30,8 @@ from urllib.parse import quote, urljoin
 from django.conf import settings
 from django.db import close_old_connections, connection, transaction
 from django.utils import timezone
+
+from attnd.images import fetch_image as _fetch, is_google_places_photo as _expiring, load_image as _load_image, reencode
 
 logger = logging.getLogger(__name__)
 
@@ -90,25 +91,6 @@ def wanted(location):
     if location.image_url and not _expiring(location.image_url):
         return False  # an organizer's (or the import's) own image link
     return not location.image
-
-
-def _expiring(url):
-    """Google Places photo links (from older imports): they expire and may not be stored."""
-    return bool(re.search(r'googleusercontent\.com|places\.googleapis\.com|maps\.googleapis\.com/maps/api/place/photo',
-                          url or ''))
-
-
-# ---------------------------------------------------------------------------
-# Candidates
-# ---------------------------------------------------------------------------
-
-def _fetch(url, limit=3 * 1024 * 1024):
-    from studio.importer import SiteImportError, fetch
-    try:
-        return fetch(url, limit)
-    except SiteImportError as exc:
-        logger.info('Place image fetch refused/failed: %s', str(exc)[:120])
-        return None
 
 
 def _page_images(url, name=''):
@@ -250,34 +232,6 @@ def from_wikimedia(location):
 # Checks and storing
 # ---------------------------------------------------------------------------
 
-def _load_image(data):
-    from PIL import Image
-    try:
-        image = Image.open(io.BytesIO(data))
-        image.load()
-    except Exception:
-        return None
-    return image
-
-
-def reencode(image):
-    """JPEG, at most 2000 px, no EXIF / GPS (a fresh image from the pixels only)."""
-    from PIL import Image, ImageOps
-    image = ImageOps.exif_transpose(image)
-    if image.mode not in ('RGB', 'L'):
-        background = Image.new('RGB', image.size, (255, 255, 255))
-        rgba = image.convert('RGBA')
-        background.paste(rgba, mask=rgba.split()[-1])
-        image = background
-    image = image.convert('RGB')
-    image.thumbnail((MAX_SIDE, MAX_SIDE))
-    clean = Image.new('RGB', image.size)
-    clean.paste(image)
-    out = io.BytesIO()
-    clean.save(out, 'JPEG', quality=85, optimize=True)
-    return out.getvalue()
-
-
 def image_digests(location):
     """The first 12 hex of each found image of the event (in the file names: place-<id>-<digest>.jpg), this place's own
     included, so Replace finds a different picture."""
@@ -345,7 +299,7 @@ def _attempt(**fields):
     try:
         with transaction.atomic():
             return PlaceImageAttempt.objects.create(**fields)
-    except IntegrityError:
+    except IntegrityError:  # Not logged: the attempt is already recorded
         return None
 
 
@@ -387,7 +341,7 @@ def _find_for(location, pages=None, force=False):
                 break
             try:
                 jpeg, digest, spent, why = try_candidate(location, candidate, digests)
-            except claude.ClaudeError as exc:
+            except claude.ClaudeError as exc:  # Not logged: kept in the attempt's detail (tried)
                 tried.append(f'{candidate.source}: {exc}')
                 continue
             cost += spent
@@ -419,7 +373,7 @@ def use_google_photo(location):
     location.google_photo = True
     try:
         location.save(update_fields=['google_photo'])  # attendee-visible: the content version moves
-    except location.NotUpdated:  # deleted while we looked (a background task)
+    except location.NotUpdated:  # Not logged: the place was deleted while its photo was looked up
         return False
     return True
 

@@ -24,9 +24,9 @@ on Save does; there is no second copy of any business logic.
   Diagnostics, AI spend, Studio reports, the Platform admin, `admin_usage`, `assign_event_owner`) aren't even in the
   tool list for anyone without that permission.
 - **The rule: every new console URL must be registered (read and/or write) or listed in `registry.EXCLUDED` with a
-  reason, and every view that handles POST needs a write action (or `POST_EXCLUDED`)**, else
-  `agent.tests.RegistryTests.test_every_console_url_is_registered_or_excluded` fails CI. A new `data-confirm` button
-  fails `test_every_data_confirm_button_is_an_always_ask_action` until its action declares either `confirm=True`
+  reason, and every view that handles POST needs a write action (or `POST_EXCLUDED`)**, else the
+  architecture check reports it (`console-urls-ask-attnd`). A confirm button is reported by
+  `data-confirm-declared` until its action (`agent_action=` or arch.toml `buttons`) declares either `confirm=True`
   (always ask, below) or `page_confirm=True`: the button's dialog asks the person who clicks it (pages and chat cards
   alike), but Ask Attnd and MCP run it directly because it stays inside Attnd and Undo / History takes it back
   (never both; components' `confirm_text` buttons are held to the same rule in `console.tests_components`).
@@ -37,7 +37,7 @@ on Save does; there is no second copy of any business logic.
   the form's current values like a browser, with the model's arguments on top; results: redirect + messages, form
   errors by field (`agent/pages.py` reads `.field__error`, `errorlist`, error notices), or the endpoint's JSON.
   Requests carry `X-Attnd-Agent: <run>/<step>`, log one line on `attnd.agent`, and History revisions made meanwhile
-  get "(Ask Attnd)" (`agent.context`). `agent/pages.py` turns pages into compact text (headings, `key: value`,
+  get "(Ask Attnd)" (`attnd/agent_context.py`). `agent/pages.py` turns pages into compact text (headings, `key: value`,
   table rows, form fields with values, buttons, console links as `(→ /console/…)`), trimmed with an offset cursor.
 - **Run loop** (`agent/loop.py`): `AgentRun` / `AgentStep` / `AgentUsage` / `AgentAttachment`; a daemon thread per
   run (after commit), the panel polls `GET /console/agent/runs/<id>/?after=<seq>` every 1.5 s. Tools: the
@@ -61,7 +61,7 @@ on Save does; there is no second copy of any business logic.
   (`AGENT_REFUSAL_MODEL` claude-sonnet-5-5, `loop._refusal_fallback`, from the same context block + what was done),
   `max_tokens` → one retry at 32K, `pause_turn` → continued; the SDK's typed errors become messages. No OpenAI
   provider since stage C (paused runs from before continue on Claude). A paused
-  run stores `provider_name` so it resumes on the same provider. Every call's cost via `studio.ai.token_cost`
+  run stores `provider_name` so it resumes on the same provider. Every call's cost via `attnd.ai.token_cost`
   (cache reads ×0.1, Anthropic cache writes ×1.25) into `AgentUsage`. Each run starts with the **context block**
   (`agent.prompts.context_block`, in the first user message after the cached prefix): now in UTC and in the event's
   zone, the current event as JSON (id, name, code, status, zone, start/end in its zone, each event day's date,
@@ -75,7 +75,7 @@ on Save does; there is no second copy of any business logic.
   "Send the update “Gates open late” now to 1,240 attendees", with Confirm / Cancel; MCP asks the same set). The rule: ask only for what is **public or customer-facing**, **reaches
   someone outside Attnd or moves money**, is **security- or access-sensitive**, or **can't be undone**. Everything
   else that stays inside Attnd and Undo / History (or a new draft version) takes back runs at once. The set is pinned
-  in `agent.tests.RegistryTests.ALWAYS_ASK` (`test_the_always_ask_set`), so moving an action is a deliberate diff:
+  in `docs/arch.toml` (the `always-ask-pin` rule reports any difference), so moving an action is a deliberate diff:
   - Public / customer-facing: `publish_event`, `unpublish_event`, `archive_event`, `list_event_nearby`,
     `publish_changes`, `send_notification` (also scheduling), `send_scheduled_notification`,
     `edit_scheduled_notification`, `publish_website`, `publish_website_version`, `unpublish_website`,
@@ -357,7 +357,7 @@ on Save does; there is no second copy of any business logic.
   database (`.github/workflows/agent-harness.yml`, on demand only since Nov 27, 2026 (no nightly run: AI credits), secret `ANTHROPIC_HARNESS_KEY`, JSON report).
  No 👍 / 👎 under answers since Nov 21, 2026; `agent:feedback` and `AgentRun.feedback` /
   `feedback_note` stay (admin filter) for older runs.
-- Tests: `agent/tests.py` (registry and coverage, pages, writes through the real views, the loop with a scripted
+- Tests: `agent/tests.py` (registry schemas and audiences, pages, writes through the real views, the loop with a scripted
   provider: gates, cancel, injection, caps, stop, ask_user, undo all, sign-out; endpoints and the panel) and
   `agent/tests_components.py` (show validation, JSON-only context, taps and renders as the person, chat forms
   through the views, the confirm gate for chat buttons and forms) and `agent/tests_claude.py` (the Anthropic request

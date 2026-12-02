@@ -6,6 +6,7 @@
   border: 1px solid transparent; border-radius: var(--radius-pill); cursor: pointer; text-decoration: none; white-space: nowrap;
   transition: background-color .15s, color .15s, border-color .15s, box-shadow .15s; }
 .button:disabled { opacity: .55; cursor: default; }
+.button[aria-busy="true"] { opacity: .7; cursor: progress; }
 .button:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 2px; }
 .button--primary { background: var(--color-brand); color: var(--color-on-brand); box-shadow: var(--shadow-sm); }
 .button--primary:hover { background: var(--color-brand-dark); color: var(--color-on-brand); }

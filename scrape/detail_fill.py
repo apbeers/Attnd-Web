@@ -22,16 +22,6 @@ MAX_ENTITIES = 150     # per run (cost)
 MAX_SOURCE_TEXT = 50000  # pasted source_text (fill_in_details)
 
 
-def prospect_facts(event):
-    """A prospect's test event: the prospect's own details as text (prospects.testing.facts), the fallback when the
-    event's pages give nothing; '' for any other event."""
-    if not event.testing_only:
-        return ''
-    from prospects.models import Prospect
-    from prospects.testing import facts
-    prospect = Prospect.objects.filter(event=event).first()
-    return facts(prospect) if prospect else ''
-
 SYSTEM = (
     "You add attendee details for an event app. For each entry, read ONLY its source excerpts and fill the context "
     "fields you can support from them (about, performers with short bios and lower-case genres, price, age limit, "
