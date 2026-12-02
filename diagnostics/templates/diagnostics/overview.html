@@ -30,9 +30,8 @@
 {% endaction_form %}
 
 <div class="panel panel--flush">
-  <div class="scroll-x"><table class="data-table">
-    <thead><tr><th>Code</th><th>Reason</th><th>Platform</th><th>App</th><th>Device</th><th>Event</th><th class="num">Entries</th><th class="num">Errors</th><th>Last upload</th></tr></thead>
-    <tbody>{% for s in sessions %}<tr>
+  {% data_table "Code" "Reason" "Platform" "App" "Device" "Event" "Entries:num" "Errors:num" "Last upload" empty="No sessions match. Dev builds upload all the time; production apps only while someone turned on debug logging (About & support)." %}
+    {% for s in sessions %}{% row %}
       <td><a class="mono strong" href="{% url 'diagnostics:session' s.code %}">{{ s.code }}</a></td>
       <td>{% if s.reason == 'dev' %}<span class="badge badge--info">Dev build</span>{% else %}<span class="badge badge--primary">Debug mode</span>{% endif %}</td>
       <td>{{ s.platform|default:"?" }}</td>
@@ -42,31 +41,30 @@
       <td class="num">{{ s.entry_count }}</td>
       <td class="num">{% if s.error_count %}<span class="badge badge--danger">{{ s.error_count }}</span>{% else %}0{% endif %}</td>
       <td class="nowrap">{{ s.last_entry_at|date:"M j, g:i A" }}</td>
-    </tr>{% empty %}<tr><td colspan="9" class="muted">No sessions match. Dev builds upload all the time; production apps only while someone turned on debug logging (About &amp; support).</td></tr>{% endfor %}</tbody>
-  </table></div>
+    {% endrow %}{% endfor %}
+  {% enddata_table %}
   {% include 'console/_pager.html' with label='Session pages' newer='Newer' older='Older' %}
 </div>
 
 <div class="split">
   <div class="split__main panel">
     <h2 class="title-4">{% icon "warning" %} Crash &amp; hang reports, last 7 days</h2>
-    <div class="scroll-x"><table class="data-table"><thead><tr><th>Problem</th><th>Kind</th><th>Platform</th><th class="num">Reports</th><th>Latest</th></tr></thead><tbody>
-    {% for g in report_groups %}<tr>
+    {% data_table "Problem" "Kind" "Platform" "Reports:num" "Latest" empty="No reports. That's good." %}
+    {% for g in report_groups %}{% row %}
       <td><a href="{% url 'diagnostics:report' g.last_id %}">{{ g.report.summary|default:g.report.reason|default:"(no message)"|truncatechars:90 }}</a></td>
       <td>{{ g.kind }}</td><td>{{ g.platform }}</td>
       <td class="num"><a href="{% url 'diagnostics:reports' %}?signature={{ g.signature }}">{{ g.n }}</a></td>
-      <td class="nowrap">{{ g.latest|date:"M j, g:i A" }}</td></tr>
-    {% empty %}<tr><td colspan="5" class="muted">No reports. That's good.</td></tr>{% endfor %}
-    </tbody></table></div>
+      <td class="nowrap">{{ g.latest|date:"M j, g:i A" }}</td>{% endrow %}{% endfor %}
+    {% enddata_table %}
   </div>
   <div class="split__aside panel">
     <h2 class="title-4">{% icon "chart" %} App performance, 7 days</h2>
     <p class="small muted">Anonymous buckets from the usage counts (API-014), every event.</p>
     {% for m in perf %}
       <h3 class="small strong mono">{{ m.metric }} <span class="muted">({{ m.total }})</span></h3>
-      <table class="data-table data-table--compact"><thead><tr><th>Bucket</th><th class="num">iOS</th><th class="num">Android</th></tr></thead><tbody>
-      {% for r in m.rows %}<tr><td class="mono">{{ r.bucket }}</td><td class="num">{{ r.ios }}</td><td class="num">{{ r.android }}</td></tr>{% endfor %}
-      </tbody></table>
+      {% data_table "Bucket" "iOS:num" "Android:num" compact=True %}
+      {% for r in m.rows %}{% row %}<td class="mono">{{ r.bucket }}</td><td class="num">{{ r.ios }}</td><td class="num">{{ r.android }}</td>{% endrow %}{% endfor %}
+      {% enddata_table %}
     {% empty %}<p class="muted small">No performance counts yet.</p>{% endfor %}
   </div>
 </div>

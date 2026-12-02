@@ -34,19 +34,18 @@
 <div class="split">
   <div class="split__main panel">
     <h2 class="title-4">Errors, grouped</h2>
-    <div class="scroll-x"><table class="data-table data-table--compact"><thead><tr><th>Event</th><th>Domain / code / type</th><th class="num">Count</th><th>First – last</th><th>Example</th></tr></thead><tbody>
-    {% for e in summary.errors %}<tr><td class="mono"><button type="button" class="link-button" data-diag-filter-event="{{ e.name }}">{{ e.name }}</button></td>
+    {% data_table "Event" "Domain / code / type" "Count:num" "First – last" "Example" compact=True empty="No errors." %}
+    {% for e in summary.errors %}{% row %}<td class="mono"><button type="button" class="link-button" data-diag-filter-event="{{ e.name }}">{{ e.name }}</button></td>
       <td class="small">{{ e.domain|default:"–" }} {{ e.code }} {{ e.type }}</td><td class="num">{{ e.count }}</td>
-      <td class="small nowrap">{{ e.first|date:"g:i:s A" }} – {{ e.last|date:"g:i:s A" }}</td><td class="small">{{ e.msg|truncatechars:80 }}</td></tr>
-    {% empty %}<tr><td colspan="5" class="muted">No errors.</td></tr>{% endfor %}</tbody></table></div>
+      <td class="small nowrap">{{ e.first|date:"g:i:s A" }} – {{ e.last|date:"g:i:s A" }}</td><td class="small">{{ e.msg|truncatechars:80 }}</td>{% endrow %}{% endfor %}
+    {% enddata_table %}
   </div>
   <div class="split__aside panel">
     <h2 class="title-4">Slowest requests</h2>
-    <ol class="list list--inset small">{% for r in summary.slowest %}
-      <li><button type="button" class="link-button mono" data-diag-select-req="{{ r.req_id }}">{{ r.ms }} ms</button> {{ r.method }} <span class="mono">{{ r.path }}</span> {{ r.status|default:"" }}</li>
-    {% empty %}<li class="muted">No timed requests.</li>{% endfor %}</ol>
+    {% item_list class="list list--inset small" ordered=True empty="No timed requests." %}{% for r in summary.slowest %}
+      {% item %}<button type="button" class="link-button mono" data-diag-select-req="{{ r.req_id }}">{{ r.ms }} ms</button> {{ r.method }} <span class="mono">{{ r.path }}</span> {{ r.status|default:"" }}{% enditem %}{% endfor %}{% enditem_list %}
     {% if reports %}<h2 class="title-4">Reports in this session</h2>
-    <ul class="list list--inset small">{% for r in reports %}<li><a href="{% url 'diagnostics:report' r.id %}">{{ r.kind }}: {{ r.summary|default:r.reason|truncatechars:60 }}</a></li>{% endfor %}</ul>{% endif %}
+    {% item_list class="list list--inset small" %}{% for r in reports %}{% item %}<a href="{% url 'diagnostics:report' r.id %}">{{ r.kind }}: {{ r.summary|default:r.reason|truncatechars:60 }}</a>{% enditem %}{% endfor %}{% enditem_list %}{% endif %}
   </div>
 </div>
 
@@ -72,8 +71,7 @@
     <button type="button" class="tabs__tab" role="tab" id="diag-list-tab" aria-controls="diag-list" data-tab-target="#diag-list" aria-selected="true">Entries</button>
     <button type="button" class="tabs__tab" role="tab" id="diag-waterfall-tab" aria-controls="diag-waterfall" data-tab-target="#diag-waterfall" aria-selected="false">Network waterfall</button>
   </div>
-  <div id="diag-list" role="tabpanel" aria-labelledby="diag-list-tab"><div class="scroll-x"><table class="data-table data-table--compact diag-table">
-    <thead><tr><th>Time</th><th>Level</th><th>Category</th><th>Event</th><th>Message</th></tr></thead><tbody data-diag-rows></tbody></table></div>
+  <div id="diag-list" role="tabpanel" aria-labelledby="diag-list-tab">{% data_table "Time" "Level" "Category" "Event" "Message" compact=True class="diag-table" body_data_diag_rows=True %}{% enddata_table %}
     <button type="button" class="button button--outline button--small" data-diag-more hidden>Show more</button></div>
   <div id="diag-waterfall" role="tabpanel" aria-labelledby="diag-waterfall-tab" hidden><div class="waterfall" data-diag-waterfall></div>
     <p class="small muted">Bars: app request time (start = finish − ms); the darker inner bar is the server's own time for the same X-Request-Id.</p></div>

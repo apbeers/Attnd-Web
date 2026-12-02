@@ -13,14 +13,13 @@
   <label class="field field--small"><span class="field__label">Route contains</span><input name="route" value="{{ route }}" placeholder="/bundle/"></label>
   <button class="button button--secondary button--small">Filter</button>{% endaction_form %}
 {% if problem %}<p class="notice notice--error" role="alert">{{ problem }}</p>{% endif %}
-<div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
-  <thead><tr><th>Method</th><th>Route</th><th class="num">Requests</th><th class="num">5xx</th><th class="num">p50</th><th class="num">p95</th><th class="num">Max</th><th>Slowest kept requests</th></tr></thead>
-  <tbody>{% for r in rows %}<tr>
+<div class="panel panel--flush">{% data_table "Method" "Route" "Requests:num" "5xx:num" "p50:num" "p95:num" "Max:num" "Slowest kept requests" empty="No requests in this window yet." %}
+  {% for r in rows %}{% row %}
     <td>{{ r.method }}</td><td class="mono">{{ r.route }}</td><td class="num">{{ r.count }}</td>
     <td class="num">{% if r.server_errors %}<span class="tone-danger strong">{{ r.server_errors }}</span>{% else %}0{% endif %}</td>
     <td class="num">{{ r.p50|default:"–" }} ms</td><td class="num strong">{{ r.p95|default:"–" }} ms</td><td class="num">{{ r.max }} ms</td>
     <td class="small mono">{% for req in r.examples %}<a href="{% url 'diagnostics:log_request' req %}">{{ req|truncatechars:12 }}</a>{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td>
-  </tr>{% empty %}<tr><td colspan="8" class="muted">No requests in this window yet.</td></tr>{% endfor %}</tbody>
-</table></div></div>
+  {% endrow %}{% endfor %}
+{% enddata_table %}</div>
 </div>
 {% endblock %}

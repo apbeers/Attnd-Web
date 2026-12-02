@@ -18,25 +18,24 @@
 {% if problem %}<p class="notice notice--error" role="alert">{{ problem }}</p>{% endif %}
 {% if data %}
 <p class="small muted">{{ data.from }} → {{ data.to }} · {{ items|length }} item{{ items|length|pluralize }}</p>
-<div class="panel panel--flush"><div class="scroll-x"><table class="data-table data-table--compact log-table">
-  <thead><tr><th>Time (UTC)</th><th>What</th><th>Source</th><th>Name</th><th>Detail</th><th>Links</th></tr></thead>
-  <tbody>{% for i in items %}{% if i.kind == 'record' %}<tr>
+<div class="panel panel--flush">{% data_table "Time (UTC)" "What" "Source" "Name" "Detail" "Links" compact=True class="log-table" empty="Nothing in this window." %}
+  {% for i in items %}{% if i.kind == 'record' %}{% row %}
     <td class="nowrap mono small">{{ i.when }}</td><td><span class="badge badge--{{ i.tone }}">{{ i.level }}</span></td>
     <td class="small">{{ i.source }}</td><td class="mono small">{{ i.event }}</td><td class="log-msg">{{ i.msg }}</td>
     <td class="small log-links">{% if i.req_id %}<a href="{% url 'diagnostics:log_request' i.req_id %}">req</a>{% endif %}
       {% if i.session_id %}<a href="{% url 'diagnostics:log_session' i.session_id %}">session</a>{% endif %}
       {% if i.group_id %}<a href="{% url 'diagnostics:log_error' i.group_id %}">group</a>{% endif %}</td>
-  </tr>{% elif i.kind == 'request' %}<tr class="log-row--request">
+  {% endrow %}{% elif i.kind == 'request' %}{% row class="log-row--request" %}
     <td class="nowrap mono small">{{ i.when }}</td><td><span class="badge badge--info">request</span></td>
     <td class="small">server</td><td class="mono small">{{ i.method }} {{ i.route }}</td>
     <td>{{ i.status }} · {{ i.ms }} ms <span class="small muted">{{ i.keep }}</span></td>
     <td class="small"><a href="{% url 'diagnostics:log_request' i.req_id %}">req</a></td>
-  </tr>{% else %}<tr class="log-row--request">
+  {% endrow %}{% else %}{% row class="log-row--request" %}
     <td class="nowrap mono small">{{ i.when }}</td><td><span class="badge badge--{% if i.outcome == 'failed' %}danger{% else %}info{% endif %}">task</span></td>
     <td class="small">server</td><td class="mono small">{{ i.name }}</td><td>{{ i.outcome }} · {{ i.ms }} ms {{ i.detail }}</td>
     <td class="small"><a href="{% url 'diagnostics:log_task' i.id %}">run</a></td>
-  </tr>{% endif %}{% empty %}<tr><td colspan="6" class="muted">Nothing in this window.</td></tr>{% endfor %}</tbody>
-</table></div></div>
+  {% endrow %}{% endif %}{% endfor %}
+{% enddata_table %}</div>
 {% endif %}
 </div>
 {% endblock %}

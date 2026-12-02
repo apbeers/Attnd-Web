@@ -14,16 +14,15 @@
   {% if filters.signature %}<input type="hidden" name="signature" value="{{ filters.signature }}"><span class="badge badge--neutral">One problem group</span>{% endif %}
   <button class="button button--primary">Filter</button><a class="button button--ghost" href="{% url 'diagnostics:reports' %}">Clear</a>
 {% endaction_form %}
-<div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
-  <thead><tr><th>Received</th><th>Kind</th><th>Platform</th><th>App</th><th>Device</th><th>Summary</th><th><span class="visually-hidden">Same problem</span></th></tr></thead>
-  <tbody>{% for r in reports %}<tr>
+<div class="panel panel--flush">{% data_table "Received" "Kind" "Platform" "App" "Device" "Summary" "Same problem:hidden" empty="No reports." %}
+  {% for r in reports %}{% row %}
     <td class="nowrap">{{ r.received_at|date:"M j, g:i A" }}</td><td>{{ r.kind }}</td><td>{{ r.platform }}</td>
     <td>{{ r.app_version|default:"?" }} <span class="muted small">({{ r.build|default:"?" }})</span></td>
     <td class="small">{{ r.model }} {{ r.os }}</td>
     <td><a href="{% url 'diagnostics:report' r.id %}">{{ r.summary|default:r.reason|default:"(no message)"|truncatechars:90 }}</a></td>
     <td><a class="small" href="?signature={{ r.signature }}">same</a></td>
-  </tr>{% empty %}<tr><td colspan="7" class="muted">No reports.</td></tr>{% endfor %}</tbody>
-</table></div>
+  {% endrow %}{% endfor %}
+{% enddata_table %}
 {% include 'console/_pager.html' with label='Report pages' newer='Newer' older='Older' %}</div>
 </div>
 {% endblock %}

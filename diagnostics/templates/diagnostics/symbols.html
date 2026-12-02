@@ -5,13 +5,11 @@
 {% include 'diagnostics/_nav.html' with tab='symbols' %}
 <div class="stack stack--loose">
 <p class="muted small">R8 <code>mapping.txt</code> files uploaded by attnd-android's CI for each release build (<code>POST /api/diagnostics/symbols/</code>). The newest 20 are kept. Reports from a build with a mapping are retraced automatically.</p>
-<div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
-  <thead><tr><th>Version</th><th>Build</th><th class="num">Size</th><th>SHA-256</th><th>Uploaded</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
-  <tbody>{% for f in files %}<tr><td>{{ f.app_version }}</td><td class="mono">{{ f.build }}</td><td class="num">{{ f.size|filesizeformat }}</td>
+<div class="panel panel--flush">{% data_table "Version" "Build" "Size:num" "SHA-256" "Uploaded" "Actions:hidden" empty="No mappings yet." %}
+  {% for f in files %}{% row %}<td>{{ f.app_version }}</td><td class="mono">{{ f.build }}</td><td class="num">{{ f.size|filesizeformat }}</td>
     <td class="mono small">{{ f.sha256|truncatechars:16 }}</td><td class="nowrap">{{ f.uploaded_at|date:"M j, Y g:i A" }}</td>
-    <td>{% action_button "Delete" variant="ghost" button_class="tone-danger" hidden_id=f.id name="action" value="delete" confirm="Delete the mapping for build "|add:f.build|add:"?" agent_action="delete_symbol_mapping" %}</td></tr>
-  {% empty %}<tr><td colspan="6" class="muted">No mappings yet.</td></tr>{% endfor %}</tbody>
-</table></div></div>
+    <td>{% action_button "Delete" variant="ghost" button_class="tone-danger" hidden_id=f.id name="action" value="delete" confirm="Delete the mapping for build "|add:f.build|add:"?" agent_action="delete_symbol_mapping" %}</td>{% endrow %}{% endfor %}
+{% enddata_table %}</div>
 
 {% action_form class="panel stack" %}
   <h2 class="title-4">Retrace a stack trace</h2>

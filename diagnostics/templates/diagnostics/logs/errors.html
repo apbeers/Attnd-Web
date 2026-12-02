@@ -19,9 +19,8 @@
   <button class="button button--primary">Show</button>
 {% endaction_form %}
 {% if problem %}<p class="notice notice--error" role="alert">{{ problem }}</p>{% endif %}
-<div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
-  <thead><tr><th>Error</th><th>Status</th><th>Source</th><th class="num">Count</th><th>First seen</th><th>Last seen</th><th>Releases</th><th>Events</th></tr></thead>
-  <tbody>{% for g in groups %}<tr>
+<div class="panel panel--flush">{% data_table "Error" "Status" "Source" "Count:num" "First seen" "Last seen" "Releases" "Events" empty="No error groups. That's good." %}
+  {% for g in groups %}{% row %}
     <td class="log-msg"><a class="strong" href="{% url 'diagnostics:log_error' g.id %}">{{ g.title|default:g.event|truncatechars:120 }}</a>
       {% if g.where %}<div class="mono small muted">{{ g.where }}</div>{% endif %}</td>
     <td><span class="badge badge--{% if g.status == 'new' %}danger{% elif g.status == 'known' %}warning{% else %}success{% endif %}">{{ g.status }}</span></td>
@@ -31,8 +30,8 @@
     <td class="nowrap small">{{ g.last_when }}</td>
     <td class="small mono">{{ g.first_release|default:"–" }}{% if g.last_release and g.last_release != g.first_release %} → {{ g.last_release }}{% endif %}</td>
     <td class="small">{% for e in g.event_labels %}<a href="{% url 'diagnostics:logs' %}?event={{ e.id }}&amp;group={{ g.id }}">{{ e.label }}</a> <span class="muted">×{{ e.n }}</span>{% if not forloop.last %}, {% endif %}{% empty %}–{% endfor %}</td>
-  </tr>{% empty %}<tr><td colspan="8" class="muted">No error groups. That's good.</td></tr>{% endfor %}</tbody>
-</table></div>
+  {% endrow %}{% endfor %}
+{% enddata_table %}
 {% include 'console/_pager.html' with label='Error group pages' newer='Newer' older='Older' %}
 </div>
 </div>
