@@ -1,6 +1,6 @@
 ---
 kind: reference
-summary: The architecture check of all three repos: one engine (scripts/arch/check.py), rules as data (docs/arch.toml), severities, output, the web rules and layering graph, adding a rule, flipping warn to error, how agents use it.
+summary: The architecture check of all three repos: one engine (scripts/arch/check.py), rules as data (docs/arch.toml), severities, output, the web, iOS, Android and cross-repo rules, the layering graph, adding a rule, flipping warn to error, how agents use it.
 read-when: adding or changing an architecture rule, reading the arch report, or before committing (run it with --changed)
 owns:
   - "scripts/arch/**"
@@ -16,8 +16,8 @@ every view, components instead of bespoke markup, logging conventions…) are **
 - `scripts/arch/check.py`: standard library only, **the same file in attnd-web, attnd-ios and attnd-android** (like
   `scripts/docs/check.py`). attnd-web's `attnd/tests_arch.py` fails when a copy next to this repo differs: change it
   here, then copy it to `../Attnd-iOS/scripts/arch/check.py` and `../Attnd-Android/scripts/arch/check.py`.
-- `docs/arch.toml` in each repo: that repo's rules. The app repos start with no rules; their rules come in the next
-  phase (Swift / Kotlin layering, calls, components), with the check added to `ios.yml` / `android.yml` then.
+- `docs/arch.toml` in each repo: that repo's rules (web below; [App rules](#app-rules) for iOS and Android, and the
+  cross-repo rules web runs when the app repos sit next to it).
 
 ## Running it
 
@@ -64,12 +64,18 @@ crashes reports one finding saying so, at its own severity.
 A rule is a `[[rule]]` table: `id`, `area` (`layering`, `permissions`, `data`, `calls`, `packages`, `components`,
 `api`, `conventions`), `severity`, `description`, `doc` (where the rule is explained), `hint` (how to fix a finding),
 `matcher`, the matcher's options, and optionally `paths` / `exclude` (globs: `**`, `*`, `{a,b}`), `trigger` (globs
-that make it run under `--changed`; default `paths`), `annotations` (its own cap). Allow-lists are tables of
+that make it run under `--changed`; default `paths`), `annotations` (its own cap), `requires` (paths that must exist,
+e.g. `../Attnd-iOS`: otherwise the rule is skipped and the console says `[skipped] <id>: needs …`). Allow-lists are tables of
 `"path" = "why"` so every exception carries its reason.
 
 | Matcher | What it reports | Options |
 |---|---|---|
-| `pattern` | regex matches in files | `pattern`, `allow`, `allow_values` (allowed values of group 1), `unless` (a match that also matches this is fine), `file_unless` (skip files matching it), `ignore_after` (comment marker), `once_per_file`, `message` |
+| `pattern` | regex matches in files | `pattern`, `allow`, `allow_values` (allowed values of group 1), `unless` (a match that also matches this is fine), `file_unless` (skip files matching it), `ignore_after` (comment marker), `code_only` (Swift / Kotlin: comments and string literals blanked first), `once_per_file`, `message` |
+| `file_paths` | files whose path matches a regex (Android resource qualifiers, package manager manifests) | `pattern`, `once_per_dir`, `allow`, `message` |
+| `silent_catch` | Swift / Kotlin `catch { … }` blocks that log nothing (comments and strings are skipped when reading the code) | `ok` (regexes on the block's code; default `AppLog.`, `throw`), `markers` (regexes on its text, comments included; default `Not logged:`), `clause_ok` (regex on the catch clause, e.g. a named outcome), `allow` (`"file"` or `"file::text in the block"`) |
+| `xcode_membership` | files not listed in an Xcode JSON project (`.xcproj`, trailing commas allowed) under each membership | `project`, `memberships` (e.g. both targets' `compile-sources`), `allow` |
+| `same_set` | names that differ between sources (a doc table, a Swift switch, a Kotlin `when`) | `sources`: `[[rule.sources]]` with `file`, `pattern` (group 1 = a name), `start` / `end` (regexes bounding the part to read), `label`, `allow` |
+| `command` | the lines of a command's output when it exits non-zero | `args` (`{python}` = this interpreter), `finding` (regex; named groups `file`, `line`), `message`, `ok_codes` |
 | `required` | files in `paths` missing a pattern | `patterns` |
 | `python` | forbidden imports / calls (Python `ast`) | `imports` (module or module.name prefixes), `calls` (dotted call names), `allow` |
 | `layering` | imports between top-level packages that aren't allowed | `packages`, `allow`, `shared`, `deny` (globs, win over allow), `exempt` |
@@ -117,6 +123,64 @@ needs the running app (attnd-web: a function in `attnd/arch_rules.py` taking `(r
   `css-shared-components-once`, `css-no-fixed-width`, `css-fixed-width-classes`, `css-bundle-layers`,
   `style-attributes`, `stylesheets-through-tag`), `img-dimensions`, `no-system-dialogs`, logging (`no-silent-except`,
   `log-events-in-catalogue`, `no-print`), docs (`docs-check`, `docs-data-model-current`).
+
+## App rules
+
+The app repos run the same engine with plain `python3 scripts/arch/check.py` (no Django): every rule is a generic
+matcher. All start at `warn`; `--list` in each repo lists them.
+
+**attnd-ios** (`Attnd/`, `AttndWidgets/`, `AttndAppClip/`):
+
+| id | area | what |
+|---|---|---|
+| `no-package-managers` | packages | no Podfile, Cartfile, Package.swift / .resolved or `swiftpm/` folder |
+| `no-project-packages` | packages | no package reference keys in `Attnd.xcodeproj/project.xcproj` |
+| `system-frameworks` | packages | `import` only frameworks on the approved list |
+| `app-clip-sources` | components | every `Attnd/**/*.swift` is in both `Attnd/compile-sources` and `AttndAppClip/compile-sources` |
+| `no-app-clip-conditions` | components | no `APP_CLIP` anywhere (Swift, xcconfig, project) |
+| `pure-logic-imports` | layering | the Linux harness's Foundation-only files (listed in the rule) import no SwiftUI, UIKit, ActivityKit… |
+| `network-in-api-client` | layering | `URLSession(` / `URLSession.shared` only in `APIClient.swift` |
+| `storage-through-stores` | layering | `UserDefaults` / Keychain (`SecItem…`, `kSec…`) only in `AppState`, `PlanStore`, `KeychainHelper` |
+| `no-print` | conventions | no `print` / `debugPrint` / `NSLog` |
+| `no-silent-catch` | conventions | every `catch` logs, throws, is a named outcome or says `// Not logged: <why>` (was `LogCatalogueTests.testNoSilentCatches`) |
+| `event-time-zone` | conventions | no `TimeZone.current` / `Calendar.current` |
+| `lenient-decoding` | api | no `try c.decode(T.self, forKey:)` in the API model files |
+| `one-renderer` | components | no view other than `ScreenComponentView` / `AssistantBlockView` switches over section or block types |
+| `docs-check` | conventions | `scripts/docs/check.py` (was a hard step in ios.yml) |
+
+**attnd-android** (`app/src/main/java/com/arcu/attnd/`):
+
+| id | area | what |
+|---|---|---|
+| `approved-dependencies` | packages | `gradle/libs.versions.toml` only AndroidX, kotlinx, Google first-party SDKs (docs/stack.md) |
+| `no-inline-dependencies` | packages | no `"group:name:version"` dependency strings in build scripts |
+| `domain-is-pure-kotlin` | layering | `domain/` imports no `android.*` / `androidx.*` |
+| `ui-not-api` | layering | `ui/` doesn't import `data.api` |
+| `http-in-api-layer` | layering | `HttpURLConnection` / `openConnection` only in `data/api` and `data/net` |
+| `no-silent-catch` | conventions | every `catch` logs, rethrows, catches `CancellationException`, says `Logged by / below / in …` or `// Not logged: <why>` (was `LogLintTest.noSilentCatchBlocks`) |
+| `log-through-applog` | conventions | no `Log.d` & co, `println`, `printStackTrace()` outside `AndroidLogSink` |
+| `event-time-zone` | conventions | no `ZoneId.systemDefault()` / `TimeZone.getDefault()` |
+| `no-size-qualifiers` | conventions | no `-sw600dp`, `-w…dp`, `-land`, `-large`… resource folders |
+| `dto-fields-defaulted` | api | every `val` in a `@Serializable` file of `data/api` is nullable or defaulted |
+| `json-ignores-unknown-keys` | api | every `Json { }` sets `ignoreUnknownKeys = true` |
+| `one-renderer` | components | no composable other than `ComponentView` / `AssistantBlockView` dispatches on section or block types |
+| `docs-check` | conventions | `scripts/docs/check.py` (was a hard step in android.yml) |
+
+What stays a hard failure in the apps: every unit / behaviour test (including the log catalogue tests that need the
+compiled catalogue: iOS `testGeneratedCatalogueMatchesJSON` / `testCallSitesGiveRequiredFields`, Android
+`LogCatalogueTest` / `LogLintTest.callSitesPassTheRequiredFields`) and Android lint's `NewApi` / `InlinedApi`.
+
+**Cross-repo rules** (in attnd-web's `docs/arch.toml`, `requires = ["../Attnd-iOS", "../Attnd-Android"]`; web.yml
+clones both apps' `develop` before the check, and skips them with a notice when it can't):
+`shared-block-types` (docs/shared/assistant.md §3 = iOS `BlockJSON.decode` = Android `BlockJSON.decode`),
+`shared-section-types` (docs/shared/screens.md's catalogue table = iOS `ComponentCatalogue.specs` types with screens
+= Android `ComponentCatalogue.SPECS`), `app-log-catalogues-current` (`scripts/logging/gen.py --check` for both apps).
+
+**CI**: iOS has its own Linux workflow **`arch.yml`** (every push to develop / main, pull requests, by hand), so a
+change to `docs/arch.toml` runs the check without starting a Mac archive (ios.yml ignores `docs/**` and archives every
+develop push it runs). Android's `android.yml` has an **Architecture check** job (Linux, no Gradle) that runs with every
+manual run of the workflow, in line with lean mode's "nothing automatic". Both upload `arch-report` (14 days) and
+write the step summary; only `error` rules fail them.
 
 ### The layering graph
 

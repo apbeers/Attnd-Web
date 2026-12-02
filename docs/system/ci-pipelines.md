@@ -27,8 +27,11 @@ Working rules in lean mode (Claude follows these):
 - **Web**: Linux minutes are cheap; normal pushes are fine. Docs-only commits (`*.md`, `docs/**`) never run, except a change to `docs/arch.toml` or `docs/docs.toml` (a rule flip runs the check).
 - Newer pushes cancel older runs on develop (all repos).
 - Artifacts: iOS dSYMs kept 30 days (was 90), test results 7 days, web `arch-report` 14 days.
-- The architecture check (`scripts/arch/check.py`) runs only in web.yml for now; the app repos carry the same engine
-  and an empty `docs/arch.toml` until their rules and CI steps come.
+- The architecture check (`scripts/arch/check.py`, [`architecture-checks.md`](architecture-checks.md)): web.yml's
+  Checks & tests job (after cloning the app repos' `develop` next to it for the cross-repo rules; skipped with a
+  notice if that fails); iOS's own Linux workflow `arch.yml` on every push (so `docs/arch.toml` changes run it without
+  a Mac archive); Android's `android.yml` job **Architecture check** (Linux, seconds), manual like the rest of that
+  pipeline. The apps' docs check runs as the `docs-check` rule there (no longer a hard step in ios.yml / android.yml).
 
 ## Full mode (restore before real customers)
 1. In each repo, set the repository variable **`CI_FULL` = `true`** (Settings → Secrets and variables → Actions →

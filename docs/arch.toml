@@ -683,3 +683,78 @@ description = "docs/web/data-model.md matches the models."
 doc = "docs/web/data-model.md"
 hint = "uv run python manage.py docs_models"
 trigger = ["**/models.py", "**/models/**", "**/migrations/**", "docs/web/data-model.md"]
+
+# --- cross-repo: what the apps must agree on (run when ../Attnd-iOS and ../Attnd-Android are checked out next to this
+# repo, as web.yml does; otherwise skipped with a notice) -------------------------------------------------------------
+
+[[rule]]
+id = "shared-block-types"
+area = "components"
+severity = "warn"
+matcher = "same_set"
+description = "The assistant's block types are the same in docs/shared/assistant.md §3, iOS's block decoder and Android's."
+doc = "docs/shared/assistant.md"
+hint = "A block type is added to the shared doc, BlockJSON.decode (iOS AssistantBlockModel.swift) and BlockJSON.decode (Android AssistantBlocks.kt) together."
+requires = ["../Attnd-iOS", "../Attnd-Android"]
+trigger = ["docs/shared/assistant.md"]
+[[rule.sources]]
+file = "docs/shared/assistant.md"
+label = "docs/shared/assistant.md §3"
+start = '^## 3\. Blocks'
+end = '^## 4\.'
+pattern = '^\| `([a-z_]+)` \|'
+[[rule.sources]]
+file = "../Attnd-iOS/Attnd/AssistantBlockModel.swift"
+label = "iOS BlockJSON.decode"
+start = 'switch type \{'
+end = '^\s*default:'
+pattern = '"([a-z_]+)"(?=(?:\s*,\s*"[a-z_]+")*\s*:)'
+[[rule.sources]]
+file = "../Attnd-Android/app/src/main/java/com/arcu/attnd/domain/AssistantBlocks.kt"
+label = "Android BlockJSON.decode"
+start = 'val block: AssistantBlock = when \(type\)'
+end = 'else -> return Decoded\.Unknown'
+pattern = '"([a-z_]+)"(?=(?:\s*,\s*"[a-z_]+")*\s*->)'
+
+[[rule]]
+id = "shared-section-types"
+area = "components"
+severity = "warn"
+matcher = "same_set"
+description = "The screen section types are the same in docs/shared/screens.md's catalogue, iOS's ComponentCatalogue and Android's."
+doc = "docs/shared/screens.md"
+hint = "A section type is added to the shared catalogue table, ComponentCatalogue.specs (iOS Component.swift) and ComponentCatalogue.SPECS (Android Component.kt) together, with a new catalogue version."
+requires = ["../Attnd-iOS", "../Attnd-Android"]
+trigger = ["docs/shared/screens.md"]
+[[rule.sources]]
+file = "docs/shared/screens.md"
+label = "docs/shared/screens.md's catalogue"
+start = '^### The catalogue'
+end = '^## 4\.'
+pattern = '`([a-z_]+)`(?=(?:, `[a-z_]+`| \(part[^)]*\))*:)'
+[[rule.sources]]
+file = "../Attnd-iOS/Attnd/Component.swift"
+label = "iOS ComponentCatalogue.specs (types with screens)"
+start = 'static let specs'
+end = '^    \]'
+pattern = '"([a-z_]+)": ComponentSpec\(screens:'
+[[rule.sources]]
+file = "../Attnd-Android/app/src/main/java/com/arcu/attnd/domain/Component.kt"
+label = "Android ComponentCatalogue.SPECS (types with screens)"
+start = 'val SPECS'
+end = '^    \)'
+pattern = '"([a-z_]+)" to ComponentSpec\(\s*(?:mapOf|listOf)'
+
+[[rule]]
+id = "app-log-catalogues-current"
+area = "conventions"
+severity = "warn"
+matcher = "command"
+description = "The apps' generated log catalogues (LogCatalogue.generated.swift, LogCatalogue.kt and the JSON copies their tests read) match diagnostics/log_catalogue.json."
+doc = "docs/shared/logging.md"
+hint = "python3 scripts/logging/gen.py --ios ../Attnd-iOS --android ../Attnd-Android, then commit the apps' copies (\"Log catalogue copy: …\")."
+requires = ["../Attnd-iOS", "../Attnd-Android"]
+trigger = ["diagnostics/log_catalogue.json", "scripts/logging/**"]
+args = ["{python}", "scripts/logging/gen.py", "--ios", "../Attnd-iOS", "--android", "../Attnd-Android", "--check"]
+finding = '^\s+(?P<file>\S+)$'
+message = "out of date: {file}"

@@ -100,7 +100,7 @@ it, and link back here.
 
 | Doc | What it covers | Read when |
 |---|---|---|
-| [`architecture-checks.md`](system/architecture-checks.md) | The architecture check of all three repos: one engine (scripts/arch/check.py), rules as data (docs/arch.toml), severities, output, the web rules and layering graph, adding a rule, flipping warn to error, how agents use it. (reference) | adding or changing an architecture rule, reading the arch report, or before committing (run it with --changed) |
+| [`architecture-checks.md`](system/architecture-checks.md) | The architecture check of all three repos: one engine (scripts/arch/check.py), rules as data (docs/arch.toml), severities, output, the web, iOS, Android and cross-repo rules, the layering graph, adding a rule, flipping warn to error, how agents use it. (reference) | adding or changing an architecture rule, reading the arch report, or before committing (run it with --changed) |
 | [`auth-and-links.md`](system/auth-and-links.md) | API keys, attestation JWTs, CI keys, the retired v1 API, join and shared-plan links, well-known files. (reference) | changing API authentication, attestation, join links or app links |
 | [`ci-pipelines.md`](system/ci-pipelines.md) | CI/CD for all three repos: lean mode now, the full pipeline and how to restore it. (reference) | changing CI workflows in any repo |
 | [`coordination.md`](system/coordination.md) | Branching, who leads API changes, the contract and tracker, never breaking installed apps, the cloud environment. (reference) | changing anything the apps consume, or working across repos |

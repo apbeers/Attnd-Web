@@ -73,6 +73,17 @@ jobs:
         run: uv run python manage.py makemigrations --check --dry-run
       - name: Tests (in parallel, one Postgres test database per CPU)
         run: uv run python manage.py test --parallel auto
+      - name: The app repos for the cross-repo rules
+        # The shared-catalogue and log-catalogue rules read ../Attnd-iOS and ../Attnd-Android (develop). Cloned after the
+        # tests, so the copies-identical tests keep comparing only what a developer has checked out. If a clone fails
+        # (e.g. the repos become private), those rules are skipped with a notice.
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          for repo in Attnd-iOS Attnd-Android; do
+            git clone -q --depth 1 -b develop "https://github.com/apbeers/$repo.git" "../$repo" \
+              || echo "::notice title=arch::$repo not cloned: its cross-repo rules are skipped"
+          done
       - name: Architecture check
         # docs/system/architecture-checks.md: warnings (annotations + the step summary) never fail the job; only rules
         # set to severity "error" in docs/arch.toml do.

@@ -244,6 +244,123 @@ class MatcherTests(ArchTestCase):
         self.assertEqual(r.run('--rule', 'p3')[0], 2)  # a matcher the module doesn't have is a config error
 
 
+class BraceLanguageTests(ArchTestCase):
+    """The Swift / Kotlin matchers the app repos use (silent_catch, code_only patterns)."""
+
+    def test_blank_code_keeps_offsets(self):
+        src = 'let a = "x { // y" // catch {\n/* catch { /* nested */ } */ f("\\(g("}")) {")\nval s = "${m("}")} catch {"\n'
+        out = arch.blank_code(src)
+        self.assertEqual(len(out), len(src))
+        self.assertEqual(out.count('\n'), src.count('\n'))
+        self.assertNotIn('catch', out)
+        self.assertNotIn('{', out)
+        self.assertIn('let a = "', out)
+
+    def test_silent_catch_swift(self):
+        r = self.repo({'App/A.swift': '''
+            func a() {
+                do { try x() } catch { }
+                do { try x() } catch let error { AppLog.caught(error, .net, "x") }
+                do { try x() } catch is CancellationError { }
+                do { try x() } catch APIError.notFound { return }
+                do { try x() } catch { throw Wrapped(error) }
+                do { try x() } catch {
+                    // Not logged: a best-effort cache write
+                }
+                do { try x() } catch let e as URLError {
+                    let s = "AppLog. in a string doesn't count"
+                }
+                do { try x() } catch { return .failed(error) }
+            }
+        '''}, rule('catch', 'silent_catch', paths=['App/*.swift'], clause_ok=r'^(?!let\b|var\b)\S',
+                    allow={'App/A.swift::return .failed(': 'an upload never logs itself'}))
+        self.assertEqual(self.found(r), [('catch', 'App/A.swift', 3), ('catch', 'App/A.swift', 11)])
+
+    def test_silent_catch_kotlin(self):
+        r = self.repo({'src/A.kt': '''
+            fun a() {
+                try { x() } catch (e: Exception) { }
+                try { x() } catch (e: CancellationException) { }
+                try { x() } catch (e: IOException) { AppLog.warning(LogEvent.NET, "x", error = e) }
+                try { x() } catch (e: IOException) {
+                    null // Logged by the caller
+                }
+                flow.catch { emit(null) }
+                runCatching { x() }
+                val s = "${try { y() } catch (e: Exception) { 0 }}"
+            }
+        '''}, rule('catch', 'silent_catch', paths=['src/*.kt'], clause_ok='CancellationException',
+                    markers=['Not logged:', 'Logged (?:below|by|in) ']))
+        self.assertEqual(self.found(r), [('catch', 'src/A.kt', 3)])
+
+    def test_pattern_code_only(self):
+        r = self.repo({'A.swift': 'print("x")\n// print("y")\nlet s = "print(z)"\nfingerprint(a)\n'},
+                      rule('print', 'pattern', paths=['*.swift'], pattern=r'(?<![\w.])print\s*\(', code_only=True))
+        _, report = r.findings()
+        self.assertEqual([(f['line'], f['message']) for f in report['findings']], [(1, 'print(')])
+
+
+class ProjectMatcherTests(ArchTestCase):
+    def test_file_paths(self):
+        r = self.repo({'res/values/a.xml': '', 'res/values-sw600dp/a.xml': '', 'res/values-sw600dp/b.xml': '',
+                       'res/layout-land/c.xml': '', 'res/values-night/d.xml': ''},
+                      rule('qual', 'file_paths', paths=['res/**'], pattern=r'/[a-z]+-(?:sw\d+dp|land)/',
+                           once_per_dir=True, message='{dir}'))
+        _, report = r.findings()
+        self.assertEqual([f['message'] for f in report['findings']], ['res/layout-land', 'res/values-sw600dp'])
+
+    def test_xcode_membership(self):
+        project = '''{
+          "files": [
+            { "kind": "group", "path": "App", "children": [
+                { "path": "A.swift", "target-membership": [ "App/compile-sources", "Clip/compile-sources", ], },
+                { "path": "B.swift", "target-membership": [ "App/compile-sources" ] },
+                { "kind": "group", "path": "Sub", "children": [
+                    { "path": "C.swift", "target-membership": [ "App/compile-sources", "Clip/compile-sources" ] },
+                ] },
+                { "path": "x.app", "target-membership": [ { "build-phase": "App/copy/Embed" } ] },
+            ] },
+          ],
+        }'''
+        r = self.repo({'P.xcproj': project, 'App/A.swift': '', 'App/B.swift': '', 'App/Sub/C.swift': '',
+                       'App/D.swift': ''},
+                      rule('clip', 'xcode_membership', paths=['App/**/*.swift'], project='P.xcproj',
+                           memberships=['App/compile-sources', 'Clip/compile-sources']))
+        _, report = r.findings()
+        self.assertEqual([(f['file'], f['message']) for f in report['findings']],
+                         [('App/B.swift', 'not in Clip/compile-sources (P.xcproj)'), ('App/D.swift', 'not in P.xcproj')])
+
+    def test_same_set_and_requires(self):
+        files = {'doc.md': '# x\n## Blocks\n| `a` | x |\n| `b` | x |\n## Next\n| `z` | x |\n',
+                 'ios/A.swift': 'switch type {\ncase "a": 1\ncase "c", "b": 2\ndefault: 3\n}\n',
+                 'and/A.kt': 'when (type) {\n"a" -> 1\nelse -> 2\n}\n'}
+        sources = '\n'.join([
+            '[[rule.sources]]\nfile = "doc.md"\nlabel = "the doc"\nstart = \'^## Blocks\'\nend = \'^## \'\n'
+            'pattern = \'^\\| `([a-z]+)`\'',
+            '[[rule.sources]]\nfile = "ios/A.swift"\nlabel = "iOS"\nstart = \'switch type\'\nend = \'default:\'\n'
+            'pattern = \'"([a-z]+)"(?=(?:\\s*,\\s*"[a-z]+")*\\s*:)\'',
+            '[[rule.sources]]\nfile = "and/A.kt"\nlabel = "Android"\npattern = \'"([a-z]+)" ->\'',
+            '[rule.sources.allow]\nb = "not on Android yet"'])
+        r = self.repo(files, rule('same', 'same_set') + sources + '\n'
+                      + rule('far', 'same_set', requires=['../nowhere-' + 'x' * 8]) + sources + '\n')
+        code, out = r.run()
+        _, report = r.findings()
+        self.assertEqual([(f['rule'], f['file'], f['message']) for f in report['findings']],
+                         [('same', 'ios/A.swift', '`c` is in iOS but not in the doc')])
+        self.assertEqual(report['skipped'][0]['rule'], 'far')
+        self.assertIn('[skipped] far: needs ../nowhere-xxxxxxxx (not checked out here)', out)
+
+    def test_command(self):
+        r = self.repo({'gen.py': 'import sys\nprint("Out of date:\\n  a/b.json\\n  c.kt")\nsys.exit(1)\n',
+                       'ok.py': 'print("  fine")\n'},
+                      rule('gen', 'command', args=['{python}', 'gen.py'], finding=r'^\s+(?P<file>\S+)$',
+                           message='stale {file}'),
+                      rule('ok', 'command', args=['{python}', 'ok.py']))
+        _, report = r.findings()
+        self.assertEqual([(f['rule'], f['file'], f['message']) for f in report['findings']],
+                         [('gen', 'a/b.json', 'stale a/b.json'), ('gen', 'c.kt', 'stale c.kt')])
+
+
 class RunTests(ArchTestCase):
     def two_rules(self, severity='warn', git=False):
         return self.repo({'a.py': 'print(1)\n', 'b.py': 'print(2)\n'},
@@ -293,6 +410,15 @@ class RunTests(ArchTestCase):
 
 
 class CopiesTests(SimpleTestCase):
+    def test_app_repos_rules_load(self):
+        """The app repos' docs/arch.toml (when checked out next to this repo) load with this engine."""
+        for folder in ('Attnd-iOS', 'Attnd-Android'):
+            other = ROOT.parent / folder
+            if (other / 'docs' / 'arch.toml').exists():
+                rules = arch.load_rules(arch.load_config(str(other)))
+                self.assertTrue(rules, folder)
+                self.assertTrue(all(r.severity in arch.SEVERITIES for r in rules), folder)
+
     def test_app_repos_use_the_same_engine(self):
         """The apps carry a copy of scripts/arch/check.py; when they sit next to this repo they must match."""
         mine = ENGINE.read_text()
