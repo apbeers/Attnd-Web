@@ -108,7 +108,7 @@ def send_apns(tokens, payload, push_type='alert', priority='10', collapse_id=Non
                 reason = ''
                 try:
                     reason = resp.json().get('reason', '')
-                except ValueError:
+                except ValueError:  # Not logged: APNs gave no JSON reason; the status is logged below
                     pass
                 if resp.status_code == 410 or reason in ('BadDeviceToken', 'Unregistered', 'DeviceTokenNotForTopic'):
                     result.invalid_tokens.append(token)

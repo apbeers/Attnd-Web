@@ -148,7 +148,7 @@ def ingest(event, platform, entries, now=None, save=True):
                     detail = ''
         try:
             count = int(entry.get('count', 1))
-        except (TypeError, ValueError):
+        except (TypeError, ValueError):  # Not logged: a malformed count from an app is skipped
             continue
         if count < 1:
             continue

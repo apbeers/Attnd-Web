@@ -41,7 +41,7 @@ def _body(request):
     try:
         data = json.loads(request.body or b'{}')
         return data if isinstance(data, dict) else {}
-    except (json.JSONDecodeError, UnicodeDecodeError):
+    except (json.JSONDecodeError, UnicodeDecodeError):  # Not logged: a malformed body counts as empty
         return {}
 
 
@@ -65,7 +65,7 @@ class NearbyV2(ApiKeyRequired, View):
         try:
             lat = decimal.Decimal(request.GET['lat'])
             lng = decimal.Decimal(request.GET['lng'])
-        except (KeyError, decimal.InvalidOperation):
+        except (KeyError, decimal.InvalidOperation):  # Not logged: missing or bad coordinates, answered 400
             return JsonResponse({'error': 'lat and lng are required numbers'}, status=400)
         found = nearby_events(lat, lng)
         if is_ci_request(request):

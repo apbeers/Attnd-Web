@@ -85,7 +85,7 @@ class Command(BaseCommand):
                     raw = json.dumps(content.bundle(event, request, 2), cls=DjangoJSONEncoder)
                     bundle = json.loads(raw)
                     raise _Rollback
-            except _Rollback:
+            except _Rollback:  # Not logged: control flow: rolls the demo event back
                 pass
         bundle['event']['event_code'] = 'DEMO'
         bundle['event']['join_url'] = 'https://attnd.app/join/DEMO/'

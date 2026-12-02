@@ -68,7 +68,7 @@ def status(event):
         result = {'limited': True, 'used': n, 'limit': cap, 'left': max(cap - n, 0), 'full': n >= cap}
     try:
         event._free_limit_status = result
-    except AttributeError:
+    except AttributeError:  # Not logged: an object that can't hold the cached status
         pass
     return result
 
@@ -84,7 +84,7 @@ def admit(event, device_id):
     try:
         with transaction.atomic():
             EventJoin.objects.create(event=event, device_id=device_id)
-    except IntegrityError:
+    except IntegrityError:  # Not logged: joined twice at once; one row is enough
         pass  # joined twice at once
     return True
 

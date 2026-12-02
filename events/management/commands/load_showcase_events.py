@@ -8,6 +8,7 @@
 from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand
 
+from diagnostics import log
 from events import showcase
 
 
@@ -31,4 +32,5 @@ class Command(BaseCommand):
                 made = showcase.generate_covers(events)
                 self.stdout.write(f'Covers made: {made}.')
             except Exception as exc:  # the gallery draws the theme without a cover
+                log.caught(exc, 'task', where='load_showcase_events.covers', level='warning')
                 self.stderr.write(f'Covers skipped: {exc}')

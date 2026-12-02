@@ -131,7 +131,7 @@ def _count(what, n=1):
     key = f'music:n:{_today()}:{what}'
     try:
         cache.incr(key, n)
-    except ValueError:
+    except ValueError:  # Not logged: the counter expired; started again
         cache.set(key, n, 3 * 24 * 3600)
 
 
@@ -244,9 +244,9 @@ def refresh_item(item, force=False, budget=None):
             break
         try:
             result = lookup(performer['name'], performer.get('genres'))
-        except Paused:
+        except Paused:  # Not logged: lookup() logs the pause; the rest wait for the next run
             break
-        except Exception:
+        except Exception:  # Not logged: lookup() logs search failures; tried again next time
             continue  # nothing remembered: tried again next time
         budget[0] -= 1
         looked += 1

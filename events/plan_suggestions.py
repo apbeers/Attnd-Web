@@ -303,7 +303,7 @@ def due(event, now=None):
             from datetime import datetime
             if now - datetime.fromisoformat(at) < MIN_INTERVAL:
                 return False
-        except ValueError:
+        except ValueError:  # Not logged: an unreadable stored time doesn't hold the suggestion back
             pass
     return True
 

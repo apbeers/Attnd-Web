@@ -255,7 +255,7 @@ def _load_image(data):
     try:
         image = Image.open(io.BytesIO(data))
         image.load()
-    except Exception:
+    except Exception:  # Not logged: an image Pillow can't read is not a candidate
         return None
     return image
 
@@ -345,7 +345,7 @@ def _attempt(**fields):
     try:
         with transaction.atomic():
             return PlaceImageAttempt.objects.create(**fields)
-    except IntegrityError:
+    except IntegrityError:  # Not logged: the attempt is already recorded
         return None
 
 
@@ -387,7 +387,7 @@ def _find_for(location, pages=None, force=False):
                 break
             try:
                 jpeg, digest, spent, why = try_candidate(location, candidate, digests)
-            except claude.ClaudeError as exc:
+            except claude.ClaudeError as exc:  # Not logged: kept in the attempt's detail (tried)
                 tried.append(f'{candidate.source}: {exc}')
                 continue
             cost += spent
@@ -419,7 +419,7 @@ def use_google_photo(location):
     location.google_photo = True
     try:
         location.save(update_fields=['google_photo'])  # attendee-visible: the content version moves
-    except location.NotUpdated:  # deleted while we looked (a background task)
+    except location.NotUpdated:  # Not logged: the place was deleted while its photo was looked up
         return False
     return True
 

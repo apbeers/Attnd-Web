@@ -40,7 +40,7 @@ def app_status(platform, version, api=None):
     latest = getattr(settings, f'APP_LATEST_VERSION_{platform.upper()}', '') if platform else ''
     try:
         api_supported = api in (None, '') or int(api) in settings.SUPPORTED_API_VERSIONS
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # Not logged: an unreadable api version counts as supported
         api_supported = True
 
     if not api_supported or (min_version and _older(version, min_version)):

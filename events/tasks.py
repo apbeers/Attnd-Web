@@ -12,7 +12,7 @@ def find_place_image(location_id):
         return 'gone'
     try:
         return place_images.find_for(location)
-    except Location.NotUpdated:  # the location was deleted while its photo was looked up
+    except Location.NotUpdated:  # Not logged: the location was deleted while its photo was looked up
         return 'gone'
 
 

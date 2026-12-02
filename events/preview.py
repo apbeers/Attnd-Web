@@ -35,7 +35,7 @@ def read_token(token, event):
         return None
     try:
         data = signing.loads(token, salt=SALT, max_age=timedelta(days=TOKEN_DAYS))
-    except signing.BadSignature:
+    except signing.BadSignature:  # Not logged: a bad, tampered or expired preview link opens nothing
         return None
     if not isinstance(data, dict) or data.get('e') != event.pk:
         return None

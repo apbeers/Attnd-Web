@@ -44,7 +44,7 @@ def render():
     for label in OUR_APPS:
         try:
             config = apps.get_app_config(label)
-        except LookupError:
+        except LookupError:  # Not logged: an app not installed here is skipped
             continue
         models = sorted(config.get_models(), key=lambda m: m.__name__)
         if not models:
