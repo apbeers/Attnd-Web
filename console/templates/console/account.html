@@ -52,9 +52,9 @@
     <p class="small">Sign in with Face ID, Touch ID, Windows Hello or your phone’s screen lock instead of your password and a code.
       A passkey works only on this site{% if passkeys %}; you can still sign in with your password and a second step{% endif %}.</p>
     {% if passkeys %}
-    <ul class="list list--boxed field">
+    {% item_list class="list list--boxed field" %}
       {% for key in passkeys %}
-      <li class="cluster cluster--loose">
+      {% item class="cluster cluster--loose" %}
         <div class="grow">
           <strong>{{ key.name }}</strong>
           {% if key.backed_up %}<span class="badge badge--neutral" title="Saved in a password manager or cloud keychain, so it’s on your other devices too">Synced</span>
@@ -70,9 +70,9 @@
         {% if key.removable %}
         {% action_button "Remove" variant="danger" hidden_action="passkey_remove" hidden_passkey=key.pk confirm="Remove the passkey “"|add:key.name|add:"”? You won’t be able to sign in with it any more." %}
         {% else %}<span class="small muted" title="Admin accounts need a passkey or an authenticator app">Your only way to sign in safely: add another before removing it</span>{% endif %}
-      </li>
+      {% enditem %}
       {% endfor %}
-    </ul>
+    {% enditem_list %}
     {% endif %}
     <div data-passkey-ui hidden>
       <div class="notice notice--error notice--compact" role="alert" data-passkey-error hidden></div>
@@ -141,11 +141,11 @@
   <div class="panel span-2" id="sessions">
     <h2 class="title-4">{% icon "phone" %} Signed in on other devices</h2>
     <p class="small muted">Every browser signed in to your account. Sign out any you don’t recognise, then change your password.</p>
-    <ul class="list list--boxed">{% for s in sign_in_sessions %}<li class="cluster">
+    {% item_list class="list list--boxed" %}{% for s in sign_in_sessions %}{% item class="cluster" %}
       <span class="grow"><strong>{{ s.label }}</strong>{% if s.current %} <span class="badge badge--success badge--pill">This device</span>{% endif %}<br>
         <span class="small muted">Last active {{ s.last_active|timesince }} ago · signed in {{ s.created_at|date:"M j, Y" }}</span></span>
       {% if not s.current %}{% action_button "Sign out" variant="ghost" button_class="tone-danger" hidden_action="session_signout" hidden_session=s.id %}{% endif %}
-    </li>{% endfor %}</ul>
+    {% enditem %}{% endfor %}{% enditem_list %}
     {% if other_sessions %}{% action_button "Sign out everywhere else" hidden_action="sessions_signout_others" confirm="Sign out every other device?" %}{% endif %}
   </div>
   <div class="panel" id="emails">
@@ -159,9 +159,9 @@
   <div class="panel" id="ask-attnd-memory">
     <h2 class="title-4">{% icon "stars" %} What Ask Attnd remembers</h2>
     {% if agent_notes %}<p class="small muted">Ask Attnd follows these in every request (it learns them when you say something should always apply). Remove any you no longer want.</p>
-    <ul class="list list--boxed">{% for n in agent_notes %}<li class="cluster">
+    {% item_list class="list list--boxed" %}{% for n in agent_notes %}{% item class="cluster" %}
       <span class="grow">{{ n.text }}<span class="small muted"> · {% if n.event %}{{ n.event }}{% else %}every event{% endif %}</span></span>
-      {% action_button "Remove" variant="ghost" hidden_action="forget_note" hidden_note=n.id %}</li>{% endfor %}</ul>
+      {% action_button "Remove" variant="ghost" hidden_action="forget_note" hidden_note=n.id %}{% enditem %}{% endfor %}{% enditem_list %}
     {% else %}<p class="small muted">Nothing yet. Tell Ask Attnd what should always apply (“always call it Main Stage”, “keep notifications short”) and it shows up here.</p>{% endif %}
   </div>
 </div>

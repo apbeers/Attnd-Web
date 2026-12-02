@@ -14,11 +14,11 @@
     <div class="panel">
       <div class="cluster"><h3 class="eyebrow grow">Schedule here</h3>
         <a class="button button--outline button--small" href="{% url 'console:item_new' event.id %}?location={{ location.pk }}">{% icon "plus" %} Add</a></div>
-      <ul class="list list--inset">
-        {% for it in items %}<li><a href="{% url 'console:item_edit' event.id it.id %}">{{ it.name }}</a>
-          <div class="small muted">{{ it.start_time|date:"D g:i A" }}</div></li>
-        {% empty %}<li class="muted small">Nothing scheduled here.</li>{% endfor %}
-      </ul>
+      {% item_list class="list list--inset" empty="Nothing scheduled here." empty_class="muted small" %}
+        {% for it in items %}{% item %}<a href="{% url 'console:item_edit' event.id it.id %}">{{ it.name }}</a>
+          <div class="small muted">{{ it.start_time|date:"D g:i A" }}</div>{% enditem %}
+        {% endfor %}
+      {% enditem_list %}
     </div>
     {% component "location_form" event=event location=location form=form part="actions" %}
     <div class="panel">{% component "object_history" event=event location=location %}</div>

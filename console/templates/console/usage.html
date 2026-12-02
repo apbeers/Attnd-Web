@@ -32,51 +32,46 @@
 <div class="grid grid--2 grid--loose">
   <div class="panel">
     <h2 class="title-4">Features used</h2>
-    <table class="data-table"><tbody>
-      {% for t in usage.tabs %}<tr><td>{{ t.name }} tab</td><td class="num">{{ t.count }}</td></tr>{% endfor %}
-      <tr><td>Searches</td><td class="num">{{ usage.searches }}</td></tr>
-      <tr><td>Pull to refresh</td><td class="num">{{ usage.refreshes }}</td></tr>
-      <tr><td>Notifications opened</td><td class="num">{{ usage.notification_opens }}</td></tr>
-      <tr><td>Likes given</td><td class="num">{{ usage.hearts_given }}</td></tr>
-      <tr><td>Likes removed</td><td class="num">{{ usage.hearts_removed }}</td></tr>
-    </tbody></table>
+    {% data_table %}
+      {% for t in usage.tabs %}{% row %}<td>{{ t.name }} tab</td><td class="num">{{ t.count }}</td>{% endrow %}{% endfor %}
+      {% row %}<td>Searches</td><td class="num">{{ usage.searches }}</td>{% endrow %}
+      {% row %}<td>Pull to refresh</td><td class="num">{{ usage.refreshes }}</td>{% endrow %}
+      {% row %}<td>Notifications opened</td><td class="num">{{ usage.notification_opens }}</td>{% endrow %}
+      {% row %}<td>Likes given</td><td class="num">{{ usage.hearts_given }}</td>{% endrow %}
+      {% row %}<td>Likes removed</td><td class="num">{{ usage.hearts_removed }}</td>{% endrow %}
+    {% enddata_table %}
   </div>
   <div class="panel">
     <h2 class="title-4">Most viewed locations</h2>
-    <table class="data-table"><tbody>
-      {% for l in usage.top_locations %}<tr><td>{{ l.name }}</td><td class="num">{{ l.count }}</td></tr>
-      {% empty %}<tr><td class="muted">None yet.</td></tr>{% endfor %}
-    </tbody></table>
+    {% data_table empty="None yet." %}
+      {% for l in usage.top_locations %}{% row %}<td>{{ l.name }}</td><td class="num">{{ l.count }}</td>{% endrow %}{% endfor %}
+    {% enddata_table %}
   </div>
   <div class="panel">
     <h2 class="title-4">Most viewed schedule items</h2>
-    <table class="data-table"><tbody>
-      {% for i in usage.top_items %}<tr><td>{{ i.name }}</td><td class="num">{{ i.count }}</td></tr>
-      {% empty %}<tr><td class="muted">None yet.</td></tr>{% endfor %}
-    </tbody></table>
+    {% data_table empty="None yet." %}
+      {% for i in usage.top_items %}{% row %}<td>{{ i.name }}</td><td class="num">{{ i.count }}</td>{% endrow %}{% endfor %}
+    {% enddata_table %}
   </div>
   <div class="panel">
     <h2 class="title-4">{% icon "heart" "tone-danger" %} Most liked locations</h2>
     <p class="small muted">Net likes: attendees who liked it, minus those who took the like back.</p>
-    <table class="data-table"><tbody>
-      {% for l in usage.hearted_locations %}<tr><td>{{ l.name }}</td><td class="num">{{ l.count }}</td></tr>
-      {% empty %}<tr><td class="muted">No likes yet.</td></tr>{% endfor %}
-    </tbody></table>
+    {% data_table empty="No likes yet." %}
+      {% for l in usage.hearted_locations %}{% row %}<td>{{ l.name }}</td><td class="num">{{ l.count }}</td>{% endrow %}{% endfor %}
+    {% enddata_table %}
   </div>
   <div class="panel">
     <h2 class="title-4">{% icon "heart" "tone-danger" %} Most liked schedule items</h2>
     <p class="small muted">Net likes, as for locations.</p>
-    <table class="data-table"><tbody>
-      {% for i in usage.hearted_items %}<tr><td>{{ i.name }}</td><td class="num">{{ i.count }}</td></tr>
-      {% empty %}<tr><td class="muted">No likes yet.</td></tr>{% endfor %}
-    </tbody></table>
+    {% data_table empty="No likes yet." %}
+      {% for i in usage.hearted_items %}{% row %}<td>{{ i.name }}</td><td class="num">{{ i.count }}</td>{% endrow %}{% endfor %}
+    {% enddata_table %}
   </div>
   <div class="panel">
     <h2 class="title-4">Notifications opened</h2>
-    <table class="data-table"><tbody>
-      {% for n in usage.top_notifications %}<tr><td>{{ n.name }}</td><td class="num">{{ n.count }}</td></tr>
-      {% empty %}<tr><td class="muted">None yet.</td></tr>{% endfor %}
-    </tbody></table>
+    {% data_table empty="None yet." %}
+      {% for n in usage.top_notifications %}{% row %}<td>{{ n.name }}</td><td class="num">{{ n.count }}</td>{% endrow %}{% endfor %}
+    {% enddata_table %}
   </div>
 </div>
 {% endif %}

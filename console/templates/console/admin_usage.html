@@ -15,15 +15,15 @@
   {% endaction_form %}
   {% if devices is not None %}
     {% if devices %}
-    <div class="scroll-x"><table class="data-table">
-      <thead><tr><th>Device</th><th>Platform</th><th>App</th><th>API</th><th>Event</th><th>Joined</th><th>Last seen</th><th>Push</th></tr></thead>
-      <tbody>{% for d in devices %}<tr>
+    {% data_table "Device" "Platform" "App" "API" "Event" "Joined" "Last seen" "Push" %}
+      {% for d in devices %}{% row %}
         <td><code>{{ d.id }}</code></td><td>{{ d.platform|default:"?" }}</td><td>{{ d.app_version|default:"–" }}</td>
         <td>{% if d.api_version %}v{{ d.api_version }}{% else %}–{% endif %}</td>
         <td>{% if d.event %}<a href="{% url 'console:event' d.event.id %}">{{ d.event.name }}</a> ({{ d.event.event_code }}){% else %}–{% endif %}</td>
         <td>{{ d.joined_at|date:"M j, g:i A"|default:"–" }}</td><td>{{ d.last_seen|date:"M j, g:i A"|default:"never" }}</td>
         <td>{% if d.push_token %}{% if d.subscribed %}on{% else %}off{% endif %}{% else %}no token{% endif %}</td>
-      </tr>{% endfor %}</tbody></table></div>
+      {% endrow %}{% endfor %}
+    {% enddata_table %}
     {% else %}<p class="muted small">No device matches "{{ code }}". Codes are at least 6 characters.</p>{% endif %}
   {% endif %}
 </div>
@@ -32,7 +32,7 @@
 <div class="panel panel--warning">
   <h2 class="title-4">Unassigned events</h2>
   <p class="small muted">Their owners' accounts were deleted. They stay live; open one and use Team → assign an owner.</p>
-  <ul>{% for e in unassigned %}<li><a href="{% url 'console:team' e.id %}">{{ e.name }}</a> <span class="muted small">{{ e.event_code }} · {{ e.start_time|date:"M j, Y" }}</span></li>{% endfor %}</ul>
+  {% item_list %}{% for e in unassigned %}{% item %}<a href="{% url 'console:team' e.id %}">{{ e.name }}</a> <span class="muted small">{{ e.event_code }} · {{ e.start_time|date:"M j, Y" }}</span>{% enditem %}{% endfor %}{% enditem_list %}
 </div>
 {% endif %}
 
@@ -52,17 +52,15 @@
 <div class="split">
   <div class="split__main panel">
     <h2 class="title-4">Events by activity</h2>
-    <div class="scroll-x"><table class="data-table"><thead><tr><th>Event</th><th class="num">QR opens</th><th class="num">Joins</th><th class="num">Interactions</th></tr></thead><tbody>
-      {% for r in usage.events %}<tr><td><a href="{% url 'console:usage' r.event.id %}">{{ r.event.name }}</a></td><td class="num">{{ r.link_opens }}</td><td class="num">{{ r.joins }}</td><td class="num">{{ r.activity }}</td></tr>
-      {% empty %}<tr><td colspan="4" class="muted">No activity yet.</td></tr>{% endfor %}
-    </tbody></table></div>
+    {% data_table "Event" "QR opens:num" "Joins:num" "Interactions:num" empty="No activity yet." %}
+      {% for r in usage.events %}{% row %}<td><a href="{% url 'console:usage' r.event.id %}">{{ r.event.name }}</a></td><td class="num">{{ r.link_opens }}</td><td class="num">{{ r.joins }}</td><td class="num">{{ r.activity }}</td>{% endrow %}{% endfor %}
+    {% enddata_table %}
   </div>
   <div class="split__aside panel">
     <h2 class="title-4">App versions in use</h2>
-    <div class="scroll-x"><table class="data-table"><thead><tr><th>Platform</th><th>App</th><th>API</th><th class="num">Devices</th></tr></thead><tbody>
-      {% for v in usage.versions %}<tr><td>{{ v.platform|default:"?" }}</td><td>{{ v.app_version|default:"–" }}</td><td>{% if v.api_version %}v{{ v.api_version }}{% else %}–{% endif %}</td><td class="num">{{ v.n }}</td></tr>
-      {% empty %}<tr><td colspan="4" class="muted">No devices seen.</td></tr>{% endfor %}
-    </tbody></table></div>
+    {% data_table "Platform" "App" "API" "Devices:num" empty="No devices seen." %}
+      {% for v in usage.versions %}{% row %}<td>{{ v.platform|default:"?" }}</td><td>{{ v.app_version|default:"–" }}</td><td>{% if v.api_version %}v{{ v.api_version }}{% else %}–{% endif %}</td><td class="num">{{ v.n }}</td>{% endrow %}{% endfor %}
+    {% enddata_table %}
   </div>
 </div>
 </div>
