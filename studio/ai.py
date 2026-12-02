@@ -13,7 +13,6 @@ OpenAI goes through the Responses API (function tools + reasoning; Chat Completi
 gpt-5.5), Anthropic through the Messages API.
 """
 
-import base64
 import json
 import logging
 from dataclasses import dataclass, field
@@ -24,11 +23,11 @@ from django.conf import settings
 from django.db.models import Sum
 from django.utils import timezone
 
+# The shared AI error, OpenAI's model fallback check and the image model live in the kit (attnd/ai.py; events uses
+# them too): the same objects under Studio's names.
+from attnd.ai import IMAGE_SIZES, AIError, generate_image, model_unavailable  # noqa: E402,F401
+
 logger = logging.getLogger(__name__)
-
-
-class AIError(Exception):
-    """Shown to the organizer as is."""
 
 
 class BudgetExceeded(AIError):
@@ -155,18 +154,6 @@ def get_provider(**options):
 _unavailable_models = set()  # OpenAI models this account can't use (fell back once; remembered per process)
 
 REASONING_PREFIXES = ('gpt-5', 'o1', 'o3', 'o4')
-
-
-def model_unavailable(exc):
-    """True when an OpenAI error says the model itself can't be used (not found / no access), so the fallback model
-    is worth a try. Other 400s (bad parameters, too long) are real errors."""
-    from openai import NotFoundError
-    if isinstance(exc, NotFoundError):
-        return True
-    text = str(exc).lower()
-    return getattr(exc, 'code', None) == 'model_not_found' or (
-        'model' in text and any(w in text for w in ('does not exist', 'not found', 'do not have access',
-                                                     'does not have access', 'invalid model', 'unsupported model')))
 
 
 def _item_dict(item):
@@ -358,44 +345,8 @@ class AnthropicProvider:
 
 
 # ---------------------------------------------------------------------------
-# Images and vision (OpenAI)
+# Vision
 # ---------------------------------------------------------------------------
-
-IMAGE_SIZES = {'portrait': '1024x1536', 'landscape': '1536x1024', 'square': '1024x1024'}
-
-
-def generate_image(prompt, size='portrait', references=()):
-    """PNG bytes from the image model. `references` = [(name, bytes, mime)] (organizer assets to build on).
-    Returns (png_bytes, model)."""
-    from openai import BadRequestError, NotFoundError, OpenAI
-    client = OpenAI(timeout=300)
-    models = [settings.STUDIO_IMAGE_MODEL] + ([settings.STUDIO_IMAGE_FALLBACK_MODEL]
-                                              if settings.STUDIO_IMAGE_FALLBACK_MODEL else [])
-    last_error = None
-    for model in dict.fromkeys(models):
-        try:
-            from diagnostics import log
-            with log.span('openai', 'images.edit' if references else 'images.generate', model=model):
-                if references:
-                    response = client.images.edit(model=model, image=list(references), prompt=prompt[:4000],
-                                                  size=IMAGE_SIZES.get(size, IMAGE_SIZES['portrait']))
-                else:
-                    response = client.images.generate(model=model, prompt=prompt[:4000], n=1, quality='high',
-                                                      size=IMAGE_SIZES.get(size, IMAGE_SIZES['portrait']))
-        except (NotFoundError, BadRequestError) as exc:
-            last_error = exc
-            if model_unavailable(exc):
-                continue
-            raise AIError(f'Image generation failed: {exc}') from exc
-        item = response.data[0]
-        if getattr(item, 'b64_json', None):
-            from credit import ledger
-            ledger.record(cost=Decimal(str(settings.STUDIO_PRICES['image'])), model=model, provider='openai',
-                          feature=(ledger.current().get('feature') or 'studio_images'))
-            return base64.b64decode(item.b64_json), model
-        raise AIError('The image model returned no image.')
-    raise AIError(f'Image generation failed: {last_error}')
-
 
 def describe_image(part):
     """Vision (Claude Haiku, structured output): {description, alt, tags, colors} for one image or SVG text block;

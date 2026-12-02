@@ -180,7 +180,7 @@ class LocationHelperTests(AgentTestCase):
                   'image_url': 'https://x.example/p.jpg', 'context': {'about': '', 'menu': [], 'hours': '11 AM - 9 PM',
                                                                      'accessibility': '', 'age_limit': '', 'links': []}}
         from decimal import Decimal
-        with mock.patch('studio.importer.fetch', return_value=(html, 'text/html', 'https://x.example/')), \
+        with mock.patch('attnd.fetch.fetch', return_value=(html, 'text/html', 'https://x.example/')), \
                 mock.patch('attnd.claude.available', return_value=True), \
                 mock.patch('attnd.claude.structured', return_value=(answer, Decimal('0.001'))):
             response = self.client.post(reverse('console:location_fill', args=[self.event.pk]),

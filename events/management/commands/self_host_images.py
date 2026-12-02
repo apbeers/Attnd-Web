@@ -8,6 +8,7 @@
 from django.core.management.base import BaseCommand
 
 from attnd import images
+from events import self_host
 from events.models import Event, Location
 
 
@@ -29,13 +30,13 @@ class Command(BaseCommand):
             if loc.image or images.is_ours(loc.image_url):
                 continue
             kind = 'drop' if images.is_google_places_photo(loc.image_url) else 'copy'
-            result = f'would {kind}' if dry_run else images.host_location(loc)
+            result = f'would {kind}' if dry_run else self_host.host_location(loc)
             counts[result] = counts.get(result, 0) + 1
             self.stdout.write(f'location {loc.pk} ({loc.event.event_code}): {result} {loc.image_url or ""}'[:200])
         for e in events.order_by('pk'):
             if images.is_ours(e.logo_url) or e.logo_source_url == e.logo_url:
                 continue
-            result = 'would copy' if dry_run else images.host_event_logo(e)
+            result = 'would copy' if dry_run else self_host.host_event_logo(e)
             counts[result] = counts.get(result, 0) + 1
             self.stdout.write(f'logo {e.event_code}: {result}')
         self.stdout.write(self.style.SUCCESS('Done: ' + (', '.join(f'{v} {k}' for k, v in counts.items()) or 'nothing to do')))

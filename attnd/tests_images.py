@@ -13,6 +13,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from attnd import images
+from events import self_host
 from events.models import Event, Location
 
 CLOUD = 'https://res.cloudinary.com/demo/image/upload/v1/media/place.jpg'
@@ -111,9 +112,9 @@ class SelfHostTests(TestCase):
 
     def test_location_and_logo_are_copied_and_shipped(self):
         loc = Location.objects.create(event=self.event, name='Stage', image_url='https://organizer.example/huge.jpg')
-        with patch('events.place_images._fetch', return_value=(_jpeg(), 'image/jpeg', '')):
-            self.assertEqual(images.host_location(loc), 'hosted')
-            self.assertEqual(images.host_event_logo(self.event), 'hosted')
+        with patch('attnd.images.fetch_image', return_value=(_jpeg(), 'image/jpeg', '')):
+            self.assertEqual(self_host.host_location(loc), 'hosted')
+            self.assertEqual(self_host.host_event_logo(self.event), 'hosted')
         loc.refresh_from_db()
         self.assertTrue(loc.image)
         self.assertIsNone(loc.image_url)
@@ -132,8 +133,8 @@ class SelfHostTests(TestCase):
     def test_google_places_photos_are_dropped_not_copied(self):
         loc = Location.objects.create(event=self.event, name='Stage',
                                       image_url='https://lh3.googleusercontent.com/places/abc=s4800')
-        with patch('events.place_images._fetch') as fetch, patch('events.place_images.schedule'):
-            self.assertEqual(images.host_location(loc), 'dropped')
+        with patch('attnd.images.fetch_image') as fetch, patch('events.place_images.schedule'):
+            self.assertEqual(self_host.host_location(loc), 'dropped')
         fetch.assert_not_called()
         loc.refresh_from_db()
         self.assertIsNone(loc.image_url)
@@ -148,7 +149,7 @@ class SelfHostTests(TestCase):
         call_command('self_host_images', '--dry-run', stdout=out)
         self.assertIn('would copy', out.getvalue())
         self.assertNotIn('place.jpg', out.getvalue())
-        with patch('events.place_images._fetch', return_value=(_jpeg(800, 600), 'image/jpeg', '')):
+        with patch('attnd.images.fetch_image', return_value=(_jpeg(800, 600), 'image/jpeg', '')):
             call_command('self_host_images', stdout=out)
         self.assertFalse(Location.objects.filter(image_url__startswith='https://organizer.example').exists())
 

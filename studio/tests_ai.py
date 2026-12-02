@@ -632,16 +632,18 @@ class ImporterTests(StudioTestCase):
                 importer.check_url(url)
             with self.assertRaises(importer.SiteImportError, msg=url):
                 importer.fetch(url, 1000)  # refused before any connection
-        with mock.patch('studio.importer.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 0))]):
+        with mock.patch('attnd.fetch.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 0))]):
             self.assertEqual(importer.check_url('https://example.com/'), 'https://example.com/')
         # Every redirect hop is checked: a public page can't send the fetch to an internal address.
         import urllib.request
-        handler = importer._SafeRedirects()
+
+        from attnd import fetch as guard  # the kit's SSRF-guarded fetcher (attnd/fetch.py)
+        handler = guard._SafeRedirects()
         request = urllib.request.Request('https://example.com/')
         for target in ('http://169.254.169.254/latest/meta-data/', 'http://127.0.0.1:80/', 'ftp://example.com/x'):
             with self.assertRaises(importer.SiteImportError, msg=target):
                 handler.redirect_request(request, None, 302, 'Found', {}, target)
-        with mock.patch('studio.importer.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 0))]):
+        with mock.patch('attnd.fetch.socket.getaddrinfo', return_value=[(2, 1, 6, '', ('93.184.216.34', 0))]):
             self.assertIsNotNone(handler.redirect_request(request, None, 302, 'Found', {}, 'https://example.com/b'))
 
     def as_staff(self):

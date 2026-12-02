@@ -75,7 +75,7 @@ MAX_HTML = 1024 * 1024
 
 
 def _fetch(url, limit):
-    from studio.importer import fetch  # SSRF-guarded (every redirect too)
+    from attnd.fetch import fetch  # SSRF-guarded (every redirect too)
     return fetch(url, limit)
 
 

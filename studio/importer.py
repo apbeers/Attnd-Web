@@ -3,35 +3,31 @@ every image (img, srcset, picture, lazy-load attributes, CSS backgrounds, og:ima
 self-hosted font and PDF (flyer / guide / map) into the asset library, capture each page's structure, the CSS,
 colours and fonts, then let the AI rebuild the whole multi-page site with those local copies.
 
-Only for websites the organizer gave as the event's sources. Fetches use urllib with an SSRF guard: http(s) only,
-public addresses only (checked again on every redirect), short timeouts, size caps per file, and per run a time cap
-(`STUDIO_IMPORT_SECONDS`) and a byte cap (`STUDIO_IMPORT_MAX_MB`). Copies go through `assets.create_asset` (type
+Only for websites the organizer gave as the event's sources. Fetches go through the kit's SSRF guard
+(attnd/fetch.py: http(s) only, public addresses only, checked again on every redirect, short timeouts), size
+caps per file, and per run a time cap (`STUDIO_IMPORT_SECONDS`) and a byte cap (`STUDIO_IMPORT_MAX_MB`). Copies go through `assets.create_asset` (type
 sniffing, size limits, the per-event library budget) and are deduplicated by SHA-256. Pages are fetched from the
 seeds' hosts only; images, fonts and PDFs may come from any public host (CDNs).
 """
 
-import ipaddress
 import json
 import logging
 import re
-import socket
 import threading
 import time
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import parse_qs, urljoin, urlparse
-from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from bs4 import BeautifulSoup
 from django.conf import settings
 
 from attnd.colors import COLOR_RE, norm_color as _norm_color  # shared with the AI import's theme (API-023)
+from attnd.fetch import FetchError, check_url, fetch  # noqa: F401 (the SSRF-guarded fetcher; check_url for callers)
 from studio.models import StudioMessage, StudioRun
 
 logger = logging.getLogger(__name__)
 
-USER_AGENT = 'Mozilla/5.0 (compatible; AttndStudio/1.0; +https://attnd.app)'
-TIMEOUT = 15
 MB = 1024 * 1024
 MAX_HTML = 2 * MB
 MAX_CSS = 500 * 1024
@@ -53,68 +49,11 @@ GUIDE_RE = re.compile(r'guide|program|brochure|booklet', re.I)
 MAP_RE = re.compile(r'\bmaps?\b|site-?plan|layout', re.I)
 
 
-class SiteImportError(ValueError):
-    pass
+SiteImportError = FetchError  # the kit's fetcher raises it (attnd/fetch.py); Studio's name for it
 
 
 class LimitReached(SiteImportError):
     """The run's time or byte cap: stop fetching, keep what was copied."""
-
-
-# ---------------------------------------------------------------------------
-# Fetching with the SSRF guard
-# ---------------------------------------------------------------------------
-
-def _public_host(host):
-    """True when every address the host resolves to is a public one."""
-    try:
-        infos = socket.getaddrinfo(host, None)
-    except (socket.gaierror, UnicodeError):  # Not logged: an unresolvable host is not public: the fetch is refused
-        return False
-    for info in infos:
-        address = ipaddress.ip_address(info[4][0].split('%')[0])
-        if (address.is_private or address.is_loopback or address.is_link_local or address.is_multicast
-                or address.is_reserved or address.is_unspecified):
-            return False
-    return bool(infos)
-
-
-def check_url(url):
-    parts = urlparse(url)
-    if parts.scheme not in ('http', 'https') or not parts.hostname:
-        raise SiteImportError(f'{url} is not a web address.')
-    if parts.port not in (None, 80, 443):
-        raise SiteImportError(f'{url} uses an unusual port.')
-    if not _public_host(parts.hostname):
-        raise SiteImportError(f'{url} is not a public website.')
-    return url
-
-
-class _SafeRedirects(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        check_url(newurl)  # every hop is checked, so a public URL can't redirect to an internal one
-        return super().redirect_request(req, fp, code, msg, headers, newurl)
-
-
-_opener = build_opener(_SafeRedirects)
-
-
-def fetch(url, limit):
-    """(bytes, content_type, final_url). Raises SiteImportError for refused or failed fetches."""
-    check_url(url)
-    try:
-        with _opener.open(Request(url, headers={'User-Agent': USER_AGENT, 'Accept': '*/*'}), timeout=TIMEOUT) as resp:
-            length = resp.headers.get('Content-Length')
-            if length and length.isdigit() and int(length) > limit:
-                raise SiteImportError(f'{url} is too big.')
-            data = resp.read(limit + 1)
-            if len(data) > limit:
-                raise SiteImportError(f'{url} is too big.')
-            return data, (resp.headers.get('Content-Type') or '').split(';')[0].strip().lower(), resp.geturl()
-    except SiteImportError:
-        raise
-    except Exception as exc:
-        raise SiteImportError(f'Could not load {url}: {exc}') from exc
 
 
 class Limits:

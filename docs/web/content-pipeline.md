@@ -11,7 +11,7 @@ owns:
 
 1. **AI import** — an organizer (or a visitor through the home page's composer, after signing up) gives URLs / a PDF or image / pasted text. An `IngestJob` crawls + extracts with Claude Haiku structured output (`attnd/claude.py`) and creates the event (`scrape/jobs.py`, `scrape/service.py`).
  **Reading the website** (`scrape/crawler.py`): one budget for every source URL (40 pages, 120 s, no page
-   twice), every request through Studio's SSRF-guarded fetcher; `sitemap.xml` (+ robots.txt sitemaps, one index level)
+   twice), every request through the SSRF-guarded fetcher (`attnd/fetch.py`); `sitemap.xml` (+ robots.txt sitemaps, one index level)
    and links like "Event details" / `/artists/<slug>/` give the detail pages; order = start page, listing pages
    (schedule, lineup, map…), detail pages, the rest; up to 3 same-site PDFs whose link says schedule / lineup / map /
    menu / vendors / program (≤ 10 MB) and the largest 1–2 images (≥ 600 px) of schedule / lineup pages go to the model

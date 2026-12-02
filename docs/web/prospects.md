@@ -26,7 +26,7 @@ organizer contacts their own pages publish, and make testing-only copies of them
 - **Discovery** (`prospects/discover.py`): A) **Claude Sonnet with Anthropic's web search** (`web_search_20260209`,
   `PROSPECT_MODEL`; Haiku can't search; JSON in the reply, `pause_turn` resumed), 5 themes per call;
   B) each unknown candidate (not a known prospect by either key, not an `Event.source_urls`) is read with Studio's
-  SSRF-guarded `studio.importer.fetch` + `scrape.service._page_text` (its page plus ≤ 2 same-site about / contact /
+  SSRF-guarded `attnd.fetch.fetch` + `scrape.service._page_text` (its page plus ≤ 2 same-site about / contact /
   sponsor / vendor pages), then one Claude Haiku structured call (`PROSPECT_SCORE_MODEL`) scores the fit and lists contacts. **Contacts are checked in code**:
   the `source_url` must be a page we fetched and an email / phone is kept only when it is written on that page (never
   guessed). Known prospects are merged (dates, links, blanks), never their status or notes. Cost = `studio.ai.token_cost`

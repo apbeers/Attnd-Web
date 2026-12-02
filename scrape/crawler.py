@@ -17,7 +17,7 @@ URLs of the same site crawled the same pages three times. This crawler:
 - drops boilerplate lines repeated on 3+ pages (menus, footers) and orders the text by page priority, so the 200K
   characters sent to the model are the useful ones.
 
-Every request goes through Studio's SSRF-guarded fetcher (public hosts, ports 80/443, guarded redirects)."""
+Every request goes through the SSRF-guarded fetcher (attnd/fetch.py) (public hosts, ports 80/443, guarded redirects)."""
 import heapq
 import io
 import json
@@ -65,7 +65,7 @@ PRI_START, PRI_LISTING, PRI_DETAIL, PRI_OTHER = 0, 1, 2, 3
 
 
 def default_fetch(url, limit):
-    from studio.importer import fetch
+    from attnd.fetch import fetch
     return fetch(url, limit)
 
 

@@ -335,8 +335,8 @@ id = "openai"
 label = "OpenAI (images)"
 layer = "external"
 tags = ["ai"]
-description = "Studio's image generation only."
-code = ["studio/ai.py"]
+description = "Image generation only (Studio's art, the AI covers)."
+code = ["attnd/ai.py", "studio/ai.py"]
 env = ["OPENAI_API_KEY"]
 hosts = ["api.openai.com"]
 

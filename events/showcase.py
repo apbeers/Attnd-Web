@@ -237,7 +237,7 @@ def generate_covers(events):
     """One AI cover per showcase event (Studio's image model), stored as its flyer. Returns how many were made."""
     from django.core.files.base import ContentFile
 
-    from studio.ai import generate_image
+    from attnd.ai import generate_image
     made = 0
     for event in events:
         if event.flyer:

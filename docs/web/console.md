@@ -175,7 +175,7 @@ shared:
   mode (`--pv-*` properties on the preview), **Save colours** (`update_event_theme`, prefill; locks the theme, Undo),
   **Generate with AI** (`generate_event_theme`: an `IngestJob` of kind `theme`, a background task with its step in the
   tray, "See the colours"; it uses what the event already has without asking: the import's website colours, else its
-  `source_urls` and published Studio site read now through Studio's SSRF-guarded fetcher, plus up to three images: flyer,
+  `source_urls` and published Studio site read now through the SSRF-guarded fetcher (`attnd/fetch.py`), plus up to three images: flyer,
   logo, location photos; only an event with none of these gets a note inviting a link or image; Add with AI on the
   card and the agent call it instead of asking), **Reset to Attnd's colours** (`reset_event_theme`) and two autosaving switches "Use custom
   theme on the website" / "Use custom theme in the apps" (`set_event_theme_switches`). Applying it:
@@ -217,7 +217,7 @@ shared:
   event's other locations as small muted pins (names on hover / focus), framed to fit, rounded and themed (map tokens
   `--map-*`, dark tiles dimmed, Google `colorScheme`). The **event map** (`event_map` component, on the Overview page
   and in `event_overview`) shows every pinned location; a tap opens a small themed popup with View location.
-  **Fill from this website?** (`console:location_fill`, new or empty locations): Studio's SSRF-guarded fetcher + Claude
+  **Fill from this website?** (`console:location_fill`, new or empty locations): the SSRF-guarded fetcher (`attnd/fetch.py`) + Claude
   Haiku structured output (`attnd/claude.py`) → suggestions for the empty fields only, including the Details for the
   assistant (API-018, through `events/context.normalize`); nothing saves, the fill has its own Undo.
 - **Add with AI** (every form component): `console.components.finish()` stamps every form JSON

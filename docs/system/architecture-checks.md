@@ -97,7 +97,8 @@ needs the running app (attnd-web: a function in `attnd/arch_rules.py` taking `(r
   / `get_object_or_404` of event-owned models (and prospects) without an event / owner keyword, outside
   `for_user`, outside a `@requires(...)` (platform-wide) function and outside the allow-list with reasons.
 - **calls**: `google-calls-in-helper` (Maps Platform hosts only in `attnd/google.py`), `ai-clients-in-helpers`
-  (`anthropic` / `openai` only in `attnd/claude.py`, `agent/providers.py`, `studio/ai.py`, which charge the ledger;
+  (`anthropic` / `openai` only in `attnd/claude.py`, `agent/providers.py`, `studio/ai.py`, `attnd/ai.py`, which charge the
+  ledger;
   that each call runs inside a `spend_context` is not checked statically), `email-through-console-mail`,
   `raw-http-in-fetchers` (httpx / urllib.request / http.client / requests only in the modules that own an outside
   service), `architecture-toml-drift` (`docs/system/architecture.toml` names every app, host, env var, push type).

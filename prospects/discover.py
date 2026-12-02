@@ -6,7 +6,7 @@ A run has two steps:
 A. Search: Claude Sonnet with Anthropic's web search tool (``web_search_20260209``; Haiku can't search) lists upcoming
    events in the region within the horizon that match the themes (a few themes per call), as JSON candidates.
 B. Verify + enrich each candidate we don't know yet (dedupe keys, and not already an Attnd event's source): fetch its
-   page with Studio's SSRF-guarded fetch (``studio.importer.fetch``: public hosts only, every redirect checked,
+   page with the SSRF-guarded fetch (``attnd.fetch.fetch``: public hosts only, every redirect checked,
    size cap) plus up to two "about / contact / sponsors / vendors" pages on the same site, then one Claude Haiku
    structured-output call scores the fit (0–100) and lists the organizer contacts found on those pages.
 
@@ -243,7 +243,7 @@ on. Dates YYYY-MM-DD or null. Use only facts from the pages."""
 
 
 # ---------------------------------------------------------------------------
-# Fetching (Studio's SSRF-guarded fetch, scrape's text extraction)
+# Fetching (the SSRF-guarded fetch, attnd/fetch.py; scrape's text extraction)
 # ---------------------------------------------------------------------------
 
 def _decode(data, ctype):
@@ -256,13 +256,16 @@ def _decode(data, ctype):
     return data.decode('utf-8', 'replace')
 
 
+MAX_HTML = 2 * 1024 * 1024  # one page (as Studio's importer)
+
+
 def fetch_page(url):
     """(final_url, html, text) or None. Text = visible text + JSON-LD + the page's mailto/tel links."""
     from scrape.service import _page_text
-    from studio.importer import MAX_HTML, SiteImportError, fetch
+    from attnd.fetch import FetchError, fetch
     try:
         data, ctype, final = fetch(url, MAX_HTML)
-    except SiteImportError as exc:
+    except FetchError as exc:
         logger.info('Prospect fetch refused or failed: %s', exc)
         return None
     if 'html' not in ctype and not data.lstrip()[:15].lower().startswith((b'<!doctype', b'<html')):

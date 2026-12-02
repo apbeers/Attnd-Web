@@ -5,6 +5,8 @@ read-when: calling a Google API or drawing / storing an image
 owns:
   - "attnd/google.py"
   - "attnd/images.py"
+  - "attnd/fetch.py"
+  - "events/self_host.py"
   - "console/templatetags/attnd_images.py"
   - "console/places.py"
 ---
@@ -52,11 +54,15 @@ owns:
   Used by the home page cards (384×216 crop), location rows (48×48), found place photos (96×64), the flyer preview.
   The `img-dimensions` architecture rule reports any `<img>` in our templates without width and height;
   `attnd/tests_images.py` checks the content images go through the tag; a budget test checks the home page covers' sizes and that no Google Places photo appears.
-- **Self-hosting** (`images.self_host`: Studio's SSRF-guarded fetcher, Pillow re-encode to JPEG ≤ 2000 px, no EXIF /
-  GPS): a location's outside `image_url` becomes `Location.image` (`image_source_url` keeps where it came from) and an
+- **The SSRF-guarded fetcher** (`attnd/fetch.py`, `fetch(url, limit)` → bytes, type, final URL; `FetchError`, which
+  Studio's importer calls `SiteImportError`): http(s), ports 80 / 443, public addresses only (checked again on every
+  redirect), 15 s, a size cap. Every fetch of an outside URL goes through it: Studio's site import, the AI import's
+  crawler, place images and self-hosting, the theme's colours, prospect discovery, the location form's Fill.
+- **Self-hosting** (`images.self_host`: the SSRF-guarded fetcher, `images.reencode` to JPEG ≤ 2000 px, no EXIF /
+  GPS; `events/self_host.py` applies it to the event's rows): a location's outside `image_url` becomes `Location.image` (`image_source_url` keeps where it came from) and an
   outside `Event.logo_url` becomes `Event.logo_image` (`logo_source_url` = the `logo_url` it was made from; the API's
   `logo_url` and `display.logo_url` ship our copy, `images.event_logo_url`). Google Places photo links
-  (`googleusercontent` / Places media) are never copied: dropped, and the place-image finder looks for another. After
+  (`googleusercontent` / Places media, `images.is_google_places_photo`) are never copied: dropped, and the place-image finder looks for another. After
   every save (`events/signals.py`, background thread, `IMAGE_SELF_HOST_ON_SAVE`) and by `manage.py self_host_images
   [--dry-run] [--event CODE]`. Studio assets stay on Cloudinary *raw* storage (no transforms; Studio pages only).
 - **Paint cost** (home page): the sticky nav keeps its `backdrop-filter` blur; shadows use small blur radii; the phone

@@ -188,7 +188,7 @@ severity = "error"
 matcher = "python"
 description = "The Anthropic and OpenAI SDKs are imported only by the shared AI helpers (which charge the spend ledger inside spend_context)."
 doc = "docs/web/ai-credit.md"
-hint = "Call attnd.claude (or Studio's studio.ai) inside a spend_context instead of the SDK."
+hint = "Call attnd.claude (or attnd.ai / Studio's studio.ai) inside a spend_context instead of the SDK."
 paths = ["**/*.py"]
 exclude = ["**/tests*.py", "live_tests/**", "scripts/**"]
 imports = ["anthropic", "openai"]
@@ -196,7 +196,8 @@ message = "{name} outside the shared AI helpers"
 [rule.allow]
 "attnd/claude.py" = "the shared Claude helper (_ledger)"
 "agent/providers.py" = "Ask Attnd's model provider (charged per step)"
-"studio/ai.py" = "Studio's text and image calls (charged)"
+"studio/ai.py" = "Studio's text calls (charged)"
+"attnd/ai.py" = "the image model (charged per image)"
 
 [[rule]]
 id = "email-through-console-mail"
@@ -223,7 +224,7 @@ severity = "error"
 matcher = "python"
 description = "Raw HTTP clients (httpx, urllib.request, http.client, requests) only in the modules that own an outside service."
 doc = "docs/system/architecture-checks.md#web-rules"
-hint = "Call the module that owns the service (attnd.google, the crawler, studio.importer's SSRF-guarded fetcher), or add a new client module to `allow` with the service it talks to (and docs/system/architecture.toml)."
+hint = "Call the module that owns the service (attnd.google, the crawler, attnd.fetch's SSRF-guarded fetcher), or add a new client module to `allow` with the service it talks to (and docs/system/architecture.toml)."
 paths = ["**/*.py"]
 exclude = ["**/tests*.py", "live_tests/**", "scripts/**"]
 imports = ["httpx", "requests", "urllib.request", "urllib3", "http.client", "aiohttp"]
@@ -239,7 +240,7 @@ message = "{name} outside the allowed client modules"
 "diagnostics/symbolicate.py" = "symbol downloads"
 "scrape/service.py" = "the AI import crawler"
 "scrape/watch.py" = "website watching"
-"studio/importer.py" = "the SSRF-guarded fetcher"
+"attnd/fetch.py" = "the SSRF-guarded fetcher"
 
 [[rule]]
 id = "architecture-toml-drift"

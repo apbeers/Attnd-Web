@@ -58,8 +58,8 @@ shared:
   background (one worker thread, after commit, `events/signals.py`): the event's own pages (images whose alt / caption /
   file name name the place), the place's website (og:image; the site from `Location.website` or Google Places'
   `websiteUri`, never Places photos), Wikimedia Commons (near the pin or by name, author + licence). ≥ 600 px, no logos /
-  maps / icons, no duplicate of another place's picture, Claude Haiku's vision must confirm it (≥ 0.75); Studio's
-  SSRF-guarded `fetch`; Pillow re-encode (JPEG ≤ 2000 px, no EXIF / GPS) into `Location.image` with `image_auto`,
+  maps / icons, no duplicate of another place's picture, Claude Haiku's vision must confirm it (≥ 0.75); the kit's
+  SSRF-guarded `fetch` (`attnd/fetch.py`); Pillow re-encode (`attnd.images.reencode`: JPEG ≤ 2000 px, no EXIF / GPS) into `Location.image` with `image_auto`,
   `image_source_url`, `image_credit` (in the bundle), `image_license`. Never touches organizer or locked images; the
   location form shows "Found automatically · credit" with **Replace photo** / **Remove photo** (`image_never_refetch`)
   / **Find a photo** (agent actions `find_location_image`, `remove_location_image`; undoable). Every look is a

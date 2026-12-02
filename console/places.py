@@ -5,7 +5,7 @@
   search per click, never as-you-type: Nominatim's usage policy forbids autocomplete). Google answers are cached
   in attnd/google.py (coordinates 30 days, labels and addresses a day), Nominatim's a day.
 - `fill_from_website(event, url)`: "Fill from this website?" on a new or empty location: the page is fetched with
-  Studio's SSRF-guarded fetcher, Claude Haiku reads it (structured output) and returns suggestions for the empty
+  the SSRF-guarded fetcher (attnd/fetch.py), Claude Haiku reads it (structured output) and returns suggestions for the empty
   fields only. Nothing is saved: the person reviews the form and saves it (and can undo that save).
 """
 
@@ -142,14 +142,14 @@ def fill_from_website(event, url):
     """{'fields': {name: suggestion}, 'cost': Decimal}. Raises ValueError with a message for the person."""
     from attnd import claude
     from scrape.tags import event_vocabulary
-    from studio.importer import SiteImportError, fetch
+    from attnd.fetch import FetchError, fetch
 
     url = (url or '').strip()
     if not re.match(r'^https?://', url):
         raise ValueError('Enter the full website address, starting with https://.')
     try:
         data, ctype, final = fetch(url, MAX_PAGE_BYTES)
-    except SiteImportError as exc:
+    except FetchError as exc:
         raise ValueError(f'Couldn’t open that website ({str(exc)[:120]}).') from exc
     if 'html' not in ctype and not data.lstrip()[:15].lower().startswith((b'<!doctype', b'<html')):
         raise ValueError('That address isn’t a web page.')

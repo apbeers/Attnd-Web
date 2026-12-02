@@ -44,7 +44,7 @@ PAGE = b"""<html><head><meta property="og:image" content="https://fest.example/o
 def fake_fetch(files):
     def fetch(url, limit):
         if url not in files:
-            from studio.importer import SiteImportError
+            from attnd.fetch import FetchError as SiteImportError
             raise SiteImportError(f'Could not load {url}')
         data = files[url]
         kind = 'text/html' if data.startswith(b'<html') else 'image/jpeg'
@@ -62,7 +62,7 @@ class PlaceImageTests(TestCase):
         self.files = {'https://fest.example/': PAGE, 'https://fest.example/img/main-stage-night.jpg': jpeg()}
 
     def run_find(self, location, *answers, files=None):
-        with mock.patch('studio.importer.fetch', side_effect=fake_fetch(files or self.files)), \
+        with mock.patch('attnd.fetch.fetch', side_effect=fake_fetch(files or self.files)), \
                 mock.patch('events.place_images.from_wikimedia', return_value=[]), fake_claude(*answers) as claude:
             result = place_images.find_for(location)
         location.refresh_from_db()
