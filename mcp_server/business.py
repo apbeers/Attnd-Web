@@ -144,14 +144,14 @@ def list_ai_reviews(user):
 def task_status(user, task_id):
     import uuid
 
-    from console.views_events import task_json
+    from scrape.tasks import task_json
     from events.models import Event
     from scrape.models import IngestJob
     task_id = str(task_id or '').strip()
     if task_id.startswith('studio-') and task_id[7:].isdigit():
         from studio.access import has_studio_access
         from studio.models import StudioRun
-        from studio.views import run_task
+        from studio.tasks import run_task
         run = StudioRun.objects.filter(pk=int(task_id[7:])).select_related('site__event').first()
         if run is None or not has_studio_access(user) or not run.site.event.can_edit(user):
             return {'error': 'No such task.'}

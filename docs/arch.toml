@@ -47,16 +47,19 @@ credit = ["diagnostics"]
 design = []
 diagnostics = ["events", "console.user_sessions", "credit"]
 events = ["attestation", "credit", "diagnostics"]
-scrape = ["events", "studio.importer", "diagnostics", "credit"]  # studio.importer: the SSRF-guarded fetcher
+scrape = ["events", "diagnostics", "credit"]
 studio = ["events", "scrape.hooks", "platform_admin.plans", "platform_admin.models", "console.views_events", "console.history", "credit", "diagnostics"]
-prospects = ["events", "scrape", "studio.importer", "console.email_confirm", "credit", "diagnostics"]
-home = ["events", "scrape", "prospects", "credit", "design"]  # design: the brand center (design/brand.py)
-join = ["events", "home"]
+prospects = ["events", "scrape", "console.email_confirm", "credit", "diagnostics"]
+# home: the email-confirmed gate (console.email_confirm: accounts live in console) before a visitor's pending import
+# becomes theirs, as for Prospects' handovers and claims
+home = ["events", "scrape", "prospects", "credit", "design", "console.email_confirm"]
+join = ["events"]
 console = ["events", "scrape", "studio", "prospects", "home", "agent", "platform_admin", "credit", "diagnostics", "design"]
 agent = ["events", "scrape", "studio", "prospects", "console", "credit", "diagnostics", "design"]
 platform_admin = ["events", "scrape", "studio", "prospects", "console", "agent", "credit", "diagnostics", "design", "mcp_server"]
 mcp_server = ["agent", "events", "console.components", "console.recent_auth", "console.twofactor", "design", "diagnostics",
-              "prospects", "scrape", "studio.models", "studio.access", "platform_admin.models"]
+              "prospects", "scrape", "studio.models", "studio.access", "studio.tasks", "platform_admin.models",
+              "home.onboarding"]  # reads only: writes go through Ask Attnd's dispatch (deny)
 
 # --- permissions ----------------------------------------------------------------------------------------------------
 

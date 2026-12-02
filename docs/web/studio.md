@@ -16,7 +16,7 @@ hosts the site.
   JavaScript (studio.js / studio.css, editor.html, enable.html, the `chat` / `state` / `app_preview` /
   `runs/<id>/` endpoints) are gone. The engine stays (agent loop, file tools, set_app_look, generate_image, set_flyer,
   importer, versions, publishing) behind registered Ask Attnd actions: **`design_website(instruction)`**
-  (`studio:design`: a `StudioRun` in the background → `{"task": studio.views.run_task(run)}`, the chat's live task card;
+  (`studio:design`: a `StudioRun` in the background → `{"task": studio.tasks.run_task(run)}`, the chat's live task card;
   always offered to Studio users, `loop.ALWAYS_LOADED`, and the system prompt routes website requests to it),
   **`publish_website`** / **`unpublish_website`** / **`publish_website_version`** (always ask; versions by POST
   `version`), **`restore_website_version`** (runs at once: a new draft version, `undo_studio` takes it back), **`bring_into_studio`** (JSON task), `delete_studio_asset` (POST `asset`),

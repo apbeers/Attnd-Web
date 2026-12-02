@@ -76,14 +76,14 @@ organizer contacts their own pages publish, and make testing-only copies of them
   approval for the batch (summary "Show 21 test events on the attnd.app home page …"). Only testing-only events
   linked to a prospect can be featured: others are refused with a reason per event (`refused`); the result says per
   event whether it shows now (`on_home_page`) and why not (`why_not`: dates unknown, over, no map pin, claimed, not
-  published; `home.onboarding.gallery_status`). An activity line on the prospect; the gallery cache is dropped so
+  published; `prospects.gallery.gallery_status`). An activity line on the prospect; the gallery cache is dropped so
   the page shows it at once. The console: the detail card's **Show on the home page / Take off the home page** with
   the status line, the list's bulk **Show on home page / Take off home page** (prospect ids → their test events), a
   "Home page" badge on the list and the prospect rows. `list_prospects` rows carry `test_event_id` and `home_page`
   (`featured`, `qualifies`, `why_not`, `card_city`, `city_source`).
 - **The card's city** (`set_home_card_cities`, `prospects:set_home_card_cities` POST, `testing.set_home_card_cities`;
   always asks: public text): a card shows the prospect's city, else the address's city
-  (`home.onboarding.card_city`, `docs/web/home-and-onboarding.md`). `set_home_card_cities(labels: [{event_id, city}])`
+  (`prospects.gallery.card_city`, `docs/web/home-and-onboarding.md`). `set_home_card_cities(labels: [{event_id, city}])`
   sets `Event.home_city` (at most 60 characters) for wrong or missing ones; an empty city clears it. One approval for
   the batch; only prospect test events and showcase / featured events (others refused per event). Per event the
   result gives the label the card now shows (`city`) and its source (`override` / `locality` / `address`); an
@@ -132,7 +132,7 @@ organizer contacts their own pages publish, and make testing-only copies of them
 - **Recap drafts** (`prospects/recap.py`, `draft_event_recap` = `prospects:recap`, POST `event_id`, JSON; tool only):
   for an ended event the person can see (`Event.objects.for_user(user, 'events.view_event')`), an email to its owner
   (or, when the owner is staff, the first contactable prospect contact; or `to`) with numbers from
-  `console.usage.event_usage`: phones joined, QR / link opens, interactions and the busiest hour, the most liked (or
+  `events.usage_summary.event_usage`: phones joined, QR / link opens, interactions and the busiest hour, the most liked (or
   viewed) places and items, notifications sent / urgent / delivered / opened; a next-year line (copy or roll over)
   and the Studio offer, the promotional footer and opt-out. Stored as `RecapDraft` (with its numbers), returned as
   text; never sent. Refused before the event ends and for do-not-contact addresses.

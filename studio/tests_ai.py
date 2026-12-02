@@ -585,7 +585,7 @@ class ImporterTests(StudioTestCase):
         self.assertTrue(run.context['captured'])
         copied = StudioAsset.objects.filter(event=self.event).count()
         self.assertEqual(copied, 13)
-        from studio.views import run_task
+        from studio.tasks import run_task
         task = run_task(run)
         self.assertEqual(task['retry_url'], reverse('studio:run_retry', args=[self.event.pk, run.pk]))
         self.assertIn('The AI request failed (500)', task['error'])

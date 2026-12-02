@@ -48,7 +48,9 @@ owns:
   (`Event.home_featured`, staff only: `feature_on_home` in `docs/web/prospects.md`) whatever its start date, which
   doesn't count against the 8. At most 40 cards (`GALLERY_MAX`; up to 120 candidates, featured first), sorted by
   distance then name (alphabetical without a location). `gallery_status(event)` says whether one can show and why not
-  (the tool's result, `list_prospects`, the prospect card). The page's own gallery is cached per process for 2 min
+  (the tool's result, `list_prospects`, the prospect card). Which events qualify and the card's city are Prospects'
+  rules (`prospects/gallery.py`: `gallery_events`, `gallery_status`, `card_city`, `city_label`, `WINDOW_DAYS`,
+  `NEAR_OTHERS`); `home/onboarding.py` draws the cards from them. The page's own gallery is cached per process for 2 min
   (`cached_gallery`, `home:gallery`); `feature_on_home` and `set_home_card_cities` drop it (`forget_gallery`) so a
   change shows at once. **The card's city** (`card_city`, also "Happening near <city>" via `near_place`): the staff
   override `Event.home_city` (`set_home_card_cities`, `docs/web/prospects.md`) → source `override`; else the linked

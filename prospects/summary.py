@@ -14,9 +14,10 @@ def _iso(dt):
     return dt.isoformat(timespec='minutes') if dt else None
 
 
-def _home(prospect, onboarding, claimed):
-    status = onboarding.gallery_status(prospect.event, claimed=claimed)
-    city, source = onboarding.card_city(prospect.event, prospects=[prospect])  # the card's city label
+def _home(prospect, claimed):
+    from prospects.gallery import card_city, gallery_status
+    status = gallery_status(prospect.event, claimed=claimed)
+    city, source = card_city(prospect.event, prospects=[prospect])  # the card's city label
     return {'featured': status['featured'], 'qualifies': status['qualifies'], 'why_not': status['why_not'],
             'card_city': city, 'city_source': source}
 
@@ -40,7 +41,6 @@ def rows(user, q='', status='', limit=50, organizer='', due=False):
     total = qs.count()
     out = []
     page = list(qs[:max(1, min(limit, 200))])
-    from home import onboarding
     from prospects.models import ClaimRequest
     claimed = set(ClaimRequest.objects.filter(event_id__in=[p.event_id for p in page if p.event_id],
                                               status=ClaimRequest.APPROVED).values_list('event_id', flat=True))
@@ -59,7 +59,7 @@ def rows(user, q='', status='', limit=50, organizer='', due=False):
                     'fit': p.fit_score, 'test_event': p.event.event_code if p.event_id else None,
                     'test_event_id': p.event_id,
                     # The attnd.app home page gallery (feature_on_home): featured, and whether it can show now.
-                    'home_page': _home(p, onboarding, p.event_id in claimed) if p.event_id else None,
+                    'home_page': _home(p, p.event_id in claimed) if p.event_id else None,
                     'start_date': p.start_date.isoformat() if p.start_date else None,
                     'end_date': p.end_date.isoformat() if p.end_date else None,
                     # The latest test event import (restart_import / stop_import / task_status take its task_id).

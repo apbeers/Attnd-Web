@@ -1,5 +1,5 @@
 """Post-event recap drafts (owner, Nov 30, 2026): after an event ends, an email to its owner / organizer with the
-real numbers from the usage data (console/usage.py: anonymous counts only), a next-year line (copy or roll over the
+real numbers from the usage data (events/usage_summary.py: anonymous counts only), a next-year line (copy or roll over the
 event) and the Attnd Studio offer. Stored as a `RecapDraft` and returned as text for the person (or Claude in their
 Gmail) to send; Attnd never sends it.
 
@@ -31,7 +31,7 @@ def _plural(n, word):
 
 def numbers(event):
     """The recap's numbers, from what the server already counts."""
-    from console.usage import event_usage
+    from events.usage_summary import event_usage
     from events.models import Device, Notification
     try:
         tz = ZoneInfo(event.timezone or 'UTC')

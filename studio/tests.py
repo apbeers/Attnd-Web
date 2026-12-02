@@ -791,7 +791,7 @@ class ProgressStepTests(StudioTestCase):
     def test_progress_updates_in_place(self):
         from studio.agent import Workspace
         from studio.models import StudioRun
-        from studio.views import run_task
+        from studio.tasks import run_task
         run = StudioRun.objects.create(site=self.site, created_by=self.owner, kind=StudioRun.KIND_IMPORT,
                                        status=StudioRun.RUNNING, prompt='x')
         ws = Workspace.__new__(Workspace)

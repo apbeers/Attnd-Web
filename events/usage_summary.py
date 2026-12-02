@@ -1,4 +1,5 @@
-"""Summaries of anonymous usage counts (API-005) for the console's Usage pages."""
+"""Summaries of anonymous usage counts (API-005; events/usage.py records them) for the console's Usage pages, the
+event cards and Prospects' recap: in the core because both read them."""
 from collections import defaultdict
 from datetime import datetime, timedelta, timezone as dt_timezone
 

@@ -166,7 +166,7 @@ class Event(CoordinatesMixin, models.Model):
         default=False, help_text='Staff only: a prospect test event shown on the attnd.app home page gallery '
                                  'whatever its start date (feature_on_home)')
     # The city its home page card shows when the address doesn't parse to one (set_home_card_cities, owner Dec 1,
-    # 2026); blank = the prospect's city or the parsed address (home.onboarding.card_city). Not part of the API.
+    # 2026); blank = the prospect's city or the parsed address (prospects.gallery.card_city). Not part of the API.
     home_city = models.CharField(
         max_length=60, blank=True, help_text='Staff only: the city on its attnd.app home page card '
                                              '(set_home_card_cities); blank = from the address')
