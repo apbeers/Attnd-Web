@@ -16,6 +16,7 @@ event (API-008, see ApiKeyRequired).
 
 import decimal
 import json
+import time
 from datetime import timedelta
 
 from django.core.cache import caches
@@ -259,18 +260,27 @@ class ChangesV2(ApiKeyRequired, View):
         device_id = (request.headers.get('X-Device-Id') or '')[:128]
         is_preview = bool(device_id) and Device.objects.previews().filter(id=device_id, event_id=event_id).exists()
         if not is_preview:
+            preview.log_answer(event_id, device_id, 'not_preview', since, version, 'none', retry_after=300)
             return JsonResponse({'content_version': version, 'changed': version > since, 'preview': False,
                                  'retry_after': 300})
         from attnd import longpoll_asgi
         if longpoll_asgi.waited(request):  # the ASGI layer already waited, without a thread
-            version = Event.objects.filter(id=event_id).values_list('content_version', flat=True).first()
-            changed, waited = version is not None and version > since, True
+            changed, waited, path = version > since, True, 'asgi'
+            wait_ms = longpoll_asgi.wait_ms(request)
+            outcome = 'changed_waiting' if changed else 'timeout'
+        elif version > since:
+            changed, waited, path, wait_ms, outcome = True, True, 'none', 0, 'changed'
         else:
+            started = time.monotonic()
             version, changed, waited = preview.wait_for_change(event_id, since)
+            wait_ms, path = round((time.monotonic() - started) * 1000), 'thread'
+            outcome = 'busy' if not waited else 'changed_waiting' if changed else 'timeout'
         if version is None:
             return JsonResponse({'error': 'Not found'}, status=404)
+        retry_after = 0 if waited else preview.RETRY_SECONDS
+        preview.log_answer(event_id, device_id, outcome, since, version, path, wait_ms=wait_ms, retry_after=retry_after)
         return JsonResponse({'content_version': version, 'changed': changed, 'preview': True,
-                             'retry_after': 0 if waited else preview.RETRY_SECONDS})
+                             'retry_after': retry_after})
 
 
 @method_decorator(csrf_exempt, name='dispatch')

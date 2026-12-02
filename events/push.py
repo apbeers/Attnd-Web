@@ -14,6 +14,7 @@ Configuration (all optional; a platform with no credentials is skipped and logge
     FCM_SERVICE_ACCOUNT_JSON    service account JSON; defaults to GOOGLE_SERVICE_ACCOUNT_JSON
 """
 
+import atexit
 import json
 import logging
 import threading
@@ -38,6 +39,34 @@ class SendResult:
     failed: int = 0
     skipped: int = 0
     invalid_tokens: list = field(default_factory=list)
+    # Per token: 'delivered', the APNs / FCM reason ('BadDeviceToken', 'UNREGISTERED', 'HTTP 500', 'request_failed') or
+    # 'not_configured'. For the logs only (push.content.sent): tokens themselves are never logged.
+    outcomes: dict = field(default_factory=dict)
+    # Content pushes (push.content.sent): 'draft' / 'published', the phones targeted, each preview phone's outcome.
+    kind: str = ''
+    attendees: int = 0
+    previews: int = 0
+    preview_results: list = field(default_factory=list)
+
+    def reasons(self):
+        """Failures by reason: {'BadDeviceToken': 2}."""
+        out = {}
+        for outcome in self.outcomes.values():
+            if outcome != 'delivered':
+                out[outcome] = out.get(outcome, 0) + 1
+        return out
+
+
+def merge(*results):
+    """One SendResult from several (counts added, invalid tokens and outcomes joined)."""
+    out = SendResult()
+    for r in results:
+        out.delivered += r.delivered
+        out.failed += r.failed
+        out.skipped += r.skipped
+        out.invalid_tokens += r.invalid_tokens
+        out.outcomes.update(r.outcomes)
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -78,6 +107,7 @@ def send_apns(tokens, payload, push_type='alert', priority='10', collapse_id=Non
     cfg = _apns_config()
     if cfg is None:
         result.skipped = len(tokens)
+        result.outcomes = dict.fromkeys(tokens, 'not_configured')
         if tokens:
             logger.warning('APNs not configured; skipped %d iOS devices', len(tokens))
         return result
@@ -100,9 +130,11 @@ def send_apns(tokens, payload, push_type='alert', priority='10', collapse_id=Non
             except httpx.HTTPError as exc:
                 logger.warning('APNs request failed: %s', exc)
                 result.failed += 1
+                result.outcomes[token] = 'request_failed'
                 continue
             if resp.status_code == 200:
                 result.delivered += 1
+                result.outcomes[token] = 'delivered'
             else:
                 result.failed += 1
                 reason = ''
@@ -110,6 +142,7 @@ def send_apns(tokens, payload, push_type='alert', priority='10', collapse_id=Non
                     reason = resp.json().get('reason', '')
                 except ValueError:  # Not logged: APNs gave no JSON reason; the status is logged below
                     pass
+                result.outcomes[token] = str(reason or f'HTTP {resp.status_code}')[:40]
                 if resp.status_code == 410 or reason in ('BadDeviceToken', 'Unregistered', 'DeviceTokenNotForTopic'):
                     result.invalid_tokens.append(token)
                 else:
@@ -148,9 +181,7 @@ def send_apns_groups(groups, payload, live_activity=False, **kwargs):
     result = send_apns(app, payload, topic=apns_topic(cfg, live_activity=live_activity), **kwargs)
     if clip:
         r = send_apns(clip, payload, topic=apns_topic(cfg, app_clip=True, live_activity=live_activity), **kwargs)
-        result = SendResult(delivered=result.delivered + r.delivered, failed=result.failed + r.failed,
-                            skipped=result.skipped + r.skipped,
-                            invalid_tokens=result.invalid_tokens + r.invalid_tokens)
+        result = merge(result, r)
     return result
 
 
@@ -190,6 +221,7 @@ def send_fcm(tokens, data, notification=None, priority='high', collapse_key=None
         access_token, project = None, None
     if not access_token:
         result.skipped = len(tokens)
+        result.outcomes = dict.fromkeys(tokens, 'not_configured')
         if tokens:
             logger.warning('FCM not configured; skipped %d Android devices', len(tokens))
         return result
@@ -212,12 +244,15 @@ def send_fcm(tokens, data, notification=None, priority='high', collapse_key=None
             except httpx.HTTPError as exc:
                 logger.warning('FCM request failed: %s', exc)
                 result.failed += 1
+                result.outcomes[token] = 'request_failed'
                 continue
             if resp.status_code == 200:
                 result.delivered += 1
+                result.outcomes[token] = 'delivered'
             else:
                 result.failed += 1
                 text = resp.text
+                result.outcomes[token] = _fcm_reason(resp.status_code, text)
                 if resp.status_code == 404 or 'UNREGISTERED' in text or 'INVALID_ARGUMENT' in text:
                     result.invalid_tokens.append(token)
                 else:
@@ -225,6 +260,15 @@ def send_fcm(tokens, data, notification=None, priority='high', collapse_key=None
         span.update(status=f'{result.delivered}/{len(tokens)}', ok=not result.failed or bool(result.delivered),
                     delivered=result.delivered, failed=result.failed)
     return result
+
+
+def _fcm_reason(status, text):
+    """FCM's error code ('UNREGISTERED', 'INVALID_ARGUMENT', 'QUOTA_EXCEEDED'…) or 'HTTP <status>'."""
+    for code in ('UNREGISTERED', 'INVALID_ARGUMENT', 'SENDER_ID_MISMATCH', 'QUOTA_EXCEEDED', 'UNAVAILABLE', 'INTERNAL',
+                 'THIRD_PARTY_AUTH_ERROR'):
+        if code in text:
+            return code
+    return f'HTTP {status}'
 
 
 # ---------------------------------------------------------------------------
@@ -283,11 +327,9 @@ def deliver(event, alert=None, data=None, silent=False, urgent=False, devices=No
         r2 = send_fcm(android, data, notification=alert)
 
     _forget(r1.invalid_tokens + r2.invalid_tokens)
-    return SendResult(
-        delivered=r1.delivered + r2.delivered,
-        failed=r1.failed + r2.failed,
-        skipped=r1.skipped + r2.skipped,
-    )
+    result = merge(r1, r2)
+    result.invalid_tokens = []
+    return result
 
 
 # Urgent announcements (API-011). They interrupt everyone in the event, so an event may send at most
@@ -425,14 +467,27 @@ def reach(event):
     return dict(counts)
 
 
+
+
 def _preview_devices(event):
     return Device.objects.real().filter(event=event).exclude(preview_by__isnull=True, preview_until__isnull=True)
+
+
+def _preview_results(devices, result):
+    """Each preview phone's outcome for the logs: '<device_ref>:<platform>:<delivered | reason>' (few per event)."""
+    from events.preview import device_ref
+    return [f'{device_ref(d.pk)}:{d.platform}:{result.outcomes.get(d.push_token, "not_sent")}'
+            for d in devices if d.push_token][:10]
 
 
 def notify_previews(event):
     """§4: a draft change reaches only the event's preview phones (no random wait)."""
     data = {'type': 'content_updated', 'content_version': event.content_version, 'jitter_ms': 0}
-    return deliver(event, data=data, silent=True, devices=_preview_devices(event))
+    previews = list(_preview_devices(event).exclude(push_token=''))
+    result = deliver(event, data=data, silent=True, devices=_preview_devices(event))
+    result.kind, result.previews = 'draft', len(previews)
+    result.preview_results = _preview_results(previews, result)
+    return result
 
 
 def notify_content_updated(event):
@@ -441,11 +496,14 @@ def notify_content_updated(event):
     n = attendees.filter(event=event).exclude(push_token='').count()
     data = {'type': 'content_updated', 'content_version': event.content_version}
     result = deliver(event, data={**data, 'jitter_ms': jitter_ms(n)}, silent=True, devices=attendees)
-    previews = _preview_devices(event)
-    if previews.exclude(push_token='').exists():
-        more = deliver(event, data={**data, 'jitter_ms': 0}, silent=True, devices=previews)
-        result = SendResult(delivered=result.delivered + more.delivered, failed=result.failed + more.failed,
-                            skipped=result.skipped + more.skipped)
+    previews = list(_preview_devices(event).exclude(push_token=''))
+    preview_results = []
+    if previews:
+        more = deliver(event, data={**data, 'jitter_ms': 0}, silent=True, devices=_preview_devices(event))
+        preview_results = _preview_results(previews, more)
+        result = merge(result, more)
+    result.kind, result.attendees, result.previews = 'published', n, len(previews)
+    result.preview_results = preview_results
     return result
 
 
@@ -457,10 +515,18 @@ def notify_content_updated(event):
 # typing, an AI update applying many changes), so pushes are grouped per event (API-026): the first change
 # goes out at once (after CONTENT_PUSH_DELAY, default 0), later ones within CONTENT_PUSH_MIN_INTERVAL seconds
 # become one follow-up push. The pushes collapse per event, so a device that was offline only gets the latest.
+#
+# The pushes wait in this process (a timer thread). Nothing is lost when the process ends: at exit (a one-off dyno
+# such as the scheduler finishing, a web dyno restarting) `flush` sends every push still waiting and waits for the
+# ones being sent. A waiting follow-up whose thread never ran is noticed by the next change and replaced
+# (push.content.timer_lost). Every push logs push.content.scheduled and push.content.sent.
 
-_timers = {}
+_timers = {}  # event id -> (timer, monotonic time scheduled, delay in seconds)
 _last_sent = {}
 _timers_lock = threading.Lock()
+_sending = threading.Condition()
+_in_flight = [0]
+LOST_AFTER = 60  # seconds past its delay: a follow-up that still hasn't run is lost
 
 
 def content_changed(event_id):
@@ -470,26 +536,65 @@ def content_changed(event_id):
     transaction.on_commit(lambda: _schedule(event_id))
 
 
+def _log(level, event_id, name, msg, **fields):
+    from diagnostics import context, log
+    with context.scope(event_id=event_id):
+        log.emit(level, name, msg, **fields)
+
+
 def _schedule(event_id):
     """API-026: the first change goes out at once; changes while a follow-up waits join it; a change within
     CONTENT_PUSH_MIN_INTERVAL of the last push waits for the rest of it (one grouped follow-up)."""
     delay = getattr(settings, 'CONTENT_PUSH_DELAY', 0)
     min_interval = getattr(settings, 'CONTENT_PUSH_MIN_INTERVAL', 15)
+    now = time.monotonic()
     with _timers_lock:
-        if event_id in _timers:
-            return  # a follow-up is already waiting; it sends the newest content_version
-        since_last = time.monotonic() - _last_sent.get(event_id, -10 ** 9)
-        timer = threading.Timer(max(delay, min_interval - since_last), _send_content_push, args=[event_id])
-        timer.daemon = True
-        _timers[event_id] = timer
-        timer.start()
+        waiting = _timers.get(event_id)
+        if waiting is not None:
+            timer, scheduled, wait = waiting
+            pending = now - scheduled
+            if pending <= wait + LOST_AFTER:
+                joined = True
+            else:  # its thread never ran (it would have taken the entry): replace it
+                timer.cancel()
+                _timers.pop(event_id, None)
+                joined = False
+                _log('warning', event_id, 'push.content.timer_lost',
+                     f'A waiting content push for event {event_id} never ran ({pending:.0f} s): sending a new one',
+                     pending_s=round(pending))
+        else:
+            joined, pending = False, 0
+        if not joined:
+            since_last = now - _last_sent.get(event_id, -10 ** 9)
+            wait = max(delay, min_interval - since_last, 0)
+            timer = threading.Timer(wait, _send_content_push, args=[event_id])
+            timer.daemon = True
+            _timers[event_id] = (timer, now, wait)
+            try:
+                timer.start()
+            except RuntimeError:  # Not logged: no thread could start; it is sent below in this thread instead
+                _timers.pop(event_id, None)
+                timer = None
+    if joined:
+        _log('info', event_id, 'push.content.scheduled',
+             f'Content push for event {event_id}: joins the follow-up waiting {pending:.0f} s', delay_ms=0, joined=True,
+             pending_s=round(pending))
+        return
+    _log('info', event_id, 'push.content.scheduled', f'Content push for event {event_id} in {wait * 1000:.0f} ms',
+         delay_ms=round(wait * 1000), joined=False)
+    if timer is None:
+        _send_content_push(event_id, trigger='inline')
 
 
-def _send_content_push(event_id):
+def _send_content_push(event_id, trigger='timer'):
     from django.db import close_old_connections
     with _timers_lock:
-        _timers.pop(event_id, None)
+        entry = _timers.pop(event_id, None)
         _last_sent[event_id] = time.monotonic()
+    with _sending:
+        _in_flight[0] += 1
+    started = time.monotonic()
+    waited_ms = round((started - entry[1]) * 1000) if entry else None
     try:
         event = Event.objects.filter(pk=event_id).first()
         if event is None:
@@ -497,12 +602,69 @@ def _send_content_push(event_id):
         from events.models import PublishedBundle
         published = PublishedBundle.objects.filter(event=event).values_list('version', flat=True).first()
         if event.status == Event.STATUS_DRAFT or (published is not None and published < event.content_version):
-            notify_previews(event)  # §4: a draft change: only the preview phones (attendees wait for Publish)
-            return
-        notify_content_updated(event)
-        from events import plan_suggestions
-        plan_suggestions.schedule(event_id)  # API-021: rewrite them once the edits settle (background)
+            result = notify_previews(event)  # §4: a draft change: only the preview phones (attendees wait for Publish)
+        else:
+            result = notify_content_updated(event)
+            from events import plan_suggestions
+            plan_suggestions.schedule(event_id)  # API-021: rewrite them once the edits settle (background)
+        _log_sent(event, result, round((time.monotonic() - started) * 1000), waited_ms, trigger)
     except Exception:
         logger.exception('Content push for event %s failed', event_id)
     finally:
+        with _sending:
+            _in_flight[0] -= 1
+            _sending.notify_all()
         close_old_connections()
+
+
+def _log_sent(event, result, ms, waited_ms, trigger):
+    if not isinstance(result, SendResult):
+        return  # tests replace the senders
+    kind, attendees, previews = result.kind, result.attendees, result.previews
+    fields = {'kind': kind, 'content_version': event.content_version, 'attendees': attendees, 'previews': previews,
+              'delivered': result.delivered, 'failed': result.failed, 'skipped': result.skipped, 'ms': ms,
+              'trigger': trigger}
+    if waited_ms is not None:
+        fields['waited_ms'] = waited_ms
+    if result.reasons():
+        fields['reasons'] = result.reasons()
+    if result.preview_results:
+        fields['preview_results'] = result.preview_results
+    bad = result.failed or (attendees + previews > result.skipped and not result.delivered)
+    _log('warning' if bad else 'info', event.pk, 'push.content.sent',
+         f'Content push v{event.content_version} ({kind}) for event {event.pk}: {result.delivered} delivered, '
+         f'{result.failed} failed, {result.skipped} skipped of {attendees} attendee and {previews} preview phones',
+         **fields)
+
+
+def flush(timeout=20.0):
+    """Send every content push still waiting now, in this thread, and wait for those being sent (at exit, and at the
+    end of the scheduler's run). Returns how many were sent here."""
+    with _timers_lock:
+        waiting = list(_timers.items())
+        for _, (timer, _, _) in waiting:
+            timer.cancel()
+    sent = 0
+    for event_id, _ in waiting:
+        with _timers_lock:
+            if event_id not in _timers:
+                continue  # its timer started after all
+        _send_content_push(event_id, trigger='exit')
+        sent += 1
+    deadline = time.monotonic() + timeout
+    with _sending:
+        while _in_flight[0] and time.monotonic() < deadline:
+            _sending.wait(max(0.0, deadline - time.monotonic()))
+    return sent
+
+
+@atexit.register
+def _flush_at_exit():
+    if (not _timers and not _in_flight[0]) or getattr(settings, 'TESTING', False):
+        return  # (a test run's database is gone by now)
+    try:
+        flush(timeout=10.0)
+        from diagnostics import capture
+        capture.flush(timeout=5.0)
+    except Exception:  # Not logged: at exit the logging system has nowhere left to log
+        logger.exception('Content pushes at exit failed')

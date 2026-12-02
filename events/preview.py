@@ -101,6 +101,42 @@ def remove(event, device_id):
 
 _per_event = {}
 _lock = threading.Lock()
+TIMEOUT_LOG_EVERY = 300  # seconds: a phone's unchanged timeouts are summarised in one record this often
+_timeouts = {}  # device_ref -> [timeouts not logged yet, monotonic time of its last record]
+
+
+def device_ref(device_id):
+    """A device in the logs: the first 8 hex of SHA-256 of its id (never the id or the support code). To find a
+    phone's records: `python -c "import hashlib;print(hashlib.sha256(b'<device id>').hexdigest()[:8])"`."""
+    import hashlib
+    return hashlib.sha256(str(device_id or '').encode()).hexdigest()[:8] if device_id else ''
+
+
+def log_answer(event_id, device_id, outcome, since, version, path, wait_ms=None, retry_after=None):
+    """server.preview.poll for one answered `changes/` request. Timeouts (a phone on screen asks every ~25 s) are
+    summarised: at most one record per phone every TIMEOUT_LOG_EVERY seconds, with their count."""
+    from diagnostics import context, log
+    ref = device_ref(device_id)
+    fields = {'outcome': outcome, 'since': since, 'version': version, 'path': path, 'device_ref': ref}
+    if wait_ms is not None:
+        fields['wait_ms'] = wait_ms
+    if retry_after:
+        fields['retry_after'] = retry_after
+    now = time.monotonic()
+    with _lock:
+        if outcome == 'timeout':
+            entry = _timeouts.setdefault(ref, [0, -TIMEOUT_LOG_EVERY])
+            entry[0] += 1
+            if now - entry[1] < TIMEOUT_LOG_EVERY:
+                return
+            fields['timeouts'], entry[0], entry[1] = entry[0], 0, now
+        elif ref in _timeouts and _timeouts[ref][0]:
+            fields['timeouts'], _timeouts[ref][0] = _timeouts[ref][0], 0
+        if len(_timeouts) > 1000:  # phones that went away
+            _timeouts.clear()
+    with context.scope(event_id=event_id):
+        log.info('server.preview.poll', f'changes/ {outcome}: since {since}, now {version} ({path}'
+                 + (f', {wait_ms} ms' if wait_ms is not None else '') + ')', **fields)
 
 
 def _enter(event_id):

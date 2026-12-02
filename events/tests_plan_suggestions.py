@@ -138,6 +138,38 @@ class PlanSuggestionTests(TestCase):
             it.end_time += timedelta(days=1)
         self.assertEqual(P.for_bundle(event, locations, items)[0]['text'], 'Plan my Friday evening around art')
 
+    GOOD = [{'text': 'Plan my Thursday evening around the galleries', 'kind': 'plan'},
+            {'text': 'Which galleries have openings tonight?', 'kind': 'question'}]
+
+    def test_new_ones_reach_attendees_without_a_publish(self):
+        """Dec 2, 2026: the bump left every published event one version ahead of its published copy, so attendees never
+        got the suggestions (FWFM2026, ATIS2026, DACN2026, DEMO on production). Nothing else unpublished → published."""
+        from events import drafts
+        event = self.art_walk()
+        drafts.publish(Event.objects.get(pk=event.pk), push=False)
+        with mock.patch('events.push.content_changed') as pushed:
+            P.generate(event, client=fake_client(self.GOOD))
+        event.refresh_from_db()
+        pb = drafts.published(event)
+        self.assertEqual(pb.version, event.content_version)
+        self.assertEqual(drafts.attendee_bundle(event, pb, 2)['plan_suggestions'][0]['text'], self.GOOD[0]['text'])
+        pushed.assert_called_once_with(event.pk)  # the attendees' push (Publish sends it)
+
+    def test_with_unpublished_edits_they_wait_for_publish(self):
+        from events import drafts
+        event = self.art_walk()
+        drafts.publish(Event.objects.get(pk=event.pk), push=False)
+        loc = Location.objects.get(event=event, name='Kiln Studio')
+        loc.name = 'Kiln Studio West'
+        loc.save()
+        before = drafts.published(event).version
+        with mock.patch('events.push.content_changed') as pushed:
+            P.generate(event, client=fake_client(self.GOOD))
+        event.refresh_from_db()
+        self.assertEqual(drafts.published(event).version, before)  # the organizer's Publish takes both
+        self.assertGreater(event.content_version, before)
+        pushed.assert_called_once_with(event.pk)  # the preview phones' push
+
     def test_a_failed_or_refused_ai_keeps_the_fallback(self):
         event = self.art_walk()
         record = P.generate(event, client=fake_client([], stop='refusal'))

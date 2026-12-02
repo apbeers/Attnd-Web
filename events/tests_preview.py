@@ -148,6 +148,130 @@ class PushTests(PreviewTestCase):
             push._timers.pop(self.event.pk, None)
 
 
+class PushReliabilityTests(PreviewTestCase):
+    """Dec 2, 2026: a content push waits in a timer thread of the process that made the change. It must not be lost
+    when that process ends (the scheduler's one-off dyno, a restart), and every push says what happened."""
+
+    def tearDown(self):
+        push._timers.pop(self.event.pk, None)
+        push._last_sent.pop(self.event.pk, None)
+        super().tearDown()
+
+    def names(self, emit):
+        return [c.args[1] for c in emit.call_args_list]
+
+    def test_a_follow_up_whose_thread_never_ran_is_replaced(self):
+        with patch('events.push.threading.Timer') as timer, patch('diagnostics.log.emit') as emit:
+            push._timers[self.event.pk] = (timer.return_value, push.time.monotonic() - 200, 15)
+            push._schedule(self.event.pk)
+        self.assertEqual(timer.call_count, 1)  # a new one
+        self.assertEqual(timer.return_value.cancel.call_count, 1)
+        self.assertEqual(self.names(emit), ['push.content.timer_lost', 'push.content.scheduled'])
+
+    def test_flush_sends_what_still_waits(self):
+        with self.settings(CONTENT_PUSH_DELAY=0, CONTENT_PUSH_MIN_INTERVAL=15), \
+                patch('events.push.threading.Timer') as timer, \
+                patch('events.push.notify_content_updated', return_value=SendResult(kind='published')) as notify, \
+                patch('events.plan_suggestions.schedule'), patch('django.db.close_old_connections'), \
+                patch('diagnostics.log.emit') as emit:
+            push._last_sent[self.event.pk] = push.time.monotonic()
+            push._schedule(self.event.pk)  # a follow-up in ~15 s
+            self.assertEqual(push.flush(), 1)
+        notify.assert_called_once()
+        timer.return_value.cancel.assert_called_once()
+        self.assertNotIn(self.event.pk, push._timers)
+        sent = next(c.kwargs for c in emit.call_args_list if c.args[1] == 'push.content.sent')
+        self.assertEqual((sent['kind'], sent['trigger']), ('published', 'exit'))
+
+    def test_no_thread_sends_in_this_one(self):
+        with patch('events.push.threading.Timer') as timer, \
+                patch('events.push.notify_content_updated', return_value=SendResult()) as notify, \
+                patch('events.plan_suggestions.schedule'), patch('django.db.close_old_connections'):
+            timer.return_value.start.side_effect = RuntimeError("can't start new thread")
+            push._schedule(self.event.pk)
+        notify.assert_called_once()
+        self.assertNotIn(self.event.pk, push._timers)
+
+    def test_sent_record_names_failures_and_each_preview_phone(self):
+        self.join('a', push_token='tok-a')
+        self.join('p', push_token='tok-p', preview_token=preview.make_token(self.owner, self.event))
+
+        def fake(tokens, payload, **kw):
+            return SendResult(delivered=1, failed=1, outcomes={'tok-a': 'Unregistered', 'tok-p': 'delivered'})
+        with patch('events.push.send_apns_groups', side_effect=lambda groups, payload, **kw: fake(groups, payload)), \
+                patch('events.push.send_fcm', return_value=SendResult()), \
+                patch('events.plan_suggestions.schedule'), patch('django.db.close_old_connections'), \
+                patch('diagnostics.log.emit') as emit:
+            push._send_content_push(self.event.pk)
+        level, name = emit.call_args.args[:2]
+        record = emit.call_args.kwargs
+        self.assertEqual((level, name), ('warning', 'push.content.sent'))
+        self.assertEqual((record['kind'], record['attendees'], record['previews']), ('published', 1, 1))
+        self.assertEqual(record['reasons'], {'Unregistered': 1})
+        self.assertEqual(record['preview_results'], [f'{preview.device_ref("p")}:ios:delivered'])
+        self.assertNotIn('tok-p', json.dumps(record))
+
+    def test_apns_outcomes_keep_the_reason(self):
+        class Response:
+            def __init__(self, status, reason=''):
+                self.status_code, self.reason = status, reason
+
+            def json(self):
+                return {'reason': self.reason}
+        responses = iter([Response(200), Response(400, 'BadDeviceToken'), Response(403, 'TopicDisallowed')])
+
+        class FakeClient:
+            def __init__(self, *a, **kw):
+                pass
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def post(self, *a, **kw):
+                return next(responses)
+        cfg = {'key': 'k', 'key_id': 'i', 'team': 't', 'topic': 'app', 'host': 'https://apns'}
+        with patch('events.push._apns_config', return_value=cfg), patch('events.push._apns_token', return_value='jwt'), \
+                patch('events.push.httpx.Client', FakeClient):
+            result = push.send_apns(['t1', 't2', 't3'], {'aps': {}})
+        self.assertEqual(result.outcomes, {'t1': 'delivered', 't2': 'BadDeviceToken', 't3': 'TopicDisallowed'})
+        self.assertEqual(result.invalid_tokens, ['t2'])
+        self.assertEqual(result.reasons(), {'BadDeviceToken': 1, 'TopicDisallowed': 1})
+
+
+class PollLogTests(PreviewTestCase):
+    def setUp(self):
+        super().setUp()
+        preview._timeouts.clear()
+
+    def test_answers_are_logged_and_timeouts_summarised(self):
+        with patch('diagnostics.log.emit') as emit:
+            for _ in range(3):
+                preview.log_answer(self.event.pk, 'phone', 'timeout', 4, 4, 'asgi', wait_ms=25000)
+            preview.log_answer(self.event.pk, 'phone', 'changed_waiting', 4, 5, 'asgi', wait_ms=800)
+            preview.log_answer(self.event.pk, 'phone', 'busy', 5, 5, 'thread', retry_after=15)
+        records = [c.kwargs for c in emit.call_args_list]
+        self.assertEqual([r['outcome'] for r in records], ['timeout', 'changed_waiting', 'busy'])
+        self.assertEqual(records[0]['timeouts'], 1)
+        self.assertEqual(records[1]['timeouts'], 2)  # the two that weren't logged
+        self.assertNotIn('timeouts', records[2])
+        self.assertEqual(records[0]['device_ref'], preview.device_ref('phone'))
+        self.assertNotIn('phone', json.dumps(records))
+
+    def test_the_view_logs_each_kind_of_answer(self):
+        self.join('p', preview_token=preview.make_token(self.owner, self.event))
+        version = Event.objects.get(pk=self.event.pk).content_version
+        with patch('diagnostics.log.emit') as emit:
+            self.changes('stranger', version)
+            self.changes('p', version - 1)
+            with patch('events.preview.wait_for_change', return_value=(version, False, False)):
+                self.changes('p', version)
+        self.assertEqual([c.kwargs['outcome'] for c in emit.call_args_list if c.args[1] == 'server.preview.poll'],
+                         ['not_preview', 'changed', 'busy'])
+
+
 class ConsoleTests(PreviewTestCase):
     def setUp(self):
         super().setUp()

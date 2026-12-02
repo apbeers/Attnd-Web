@@ -254,6 +254,18 @@ def generate(event, client=None, force=False):
         return _generate(event, client, force)
 
 
+def _attendees_current(event):
+    """True when attendees have the draft's content (a published copy and no unpublished edits): new suggestions are
+    then published with it. An earlier suggestions-only bump (the version moved, nothing else did) counts as current."""
+    from events import drafts
+    if not drafts.enabled(event):
+        return False
+    pb = drafts.published(event)
+    if pb is None:
+        return False
+    return pb.version >= event.content_version or not drafts.changes(event, pb)
+
+
 def _generate(event, client=None, force=False):
     """Make and store the suggestions for the event's current content. Returns the stored dict.
 
@@ -278,12 +290,18 @@ def _generate(event, client=None, force=False):
             logger.warning('Plan suggestions for event %s failed: %s', event.pk, exc)
     if record['source'] == 'ai' and record['items'] != (event.plan_suggestions or {}).get('items'):
         record['version'] = version + 1
+        publish = _attendees_current(event)
         updated = Event.objects.filter(pk=event.pk, content_version=version).update(
             plan_suggestions=record, content_version=models.F('content_version') + 1,
             content_updated_at=timezone.now())
-        if updated:
+        if updated and publish:
+            # Attnd's own update, not the organizer's draft: published at once when nothing else waits for Publish
+            # (otherwise attendees never got them; Dec 2, 2026). Publish pushes.
+            from events import drafts
+            drafts.publish(Event.objects.get(pk=event.pk))
+        elif updated:
             from events import push
-            push.content_changed(event.pk)
+            push.content_changed(event.pk)  # a draft event, or unpublished edits: with them at the next Publish
         return record
     Event.objects.filter(pk=event.pk, content_version=version).update(plan_suggestions=record)
     return record

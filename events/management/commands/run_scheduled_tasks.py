@@ -71,6 +71,8 @@ class Command(BaseCommand):
             with jobs.one_off():  # this dyno's AI job threads run only what it queued itself
                 self._handle()
         finally:
+            from events import push
+            push.flush()  # content pushes this run scheduled (DEMO reloads, plan suggestions) go out before it exits
             capture.flush()  # this one-off dyno exits soon: write the task runs and records now
 
     def _handle(self):

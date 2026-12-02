@@ -30,6 +30,7 @@ logger = logging.getLogger('attnd.longpoll')
 
 WAITED_HEADER = b'x-attnd-waited'
 WAITED_TOKEN = secrets.token_hex(16)  # per process: a client can't claim it waited
+WAIT_MS_HEADER = b'x-attnd-wait-ms'  # how long it waited (the view logs it, server.preview.poll)
 MAX_WAITING = 500  # per process; each waiter is a socket and a small future, not a thread
 POLL_EVERY = 0.5
 
@@ -42,6 +43,12 @@ AGENT_SECONDS = 10
 def waited(request):
     """True when this process's ASGI layer already waited for this request (the view answers at once)."""
     return request.headers.get('X-Attnd-Waited') == WAITED_TOKEN
+
+
+def wait_ms(request):
+    """How many ms this process's ASGI layer waited for this request (None when it didn't)."""
+    raw = request.headers.get('X-Attnd-Wait-Ms') or ''
+    return int(raw) if waited(request) and raw.isdigit() else None
 
 
 # ---------------------------------------------------------------------------
@@ -209,7 +216,7 @@ class LongPollMiddleware:
         if scope['type'] != 'http' or scope.get('method') != 'GET':
             return await self.app(scope, receive, send)
         # Nobody but this layer may set the header.
-        headers = [(k, v) for k, v in scope.get('headers') or () if k != WAITED_HEADER]
+        headers = [(k, v) for k, v in scope.get('headers') or () if k not in (WAITED_HEADER, WAIT_MS_HEADER)]
         scope = {**scope, 'headers': headers}
         plan = await self._plan(scope)
         if plan is None or len(self.waiters) >= MAX_WAITING:
@@ -238,7 +245,8 @@ class LongPollMiddleware:
         if disconnected.is_set():
             watcher.cancel()
             return  # the phone or browser went away: nothing to answer
-        logger.debug('long-poll %s %s waited %.1fs', kind, obj_id, time.monotonic() - started)
+        waited_ms = round((time.monotonic() - started) * 1000)
+        logger.debug('long-poll %s %s waited %d ms', kind, obj_id, waited_ms)
 
         # The watcher keeps the server's receive() for itself until Django is done (cancelling it while it waits for
         # the disconnect marks gunicorn's request closed, and Django would then abort the answer).
@@ -248,7 +256,8 @@ class LongPollMiddleware:
             await disconnected.wait()
             return {'type': 'http.disconnect'}
 
-        scope = {**scope, 'headers': [*headers, (WAITED_HEADER, WAITED_TOKEN.encode())]}
+        scope = {**scope, 'headers': [*headers, (WAITED_HEADER, WAITED_TOKEN.encode()),
+                                      (WAIT_MS_HEADER, str(waited_ms).encode())]}
         try:
             return await self.app(scope, replay, send)
         finally:
