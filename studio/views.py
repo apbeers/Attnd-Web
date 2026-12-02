@@ -225,9 +225,9 @@ def code(request, event):
             raise ValueError
         files = {agent.check_path(p): t for p, t in files.items()}
         agent.check_files(files)
-    except agent.ToolError as exc:
+    except agent.ToolError as exc:  # Not logged: the reason is returned to the editor
         return _json_error(str(exc))
-    except (ValueError, json.JSONDecodeError):
+    except (ValueError, json.JSONDecodeError):  # Not logged: unreadable files from the editor; answered with an error
         return _json_error('The files could not be read.')
     if site.draft and files == site.draft.files:
         return JsonResponse({'saved': False, 'number': site.draft.number})
@@ -546,7 +546,7 @@ def bring_in(request, event):
         return error
     try:
         run = importer.start_import(site, url, request.user, note=(request.POST.get('note') or '').strip())
-    except importer.SiteImportError as exc:
+    except importer.SiteImportError as exc:  # Not logged: the reason is returned to the page
         return _json_error(str(exc))
     return JsonResponse({'task': run_task(run)}, status=202)
 
@@ -571,7 +571,7 @@ def assets_upload(request, event):
             data = upload.read(25 * 1024 * 1024 + 1)
             asset = create_asset(event, data, upload.name, user=request.user)
             added.append(str(asset.id))
-        except AssetError as exc:
+        except AssetError as exc:  # Not logged: each refused file's reason is returned to the page
             errors.append(str(exc))
     return JsonResponse({'added': added, 'errors': errors, 'state': _state(site)},
                         status=200 if added or not errors else 400)

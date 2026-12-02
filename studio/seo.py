@@ -55,7 +55,9 @@ def _event_image(event):
     from events import content
     try:
         ev = content.event_v2(event)
-    except Exception:
+    except Exception as exc:  # the page still gets its other tags
+        from diagnostics import log
+        log.caught(exc, 'server', where='studio.seo.event_image', level='warning')
         return ''
     for key in ('flyer_url', 'logo_url'):
         url = ev.get(key) or ''

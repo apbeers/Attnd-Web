@@ -69,7 +69,7 @@ def _public_host(host):
     """True when every address the host resolves to is a public one."""
     try:
         infos = socket.getaddrinfo(host, None)
-    except (socket.gaierror, UnicodeError):
+    except (socket.gaierror, UnicodeError):  # Not logged: an unresolvable host is not public: the fetch is refused
         return False
     for info in infos:
         address = ipaddress.ip_address(info[4][0].split('%')[0])
@@ -383,7 +383,7 @@ class Capture:
                 self.progress(f'Reading page {n}: {urlparse(url).path or "/"}', key='read',
                               done=f'Read {n} page{"" if n == 1 else "s"} of the website')
                 data, ctype, final = self.limits.fetch(url, MAX_HTML)
-            except LimitReached as exc:
+            except LimitReached as exc:  # Not logged: the limit is kept in the run's notes
                 self.notes.append(str(exc))
                 break
             except SiteImportError as exc:
@@ -401,7 +401,7 @@ class Capture:
                 continue
             try:
                 links = self.page(final, BeautifulSoup(data.decode('utf-8', 'replace'), 'html.parser'))
-            except LimitReached as exc:
+            except LimitReached as exc:  # Not logged: the limit is kept in the run's notes
                 self.notes.append(str(exc))
                 break
             queue += [link for link in links if _key(link) not in seen]
@@ -588,7 +588,7 @@ def copy_assets(event, look, user, limits=None, progress=None):
                 continue
             try:
                 data = future.result()
-            except LimitReached as exc:
+            except LimitReached as exc:  # Not logged: the limit is kept in the run's notes
                 if str(exc) not in notes:
                     notes.append(str(exc))
                 continue

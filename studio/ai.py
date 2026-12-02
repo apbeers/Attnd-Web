@@ -250,7 +250,7 @@ class OpenAIProvider:
                 continue
             try:
                 args = json.loads(item.arguments or '{}')
-            except json.JSONDecodeError:
+            except json.JSONDecodeError:  # Not logged: the model's broken arguments are reported back to it
                 args = {'_invalid_json': (item.arguments or '')[:200]}
             calls.append(ToolCall(item.call_id, item.name, args if isinstance(args, dict) else {}))
         text = getattr(response, 'output_text', '') or ''

@@ -241,7 +241,7 @@ class Workspace:
     def asset(self, asset_id, kinds=None):
         try:
             asset = StudioAsset.objects.filter(event=self.event, pk=str(asset_id).strip()).first()
-        except Exception:
+        except Exception:  # Not logged: the model's id isn't a UUID: no asset
             asset = None
         if asset is None or (kinds and asset.kind not in kinds):
             raise ToolError(f'No suitable asset with id {asset_id}.')
@@ -458,17 +458,18 @@ def _execute(run_id):
             for call in turn.calls:
                 try:
                     results.append((call, ws.call(call)))
-                except ToolError as exc:
+                except ToolError as exc:  # Not logged: the error goes back to the model as the tool result
                     results.append((call, f'Error: {exc}'))
                 except ai.BudgetExceeded:
                     raise
-                except ai.AIError as exc:
+                except ai.AIError as exc:  # Not logged: the span records the call; the error goes back to the model
                     results.append((call, f'Error: {exc}'))
             provider.add_results(messages, results)
         else:
             reply = 'I stopped after many steps. Here is what I have so far; tell me what to do next.'
         finish(run, ws, reply or 'Done.')
     except ai.AIError as exc:
+        logger.warning('Studio run %s failed: %s', run.pk, exc)
         fail(run, ws, str(exc))
     except Exception as exc:  # never leave a run "running"
         logger.exception('Studio run %s failed', run.pk)
