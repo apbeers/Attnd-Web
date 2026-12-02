@@ -88,7 +88,7 @@ def metric(request):
         limit.hit(ip)
         try:
             data = json.loads(request.body or b'{}')
-        except (ValueError, UnicodeDecodeError):
+        except (ValueError, UnicodeDecodeError):  # Not logged: a malformed beacon counts as empty
             data = {}
         if isinstance(data, dict):
             HomeMetric.add(str(data.get('name', ''))[:32], str(data.get('detail', ''))[:64])
@@ -103,7 +103,7 @@ def near(request):
         lat, lng = round(float(request.GET['lat']), 1), round(float(request.GET['lng']), 1)
         if not (-90 <= lat <= 90 and -180 <= lng <= 180):
             raise ValueError
-    except (KeyError, ValueError):
+    except (KeyError, ValueError):  # Not logged: missing or bad coordinates, answered 400
         return JsonResponse({'error': 'lat and lng are required numbers'}, status=400)
     limit, ip = RateLimit('home_near_ip'), client_ip(request)
     if limit.exceeded(ip):

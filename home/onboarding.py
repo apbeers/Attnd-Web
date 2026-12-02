@@ -8,6 +8,7 @@
 - ``may_import(user)``: the daily cap of AI imports for new accounts.
 """
 
+import logging
 import math
 import re
 from datetime import timedelta
@@ -16,6 +17,7 @@ from django.conf import settings
 from django.urls import reverse
 from django.utils import timezone
 
+logger = logging.getLogger(__name__)
 SESSION_KEY = 'pending_import'
 PENDING_HOURS = 24
 MAX_TEXT = 8000
@@ -55,7 +57,7 @@ def _dates(event):
         return ''
     try:
         tz = ZoneInfo(event.timezone or 'UTC')
-    except Exception:
+    except Exception:  # Not logged: an unknown zone name falls back to UTC
         tz = ZoneInfo('UTC')
     start = event.start_time.astimezone(tz)
     end = event.end_time.astimezone(tz) if event.end_time else None
@@ -73,18 +75,18 @@ def _cover(event):
         try:
             return event.flyer.url, ''
         except Exception:
-            pass
+            logger.warning('No storage URL for the flyer of event %s', event.pk, exc_info=True)
     loc = event.location_set.filter(hidden=False).exclude(image='').exclude(image__isnull=True).first()
     if loc is not None:
         try:
             return loc.image.url, loc.image_credit or ''
         except Exception:
-            pass
+            logger.warning('No storage URL for the image of location %s', loc.pk, exc_info=True)
     if event.cover:
         try:
             return event.cover.url, event.cover_credit
         except Exception:
-            pass
+            logger.warning('No storage URL for the cover of event %s', event.pk, exc_info=True)
     from attnd.images import event_logo_url, is_google_places_photo
     for loc in event.location_set.filter(hidden=False).exclude(image_url='').exclude(image_url__isnull=True)[:5]:
         if not is_google_places_photo(loc.image_url):  # never a Google Places photo (their terms)
@@ -349,6 +351,7 @@ def region():
         s = ProspectSettings.objects.filter(pk=1).first()
         return clean_region(s.region) if s else ''
     except Exception:
+        logger.warning('Could not read the prospects region', exc_info=True)
         return ''
 
 
@@ -384,7 +387,7 @@ def sniff(data, name=''):
     try:
         data[:4096].decode('utf-8')
         return 'text/csv' if name.lower().endswith('.csv') else 'text/plain'
-    except UnicodeDecodeError:
+    except UnicodeDecodeError:  # Not logged: not text: an unknown file type
         return ''
 
 

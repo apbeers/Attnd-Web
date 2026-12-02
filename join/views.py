@@ -153,7 +153,7 @@ def decode_share_payload(payload):
     try:
         raw = base64.urlsafe_b64decode(payload.rstrip('=') + '=' * (-len(payload.rstrip('=')) % 4))
         data = json.loads(raw.decode('utf-8'))
-    except (binascii.Error, ValueError, UnicodeDecodeError):
+    except (binascii.Error, ValueError, UnicodeDecodeError):  # Not logged: a malformed or tampered link opens nothing
         return None
     if not isinstance(data, dict) or data.get('v') != 1 or not isinstance(data.get('ids'), list):
         return None
@@ -167,7 +167,7 @@ def decode_share_payload(payload):
     if isinstance(data.get('d'), str):
         try:
             day = date.fromisoformat(data['d'])
-        except ValueError:
+        except ValueError:  # Not logged: a bad day in the share link is ignored
             day = None
     return ids, day
 
