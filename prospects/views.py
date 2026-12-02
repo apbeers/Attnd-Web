@@ -147,7 +147,7 @@ def _bulk(request):
                 testing.create_test_event(prospect, request.user, tz,
                                           from_prospect_fields=bool(request.POST.get('from_prospect_fields')))
                 started += 1
-            except testing.CannotCreate as exc:
+            except testing.CannotCreate as exc:  # Not logged: each prospect's reason is listed on the page
                 problems.append(str(exc))
         if started:
             messages.success(request, f'{started} test event import(s) started, {jobs.MAX_RUNNING} at a time (the '
@@ -370,7 +370,7 @@ def prospect_new(request):
             values = manual.parse(request.POST)
             prospect, found, notes = manual.create(request.user, values,
                                                    allow_duplicate=bool(request.POST.get('allow_duplicate')))
-        except manual.Invalid as exc:
+        except manual.Invalid as exc:  # Not logged: the reason is shown on the form, answered 400
             return _answer(request, {'error': str(exc)}, status=400, back=back)
         if prospect is None:
             return _duplicate_answer(request, found, back)
@@ -396,7 +396,7 @@ def prospect_edit(request, pk):
             values = manual.parse(request.POST)
             changed, found = manual.edit(prospect, values, request.user,
                                          allow_duplicate=bool(request.POST.get('allow_duplicate')))
-        except manual.Invalid as exc:
+        except manual.Invalid as exc:  # Not logged: the reason is shown on the form, answered 400
             return _answer(request, {'error': str(exc)}, status=400, back=back)
         if found:
             return _duplicate_answer(request, found, back)
@@ -433,7 +433,7 @@ def prospect_contact(request, pk):
             text = ' '.join([f'Added {contact} (contact {contact.pk}).', note])
         else:
             raise Http404
-    except manual.Invalid as exc:
+    except manual.Invalid as exc:  # Not logged: the reason is shown on the form, answered 400
         return _answer(request, {'error': str(exc)}, status=400, back=back)
     return _answer(request, {'contact': manual._contact_row(contact), 'text': text.strip()}, back=back)
 
@@ -449,7 +449,7 @@ def prospect_delete(request, pk):
     name = prospect.name
     try:
         kept = manual.delete(prospect)
-    except manual.Invalid as exc:
+    except manual.Invalid as exc:  # Not logged: the reason is shown on the page, answered 400
         return _answer(request, {'error': f'Not deleted: {exc}'}, status=400,
                        back=reverse('prospects:edit', args=[pk]))
     text = f'Deleted the prospect {name}.' + (f' Its test event {kept} stays.' if kept else '')
@@ -539,7 +539,7 @@ def pitch(request, pk):
     try:
         draft, links = pitches.draft(prospect, request.user, int(contact) if contact else None,
                                      request.POST.get('sender_name', ''))
-    except (pitches.CannotDraft, ValueError) as exc:
+    except (pitches.CannotDraft, ValueError) as exc:  # Not logged: the reason is shown on the page, answered 400
         return JsonResponse({'error': str(exc) or 'Not a contact id.'}, status=400)
     return JsonResponse({'draft': {'id': draft.pk, 'to': draft.to, 'subject': draft.subject, 'body': draft.body,
                                    **links, 'sent': False,
@@ -642,7 +642,7 @@ def recap(request):
     try:
         draft, links = recaps.draft(event, request.user, request.POST.get('to', ''),
                                     request.POST.get('sender_name', ''))
-    except recaps.CannotDraft as exc:
+    except recaps.CannotDraft as exc:  # Not logged: the reason is shown on the page, answered 400
         return JsonResponse({'error': str(exc)}, status=400)
     return JsonResponse({'draft': {'id': draft.pk, 'to': draft.to, 'subject': draft.subject, 'body': draft.body,
                                    'numbers': draft.numbers, **links, 'sent': False,

@@ -89,7 +89,7 @@ def _date(value):
         return None
     try:
         return date.fromisoformat(str(value)[:10])
-    except ValueError:
+    except ValueError:  # Not logged: an unreadable date from the AI is no date
         return None
 
 
@@ -125,7 +125,7 @@ def parse_json(text):
         return {}
     try:
         data = json.loads(text[start:end + 1])
-    except json.JSONDecodeError:
+    except json.JSONDecodeError:  # Not logged: an unreadable AI answer counts as nothing found
         return {}
     return data if isinstance(data, dict) else {}
 
@@ -251,7 +251,7 @@ def _decode(data, ctype):
     for enc in ([match.group(1).decode()] if match else []) + ['utf-8', 'latin-1']:
         try:
             return data.decode(enc)
-        except (LookupError, UnicodeDecodeError):
+        except (LookupError, UnicodeDecodeError):  # Not logged: the next encoding is tried
             continue
     return data.decode('utf-8', 'replace')
 
