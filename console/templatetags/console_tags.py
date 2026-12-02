@@ -219,3 +219,58 @@ def event_theme_style(context):
     nonce = context.get('csp_nonce')
     nonce = '' if nonce is None else str(nonce)  # (a LazyNonce is falsy until first used: str() makes it)
     return mark_safe(f'<style nonce="{escape(nonce)}" data-event-theme="{event.pk}">{css}</style>')
+
+
+# ---------------------------------------------------------------------------
+# The action button component (console/action_buttons.py): every console button that POSTs
+# ---------------------------------------------------------------------------
+
+@register.simple_tag(takes_context=True)
+def action_button(context, label, *route_and_args, **options):
+    """{% action_button "Sign out" "logout" variant="ghost" button_class="muted" %}: a whole one-button POST form."""
+    from console import action_buttons as A
+    route, args = (route_and_args[0], route_and_args[1:]) if route_and_args else ('', ())
+    return A.action_button(context, label, route, *args, **options)
+
+
+@register.simple_tag
+def submit_button(label, variant='primary', small=False, **options):
+    """{% submit_button "Save" %} inside {% action_form %}: the same button as action_button's."""
+    from console import action_buttons as A
+    return A.button(label, variant=variant, small=small, **options)
+
+
+class ActionFormNode(template.Node):
+    def __init__(self, args, kwargs, nodelist):
+        self.args, self.kwargs, self.nodelist = args, kwargs, nodelist
+
+    def render(self, context):
+        from console import action_buttons as A
+        args = [a.resolve(context) for a in self.args]
+        options = {k: v.resolve(context) for k, v in self.kwargs.items()}
+        hidden_fields, attrs, rest = A.split_options(options)
+        route, args = (args[0], args[1:]) if args else ('', ())
+        css_class = rest.pop('class', '')
+        unknown = set(rest) - {'url', 'method', 'hidden', 'next', 'csrf', 'multipart'}
+        if unknown:
+            raise template.TemplateSyntaxError(f'action_form: unknown option(s) {", ".join(sorted(unknown))}')
+        opening = A.form_open(context, route, args, css_class=css_class, hidden_fields=hidden_fields, attrs=attrs,
+                              **rest)
+        return opening + self.nodelist.render(context) + '</form>'
+
+
+@register.tag
+def action_form(parser, token):
+    """{% action_form [route args…] [url=…] [method="get"] [class=…] [hidden_<name>=…] [next=…] %}…{% endaction_form %}:
+    a form with fields a person fills in, around the same shell as action_button (CSRF, hidden fields, busy state)."""
+    from django.template.base import token_kwargs
+    bits = token.split_contents()[1:]
+    args, kwargs = [], {}
+    for bit in bits:
+        if '=' in bit and not bit.startswith(('"', "'")):
+            kwargs.update(token_kwargs([bit], parser, support_legacy=False))
+        else:
+            args.append(parser.compile_filter(bit))
+    nodelist = parser.parse(('endaction_form',))
+    parser.delete_first_token()
+    return ActionFormNode(args, kwargs, nodelist)

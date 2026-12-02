@@ -27,7 +27,7 @@ A **bundle** (`design/bundles.py`) is the shared layers followed by one area fil
 | Tokens | `design/static/design/tokens.css` | Every colour (light and dark), space, radius, type size, shadow, the reading width, `--density`. The only file that sets tokens on `:root`. |
 | Base | `design/static/design/base.css` | Elements (body, headings, links, form controls) and text helpers (`muted`, `small`, `eyebrow`, `center`, `visually-hidden`…). |
 | Layout | `design/static/design/layout.css` | The layout primitives and the breakpoints (below). |
-| Components | `design/static/design/components.css` | Button, panel, notice, badge, chip, list, field, tabs, table, meter, segmented control, swatch, spinner, the wordmark, and the shared phone rules (44 px targets, 16 px fields). |
+| Components | `design/static/design/components.css` | Button (and its busy state, `aria-busy`), panel, notice, badge, chip, list, field, tabs, table, meter, segmented control, swatch, spinner, the wordmark, and the shared phone rules (44 px targets, 16 px fields). |
 | Motion | `design/static/design/motion.css` | Keyframes and reduced-motion rules. |
 
 **Area files** add only what is theirs: `console/console.css` (console chrome and features), `home/site.css` (the

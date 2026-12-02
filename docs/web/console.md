@@ -35,6 +35,27 @@ shared:
   `X-Attnd-Component: <name>` a page POST whose form has errors answers with just that component's chat rendering
   (`console.middleware.ComponentFragmentMiddleware`). `form_json` output may carry `hidden` (extra hidden inputs) and
   `background` (the form submits as a background task, `data-background`, instead of a chat form).
+- **Action buttons** (`console/action_buttons.py`, tags in `console_tags`): every console button that POSTs is
+  `{% action_button "Label" ["app:route" args…] %}`, a whole one-button form: a plain POST that works without
+  JavaScript (CSRF token; `csrf=False` only where the view is exempt, the email unsubscribe page), posting to the
+  named route, `url=`, or with neither the current page; `next=` (first), `hidden={…}` and `hidden_<name>=value`
+  hidden fields; `variant=` primary / secondary (default) / outline / ghost / danger / success / ai, `small=True`
+  (default; `small=False` for a full-size one), `icon=`, `button_class=` (`tone-danger`, `muted`, `button--block`),
+  `form_class=`, `name=` / `value=` on the button, `aria_label=`, `title=`; `confirm="…"` (+ `confirm_label=`) =
+  the in-page confirm dialog (`data-confirm`), with `agent_action="…"` naming the Ask Attnd action it runs so
+  `data-confirm-declared` checks it asks (`confirm` / `page_confirm`); `disabled=True reason="…"` = greyed, the
+  reason as tooltip and a visually hidden description (`aria-describedby`), never asks. Fields a person fills in (a
+  code, a name, a filter, a bulk selection) go in `{% action_form [route args…] [method="get"] class=… hidden_…=…
+  data_<name>=… %}…{% endaction_form %}`, the same shell (no CSRF on GET), with `{% submit_button "Label" … %}`
+  (same options; `formaction=`, default variant primary, full size). A form built from a Django form whose page
+  wants the console's form look uses the generic form component instead (`form_json` + `_form.html`, e.g.
+  Platform's prices and event overrides: Save asks through `confirm_action`). POST action forms carry
+  `data-action-form`: console.js marks the pressed button `aria-busy` while the next page loads and ignores a second
+  press (no `disabled`, so the button's own name / value still posts; reset on back / forward). Toasts and Undo come
+  from the view's message as before. Components' actions (`_actions.html`) draw the same button
+  (`component_form=True` in the chat, where the panel posts it). Raw `<form>` in console page templates is reported
+  by `console-raw-markup` (allowed only in base.html, the Ask Attnd composer and a hosted Studio site's report
+  page). Tests: `console/tests_action_buttons.py`.
 - **History of everything, the Django way** (`console/history.py`): every create / update /
   delete the Undo capture sees (console POSTs, Ask Attnd's internal requests, the chat's cards, undos; Event,
   Location, ScheduledItem, Notification, EventMember, EventInvite; also whole-event deletions, which Undo can't

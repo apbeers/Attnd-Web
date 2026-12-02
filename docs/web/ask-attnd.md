@@ -25,8 +25,8 @@ on Save does; there is no second copy of any business logic.
   tool list for anyone without that permission.
 - **The rule: every new console URL must be registered (read and/or write) or listed in `registry.EXCLUDED` with a
   reason, and every view that handles POST needs a write action (or `POST_EXCLUDED`)**, else the
-  architecture check reports it (`console-urls-ask-attnd`). A new `data-confirm` button is reported by
-  `data-confirm-declared` (its buttons are listed in `docs/arch.toml`) until its action declares either `confirm=True`
+  architecture check reports it (`console-urls-ask-attnd`). A confirm button is reported by
+  `data-confirm-declared` until its action (`agent_action=` or arch.toml `buttons`) declares either `confirm=True`
   (always ask, below) or `page_confirm=True`: the button's dialog asks the person who clicks it (pages and chat cards
   alike), but Ask Attnd and MCP run it directly because it stays inside Attnd and Undo / History takes it back
   (never both; components' `confirm_text` buttons are held to the same rule in `console.tests_components`).

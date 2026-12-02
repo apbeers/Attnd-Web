@@ -127,11 +127,13 @@ def always_ask_pin(rule, ctx):
 
 def data_confirm_declared(rule, ctx):
     """Buttons the UI guards with data-confirm belong to an action that asks (confirm) or whose page asks
-    (page_confirm); `buttons` maps (template, a text near the button) → action."""
+    (page_confirm). An action button ({% action_button %} / {% submit_button %} with confirm=) names its action
+    itself (agent_action=); a raw data-confirm button is mapped in `buttons`: (template, a text near it) → action."""
     from agent import registry
     expected = {(b['template'], b.get('near', '')): b['action'] for b in rule.opt('buttons', [])}
     skip = set(rule.opt('skip_templates', {}))
     writes = registry.registry()['writes']
+    tag = re.compile(r'\{%\s*(?:action_button|submit_button)\b(?:[^%]|%(?!\}))*?\bconfirm=(?:[^%]|%(?!\}))*%\}')
     for path in sorted(ROOT.glob('*/templates/**/*.html')):
         if '.venv' in path.parts:
             continue
@@ -139,21 +141,28 @@ def data_confirm_declared(rule, ctx):
         if rel in skip:
             continue
         text = path.read_text()
-        for match in re.finditer(r'data-confirm=', text):
-            form_start = text.rfind('<form', 0, match.start())
-            chunk = text[form_start:match.end() + 200]
-            key = next(((tpl, k) for (tpl, k) in expected if tpl == rel and k and k in chunk), (rel, ''))
-            file = path.relative_to(ROOT).as_posix()
+        file = path.relative_to(ROOT).as_posix()
+        found = [(m, None) for m in re.finditer(r'data-confirm=', text)]
+        for m in tag.finditer(text):
+            named = re.search(r'\bagent_action="([a-z_]+)"', m.group(0))
+            found.append((m, named.group(1) if named else None))
+        for match, name in sorted(found, key=lambda f: f[0].start()):
             line = text.count('\n', 0, match.start()) + 1
-            if key not in expected:
-                yield file, line, 'a data-confirm button no action declares: add it to `buttons` and declare its ' \
-                                  'action confirm=True (always ask) or page_confirm=True (only the page asks)'
-                continue
-            action = writes.get(expected[key])
+            if name is None:
+                form_start = max(text.rfind('<form', 0, match.start()), text.rfind('{% action_form', 0, match.start()))
+                chunk = text[form_start:match.end() + 200]
+                key = next(((tpl, k) for (tpl, k) in expected if tpl == rel and k and k in chunk), (rel, ''))
+                if key not in expected:
+                    yield file, line, 'a confirm button no action declares: name it (agent_action="…" on the action ' \
+                                      'button) or add it to `buttons`, and declare its action confirm=True (always ' \
+                                      'ask) or page_confirm=True (only the page asks)'
+                    continue
+                name = expected[key]
+            action = writes.get(name)
             if action is None:
-                yield file, line, f'`buttons` names {expected[key]}, which is no write action'
+                yield file, line, f'{name} is no write action'
             elif not (action.confirm or action.page_confirm):
-                yield file, line, f'{expected[key]} has a data-confirm button but neither confirm nor page_confirm'
+                yield file, line, f'{name} has a confirm button but neither confirm nor page_confirm'
 
 
 # --- components and parity -----------------------------------------------------------------------------------------
