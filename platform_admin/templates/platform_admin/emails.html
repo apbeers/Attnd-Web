@@ -17,16 +17,16 @@
     <label class="field grow"><span class="field__label">Address or subject</span><input type="search" name="q" value="{{ q }}"></label>
     <button class="button button--secondary">Filter</button>
   {% endaction_form %}
-  <div class="panel panel--flush table-scroll"><table class="data-table data-table--compact small"><thead><tr><th>When</th><th>To</th><th>Kind</th><th>Subject</th><th>Status</th><th>Mailgun</th></tr></thead><tbody>
-  {% for r in rows %}<tr>
+  <div class="panel panel--flush">{% data_table "When" "To" "Kind" "Subject" "Status" "Mailgun" compact=True class="small" empty="No emails yet." %}
+  {% for r in rows %}{% row %}
     <td title="{{ r.row.created_at|date:'c' }}">{{ r.row.created_at|date:"M j, H:i" }}</td>
     <td class="mono">{{ r.row.to }}</td>
     <td>{{ r.kind_label }}{% if r.category == 'optional' %} <span class="badge">optional</span>{% endif %}</td>
     <td>{{ r.row.subject }}</td>
     <td><span class="badge{% if r.row.status in 'sent delivered' %} badge--success{% elif r.row.status in 'failed bounced complained' %} badge--danger{% elif r.row.status == 'deferred' %} badge--warning{% endif %}">{{ r.row.get_status_display }}</span>{% if r.row.error %} <span class="small muted">{{ r.row.error }}</span>{% endif %}</td>
     <td class="small muted">{% for e in r.row.events %}{{ e.event }}{% if e.reason %} ({{ e.reason }}){% endif %}{% if not forloop.last %} · {% endif %}{% empty %}—{% endfor %}</td>
-  </tr>{% empty %}<tr><td colspan="6" class="muted">No emails yet.</td></tr>{% endfor %}
-  </tbody></table></div>
+  {% endrow %}{% endfor %}
+  {% enddata_table %}</div>
   {% include 'console/_pager.html' with label='Email pages' newer='Newer' older='Older' %}
 </div>
 {% endblock %}

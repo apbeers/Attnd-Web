@@ -16,10 +16,9 @@
 </div>
 {% if run.error %}<div class="notice notice--error">{{ run.error }}</div>{% endif %}
 <section class="panel"><h3 class="title-4">Log</h3><pre class="code-block">{{ run.log|default:"Waiting to start…" }}</pre></section>
-{% if found %}<section class="panel panel--flush"><div class="scroll-x"><table class="data-table">
-  <thead><tr><th>Fit</th><th>New prospect</th><th>Dates</th><th>City</th></tr></thead>
-  <tbody>{% for p in found %}<tr><td><span class="badge badge--{{ p.fit_tone }}">{{ p.fit_score }}</span></td>
-    <td><a href="{% url 'prospects:detail' p.pk %}">{{ p.name }}</a></td><td class="nowrap">{{ p.start_date|date:"M j, Y"|default:"?" }}</td><td>{{ p.city }}</td></tr>{% endfor %}</tbody>
-</table></div></section>{% endif %}
+{% if found %}<section class="panel panel--flush">{% data_table "Fit" "New prospect" "Dates" "City" %}
+  {% for p in found %}{% row %}<td><span class="badge badge--{{ p.fit_tone }}">{{ p.fit_score }}</span></td>
+    <td><a href="{% url 'prospects:detail' p.pk %}">{{ p.name }}</a></td><td class="nowrap">{{ p.start_date|date:"M j, Y"|default:"?" }}</td><td>{{ p.city }}</td>{% endrow %}{% endfor %}
+{% enddata_table %}</section>{% endif %}
 </div>
 {% endblock %}

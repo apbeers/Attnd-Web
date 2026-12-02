@@ -45,9 +45,8 @@
     {% submit_button "Show on home page" variant="outline" small=True icon="globe" formaction=feature_url name="featured" value="yes" confirm="Show the selected prospects' test events on the attnd.app home page (public, with Claim it), whatever their start date?" agent_action="feature_on_home" %}
     {% submit_button "Take off home page" variant="ghost" small=True formaction=feature_url name="featured" value="no" confirm="Stop featuring the selected prospects' test events on the attnd.app home page?" agent_action="feature_on_home" %}
   </div>
-  <div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
-    <thead><tr><th><input type="checkbox" data-select-all aria-label="Select all"></th><th>Fit</th><th>Event</th><th>Dates</th><th>City</th><th>Top contact</th><th>Status</th><th>Test event</th></tr></thead>
-    <tbody>{% for p in prospects %}<tr>
+  <div class="panel panel--flush">{% data_table "Select all:select" "Fit" "Event" "Dates" "City" "Top contact" "Status" "Test event" empty="No prospects yet. Press Run now (or turn on the schedule in Settings)." %}
+    {% for p in prospects %}{% row %}
       <td><input type="checkbox" name="ids" value="{{ p.pk }}" aria-label="Select {{ p.name }}"></td>
       <td><span class="badge badge--{{ p.fit_tone }}">{{ p.fit_score }}</span></td>
       <td><a class="strong" href="{% url 'prospects:detail' p.pk %}">{{ p.name }}</a>{% if p.organizer %}<br><span class="muted small">{{ p.organizer }}</span>{% endif %}</td>
@@ -56,8 +55,8 @@
       <td class="small">{% with c=p.top_contact %}{% if c %}{{ c.name|default:c.organization }}{% if c.email %}<br><span class="muted">{{ c.email }}</span>{% endif %}{% else %}<span class="muted">none</span>{% endif %}{% endwith %}{% if p.contact_count > 1 %} <span class="muted">+{{ p.contact_count|add:"-1" }}</span>{% endif %}</td>
       <td><span class="badge badge--neutral">{{ p.get_status_display }}</span></td>
       <td>{% if p.event %}<a href="{% url 'console:event' p.event.pk %}" class="mono">{{ p.event.event_code }}</a>{% if p.event.home_featured %} <span class="badge badge--success" title="Featured on the attnd.app home page">Home page</span>{% endif %}{% elif p.ingest_job and not p.ingest_job.is_finished %}<span class="muted small">Importing…</span>{% elif p.ingest_job.status == 'failed' %}<span class="badge badge--danger">Import failed</span>{% else %}–{% endif %}</td>
-    </tr>{% empty %}<tr><td colspan="8" class="muted">No prospects yet. Press Run now (or turn on the schedule in Settings).</td></tr>{% endfor %}</tbody>
-  </table></div></div>
+    {% endrow %}{% endfor %}
+  {% enddata_table %}</div>
   {% include 'console/_pager.html' with label='Prospect pages' %}
 {% endaction_form %}
 </div>

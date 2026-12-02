@@ -7,9 +7,8 @@
   <p class="muted">People who tapped “Is this your event? Claim it” on the home page. Approving hands the event to them
     (they become its owner; it stays a free demo with the 20-phone limit until an admin marks it paid). Check the
     email and role first: the domain hint is only a hint.</p>
-  <div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
-    <thead><tr><th>Event</th><th>Who</th><th>Role</th><th>Hint</th><th>When</th><th>Status</th><th><span class="visually-hidden">Actions</span></th></tr></thead>
-    <tbody>{% for c in claims %}<tr>
+  <div class="panel panel--flush">{% data_table "Event" "Who" "Role" "Hint" "When" "Status" "Actions:hidden" empty="No claims yet." %}
+    {% for c in claims %}{% row %}
       <td><a href="{% url 'console:event' c.event_id %}">{{ c.event.name }}</a>{% if c.prospect %}<div class="small"><a href="{% url 'prospects:detail' c.prospect_id %}">Prospect</a></div>{% endif %}</td>
       <td>{{ c.email }}{% if c.email|lower != c.user.email|lower %}<div class="small muted">account {{ c.user.email }}</div>{% endif %}</td>
       <td>{{ c.role }}{% if c.note %}<div class="small muted">{{ c.note|truncatechars:160 }}</div>{% endif %}</td>
@@ -20,8 +19,8 @@
         {% action_button "Approve" variant="primary" hidden_claim=c.pk hidden_action="approve" confirm="Hand "|add:c.event.name|add:" to "|add:c.email|add:"?" agent_action="approve_event_claim" %}
         {% action_button "Decline" variant="ghost" hidden_claim=c.pk hidden_action="decline" %}
       </div>{% endif %}</td>
-    </tr>{% empty %}<tr><td colspan="7" class="muted">No claims yet.</td></tr>{% endfor %}</tbody>
-  </table></div>
+    {% endrow %}{% endfor %}
+  {% enddata_table %}
   {% include 'console/_pager.html' with label='Claim pages' %}</div>
 </div>
 {% endblock %}

@@ -22,8 +22,8 @@
     <p class="small muted">Every model of our apps with its fields and relations ({{ models|length }} models). Links open the Django admin.</p>
     <div class="arch-erd">{% for m in models %}<article class="panel stack stack--tight arch-model" id="model-{{ m.app }}.{{ m.name }}">
       <h3 class="title-4">{% if m.admin %}<a href="{{ m.admin }}">{{ m.app }}.{{ m.name }}</a>{% else %}{{ m.app }}.{{ m.name }}{% endif %}</h3>
-      <ul class="small mono arch-fields">{% for f in m.fields %}<li>{{ f }}</li>{% endfor %}</ul>
-      {% if m.relations %}<ul class="small arch-rel">{% for r in m.relations %}<li>{{ r.name }} → <a href="#model-{{ r.to }}">{{ r.to }}</a> <span class="muted">({{ r.kind }})</span></li>{% endfor %}</ul>{% endif %}
+      {% text_list m.fields class="small mono arch-fields" %}
+      {% if m.relations %}{% item_list class="small arch-rel" %}{% for r in m.relations %}{% item %}{{ r.name }} → <a href="#model-{{ r.to }}">{{ r.to }}</a> <span class="muted">({{ r.kind }})</span>{% enditem %}{% endfor %}{% enditem_list %}{% endif %}
     </article>{% endfor %}</div>
   </section>
   {% else %}
@@ -60,7 +60,7 @@
         </aside>
       </div>
       <details class="small arch-list"><summary>As a list (keyboard / screen reader friendly)</summary>
-        <ul>{% for n in diagram.nodes %}<li><button type="button" class="link-button" data-arch-open="{{ n.id }}">{{ n.label }}</button> · {{ n.layer }}</li>{% endfor %}</ul></details>
+        {% item_list %}{% for n in diagram.nodes %}{% item %}<button type="button" class="link-button" data-arch-open="{{ n.id }}">{{ n.label }}</button> · {{ n.layer }}{% enditem %}{% endfor %}{% enditem_list %}</details>
     <section class="panel stack stack--tight arch-summary" aria-label="Summary">
       <p class="muted small">Pick a box to see what it is, its code, env vars (set or missing), hosts and live status.</p>
       <dl class="small"><dt>Django apps</dt><dd>{{ apps|join:", " }}</dd><dt>API v2 endpoints</dt><dd>{{ endpoints|length }}</dd>

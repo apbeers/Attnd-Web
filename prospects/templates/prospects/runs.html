@@ -12,16 +12,15 @@
   <div>{% action_button "Run now" variant="primary" small=False icon="refresh" disabled=running reason="A run is going now" %}
     <div class="eyebrow">Or <span class="mono">manage.py find_prospects</span></div></div>
 </div>
-<div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
-  <thead><tr><th>Run</th><th>Started</th><th>Trigger</th><th>Status</th><th class="num">Found</th><th class="num">New</th><th class="num">Updated</th><th class="num">Skipped</th><th class="num">Cost</th></tr></thead>
-  <tbody>{% for r in runs %}<tr>
+<div class="panel panel--flush">{% data_table "Run" "Started" "Trigger" "Status" "Found:num" "New:num" "Updated:num" "Skipped:num" "Cost:num" empty="No runs yet." %}
+  {% for r in runs %}{% row %}
     <td><a href="{% url 'prospects:run' r.pk %}">#{{ r.pk }}</a></td>
     <td class="nowrap">{{ r.started_at|default:r.created_at|date:"M j, g:i A" }}</td>
     <td>{{ r.get_trigger_display }}{% if r.started_by %} <span class="muted small">{{ r.started_by.email }}</span>{% endif %}</td>
     <td>{% if r.status == 'failed' %}<span class="badge badge--danger">Failed</span>{% elif r.status == 'done' %}<span class="badge badge--success">Done</span>{% elif r.is_finished %}<span class="badge badge--muted">{{ r.get_status_display }}</span>{% else %}<span class="badge badge--info">{{ r.get_status_display }}</span>{% endif %}</td>
     <td class="num">{{ r.found }}</td><td class="num">{{ r.new }}</td><td class="num">{{ r.updated }}</td><td class="num">{{ r.skipped }}</td>
     <td class="num">${{ r.cost_usd|floatformat:3 }}</td>
-  </tr>{% empty %}<tr><td colspan="9" class="muted">No runs yet.</td></tr>{% endfor %}</tbody>
-</table></div></div>
+  {% endrow %}{% endfor %}
+{% enddata_table %}</div>
 </div>
 {% endblock %}

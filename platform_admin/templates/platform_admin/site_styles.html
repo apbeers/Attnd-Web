@@ -17,11 +17,11 @@
       </div>
       <div class="site-style__doc small">
         <h3 class="title-4">Pages</h3><p class="mono">{{ s.pages|join:" · " }}</p>
-        <h3 class="title-4">Layout of the home page</h3><ol>{% for name, what in s.layout %}<li><strong>{{ name }}</strong>: {{ what }}</li>{% endfor %}</ol>
+        <h3 class="title-4">Layout of the home page</h3>{% text_list s.layout ordered=True %}
         <h3 class="title-4">Type</h3><p>Display <span class="mono">{{ s.type.display }}</span>; body <span class="mono">{{ s.type.body }}</span>; {{ s.type.scale }}</p>
         <h3 class="title-4">Colours (the event theme)</h3><p>{{ s.colours }}</p>
         <h3 class="title-4">Data library</h3><p class="mono">{% for c in s.components %}&lt;{{ c }}&gt; {% endfor %}</p>
-        <div class="grid grid--2"><div><h3 class="title-4">Do</h3><ul>{% for d in s.do %}<li>{{ d }}</li>{% endfor %}</ul></div><div><h3 class="title-4">Don't</h3><ul>{% for d in s.dont %}<li>{{ d }}</li>{% endfor %}</ul></div></div>
+        <div class="grid grid--2"><div><h3 class="title-4">Do</h3>{% text_list s.do %}</div><div><h3 class="title-4">Don't</h3>{% text_list s.dont %}</div></div>
         <details><summary>What the designer is told</summary><p class="mono small">{{ s.prompt }}</p></details>
       </div>
     </div>
