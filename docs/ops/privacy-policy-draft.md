@@ -18,8 +18,8 @@ read it before the LLC launch (docs/ops/llc-migration.md).
 
 ## Owner decisions before publishing
 
-1. **Ask Attnd conversations** are kept until the account is deleted (no purge today). Keep that, or add a retention
-   (e.g. 12 months)? The draft says "until you delete your account".
+1. **Ask Attnd conversations**: decided Dec 2, 2026: chats and MCP history are kept 90 days after their last activity
+   (purged daily); the notes Ask Attnd keeps about how you work stay until you remove them.
 2. **Studio website form entries** (what visitors type into an organizer's site form) are kept until the organizer
    deletes them. The draft makes the organizer responsible for them and says we process them for the organizer.
 3. **Contact address**: `CONTACT_EMAIL` isn't set on production, so the page falls back to "contact us through
@@ -118,6 +118,7 @@ If you are an organizer previewing your own event on your phone, that phone is l
   history so you can undo them.
 - **Ask Attnd** (the console's assistant): your requests and its answers, files you attach and short notes you ask it
   to remember, so the conversation continues across pages. They are sent to Anthropic to produce the answers.
+  Conversations are deleted 90 days after their last activity; the notes stay until you remove them.
 - **AI credit:** a record of each AI call's cost, so we can show your monthly credit.
 - **Attendee statistics:** you see counts only (joins, busy hours, popular places), never individual attendees.
 - **Payments** (when you upgrade an event): Stripe processes the card; we receive the plan, amount, date and invoice,
@@ -160,8 +161,10 @@ that. If you ask to claim an event listed on our site, we keep your request and 
 | Undo history | 24 hours (the event's change history stays with the event) |
 | Sign-in sessions | until they end (at most 14 days; staff 1 day) |
 | Studio form entries | until the organizer deletes them |
-| Ask Attnd conversations, AI cost records | until the account is deleted |
-| What an AI assistant connected through MCP did in Attnd (staff; tool calls, never the conversation) | 12 months after its last call, or until the account is deleted |
+| Ask Attnd conversations (requests, answers, attached files) | 90 days after the conversation's last activity, or until the account is deleted |
+| Ask Attnd's notes about how you work | until you remove them (Account → What Ask Attnd remembers) or delete the account |
+| What an AI assistant connected through MCP did in Attnd (tool calls, never the conversation) | 90 days after its last call, or until the account is deleted |
+| AI cost records | until the account is deleted |
 | Organizer accounts and events | until you delete the event or ask us to delete your account |
 | Prospects contacts | until removed; "do not contact" kept so we honour it |
 

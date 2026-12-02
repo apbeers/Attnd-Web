@@ -162,6 +162,14 @@ def html_attrs(attrs, uid=''):
 
 
 @register.simple_tag
+def history_kept():
+    """How long Ask Attnd and MCP history are kept (settings.CHAT_HISTORY_DAYS, agent/retention.py), one sentence."""
+    from django.conf import settings
+    return (f'Kept for {settings.CHAT_HISTORY_DAYS} days; Ask Attnd’s notes about how you work stay until you '
+            'remove them.')
+
+
+@register.simple_tag
 def status_badges(event):
     """An event's status badges (console.components.catalog.status_badges), for templates outside components."""
     from console.components.catalog import status_badges as badges

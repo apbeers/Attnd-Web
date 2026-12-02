@@ -30,7 +30,7 @@
   </section>
   <section class="stack">
     <h2 class="title-3">Recent sessions</h2>
-    <p class="small muted">What an assistant did in Attnd: its tool calls, grouped per connection (30 minutes without a call starts a new session). Attnd sees the calls and their results, never the conversation in the assistant.</p>
+    <p class="small muted">What an assistant did in Attnd: its tool calls, grouped per connection (30 minutes without a call starts a new session). Attnd sees the calls and their results, never the conversation in the assistant. {% history_kept %}</p>
     <div class="panel panel--flush">{% data_table "Started" manage|yesno:"Person," "Assistant" "Length" "Changes:num" "Reads:num" "Events" "Actions:hidden" compact=True class="small" empty="Nothing yet." %}
     {% for s in sessions %}{% row %}
       <td title="{{ s.started_at|date:'c' }}">{{ s.started_at|date:"M j, H:i" }}</td>{% if manage %}<td class="mono">{{ s.session.user.email }}</td>{% endif %}

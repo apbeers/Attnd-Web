@@ -2707,6 +2707,26 @@
     "ios",
     "android"
    ]
+  },
+  "task.scheduler.history_purge": {
+   "category": "task",
+   "level": "info",
+   "required": [
+    "runs",
+    "steps",
+    "attachments",
+    "sessions",
+    "calls",
+    "days"
+   ],
+   "optional": [
+    "more"
+   ],
+   "fields_doc": "",
+   "when": "the scheduler deleted Ask Attnd chat history (runs with their steps, proposals and attachments; a conversation goes whole once its last activity is older than `days`) and MCP history (sessions with their calls) past CHAT_HISTORY_DAYS; one line per scheduler run that deleted something; `more` true: a table hit the batch cap and the next run continues",
+   "sources": [
+    "server"
+   ]
   }
  }
 }

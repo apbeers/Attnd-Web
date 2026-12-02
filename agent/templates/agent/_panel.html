@@ -3,7 +3,7 @@
   data-mode="{{ mode|default:'panel' }}"{% if user.is_staff or user.is_superuser %} data-staff{% endif %}{% if user.is_superuser %} data-superuser{% endif %} data-assistant-url="{% url 'console:assistant' %}"
   data-event-id="{% if agent_event.id %}{{ agent_event.id }}{% elif event.id %}{{ event.id }}{% endif %}"
   {% if mode == 'full' %}data-from="{{ back_url }}"{% endif %}
-  data-start-url="{% url 'agent:start' %}" data-runs-url="{% url 'agent:runs' %}" data-mcp-url="{% url 'agent:mcp_sessions' %}"data-attach-url="{% url 'agent:attach' %}"
+  data-start-url="{% url 'agent:start' %}" data-runs-url="{% url 'agent:runs' %}" data-mcp-url="{% url 'agent:mcp_sessions' %}" data-attach-url="{% url 'agent:attach' %}"
   data-run-url="{% url 'agent:run' 0 %}" data-contact-url="{% url 'agent:contact' %}" data-components-url="{% url 'agent:component_render' %}" data-batch-url="{% url 'agent:component_batch' %}"
   data-pick-url="{% url 'agent:component_pick' %}" data-act-url="{% url 'agent:component_act' %}"
   data-undo-url="{% url 'console:undo' 0 %}" data-reorder-url="{% url 'console:locations_reorder' 0 %}">
@@ -33,6 +33,7 @@
           <button type="button" class="segmented__option" aria-pressed="false" data-agent-recent-tab="mcp">Claude (MCP)</button>
         </div>
         <ul class="agent__recent-list" data-agent-recent></ul>
+        <p class="agent__recent-note small muted">{% history_kept %}</p>
       </div>
     </header>
     <div class="agent__log" role="log" aria-live="polite" aria-relevant="additions" data-agent-log>

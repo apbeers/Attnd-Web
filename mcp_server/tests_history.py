@@ -8,7 +8,7 @@ from django.contrib.auth.models import User
 from django.urls import reverse
 from django.utils import timezone
 
-from agent import mcp_history
+from agent import mcp_history, retention
 from agent.models import AgentStep, McpCall, McpSession
 from console.testing import TwoFactorClient
 from events.models import Event, ScheduledItem
@@ -100,9 +100,10 @@ class SessionGroupingTests(HistoryTestCase):
 
     def test_old_sessions_are_purged(self):
         service.call(self.principal, 'list_events', {})
-        McpSession.objects.update(last_at=timezone.now() - timedelta(days=366))
+        McpSession.objects.update(last_at=timezone.now() - timedelta(days=91))
+        McpCall.objects.update(created_at=timezone.now() - timedelta(days=91))
         service.call(self.principal, 'list_events', {})  # a new session (long after the old one)
-        self.assertEqual(mcp_history.purge(), 2)  # the old session and its call
+        self.assertEqual(retention.purge(), {'sessions': 1, 'calls': 1})  # the old session and its call
         self.assertEqual(McpSession.objects.count(), 1)
         self.assertEqual(McpCall.objects.count(), 1)
 

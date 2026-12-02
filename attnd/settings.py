@@ -463,6 +463,9 @@ EMAIL_ALLOWED_RECIPIENTS = [e.strip().lower() for e in os.getenv('EMAIL_ALLOWED_
 # Mailgun's webhook signing key (Sending → Webhooks): delivered / failed / complained events update the Emails log.
 MAILGUN_WEBHOOK_SIGNING_KEY = os.getenv('MAILGUN_WEBHOOK_SIGNING_KEY', '')
 EMAIL_LOG_DAYS = int(os.getenv('EMAIL_LOG_DAYS', '90'))  # the Emails log's retention
+# Ask Attnd chat history and MCP history (agent/retention.py, owner Dec 2, 2026): a conversation, a run or an MCP session
+# goes this many days after its last activity; Ask Attnd's notes (console.ConsolePreference.agent_notes) stay.
+CHAT_HISTORY_DAYS = 90
 MAILERS = {
     'default': ({'BACKEND': 'console.mail.AllowListSMTPBackend', 'OPTIONS': EMAIL_SMTP_OPTIONS} if EMAIL_ENABLED
                 else {'BACKEND': 'django.core.mail.backends.console.EmailBackend'}),

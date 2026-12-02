@@ -4,6 +4,7 @@ Attnd sees only the calls and their results over MCP, never the conversation in 
 did in Attnd", not a transcript. ``mcp_server.service.call`` records every call (reads included) with ``record``: a
 light ``McpCall`` row in the connection's current ``McpSession`` (one select, one update or insert, one insert). The
 chat's history (agent/views.py ``mcp_sessions`` / ``mcp_session``) and Platform → Connected apps read it back.
+Sessions go CHAT_HISTORY_DAYS (90) days after their last call, with their calls (agent/retention.py).
 """
 
 import re
@@ -17,7 +18,6 @@ from agent.models import AgentStep, McpCall, McpSession
 from diagnostics import log
 
 SESSION_GAP = timedelta(minutes=30)  # a call this long after the previous one starts a new session
-RETENTION = timedelta(days=365)  # purged by run_scheduled_tasks (purge below)
 MAX_EVENTS = 20
 
 # Argument summaries: ids, names and query text only. Keys that look like credentials are dropped whole; other
@@ -121,13 +121,6 @@ def settled(step_id, approved, path):
     """An always-ask call was answered: in the client's chat (`path` 'chat') or on the confirm page ('link')."""
     outcome = (McpCall.APPROVED_CHAT if path == 'chat' else McpCall.APPROVED_LINK) if approved else McpCall.DECLINED
     McpCall.objects.filter(step_id=step_id, outcome=McpCall.WAITING).update(outcome=outcome)
-
-
-def purge(now=None):
-    """Sessions whose last call is older than RETENTION go, with their calls (run_scheduled_tasks). A write's own
-    Ask Attnd run stays like any chat run; everything goes when the account is deleted."""
-    cutoff = (now or timezone.now()) - RETENTION
-    return McpSession.objects.filter(last_at__lt=cutoff).delete()[0]
 
 
 # ---------------------------------------------------------------------------

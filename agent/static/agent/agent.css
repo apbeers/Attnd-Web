@@ -37,6 +37,7 @@
 .agent__recent-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .agent__recent-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .agent__recent-list .link-button { text-align: left; }
+.agent__recent-note { margin: var(--space-2) 0 0; }
 .agent__log { flex: 1; overflow-y: auto; padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
 .agent__msg { max-width: 90%; padding: var(--space-2) var(--space-3); font-size: var(--text-sm); line-height: 1.45;
   border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; }

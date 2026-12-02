@@ -113,8 +113,9 @@ class Command(BaseCommand):
         purge_sessions()
         from platform_admin.models import EmailLog
         EmailLog.purge()  # the Emails log keeps EMAIL_LOG_DAYS (90) days
-        from agent.mcp_history import purge as purge_mcp_history
-        step('purge_mcp_history', purge_mcp_history)  # MCP sessions a year after their last call (docs/web/mcp.md)
+        from agent import retention
+        # Ask Attnd chat history and MCP sessions 90 days after their last activity (CHAT_HISTORY_DAYS; notes stay)
+        step('purge_chat_history', retention.purge)
         from events import showcase
         step('showcase', showcase.refresh, guarded=False)  # the home page's showcase events stay happening now (dev only for now)
         from home.onboarding import purge_pending

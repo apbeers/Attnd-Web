@@ -36,9 +36,11 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   string (descriptions, bodies, emails, notes) appears only as a field name (`fields: address, email`). Writes keep
   their full Ask Attnd run as before (steps, History / Undo). **Approval**: a waiting call is `waiting`; `settle`
   marks it `approved_chat` / `approved_link` / `declined` by the path that answered (the chat's approval prompt or the
-  confirm page); a dismissed prompt leaves it waiting, and one that expired shows as expired. **Retention**: a
-  session goes a year after its last call (`purge`, run by `run_scheduled_tasks`), and with the account (cascade),
-  like the person's chat runs; a write's own run stays like any chat run. **Shown** in the chat's history ("Claude
+  confirm page); a dismissed prompt leaves it waiting, and one that expired shows as expired. **Retention**:
+  a session goes `CHAT_HISTORY_DAYS` (90) days after its last call with its calls, and the run
+  of a write with it once no kept call points at it (`agent/retention.py`, run by `run_scheduled_tasks`; the same
+  purge as the chat's history, [`ask-attnd-chat.md`](ask-attnd-chat.md) → How long the history is kept), and with the
+  account (cascade). The pages say so ("Kept for 90 days; …", the `history_kept` tag). **Shown** in the chat's history ("Claude
   (MCP)", [`ask-attnd-chat.md`](ask-attnd-chat.md)) for the person's own sessions and on Platform → Connected apps
   ([`platform-and-billing.md`](platform-and-billing.md)). The chat learns whether the person has an active connection
   through `agent/hooks.py` (`has_mcp_connection`, provided by `mcp_server/apps.py`). Tests:

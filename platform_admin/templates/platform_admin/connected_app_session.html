@@ -8,7 +8,7 @@
     <p class="small"><a href="{% url 'platform:connected_apps' %}">← Connected apps</a></p>
     <h1 class="title-2">What {{ row.client }} did in Attnd</h1>
     <p class="muted">{% if manage %}<span class="mono">{{ row.session.user.email }}</span> · {% endif %}{{ row.started_at|date:"M j, H:i" }} · {{ row.duration }} · {{ row.changes }} change{{ row.changes|pluralize }} · {{ row.reads }} read{{ row.reads|pluralize }}{% if row.waiting %} · <span class="badge badge--warning">{{ row.waiting }} waiting</span>{% endif %}{% if row.events %} · {{ row.events|join:", " }}{% endif %}</p>
-    <p class="small muted">Tool calls only: Attnd never sees the conversation in the assistant.{% if own %} <a href="{% url 'console:assistant' %}?mcp={{ row.id }}">Open in Ask Attnd</a> to undo a change.{% endif %}</p>
+    <p class="small muted">Tool calls only: Attnd never sees the conversation in the assistant. {% history_kept %}{% if own %} <a href="{% url 'console:assistant' %}?mcp={{ row.id }}">Open in Ask Attnd</a> to undo a change.{% endif %}</p>
   </section>
   <div class="panel panel--flush">{% data_table "Time" "Tool" "Details" "Event" "Result" "Size:num" "Time taken:num" compact=True class="small" empty="No calls." %}
   {% for c in calls %}{% row %}

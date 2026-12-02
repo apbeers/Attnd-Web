@@ -66,6 +66,20 @@ The agent, its tools, confirms, the full-screen canvas and components in the cha
   full-screen page opens one with `?mcp=<id>` (Connected apps links there for the person's own sessions). The side
   picked is remembered per tab (`attnd.agent.recentSide`). One template and one code path for the floating panel,
   the full screen and phones. Tests: `mcp_server/tests_history.py` (`ChatHistoryTests`).
+- **How long the history is kept** (`agent/retention.py`, `CHAT_HISTORY_DAYS` = 90 in settings):
+  `run_scheduled_tasks` (step `scheduler:purge_chat_history`) deletes what had no activity for 90 days. A
+  conversation (the runs of one `thread`) goes whole, and only once none of its runs was active since the cutoff;
+  a run's activity is the newest of created / started / finished / undone / feedback and its steps; a run without a
+  thread goes on its own. With a run go its steps (a confirmation still waiting included), its change proposals and
+  its attached files; files attached that never reached a run go 90 days after upload. MCP sessions go 90 days after
+  their last call with their calls, and the runs of their writes once no kept call points at them. **Kept**: Ask
+  Attnd's notes (`ConsolePreference.agent_notes`, Account → What Ask Attnd remembers) until the person removes them,
+  AI cost rows (`AgentUsage`, run link SET_NULL; `credit.AiSpend`), History, Undo entries (their own 24 hours),
+  support messages (run SET_NULL). Deletes go 500 rows at a time, at most 20 batches per table per scheduler run (the
+  next run continues), and a run that deleted anything logs one `task.scheduler.history_purge` line with the counts.
+  `retention.counts()` says what a purge would delete without deleting. The history sheet, Account and Connected
+  apps say "Kept for 90 days; Ask Attnd's notes about how you work stay until you remove them." (`history_kept` in
+  `console_tags`, from the setting). Tests: `agent/tests_retention.py`.
 - **Send animation**: Enter / Send morphs the typed text into the new bubble: FLIP from the textarea's text position
   to the bubble's final spot (~320 ms, ease-out, Web Animations API), the composer clears at the same time; a failed
   send puts the text back. Reduced motion: a plain fade. A reply drawn this way isn't drawn again when its step comes.

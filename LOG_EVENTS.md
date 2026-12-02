@@ -330,6 +330,7 @@ Fields in **bold** are required.
 | `task.run` | `task` | info | server | **`name`**, **`outcome`**, **`ms`**, `trigger`, `event_id`, `attempt`, `detail` | a background task / scheduler step / AI job / Studio run finished (`outcome` ok/failed/skipped; failed = error) |
 | `task.ingest.no_content` | `task` | warning | server | **`kind`**, **`trigger`**, `job_id`, `pages` | an AI import, refresh or Fill in details got no text from its sources (a site that blocks readers, needs a sign-in or is down): an expected outcome, not an error. The job ends with a message saying what to do (another page, pasted text, a flyer); its task run is `skipped`; a watched refresh backs off those pages |
 | `task.scheduler.db_wait` | `task` | warning | server | **`attempts`**, **`ms`**, **`ok`** | the scheduler needed more than one try to reach the database before its steps (`ok` true: info) or gave up (`ok` false: this run is skipped, the next one 10 minutes later does the work) |
+| `task.scheduler.history_purge` | `task` | info | server | **`runs`**, **`steps`**, **`attachments`**, **`sessions`**, **`calls`**, **`days`**, `more` | the scheduler deleted Ask Attnd chat history (runs with their steps, proposals and attachments; a conversation goes whole once its last activity is older than `days`) and MCP history (sessions with their calls) past CHAT_HISTORY_DAYS; one line per scheduler run that deleted something; `more` true: a table hit the batch cap and the next run continues |
 
 ### tickets
 
