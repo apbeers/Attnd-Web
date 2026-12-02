@@ -5,8 +5,8 @@
 <div class="stack stack--loose">
   {% platform_nav "site_styles" %}
   <p class="muted">Studio's site styles: a website started from scratch always lands on one of them (picked by what the event is: <span class="mono">studio/styles.py</span>), and the designer keeps to it. The previews are static (sample blocks stand in for the live <span class="mono">attnd.js</span> elements){% if event %}, in {{ event.name }}'s colours with its own names and times{% else %}, in Attnd's colours with a sample festival{% endif %}.</p>
-  <form method="get" class="cluster"><label class="field"><span class="field__label">Show in an event's colours</span>
-    <select name="event" data-autosubmit><option value="">Sample festival</option>{% for e in events %}<option value="{{ e.pk }}"{% if event and e.pk == event.pk %} selected{% endif %}>{{ e.name }} ({{ e.event_code }})</option>{% endfor %}</select></label></form>
+  {% action_form method="get" class="cluster" %}<label class="field"><span class="field__label">Show in an event's colours</span>
+    <select name="event" data-autosubmit><option value="">Sample festival</option>{% for e in events %}<option value="{{ e.pk }}"{% if event and e.pk == event.pk %} selected{% endif %}>{{ e.name }} ({{ e.event_code }})</option>{% endfor %}</select></label>{% endaction_form %}
   {% for s in styles %}<section class="panel stack site-style{% if s.key == picked %} panel--accent{% endif %}" id="style-{{ s.key }}" data-site-style="{{ s.key }}">
     <div class="cluster"><h2 class="title-3 grow">{{ s.name }} <span class="mono small muted">{{ s.key }}</span></h2>{% if s.key == picked %}<span class="badge badge--success">{{ event.name }} gets this one</span>{% endif %}</div>
     <p>{{ s.best_for }}</p>

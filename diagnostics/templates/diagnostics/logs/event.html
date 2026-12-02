@@ -1,4 +1,5 @@
 {% extends 'console/base.html' %}
+{% load console_tags %}
 {% block title %}Event timeline · Logs{% endblock %}
 {% block content %}
 {% include 'diagnostics/_nav.html' %}
@@ -8,12 +9,12 @@
   {% include 'diagnostics/logs/_copy.html' %}
 </div>
 <p class="muted small">One event's server lines, kept requests, task runs and phone lines, interleaved, oldest first.</p>
-<form method="get" class="panel cluster">
+{% action_form method="get" class="panel cluster" %}
   <label class="field field--small"><span class="field__label">Event (code or id)</span><input name="event" value="{{ value }}" placeholder="DEMO" required></label>
   <label class="field field--small"><span class="field__label">Around (UTC, default now)</span><input name="around" value="{{ around }}" placeholder="2026-11-29 14:30"></label>
   <label class="field field--small"><span class="field__label">Minutes each side</span><input type="number" name="minutes" min="1" max="1440" value="{{ minutes }}"></label>
   <button class="button button--primary">Show</button>
-</form>
+{% endaction_form %}
 {% if problem %}<p class="notice notice--error" role="alert">{{ problem }}</p>{% endif %}
 {% if data %}
 <p class="small muted">{{ data.from }} → {{ data.to }} · {{ items|length }} item{{ items|length|pluralize }}</p>

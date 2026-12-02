@@ -1,4 +1,5 @@
 {% extends 'console/base.html' %}
+{% load console_tags %}
 {% block title %}Error group #{{ group.id }} · Logs{% endblock %}
 {% block content %}
 {% include 'diagnostics/_nav.html' %}
@@ -21,10 +22,7 @@
   {% if perms.diagnostics.change_errorgroup %}
   <div class="cluster">
     {% for value, label in statuses %}{% if value != group.status %}
-    <form method="post" action="{% url 'diagnostics:log_error_status' group.id %}">{% csrf_token %}
-      <input type="hidden" name="status" value="{{ value }}">
-      <button class="button button--small {% if value == 'fixed' %}button--primary{% else %}button--secondary{% endif %}">Mark {{ label|lower }}</button>
-    </form>{% endif %}{% endfor %}
+    {% with lower_label=label|lower %}{% with mark="Mark "|add:lower_label %}{% if value == 'fixed' %}{% action_button mark "diagnostics:log_error_status" group.id variant="primary" hidden_status=value %}{% else %}{% action_button mark "diagnostics:log_error_status" group.id hidden_status=value %}{% endif %}{% endwith %}{% endwith %}{% endif %}{% endfor %}
   </div>{% endif %}
 </div>
 <div class="split">

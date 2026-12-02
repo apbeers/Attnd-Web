@@ -12,7 +12,7 @@
   <div><div class="stat__value">{{ symbol_count }}</div><div class="eyebrow">Android mappings</div></div>
 </div>
 
-<form method="get" class="panel">
+{% action_form method="get" class="panel" %}
   <h2 class="title-4">Find a session</h2>
   <div class="grid grid--4">
     <label class="field field--small"><span class="field__label">Debug code</span><input name="q" value="{{ filters.q }}" placeholder="D-7K3QX" autocomplete="off"></label>
@@ -27,7 +27,7 @@
     <label class="field field--check"><input type="checkbox" name="errors" value="1"{% if filters.errors %} checked{% endif %}> Has errors</label>
   </div>
   <div class="cluster"><button class="button button--primary">Search</button><a class="button button--ghost" href="{% url 'diagnostics:overview' %}">Clear</a></div>
-</form>
+{% endaction_form %}
 
 <div class="panel panel--flush">
   <div class="scroll-x"><table class="data-table">

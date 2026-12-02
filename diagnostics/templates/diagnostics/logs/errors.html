@@ -1,4 +1,5 @@
 {% extends 'console/base.html' %}
+{% load console_tags %}
 {% block title %}Errors · Logs{% endblock %}
 {% block content %}
 {% include 'diagnostics/_nav.html' %}
@@ -9,14 +10,14 @@
 </div>
 <p class="muted small">Every error and fault with the same fingerprint (source, error type, the top frames of our own
   code) is one group. A fixed group that comes back on a newer release opens again and alerts.</p>
-<form method="get" class="panel cluster">
+{% action_form method="get" class="panel cluster" %}
   <label class="field field--small"><span class="field__label">Status</span><select name="status">
     <option value="">Any</option>{% for value, label in statuses %}<option value="{{ value }}"{% if filters.status == value %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
   <label class="field field--small"><span class="field__label">Source</span><select name="source">
     <option value="">Any</option>{% for s in sources %}<option value="{{ s }}"{% if filters.source == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
   <label class="field field--small"><span class="field__label">Seen since</span><input name="since" value="{{ filters.since }}" placeholder="7d"></label>
   <button class="button button--primary">Show</button>
-</form>
+{% endaction_form %}
 {% if problem %}<p class="notice notice--error" role="alert">{{ problem }}</p>{% endif %}
 <div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
   <thead><tr><th>Error</th><th>Status</th><th>Source</th><th class="num">Count</th><th>First seen</th><th>Last seen</th><th>Releases</th><th>Events</th></tr></thead>

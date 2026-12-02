@@ -13,11 +13,11 @@
   {% for value, label, n in status_counts %}<a class="badge badge--muted" href="?status={{ value }}">{{ label }}: {{ n }}</a>{% endfor %}
   <span class="grow"></span>
   <a class="button button--outline button--small" href="{% url 'prospects:new' %}">{% icon "plus" %} Add prospect</a>
-  <form method="post" action="{% url 'prospects:runs' %}">{% csrf_token %}<button class="button button--primary button--small"{% if running %} disabled{% endif %}>{% icon "refresh" %} Run now</button></form>
+  {% action_button "Run now" "prospects:runs" variant="primary" icon="refresh" disabled=running reason="A run is going now" %}
   <a class="button button--outline button--small" href="{% url 'prospects:export' %}{% if export_query %}?{{ export_query }}{% endif %}">{% icon "download" %} CSV</a>
 </div>
 
-<form method="get" class="panel">
+{% action_form method="get" class="panel" %}
   <div class="grid grid--4">
     <label class="field field--small"><span class="field__label">Search</span><input name="q" value="{{ filters.q }}" placeholder="Name, organizer, city, contact"></label>
     <label class="field field--small"><span class="field__label">Status</span><select name="status">
@@ -34,17 +34,16 @@
     <label class="field field--check"><input type="checkbox" name="contacts" value="1"{% if filters.contacts == '1' %} checked{% endif %}> Has contacts</label>
   </div>
   <div class="cluster"><button class="button button--primary">Filter</button><a class="button button--ghost" href="{% url 'prospects:list' %}">Clear</a></div>
-</form>
+{% endaction_form %}
 
-<form method="post" class="stack stack--tight" data-bulk>
-  {% csrf_token %}<input type="hidden" name="back" value="{{ export_query }}">
+{% url 'prospects:feature_on_home' as feature_url %}{% action_form class="stack stack--tight" data_bulk=True hidden_back=export_query %}
   <div class="cluster">
-    <button class="button button--secondary button--small" name="action" value="create_test_events" data-confirm="Import the selected events as testing-only events (AI import, owned by you)?">{% icon "plus" %} Create test events</button>
+    {% submit_button "Create test events" variant="secondary" small=True icon="plus" name="action" value="create_test_events" confirm="Import the selected events as testing-only events (AI import, owned by you)?" agent_action="create_test_events" %}
     <select name="status" aria-label="New status"><option value="">Set status…</option>{% for value, label in statuses %}<option value="{{ value }}">{{ label }}</option>{% endfor %}</select>
-    <button class="button button--outline button--small" name="action" value="status">Apply status</button>
-    <button class="button button--ghost button--small" name="action" value="dismiss">{% icon "close" %} Dismiss</button>
-    <button class="button button--outline button--small" formaction="{% url 'prospects:feature_on_home' %}" name="featured" value="yes" data-confirm="Show the selected prospects' test events on the attnd.app home page (public, with Claim it), whatever their start date?">{% icon "globe" %} Show on home page</button>
-    <button class="button button--ghost button--small" formaction="{% url 'prospects:feature_on_home' %}" name="featured" value="no" data-confirm="Stop featuring the selected prospects' test events on the attnd.app home page?">Take off home page</button>
+    {% submit_button "Apply status" variant="outline" small=True name="action" value="status" %}
+    {% submit_button "Dismiss" variant="ghost" small=True icon="close" name="action" value="dismiss" %}
+    {% submit_button "Show on home page" variant="outline" small=True icon="globe" formaction=feature_url name="featured" value="yes" confirm="Show the selected prospects' test events on the attnd.app home page (public, with Claim it), whatever their start date?" agent_action="feature_on_home" %}
+    {% submit_button "Take off home page" variant="ghost" small=True formaction=feature_url name="featured" value="no" confirm="Stop featuring the selected prospects' test events on the attnd.app home page?" agent_action="feature_on_home" %}
   </div>
   <div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
     <thead><tr><th><input type="checkbox" data-select-all aria-label="Select all"></th><th>Fit</th><th>Event</th><th>Dates</th><th>City</th><th>Top contact</th><th>Status</th><th>Test event</th></tr></thead>
@@ -60,7 +59,7 @@
     </tr>{% empty %}<tr><td colspan="8" class="muted">No prospects yet. Press Run now (or turn on the schedule in Settings).</td></tr>{% endfor %}</tbody>
   </table></div></div>
   {% include 'console/_pager.html' with label='Prospect pages' %}
-</form>
+{% endaction_form %}
 </div>
 {% endblock %}
 {% block scripts %}<script src="{% static 'prospects/prospects.js' %}" defer></script>{% endblock %}

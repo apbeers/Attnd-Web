@@ -362,29 +362,13 @@ hint = "Declare the action confirm=True (always ask) or page_confirm=True (undoa
 paths = ["**/templates/**/*.html"]
 trigger = ["**/templates/**/*.html", "**/views*.py", "agent/registry.py"]
 buttons = [
-  { template = "prospects/list.html", near = "feature_on_home", action = "feature_on_home" },
-  { template = "prospects/list.html", near = "create_test_events", action = "create_test_events" },
   { template = "components/prospect_detail.html", near = 'name="city"', action = "set_home_card_cities" },
   { template = "prospects/detail.html", near = "delete_contact", action = "remove_prospect_contact" },
-  { template = "prospects/edit.html", near = "prospects:delete", action = "delete_prospect" },
-  { template = "diagnostics/report.html", near = "delete", action = "delete_diagnostics_report" },
-  { template = "diagnostics/symbols.html", near = "delete", action = "delete_symbol_mapping" },
-  { template = "diagnostics/session.html", near = "", action = "delete_diagnostics_session" },
-  { template = "prospects/claims.html", near = "", action = "approve_event_claim" },
-  { template = "studio/reports.html", near = "suspend", action = "take_down_studio_site" },
-  { template = "studio/reports.html", near = "approve", action = "approve_held_site" },
-  { template = "studio/reports.html", near = "reject", action = "reject_held_site" },
   { template = "console/team.html", near = "transfer", action = "transfer_event_ownership" },
   { template = "console/team.html", near = "leave", action = "leave_event" },
   { template = "console/history.html", near = "revision", action = "restore_version" },
   { template = "console/changeset.html", near = "discard", action = "discard_ai_changes" },
   { template = "components/changeset_review.html", near = "", action = "apply_ai_changes" },
-  { template = "platform_admin/home.html", near = "platform:pricing", action = "save_platform_pricing" },
-  { template = "platform_admin/home.html", near = "platform:approve", action = "approve_upgrade_request" },
-  { template = "platform_admin/home.html", near = "platform:decline", action = "decline_upgrade_request" },
-  { template = "platform_admin/event.html", near = "platform:event_save", action = "save_event_overrides" },
-  { template = "platform_admin/event.html", near = "platform:record_payment", action = "record_payment" },
-  { template = "platform_admin/connected_apps.html", near = "", action = "revoke_connected_app" },
 ]
 [rule.skip_templates]
 "console/account.html" = "off-limits (account security)"
@@ -417,9 +401,9 @@ id = "console-raw-markup"
 area = "components"
 severity = "warn"
 matcher = "pattern"
-description = "Console pages draw tables, forms and styling through components, not raw <table>, <form> or inline style=."
+description = "Console pages draw tables, forms and styling through components, not raw <table>, <form> or inline style=: a button that POSTs is an {% action_button %}, a form with fields an {% action_form %} or the form component."
 doc = "docs/web/console.md"
-hint = "Render the list or form with a component ({% component %}: its _form / table parts); style with classes and tokens."
+hint = "A one-button POST: {% action_button %}; fields a person fills in: {% action_form %} + {% submit_button %}, or the form component (form_json + _form.html) for a Django form; lists through a component's table parts; style with classes and tokens."
 paths = ["console/templates/console/**/*.html", "agent/templates/**/*.html", "platform_admin/templates/**/*.html",
          "prospects/templates/**/*.html", "studio/templates/studio/**/*.html", "credit/templates/**/*.html",
          "diagnostics/templates/**/*.html"]
@@ -427,6 +411,8 @@ pattern = '<(?:table|form)\b|\sstyle="(?!\s*--|\{\{)'
 message = "raw markup: {match}"
 [rule.allow]
 "console/templates/console/base.html" = "the page shell (the chat switch, sign-out)"
+"agent/templates/agent/_panel.html" = "the Ask Attnd composer: agent.js sends it with fetch (attachments, voice, Stop), never a page POST"
+"studio/templates/studio/site_report.html" = "a page of an organizer's hosted Studio site (its own site styles, served on the site's host, not the console)"
 
 [[rule]]
 id = "console-lists-without-components"

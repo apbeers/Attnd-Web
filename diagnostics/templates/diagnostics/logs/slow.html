@@ -1,4 +1,5 @@
 {% extends 'console/base.html' %}
+{% load console_tags %}
 {% block title %}Slow routes · Logs{% endblock %}
 {% block content %}
 {% include 'diagnostics/_nav.html' %}
@@ -8,9 +9,9 @@
   <div class="cluster cluster--tight">{% for w in windows %}<a class="button button--small {% if w == since %}button--primary{% else %}button--outline{% endif %}" href="?since={{ w }}{% if route %}&amp;route={{ route|urlencode }}{% endif %}">{{ w }}</a>{% endfor %}</div>
   {% include 'diagnostics/logs/_copy.html' %}
 </div>
-<form method="get" class="cluster"><input type="hidden" name="since" value="{{ since }}">
+{% action_form method="get" class="cluster" %}<input type="hidden" name="since" value="{{ since }}">
   <label class="field field--small"><span class="field__label">Route contains</span><input name="route" value="{{ route }}" placeholder="/bundle/"></label>
-  <button class="button button--secondary button--small">Filter</button></form>
+  <button class="button button--secondary button--small">Filter</button>{% endaction_form %}
 {% if problem %}<p class="notice notice--error" role="alert">{{ problem }}</p>{% endif %}
 <div class="panel panel--flush"><div class="scroll-x"><table class="data-table">
   <thead><tr><th>Method</th><th>Route</th><th class="num">Requests</th><th class="num">5xx</th><th class="num">p50</th><th class="num">p95</th><th class="num">Max</th><th>Slowest kept requests</th></tr></thead>

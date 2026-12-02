@@ -106,7 +106,9 @@ needs the running app (attnd-web: a function in `attnd/arch_rules.py` taking `(r
   reason per action; the rule reports any difference), `data-confirm-declared`, `components-drawn-by-page`,
   `console-parity` (page ↔ chat parity on the DEMO event in a throwaway database; `UPDATE_PARITY=1 uv run python
   scripts/arch/check.py --rule console-parity` rewrites [`web/parity.md`](../web/parity.md)), `console-raw-markup`
-  (raw `<table>` / `<form>` / `style=` in console page templates), `console-lists-without-components`.
+  (raw `<table>` / `<form>` / `style=` in console page templates: forms are `{% action_button %}` /
+  `{% action_form %}` or the form component; the allow-list names the Ask Attnd composer and a hosted Studio site's
+  report page), `console-lists-without-components`.
 - **conventions**: the design system (`css-breakpoints`, `breakpoints-documented`, `js-width-checks`,
   `user-agent-checks`, `css-root-tokens-only`, `css-literal-colours`, `css-vars-defined`,
   `css-shared-components-once`, `css-no-fixed-width`, `css-fixed-width-classes`, `css-bundle-layers`,

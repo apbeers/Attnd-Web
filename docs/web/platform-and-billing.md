@@ -72,6 +72,8 @@ owns:
   **Event overrides** (`platform:event`: plan Free / Standard / Studio, free phone limit (a number or none), allow site
   publishing, Studio daily AI cap, nearby listing, website watching, the owner's AI credit (`AiLimitOverride`), notes;
   `EventOverride`, read by `events.free_limit`, `studio.ai.daily_cap` and `plans.can_go_live`), **AI spend** (the
-  credit components; `/console/ai-spend/` still works). Every change always asks (page `data-confirm`, Ask Attnd
+  credit components; `/console/ai-spend/` still works). Pricing and Event overrides are drawn by the generic form
+  component (`form_json` + `_form.html`, `confirm_action`), the buttons by the action button component
+  ([`console.md`](console.md)). Every change always asks (page `data-confirm`, Ask Attnd
   `save_platform_pricing`, `approve_upgrade_request`, `decline_upgrade_request`, `save_event_overrides`, confirm=True,
   namespace audience `superuser`) and is a History `LogEntry`. Tests: `platform_admin/tests.py`.

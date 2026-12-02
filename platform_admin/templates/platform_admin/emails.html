@@ -11,12 +11,12 @@
     <span class="badge{% if webhook_on %} badge--success{% endif %}">{% if webhook_on %}Mailgun events on{% else %}Mailgun events off (no signing key){% endif %}</span>
     <span class="small muted">{{ total_24h }} in 24 h{% for c in counts %} · {{ c.label }} {{ c.n }}{% endfor %}</span>
   </div>
-  <form method="get" class="cluster email-filters">
+  {% action_form method="get" class="cluster email-filters" %}
     <label class="field"><span class="field__label">Kind</span><select name="kind" data-autosubmit><option value="">Every kind</option>{% for k in kinds %}<option value="{{ k.key }}"{% if k.key == kind %} selected{% endif %}>{{ k.label }}</option>{% endfor %}</select></label>
     <label class="field"><span class="field__label">Status</span><select name="status" data-autosubmit><option value="">Every status</option>{% for s, l in statuses %}<option value="{{ s }}"{% if s == status %} selected{% endif %}>{{ l }}</option>{% endfor %}</select></label>
     <label class="field grow"><span class="field__label">Address or subject</span><input type="search" name="q" value="{{ q }}"></label>
     <button class="button button--secondary">Filter</button>
-  </form>
+  {% endaction_form %}
   <div class="panel panel--flush table-scroll"><table class="data-table data-table--compact small"><thead><tr><th>When</th><th>To</th><th>Kind</th><th>Subject</th><th>Status</th><th>Mailgun</th></tr></thead><tbody>
   {% for r in rows %}<tr>
     <td title="{{ r.row.created_at|date:'c' }}">{{ r.row.created_at|date:"M j, H:i" }}</td>

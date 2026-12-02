@@ -1,4 +1,5 @@
 {% extends 'console/base.html' %}
+{% load console_tags %}
 {% block title %}Logs{% endblock %}
 {% block content %}
 {% include 'diagnostics/_nav.html' %}
@@ -9,7 +10,7 @@
 </div>
 <p class="muted small">Every source in one place: the server, the console in the browser, and the iOS and Android apps
   (their error uploads and debug sessions). The same search as <span class="mono">manage.py logs search</span>.</p>
-<form method="get" class="panel">
+{% action_form method="get" class="panel" %}
   <div class="grid grid--4">
     <label class="field field--small"><span class="field__label">Event (code or id)</span><input name="event" value="{{ filters.event }}" placeholder="DEMO" autocomplete="off"></label>
     <label class="field field--small"><span class="field__label">Level at least</span><select name="level">
@@ -28,7 +29,7 @@
     <label class="field field--small"><span class="field__label">Until</span><input name="until" value="{{ filters.until }}" autocomplete="off"></label>
   </div>
   <div class="cluster"><button class="button button--primary">Search</button><a class="button button--ghost" href="{% url 'diagnostics:logs' %}">Clear</a></div>
-</form>
+{% endaction_form %}
 {% if problem %}<p class="notice notice--error" role="alert">{{ problem }}</p>{% endif %}
 <div class="panel panel--flush">
   {% if pager %}<p class="small muted log-count">{{ pager.paginator.count }} line{{ pager.paginator.count|pluralize }}, newest first.</p>{% endif %}
