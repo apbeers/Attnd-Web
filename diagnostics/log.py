@@ -103,7 +103,7 @@ def caught(exc, cat='server', where='', level='error', **fields):
     record = None
     try:
         record = build('error.caught', err['message'], level=level, error=err, fields=fields, cat=cat)
-    except Exception:
+    except Exception:  # Not logged: logging must never break the caller (and can't log itself)
         return None
     python_logger.log(PYTHON_LEVEL.get(level, logging.ERROR), 'error.caught %s: %s (%s)', err['type'],
                       err['message'], where, extra={'attnd_captured': True})
@@ -124,7 +124,7 @@ def from_logging(log_record):
         err = errors.from_exception(exc, f'{log_record.module}.{log_record.funcName}')
     try:
         message = log_record.getMessage()
-    except Exception:
+    except Exception:  # Not logged: a bad format string: the raw message is stored
         message = str(log_record.msg)
     record = build('server.exception' if err else 'server.log', message, level=level, error=err, fields=fields)
     capture.store_record(record)
@@ -154,7 +154,7 @@ def span(kind, op, /, **detail):
     finally:
         try:
             _finish_span(kind, op, s, ts, round((time.monotonic() - started) * 1000))
-        except Exception:
+        except Exception:  # Not logged: logging must never break the caller (and can't log itself)
             pass
 
 
@@ -244,5 +244,5 @@ def task_run(name, key='', *, trigger='', event_id=None, user_id=None, attempt=N
                     'trigger': trigger, 'attempt': attempt, 'event_id': ctx.get('event_id'),
                     'user_id': ctx.get('user_id'), 'detail': handle.detail, 'db_ms': round(ctx['db']['ms']),
                     'db_queries': ctx['db']['queries'], 'fingerprint': fingerprint, 'release': context.release()})
-            except Exception:
+            except Exception:  # Not logged: logging must never break the caller (and can't log itself)
                 pass

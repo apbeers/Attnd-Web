@@ -38,7 +38,7 @@ def _git_sha():
         try:
             sha = subprocess.run(['git', 'rev-parse', 'HEAD'], cwd=settings.BASE_DIR, capture_output=True, text=True,
                                  timeout=2).stdout.strip()
-        except Exception:
+        except Exception:  # Not logged: no git checkout (Heroku): the sha stays empty
             sha = ''
     return sha[:12]
 

@@ -58,7 +58,7 @@ def when(value, now=None):
         text += 'T00:00'
     try:
         moment = parse_datetime(text.replace(' ', 'T', 1))
-    except ValueError:
+    except ValueError:  # Not logged: an unreadable time is no time; the reader sees the filter ignored
         moment = None
     if moment is None:
         raise QueryError(f'Not a time: {text!r} (use 2h, 7d or 2026-11-29T14:00)')
@@ -398,7 +398,7 @@ def task_run(run_id, limit=500):
     """One task run: the run, its spans and the lines logged in its context while it ran (None when unknown)."""
     try:
         run = TaskRun.objects.filter(pk=int(run_id)).first()
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # Not logged: a non-numeric run id is unknown
         return None
     if run is None:
         return None

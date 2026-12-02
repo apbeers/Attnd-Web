@@ -46,7 +46,7 @@ def _dt(value):
         return None
     try:
         return datetime.fromisoformat(str(value).replace('Z', '+00:00'))
-    except ValueError:
+    except ValueError:  # Not logged: an unreadable time is no time
         return None
 
 
@@ -132,9 +132,9 @@ def search(request):
         qs = query.records_qs(filters).order_by('-ts', '-id')
         pager = paging.page(request, qs)
         rows = _label_events(_rows(query.record_dict(r) for r in pager))
-    except query.QueryError as exc:
+    except query.QueryError as exc:  # Not logged: a bad filter; shown on the page
         problem = str(exc)
-    except ValueError:
+    except ValueError:  # Not logged: a bad filter; shown on the page
         problem = 'One of the filters isn’t a number where it should be.'
     shown = {k: v for k, v in filters.items() if k != 'user'}
     if filters.get('user'):
@@ -156,7 +156,7 @@ def error_list(request):
     problem, groups = '', []
     try:
         groups = query.error_groups({**filters, 'limit': 1000})
-    except query.QueryError as exc:
+    except query.QueryError as exc:  # Not logged: a bad filter; shown on the page
         problem = str(exc)
     names = _events(e['event_id'] for g in groups for e in g['events'])
     for g in groups:
@@ -239,7 +239,7 @@ def slow(request):
     problem, rows = '', []
     try:
         rows = query.slow_routes({'since': since, 'route': route, 'limit': 100})
-    except query.QueryError as exc:
+    except query.QueryError as exc:  # Not logged: a bad filter; shown on the page
         problem = str(exc)
     text = copy_text('slow routes', [('since', since), ('route', route)], more=[
         f"{r['method']} {r['route']} n={r['count']} p50={r['p50']} p95={r['p95']} max={r['max']} ms "
@@ -310,16 +310,16 @@ def event_timeline(request):
     around = request.GET.get('around', '').strip()
     try:
         minutes = max(1, min(24 * 60, int(request.GET.get('minutes') or 5)))
-    except ValueError:
+    except ValueError:  # Not logged: a bad number falls back to 5 minutes
         minutes = 5
     problem, data, items, event = '', None, [], None
     if value:
         try:
             data = query.event_timeline(value, around or None, minutes)
             event = _events([data['event_id']]).get(data['event_id'])
-        except query.QueryError as exc:
+        except query.QueryError as exc:  # Not logged: a bad filter; shown on the page
             problem = str(exc)
-        except ValidationError:
+        except ValidationError:  # Not logged: a bad time; shown on the page
             problem = 'Not a time.'
     if data:
         for item in data['items'][:1000]:
@@ -371,7 +371,7 @@ def task_list(request):
     problem, runs = '', []
     try:
         runs = query.tasks({**filters, 'limit': 1000})
-    except query.QueryError as exc:
+    except query.QueryError as exc:  # Not logged: a bad filter; shown on the page
         problem = str(exc)
     for t in runs:
         t['when'] = _when(t['ts'])
@@ -419,7 +419,7 @@ def _page_facts(path, user):
         return '', None
     try:
         match = resolve(path)
-    except Resolver404:
+    except Resolver404:  # Not logged: a path outside the URLconf has no page facts
         return '', None
     screen = (f'{match.namespace}:{match.url_name}' if match.namespace else match.url_name or '')[:80]
     event_id = match.kwargs.get('event_id')
@@ -507,7 +507,7 @@ def browser_log(request):
         return JsonResponse({'error': 'Too large.'}, status=413)
     try:
         data = json.loads(request.body or b'{}')
-    except ValueError:
+    except ValueError:  # Not logged: a malformed line from the browser, answered 400
         return JsonResponse({'error': 'Not JSON.'}, status=400)
     entries = data.get('entries') if isinstance(data, dict) else None
     if not isinstance(entries, list):

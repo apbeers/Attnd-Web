@@ -54,7 +54,7 @@ class DiagnosticLogsV2(ApiKeyRequired, View):
                 if limit.hit(body['anon_id'].strip().lower()) > limit.limit:
                     raise Refused(429, 'Too many error uploads from this app', retry_after=limit.window)
             accepted, rejected = ingest.ingest_logs(body, save=not is_ci_request(request))
-        except Refused as error:
+        except Refused as error:  # Not logged: the refusal (size, rate, shape) is the answer to the app
             return refused(error)
         return JsonResponse({'status': 'ok', 'accepted': accepted, 'rejected': rejected})
 
@@ -69,7 +69,7 @@ class DiagnosticReportsV2(ApiKeyRequired, View):
         try:
             body = ingest.read_json(request)
             accepted, rejected = ingest.ingest_reports(body, save=not is_ci_request(request))
-        except Refused as error:
+        except Refused as error:  # Not logged: the refusal (size, rate, shape) is the answer to the app
             return refused(error)
         return JsonResponse({'status': 'ok', 'accepted': accepted, 'rejected': rejected})
 
@@ -104,7 +104,7 @@ class SymbolsUpload(View):
             text = ingest.gunzip(raw, MAX_SYMBOLS_TEXT) if raw[:2] == b'\x1f\x8b' else raw
             if len(text) > MAX_SYMBOLS_TEXT:
                 raise Refused(413, 'Mapping larger than 200 MB')
-        except Refused as error:
+        except Refused as error:  # Not logged: the refusal (size) is the answer to the upload
             return refused(error)
         if not _looks_like_mapping(text):
             return JsonResponse({'error': 'Body is not an R8 mapping file'}, status=400)
@@ -143,7 +143,7 @@ class SymbolicateCallback(View):
     def post(self, request, report_id):
         try:
             body = ingest.read_json(request, max_body=2 * 1024 * 1024, max_decompressed=8 * 1024 * 1024)
-        except Refused as error:
+        except Refused as error:  # Not logged: the refusal (size, shape) is the answer to the app
             return refused(error)
         stored = symbolicate.store_result(self.report, body)
         return JsonResponse({'status': 'ok', 'symbols': stored})
