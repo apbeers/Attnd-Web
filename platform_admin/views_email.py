@@ -94,7 +94,7 @@ def mailgun_webhook(request):
         raise Http404
     try:
         payload = json.loads(request.body or b'{}')
-    except ValueError:
+    except ValueError:  # Not logged: a malformed webhook body, answered 400
         return HttpResponse(status=400)
     if not _verified(payload.get('signature')):
         return HttpResponse(status=406)  # Mailgun stops retrying on 406

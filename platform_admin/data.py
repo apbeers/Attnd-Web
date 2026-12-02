@@ -84,7 +84,9 @@ def health():
     try:
         from attnd import google
         google_usage = google.usage()
-    except Exception:
+    except Exception as exc:  # the health page still shows the rest
+        from diagnostics import log
+        log.caught(exc, 'server', where='platform_admin.health.google_usage', level='warning')
         google_usage = {}
     alert = Decimal(ledger.limits().platform_alert_usd or 0)
     spent = ledger.platform_total()

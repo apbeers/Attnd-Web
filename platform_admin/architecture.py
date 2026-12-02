@@ -3,6 +3,7 @@ generated from the code at request time (Django apps and models, URL namespaces,
 Attnd actions, scheduled tasks, integrations configured) + a live status per service. The drift checks
 (`drift()`) are the architecture-toml-drift rule of scripts/arch/check.py."""
 
+import logging
 import os
 import re
 import tomllib
@@ -15,6 +16,8 @@ from django.apps import apps as django_apps
 from django.conf import settings
 from django.urls import URLPattern, URLResolver, get_resolver
 from django.utils import timezone
+
+logger = logging.getLogger(__name__)
 
 ROOT = Path(settings.BASE_DIR)
 SOURCE = ROOT / 'docs' / 'system' / 'architecture.toml'
@@ -146,7 +149,7 @@ def models():
         if model in admin.site._registry:
             try:
                 url = reverse(f'admin:{meta.app_label}_{meta.model_name}_changelist')
-            except NoReverseMatch:
+            except NoReverseMatch:  # Not logged: a model with no admin changelist URL
                 url = ''
         out.append({'app': meta.app_label, 'name': model.__name__, 'fields': fields[:40], 'relations': relations,
                     'admin': url})
@@ -208,7 +211,7 @@ def status():
              'text': f'{calls} calls, {errors} errors or quota refusals today'}
         out['google_places'] = out['google_geocoding'] = g
     except Exception:
-        pass
+        logger.warning('Architecture status: could not read the Google usage', exc_info=True)
     try:
         from django.db.models import Sum
 
@@ -219,7 +222,7 @@ def status():
              'text': f'{d} delivered, {f} failed in 24 h'}
         out['apns'] = out['fcm'] = p
     except Exception:
-        pass
+        logger.warning('Architecture status: could not read the push delivery', exc_info=True)
     try:
         from django.db.models import Count, Sum
 
@@ -227,7 +230,7 @@ def status():
         agg = AiSpend.objects.filter(created_at__gte=since).aggregate(n=Count('pk'), cost=Sum('cost_usd'))
         out['anthropic'] = {'state': 'green', 'text': f'{agg["n"] or 0} calls, ${agg["cost"] or 0:.2f} in 24 h'}
     except Exception:
-        pass
+        logger.warning('Architecture status: could not read the AI spend', exc_info=True)
     try:
         from platform_admin.models import EmailLog
         qs = EmailLog.objects.filter(created_at__gte=since)
@@ -235,7 +238,7 @@ def status():
         out['mailgun'] = {'state': 'red' if failed and failed == qs.count() else 'amber' if failed else 'green',
                           'text': f'{qs.count()} sent, {failed} failed in 24 h'}
     except Exception:
-        pass
+        logger.warning('Architecture status: could not read the email delivery', exc_info=True)
     try:
         from django.db.models import Sum
 
@@ -245,7 +248,7 @@ def status():
         out['heroku_router'] = {'state': 'red' if n and e > n * 0.05 else 'amber' if e else 'green',
                                 'text': f'{n} API requests, {e} server errors in 24 h'}
     except Exception:
-        pass
+        logger.warning('Architecture status: could not read the API errors', exc_info=True)
     return out
 
 

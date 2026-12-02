@@ -51,7 +51,7 @@ def _create(**fields):
         try:
             with transaction.atomic():
                 return Invoice.objects.create(number=next_number(), **fields)
-        except IntegrityError:
+        except IntegrityError:  # Not logged: two invoices at once: the loser takes the next number
             continue
     raise RuntimeError('Could not number the invoice')
 

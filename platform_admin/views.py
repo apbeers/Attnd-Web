@@ -248,11 +248,11 @@ def send_invoice(request, event_id):
     if request.POST.get('amount'):
         try:
             amount = Decimal(request.POST['amount'])
-        except InvalidOperation:
+        except InvalidOperation:  # Not logged: a bad amount is refused below as -1
             amount = Decimal('-1')
     try:
         validate_email(to)
-    except ValidationError:
+    except ValidationError:  # Not logged: a bad address is refused below as empty
         to = ''
     if kind not in (plans.STANDARD, plans.STUDIO) or not to or (amount is not None and amount < 0):
         messages.error(request, 'Pick a plan, an email address and (optionally) an amount.')
@@ -280,7 +280,7 @@ def record_payment(request, event_id):
     kind = request.POST.get('plan')
     try:
         amount = Decimal(request.POST.get('amount') or '')
-    except InvalidOperation:
+    except InvalidOperation:  # Not logged: a bad amount is refused below
         amount = None
     if kind not in (plans.STANDARD, plans.STUDIO) or amount is None or amount < 0:
         messages.error(request, 'Pick a plan and an amount.')
