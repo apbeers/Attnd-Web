@@ -35,12 +35,13 @@ def _floor(dt, step, tz):
     return datetime.fromtimestamp(epoch - epoch % seconds, tz=dt_timezone.utc)
 
 
-def line_chart(series, tz, *, start=None, end=None):
+def line_chart(series, tz, *, start=None, end=None, share=False):
     """Lines for an inline SVG (console/_linechart.html).
 
     `series`: [{'label', 'cls', 'points': {utc datetime: n}, 'cumulative': bool, 'base': n}]. A cumulative
     series shows the running total (starting from `base`); others show the count per step. Every
-    series has its own vertical scale, so a running total and a per-5-minute count share one chart.
+    series has its own vertical scale, so a running total and a per-5-minute count share one chart. ``share``: the
+    values are percentages on one 0–100 scale (the version share chart); the legend shows the last value.
     """
     stamps = [t for s in series for t in s['points']]
     if not stamps:
@@ -69,7 +70,7 @@ def line_chart(series, tz, *, start=None, end=None):
         for k in keys:
             running += per_step.get(k, 0)
             values.append(running if s.get('cumulative') else per_step.get(k, 0))
-        top = max(values) or 1
+        top = 100 if share else (max(values) or 1)
         coords, dots = [], []
         sparse = not s.get('cumulative') and sum(1 for value in values if value) <= 40
         for i, v in enumerate(values):
@@ -87,7 +88,8 @@ def line_chart(series, tz, *, start=None, end=None):
              for i in range(0, n, every)]
     width = CHART_W / max(n, 1)
     hover = [{'x': round(i * width, 1), 'w': round(width, 1),
-              'title': keys[i].astimezone(tz).strftime(fmt) + ': ' + ', '.join(f"{s['label']} {s['values'][i]}" for s in out)}
+              'title': keys[i].astimezone(tz).strftime(fmt) + ': ' + ', '.join(
+                  f"{s['label']} {s['values'][i]}{'%' if share else ''}" for s in out)}
              for i in range(n)]
     step_label = {300: '5 minutes', 3600: 'hour', 86400: 'day'}[int(step.total_seconds())]
     # Up to ~600 hover areas per chart: built here as one string (the template loop took most of the page's time).
@@ -95,7 +97,7 @@ def line_chart(series, tz, *, start=None, end=None):
         f'<rect class="hover" x="{h["x"]}" y="0" width="{h["w"]}" height="{CHART_H}"><title>{escape(h["title"])}</title></rect>'
         for h in hover))
     return {'series': out, 'ticks': ticks, 'hover': hover, 'hover_svg': hover_svg, 'width': CHART_W, 'height': CHART_H,
-            'step': step_label}
+            'step': step_label, 'share': share}
 
 
 def _named(event_rows, model, event):
@@ -244,8 +246,6 @@ def app_usage(tz, days=30):
                         key=lambda r: (r['activity'], r['joins']), reverse=True)[:50]
 
     seen = Device.objects.real().filter(last_seen__gte=since)
-    versions = (seen.values('platform', 'app_version', 'api_version').annotate(n=Count('id'))
-                .order_by('platform', '-n'))
     return {
         'days': days,
         'installs': totals.get('install', 0),
@@ -264,7 +264,6 @@ def app_usage(tz, days=30):
         'activity_chart': line_chart([{'label': 'Interactions', 'cls': 'new', 'points': series['activity']}], tz,
                                      end=timezone.now()),
         'events': event_rows,
-        'versions': list(versions[:40]),
     }
 
 

@@ -2005,6 +2005,60 @@
     "android"
    ]
   },
+  "push.content.scheduled": {
+   "category": "push",
+   "level": "info",
+   "required": [
+    "delay_ms"
+   ],
+   "optional": [
+    "joined",
+    "pending_s"
+   ],
+   "fields_doc": "**`delay_ms`** (0: sent at once), `joined` (true: a follow-up was already waiting and sends this change too), `pending_s` (how long that follow-up has waited)",
+   "when": "an attendee-visible change was committed and its silent `content_updated` push is due (API-026: the first at once, later ones within 15 s grouped into one follow-up); every one is followed by `push.content.sent` from the same dyno, or the push was lost",
+   "sources": [
+    "server"
+   ]
+  },
+  "push.content.sent": {
+   "category": "push",
+   "level": "info",
+   "required": [
+    "kind",
+    "content_version",
+    "attendees",
+    "previews",
+    "delivered",
+    "failed",
+    "skipped",
+    "ms"
+   ],
+   "optional": [
+    "waited_ms",
+    "reasons",
+    "preview_results",
+    "trigger"
+   ],
+   "fields_doc": "**`kind`** (`draft`: preview phones only / `published`: attendees and preview phones), **`content_version`**, **`attendees`** / **`previews`** (devices with a push token targeted), **`delivered`**, **`failed`**, **`skipped`** (no APNs / FCM credentials), **`ms`** (sending), `waited_ms` (from the change to the send), `reasons` (failures by APNs / FCM reason, e.g. `BadDeviceToken`, `Unregistered`, `TopicDisallowed`), `preview_results` (each preview phone: `<device_ref>:<platform>:<result>`), `trigger` (`timer` / `exit`)",
+   "when": "a silent content push went out (warning when one failed or none was delivered)",
+   "sources": [
+    "server"
+   ]
+  },
+  "push.content.timer_lost": {
+   "category": "push",
+   "level": "warning",
+   "required": [
+    "pending_s"
+   ],
+   "optional": [],
+   "fields_doc": "**`pending_s`**",
+   "when": "a waiting follow-up push never ran (its thread died); replaced by a new one",
+   "sources": [
+    "server"
+   ]
+  },
   "push.opened": {
    "category": "push",
    "level": "info",
@@ -2171,6 +2225,27 @@
    ],
    "fields_doc": "**`tool`**, **`path`** (`chat` = an approval prompt in the chat / `link` = the confirmation link), `outcome` (`accept`/`decline`/`cancel`/`timeout`/`error`/`no_capability`/`no_back_channel`/`guarded`/`stale`), `protocol`",
    "when": "an MCP always-ask tool call was answered: approved or declined in the chat (elicitation), or given the confirmation link, and why",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.preview.poll": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "outcome",
+    "since",
+    "version",
+    "path"
+   ],
+   "optional": [
+    "wait_ms",
+    "device_ref",
+    "timeouts",
+    "retry_after"
+   ],
+   "fields_doc": "**`outcome`** (`changed`: newer at once / `changed_waiting`: changed while it waited / `timeout`: nothing in ~25 s / `busy`: a cap was reached, `retry_after` 15 / `not_preview`: not a live preview phone, `retry_after` 300), **`since`**, **`version`**, **`path`** (`asgi`: waited on the event loop / `thread`: waited in a Django thread / `none`), `wait_ms`, `device_ref` (first 8 hex of SHA-256 of the device id), `timeouts` (timeouts summarised since this phone's last record)",
+   "when": "a preview phone's `GET events/<id>/changes/` was answered (API-026); every answer except timeouts, which are logged at most every 5 minutes per phone with their count",
    "sources": [
     "server"
    ]

@@ -82,6 +82,9 @@ MIDDLEWARE = [
     # First, so it times the whole request: the log context (req_id…), one JSON line per /api/ request, X-Request-Id,
     # database time and the kept requests (RequestLog; docs/shared/logging.md §5).
     'diagnostics.middleware.RequestLogMiddleware',
+    # Exact /api/v2/ request counts per day, route, platform and app version, in memory, written once a minute by a
+    # background thread (events/request_counts.py; the Platform usage page's deprecation check).
+    'events.request_counts.ApiCountMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     # gzip for the API's JSON and the HTML pages (after WhiteNoise, which serves static files pre-compressed).
@@ -356,6 +359,8 @@ DIAGNOSTICS_SESSION_WINDOW = 600  # seconds
 DIAGNOSTICS_SESSION_MAX_ENTRIES = int(os.getenv('DIAGNOSTICS_SESSION_MAX_ENTRIES', '20000'))  # per window
 DIAGNOSTICS_MAX_SYMBOL_FILES = int(os.getenv('DIAGNOSTICS_MAX_SYMBOL_FILES', '20'))
 DIAGNOSTICS_VACUUM_FULL = True
+# events/request_counts.py: thread (default), manual (tests turn it on where they check it: written by flush()), off
+API_REQUEST_COUNTS = 'off' if TESTING else 'thread'
 DIAGNOSTICS_TIMING = not TESTING  # endpoint timings (tests turn it on where they check it)
 # iOS symbolication: the panel dispatches symbolicate.yml in attnd-ios (fine-grained token with
 # "Actions: read and write" on that repo only). Unset = the Symbolicate button explains what's missing.

@@ -16,6 +16,7 @@ event (API-008, see ApiKeyRequired).
 
 import decimal
 import json
+import time
 from datetime import timedelta
 
 from django.core.cache import caches
@@ -33,7 +34,7 @@ from attnd.ratelimit import RateLimit, client_ip
 from diagnostics import ingest
 from diagnostics.api import refused
 from diagnostics.ingest import Refused
-from events import content
+from events import client_info, content, request_counts
 from events import layout as screen_layout
 from events import usage
 from events.apis import (ApiKeyRequired, _leave, _not_found, ci_device_refused, demo_event, is_ci_request, live_events,
@@ -142,9 +143,13 @@ def _touch_device(request, event_id=None, version=None):
         return
     now = timezone.now()
     # Only rows that need it: a poll every minute would otherwise rewrite the device row every minute. A new content
-    # version is written at once (API-026: "Updated on 31 of 37 phones"), once per device per change.
+    # version is written at once (API-026: "Updated on 31 of 37 phones"), once per device per change; so are a new
+    # build, App Clip state or catalogue version from the headers (an app update), in the same single UPDATE.
     needs = Q(last_seen__isnull=True) | Q(last_seen__lt=now - LAST_SEEN_RESOLUTION) | ~Q(api_version=API_VERSION)
     values = {'last_seen': now, 'api_version': API_VERSION}
+    for field, value in client_info.device_facts(request).items():
+        needs |= ~Q(**{field: value})  # a NULL column counts as different too
+        values[field] = value
     if version is not None:
         needs |= Q(event_id=event_id) & (Q(last_version__isnull=True) | Q(last_version__lt=version))
         # the version belongs to the event the device joined
@@ -229,7 +234,10 @@ class JoinV2(ApiKeyRequired, View):
         from events import free_limit
         if preview_user is None and not free_limit.admit(event, device_id):
             return JsonResponse(free_limit.refusal(event), status=409)
-        device = register_device(device_id, event=event, api_version=API_VERSION, **body)
+        body.pop('facts', None)
+        device = register_device(device_id, event=event, api_version=API_VERSION,
+                                 facts=client_info.device_facts(request), **body)
+        request_counts.remember(request, device)
         answer = {'status': 'ok', 'content_version': event.content_version}
         if preview_user is not None:
             preview.mark(device, event, preview_user)
@@ -259,18 +267,27 @@ class ChangesV2(ApiKeyRequired, View):
         device_id = (request.headers.get('X-Device-Id') or '')[:128]
         is_preview = bool(device_id) and Device.objects.previews().filter(id=device_id, event_id=event_id).exists()
         if not is_preview:
+            preview.log_answer(event_id, device_id, 'not_preview', since, version, 'none', retry_after=300)
             return JsonResponse({'content_version': version, 'changed': version > since, 'preview': False,
                                  'retry_after': 300})
         from attnd import longpoll_asgi
         if longpoll_asgi.waited(request):  # the ASGI layer already waited, without a thread
-            version = Event.objects.filter(id=event_id).values_list('content_version', flat=True).first()
-            changed, waited = version is not None and version > since, True
+            changed, waited, path = version > since, True, 'asgi'
+            wait_ms = longpoll_asgi.wait_ms(request)
+            outcome = 'changed_waiting' if changed else 'timeout'
+        elif version > since:
+            changed, waited, path, wait_ms, outcome = True, True, 'none', 0, 'changed'
         else:
+            started = time.monotonic()
             version, changed, waited = preview.wait_for_change(event_id, since)
+            wait_ms, path = round((time.monotonic() - started) * 1000), 'thread'
+            outcome = 'busy' if not waited else 'changed_waiting' if changed else 'timeout'
         if version is None:
             return JsonResponse({'error': 'Not found'}, status=404)
+        retry_after = 0 if waited else preview.RETRY_SECONDS
+        preview.log_answer(event_id, device_id, outcome, since, version, path, wait_ms=wait_ms, retry_after=retry_after)
         return JsonResponse({'content_version': version, 'changed': changed, 'preview': True,
-                             'retry_after': 0 if waited else preview.RETRY_SECONDS})
+                             'retry_after': retry_after})
 
 
 @method_decorator(csrf_exempt, name='dispatch')
@@ -300,7 +317,9 @@ class DeviceV2(ApiKeyRequired, View):
             return refused
         body.pop('event', None)
         body.pop('api_version', None)
-        device = register_device(device_id, api_version=API_VERSION, **body)
+        body.pop('facts', None)
+        device = register_device(device_id, api_version=API_VERSION, facts=client_info.device_facts(request), **body)
+        request_counts.remember(request, device)
         return JsonResponse({'status': 'ok', 'subscribed': device.subscribed,
                              'event_id': device.event_id})
 

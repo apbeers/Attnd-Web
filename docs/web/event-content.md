@@ -39,7 +39,7 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
 | `Location` | name, snippet, description, category, tags, context (API-018), sort_order, hidden, image/image_url, lat/lng (nullable), address, locked_fields — FK to Event |
 | `ScheduledItem` | name, description, start/end_time, tags, context (API-018), hidden, locked_fields — FK to Event, optional FK to Location |
 | `Notification` | title, body, send_time, priority (normal/urgent, API-011), sent, sent_at, delivered/failed counts — FK to Event |
-| `Device` | id (UUID string PK), platform (ios/android), app_clip (iOS App Clip, API-019), subscribed, push_token, live_activity_token (iOS, API-011; cleared on leave/switch), app_version, last_seen, event FK |
+| `Device` | id (UUID string PK), platform (ios/android), app_clip (iOS App Clip, API-019), subscribed, push_token, live_activity_token (iOS, API-011; cleared on leave/switch), app_version, build (iOS from the User-Agent), sections (X-Attnd-Sections), last_seen, event FK (versions: [`platform-and-billing.md`](platform-and-billing.md) → App usage) |
 | `EventMember` / `EventInvite` | team: admin or contributor; pending invites by email, claimed only by an account that confirmed that email when confirmation is required (`console/email_confirm.py`; an `owner` invite is a prospect handover: the event becomes theirs, `prospects/handover.py`) |
 | `scrape.SourcePage` | a watched page: etag/last-modified, content hash, pending hash |
 | `EventRevision` | full content snapshot for rollback |
@@ -74,7 +74,10 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
   JSON-schema structured output, cached system prompt, effort `low`) writes them in the background ~90 s after a
   content push (`schedule()`, at most once per event per 10 min; `run_scheduled_tasks` → `refresh_due()`), never in the
   bundle request; `clean()` drops weekdays the event doesn't have, kid texts without family-tagged items, long or
-  duplicate texts. New AI ones bump `content_version` once. The bundle's `plan_suggestions` = the stored ones while
+  duplicate texts. New AI ones bump `content_version` once and, when attendees have the draft's content (a published
+  copy and no unpublished edits, `_attendees_current`), are published with it at once (Attnd's own update: before
+  Dec 2, 2026 every such bump stranded published events one version ahead of their published copy, so attendees never
+  got the suggestions); with unpublished edits they wait for the organizer's Publish. The bundle's `plan_suggestions` = the stored ones while
   they all still fit, else `fallback()` from the event's real days, parts of the day, categories and tags.
 - **Place images** (API-022, `events/place_images.py`): a new location without an image gets a photo found in the
   background (one worker thread, after commit, `events/signals.py`): the event's own pages (images whose alt / caption /

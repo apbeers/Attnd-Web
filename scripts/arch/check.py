@@ -14,18 +14,29 @@ also writes annotations (capped per rule), a table in $GITHUB_STEP_SUMMARY and, 
 
 Matchers (all standard library):
 - pattern      a regex over files (`pattern`, `paths`, `exclude`, `allow`, `allow_values`, `unless`, `file_unless`,
-               `ignore_after`, `once_per_file`, `message`)
+               `ignore_after`, `code_only` (Swift / Kotlin: comments and string literals blanked), `once_per_file`,
+               `message`)
+- file_paths   files whose path matches `pattern` (e.g. Android size / orientation resource folders); `once_per_dir`
 - required     every file in `paths` contains each of `patterns`
 - python       forbidden `imports` (module or module.name prefixes) and `calls` (dotted call names) in Python files
 - layering     which top-level packages may import which (`packages`, `allow`, `deny`, `exempt`); reports the graph
 - queries      `Model.objects.<method>(…)` / get_object_or_404 on `models` not filtered by `scoped_by` keywords
                (outside `allow` "file::function" entries and functions under `scoping_decorators`)
 - silent_except `except` blocks that neither log, re-raise nor say `# <marker>: why`; bare `except:`
+- silent_catch `catch` blocks in brace languages (Swift, Kotlin) whose code matches none of `ok`, whose text has none
+               of `markers` and whose clause doesn't match `clause_ok`; `allow` "file" or "file::text in the block"
+- xcode_membership  files in `paths` listed in the Xcode project (`project`, JSON .xcproj) under every one of
+               `memberships` (e.g. both targets' compile-sources)
+- same_set     the names each of `sources` ({file, pattern, start, end, label, allow}) lists are the same set
+- command      runs `args` ({python} = this interpreter); output lines matching `finding` are findings
 - log_catalogue literal events passed to the `module`'s logger that aren't in the `catalogue` JSON's `events`
 - dependencies a manifest's dependencies (pyproject.toml or a Gradle version catalog) are all in `approved`
 - docs_check   runs scripts/docs/check.py and reports its errors
 - <plugin>:<function>  a repo's own rule code: `[plugins.<name>]` says how to load it (`module`, `path`, and for
                `django` the `settings` module; rules with `needs_db = true` get a throwaway test database)
+
+Any rule may say `requires = ["../Attnd-iOS", …]`: when one of those paths doesn't exist (a sibling repo that isn't
+checked out) the rule is skipped with a notice instead of run.
 """
 import argparse
 import ast
@@ -49,7 +60,7 @@ AREAS = ('layering', 'permissions', 'data', 'calls', 'packages', 'components', '
 SEVERITIES = ('warn', 'error')
 SKIP_DIRS = ('.git', '.venv', 'node_modules', 'build', '.gradle', 'DerivedData', 'staticfiles', '__pycache__')
 COMMON_KEYS = {'id', 'area', 'severity', 'description', 'doc', 'hint', 'matcher', 'paths', 'exclude', 'trigger',
-               'needs_db', 'annotations'}
+               'needs_db', 'annotations', 'requires'}
 
 
 class ConfigError(Exception):
@@ -172,6 +183,7 @@ class Rule:
         self.trigger = as_list(data.get('trigger')) or self.paths
         self.needs_db = bool(data.get('needs_db'))
         self.annotations = data.get('annotations')
+        self.requires = as_list(data.get('requires'))
         self.options = {k: v for k, v in data.items() if k not in COMMON_KEYS}
         self.data = data
 
@@ -241,15 +253,35 @@ def match_pattern(rule, ctx):
             continue
         if rule.opt('ignore_after'):
             text = _blank_comments(text, rule.opt('ignore_after'))
+        original = text
+        if rule.opt('code_only'):
+            text = blank_code(text)
         for m in rx.finditer(text):
             value = m.group(1) if m.re.groups else m.group(0)
             if value in allow_values or (unless and unless.search(m.group(0))):
                 continue
             line = text.count('\n', 0, m.start()) + 1
-            snippet = ' '.join(m.group(0).split())[:120]
+            snippet = ' '.join(original[m.start():m.end()].split())[:120]
+            if m.re.groups and m.group(1) is not None:
+                value = original[m.start(1):m.end(1)]
             yield Finding(rule, rel, line, message.format(match=snippet, value=value, file=rel))
             if rule.opt('once_per_file'):
                 break
+
+
+def match_file_paths(rule, ctx):
+    rx = re.compile(rule.opt('pattern', '.'))
+    allow = as_allow(rule.opt('allow'))
+    message = rule.opt('message', '{file}')
+    seen = set()
+    for rel in ctx.targets(rule):
+        if rel in allow or globs_match([a for a in allow if '*' in a], rel) or not rx.search(rel):
+            continue
+        where = os.path.dirname(rel) if rule.opt('once_per_dir') else rel
+        if where in seen:
+            continue
+        seen.add(where)
+        yield Finding(rule, rel, 0, message.format(file=rel, dir=os.path.dirname(rel)))
 
 
 def match_required(rule, ctx):
@@ -513,10 +545,256 @@ def match_docs_check(rule, ctx):
         yield Finding(rule, '', 0, f'scripts/docs/check.py crashed: {run.stderr.strip()[-300:]}')
 
 
+# --- brace languages (Swift, Kotlin) --------------------------------------------------------------------------------
+
+_CHAR_LITERAL = re.compile(r"'(?:\\u[0-9a-fA-F]{4}|\\.|[^\\'\n])'")
+
+
+def _interpolation_end(text, j, opener, closer):
+    """Index just past the `closer` that ends an interpolation whose body starts at j (`\\(…)` or `${…}`)."""
+    depth, n = 1, len(text)
+    while j < n:
+        c = text[j]
+        if c == '"':
+            j = _string_end(text, j)
+            continue
+        if c == opener:
+            depth += 1
+        elif c == closer:
+            depth -= 1
+            if depth == 0:
+                return j + 1
+        j += 1
+    return n
+
+
+def _string_end(text, i):
+    """Index just past the string literal starting at i: "…", \"\"\"…\"\"\", Swift #"…"#; interpolations skipped."""
+    n = len(text)
+    hashes = 0
+    while i + hashes < n and text[i + hashes] == '#':
+        hashes += 1
+    q = i + hashes
+    triple = text.startswith('"""', q)
+    closing = ('"""' if triple else '"') + '#' * hashes
+    j = q + (3 if triple else 1)
+    while j < n:
+        c = text[j]
+        if c == '\n' and not triple:
+            return j  # unterminated: stop at the line end
+        if c == '\\':
+            if text.startswith('#' * hashes + '(', j + 1):
+                j = _interpolation_end(text, j + 2 + hashes, '(', ')')
+                continue
+            j += 2 if not hashes else 1
+            continue
+        if text.startswith('${', j):
+            j = _interpolation_end(text, j + 2, '{', '}')
+            continue
+        if text.startswith(closing, j):
+            return j + len(closing)
+        j += 1
+    return n
+
+
+def blank_code(text):
+    """Swift / Kotlin (any C-like) source with comments and string literal contents blanked to spaces: the same
+    length and line breaks, so offsets and line numbers stay right."""
+    out, n, i = list(text), len(text), 0
+
+    def blank(a, b):
+        for k in range(a, min(b, n)):
+            if out[k] != '\n':
+                out[k] = ' '
+
+    while i < n:
+        c = text[i]
+        if c == '/' and text.startswith('//', i):
+            j = text.find('\n', i)
+            j = n if j < 0 else j
+            blank(i, j)
+            i = j
+        elif c == '/' and text.startswith('/*', i):
+            depth, j = 1, i + 2
+            while j < n and depth:
+                if text.startswith('/*', j):
+                    depth, j = depth + 1, j + 2
+                elif text.startswith('*/', j):
+                    depth, j = depth - 1, j + 2
+                else:
+                    j += 1
+            blank(i, j)
+            i = j
+        elif c == '"' or (c == '#' and re.match(r'#+"', text[i:i + 8])):
+            j = _string_end(text, i)
+            blank(i + 1, j - 1)
+            i = max(j, i + 1)
+        elif c == "'" and _CHAR_LITERAL.match(text, i):
+            j = _CHAR_LITERAL.match(text, i).end()
+            blank(i + 1, j - 1)
+            i = j
+        else:
+            i += 1
+    return ''.join(out)
+
+
+def _block_end(code, open_index):
+    """Index just past the `}` closing the `{` at open_index (in blanked code)."""
+    depth = 0
+    for j in range(open_index, len(code)):
+        if code[j] == '{':
+            depth += 1
+        elif code[j] == '}':
+            depth -= 1
+            if depth == 0:
+                return j + 1
+    return len(code)
+
+
+_CATCH = re.compile(r'(?<![\w.])catch\b')
+
+
+def catch_blocks(text):
+    """(line, clause, code body, raw body) for every `catch … { … }` in Swift / Kotlin source."""
+    code = blank_code(text)
+    for m in _CATCH.finditer(code):
+        brace = code.find('{', m.end())
+        if brace < 0 or brace - m.end() > 300 or '}' in code[m.end():brace] or ';' in code[m.end():brace]:
+            continue
+        end = _block_end(code, brace)
+        yield (code.count('\n', 0, m.start()) + 1, code[m.end():brace].strip(), code[brace:end], text[m.start():end])
+
+
+def match_silent_catch(rule, ctx):
+    ok = [re.compile(p) for p in as_list(rule.opt('ok', [r'\bAppLog\.', r'\bthrow\b']))]
+    markers = [re.compile(p) for p in as_list(rule.opt('markers', ['Not logged:']))]
+    clause_ok = re.compile(rule.opt('clause_ok')) if rule.opt('clause_ok') else None
+    allow = as_allow(rule.opt('allow'))
+    whole = {a for a in allow if '::' not in a}
+    snippets = [a.split('::', 1) for a in allow if '::' in a]
+    for rel in ctx.targets(rule):
+        if rel in whole or globs_match([a for a in whole if '*' in a], rel):
+            continue
+        for line, clause, body, raw in catch_blocks(ctx.text(rel)):
+            if clause_ok and clause_ok.search(clause):
+                continue
+            if any(r.search(body) for r in ok) or any(r.search(raw) for r in markers):
+                continue
+            if any(f == rel and s in raw for f, s in snippets):
+                continue
+            shown = ' '.join(clause.split())[:80]
+            yield Finding(rule, rel, line, f'`catch{" " + shown if shown else ""}` neither logs nor rethrows '
+                                           '(log it, or add `// Not logged: <why>`)')
+
+
+# --- project files and cross-file checks ---------------------------------------------------------------------------
+
+def load_lenient_json(text):
+    """JSON with trailing commas (Xcode 27's project.xcproj)."""
+    return json.loads(re.sub(r',(\s*[\]}])', r'\1', text))
+
+
+def xcode_memberships(project):
+    """{path: set(memberships)} for every file in an Xcode JSON project's `files` tree (group paths joined)."""
+    out = {}
+
+    def walk(nodes, prefix):
+        for node in nodes:
+            if not isinstance(node, dict):
+                continue
+            path = '/'.join(p for p in (prefix, node.get('path', '')) if p)
+            if 'children' in node:
+                walk(node['children'], path if node.get('path') else prefix)
+            elif node.get('path'):
+                out[path] = {m if isinstance(m, str) else m.get('build-phase', '')
+                             for m in as_list(node.get('target-membership'))}
+
+    walk(project.get('files', []), '')
+    return out
+
+
+def match_xcode_membership(rule, ctx):
+    project = rule.opt('project')
+    wanted = as_list(rule.opt('memberships'))
+    allow = as_allow(rule.opt('allow'))
+    files = xcode_memberships(load_lenient_json(ctx.text(project)))
+    for rel in ctx.targets(rule):
+        if rel in allow:
+            continue
+        if rel not in files:
+            yield Finding(rule, rel, 0, f'not in {project}')
+            continue
+        missing = [m for m in wanted if m not in files[rel]]
+        if missing:
+            yield Finding(rule, rel, 0, f'not in {", ".join(missing)} ({project})')
+
+
+def _source_names(ctx, src):
+    """The set of group-1 matches of one `same_set` source (between its `start` and `end` regexes) and its line."""
+    text = ctx.text(src['file'])
+    begin, line = 0, 1
+    if src.get('start'):
+        m = re.search(src['start'], text, re.M)
+        if not m:
+            raise ValueError(f'{src["file"]}: start {src["start"]!r} not found')
+        begin, line = m.start(), text.count('\n', 0, m.start()) + 1
+    end = len(text)
+    if src.get('end'):
+        m = re.compile(src['end'], re.M).search(text, begin + 1)
+        end = m.start() if m else end
+    rx = re.compile(src['pattern'], re.M)
+    return {m.group(1) for m in rx.finditer(text, begin, end)}, line
+
+
+def match_same_set(rule, ctx):
+    sources = rule.opt('sources') or []
+    if len(sources) < 2:
+        raise ConfigError(f'{rule.id}: same_set needs at least two sources')
+    sets = []
+    for src in sources:
+        if not os.path.exists(os.path.join(ctx.root, src['file'])):
+            yield Finding(rule, src['file'], 0, f'{src["file"]} not found')
+            return
+        names, line = _source_names(ctx, src)
+        if not names:
+            yield Finding(rule, src['file'], line, f'no names found in {src.get("label", src["file"])}: the pattern '
+                                                   'no longer matches the file')
+            return
+        sets.append((src, names, line))
+    ref, ref_names, ref_line = sets[0]
+    ref_label = ref.get('label', ref['file'])
+    for src, names, line in sets[1:]:
+        label, allow = src.get('label', src['file']), as_allow(src.get('allow'))
+        for name in sorted(ref_names - names - set(allow)):
+            yield Finding(rule, src['file'], line, f'`{name}` is in {ref_label} but not in {label}')
+        for name in sorted(names - ref_names - set(allow)):
+            yield Finding(rule, src['file'], line, f'`{name}` is in {label} but not in {ref_label}')
+
+
+def match_command(rule, ctx):
+    args = [sys.executable if a == '{python}' else a for a in as_list(rule.opt('args'))]
+    rx = re.compile(rule.opt('finding', r'^(?P<message>.+)$'))
+    done = subprocess.run(args, cwd=ctx.root, capture_output=True, text=True)
+    found = 0
+    if done.returncode not in as_list(rule.opt('ok_codes', [0])):
+        for line in done.stdout.splitlines():
+            m = rx.search(line)
+            if m:
+                g = m.groupdict()
+                found += 1
+                yield Finding(rule, g.get('file') or '', g.get('line') or 0,
+                              rule.opt('message', '{line}').format(line=line.strip(), **{k: v or '' for k, v in g.items()}))
+        if not found:
+            yield Finding(rule, '', 0, f'{" ".join(as_list(rule.opt("args")))} exited {done.returncode}: '
+                                       f'{(done.stderr or done.stdout).strip()[-300:]}')
+
+
 MATCHERS = {
     'pattern': match_pattern, 'required': match_required, 'python': match_python, 'layering': match_layering,
     'queries': match_queries, 'silent_except': match_silent_except, 'log_catalogue': match_log_catalogue,
-    'dependencies': match_dependencies, 'docs_check': match_docs_check,
+    'dependencies': match_dependencies, 'docs_check': match_docs_check, 'file_paths': match_file_paths,
+    'silent_catch': match_silent_catch, 'xcode_membership': match_xcode_membership, 'same_set': match_same_set,
+    'command': match_command,
 }
 
 
@@ -604,6 +882,10 @@ def run(root, cfg, rules, scope=None):
         for rule in rules:
             if scope is not None and rule.trigger and not any(globs_match(rule.trigger, f) for f in scope):
                 skipped.append({'rule': rule.id, 'reason': 'no changed file matches its paths'})
+                continue
+            missing = [p for p in rule.requires if not os.path.exists(os.path.join(root, p))]
+            if missing:
+                skipped.append({'rule': rule.id, 'reason': f'needs {", ".join(missing)} (not checked out here)'})
                 continue
             started = time.monotonic()
             try:
@@ -744,7 +1026,7 @@ def console_report(rules, findings, skipped, ctx, limit, show_graph):
         if rule.hint:
             out.append(f'    fix: {rule.hint}' + (f' ({rule.doc})' if rule.doc else ''))
     for s in skipped:
-        if 'cannot load' in s['reason']:
+        if 'cannot load' in s['reason'] or 'not checked out' in s['reason']:
             out.append(f'[skipped] {s["rule"]}: {s["reason"]}')
     if show_graph:
         for rid, note in ctx.notes.items():

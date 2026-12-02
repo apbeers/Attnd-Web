@@ -1937,16 +1937,31 @@ def usage(request, event):
     return render(request, 'console/usage.html', _ctx(event, 'usage', usage=data, in_event_now=audience.count()))
 
 
-@agent_action('app_usage_page', 'App-wide usage and the support-code lookup (site admins).', kind='read')
+@agent_action('app_usage_page', 'App-wide usage, the app versions in use (by platform, App / App Clip, version, '
+              'build, API and catalogue version; ?versions_days=N, default 30) with their share over 90 days, the '
+              'deprecation check (?platform=ios|android&min_version=2.0.205[&route=/api/v2/…&days=30]: active devices '
+              'below that version, their events, requests below it to that route) and the support-code lookup '
+              '(site admins).', kind='read')
 @requires('events.view_all_usage')
 def admin_usage(request):
-    """App-wide usage and support lookup, for site admins only."""
+    """App-wide usage, app versions, the deprecation check and support lookup, for site admins only."""
+    from events import versions
     from events.usage_summary import app_usage, find_devices
     tz = timezone.get_current_timezone()
     code = request.GET.get('code', '').strip()
+    days = request.GET.get('versions_days', '')
+    days = max(1, min(int(days), 365)) if days.isdigit() else 30
+    check_args = {k: request.GET.get(k, '').strip() for k in ('platform', 'min_version', 'route', 'days')}
+    check = None
+    if check_args['platform'] or check_args['min_version']:
+        check = versions.deprecation_check(check_args['platform'], check_args['min_version'], check_args['route'],
+                                           check_args['days'] or 30)
     return render(request, 'console/admin_usage.html', {
         'usage': app_usage(tz), 'code': code, 'devices': find_devices(code) if code else None,
         'unassigned': Event.objects.filter(user__isnull=True).order_by('-start_time'),
+        'versions_days': days, 'versions_periods': (7, 30, 90, 365), 'versions': versions.versions_table(days),
+        'share_chart': versions.share_chart(tz),
+        'check': check, 'check_args': check_args, 'routes': versions.routes(),
         'section': 'admin_usage',
     })
 

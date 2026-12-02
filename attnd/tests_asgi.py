@@ -156,3 +156,89 @@ class AsgiStackTests(TransactionTestCase):
         started = time.monotonic()
         self.assertTrue(asyncio.run(scenario()))
         self.assertLess(time.monotonic() - started, 3)
+
+
+@override_settings(API_KEY='test-key', ALLOWED_HOSTS=['testserver'], SECURE_SSL_REDIRECT=False, CONTENT_PUSH_ENABLED=True,
+                   CONTENT_PUSH_DELAY=0, CONTENT_PUSH_MIN_INTERVAL=15)
+class PreviewEndToEndTests(TransactionTestCase):
+    """Dec 2, 2026 (the owner's preview phone didn't follow tab changes): the whole path the way production runs it. A
+    preview phone holds `changes/` on the ASGI stack, the organizer saves the app layout in the console, the waiting
+    request answers changed, the push goes to the preview phone only (jitter 0) and the draft bundle has the new tabs
+    while attendees keep the published ones."""
+
+    def setUp(self):
+        from attnd.asgi import application
+        from events.models import Location, ScheduledItem
+        self.app = application
+        self.user = User.objects.create_user('o', 'o@example.com', 'pw')
+        self.event = Event.objects.create(name='Fair', event_code='FAIR2', start_time=timezone.now(), user=self.user,
+                                          status=Event.STATUS_PUBLISHED)
+        stage = Location.objects.create(event=self.event, name='Stage', latitude=1, longitude=1)
+        ScheduledItem.objects.create(event=self.event, name='Set', location=stage,
+                                     start_time=timezone.now() + timedelta(hours=2))
+        Device.objects.create(id='phone-1', event=self.event, platform='ios', push_token='tok-p', preview_by=self.user,
+                              preview_until=timezone.now() + timedelta(hours=1))
+        Device.objects.create(id='att-1', event=self.event, platform='ios', push_token='tok-a')
+        self.auth = [('Authorization', 'Bearer test-key'), ('X-Device-Id', 'phone-1'), ('X-Attnd-Sections', '2')]
+
+    def bundle_tabs(self, headers):
+        status, _, body = call(self.app, f'/api/v2/events/{self.event.pk}/bundle/', headers=headers)
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        return data['content_version'], data['display']['tabs']
+
+    def test_a_tab_change_in_the_console_reaches_the_waiting_preview_phone(self):
+        from django.urls import reverse
+
+        from console.testing import TwoFactorClient
+        from events import push
+        from events.push import SendResult
+        attendee = [('Authorization', 'Bearer test-key'), ('X-Device-Id', 'att-1'), ('X-Attnd-Sections', '2')]
+        _, published_tabs = self.bundle_tabs(attendee)  # the event's first published copy
+        since, tabs = self.bundle_tabs(self.auth)
+        self.assertIn('locations', tabs)
+        sent = []
+
+        def fake_deliver(event, data=None, silent=False, devices=None, **kw):
+            ids = sorted(devices.filter(event=event).exclude(push_token='').values_list('pk', flat=True))
+            sent.append((ids, data['jitter_ms'], data['content_version']))
+            return SendResult(delivered=len(ids), outcomes={'tok-p': 'delivered'} if 'phone-1' in ids else {})
+
+        console = TwoFactorClient()
+        console.force_login(self.user)
+        saved = []
+
+        def save_tabs():
+            from django.db import connection
+            time.sleep(1.0)
+            response = console.post(reverse('console:display', args=[self.event.pk]), {
+                'preset': 'auto', 'customize_tabs': 'on', 'tabs': ['map', 'schedule', 'notifications'],
+                'tab_order': 'map,schedule,notifications,locations,flyer', 'accent_default': 'on'},
+                HTTP_ACCEPT='application/json', HTTP_X_REQUESTED_WITH='fetch', secure=True)
+            saved.append(response.status_code)
+            connection.close()
+        with patch('events.push.deliver', side_effect=fake_deliver), \
+                patch('events.plan_suggestions.schedule'), patch('diagnostics.log.emit') as emit:
+            saver = threading.Thread(target=save_tabs)
+            saver.start()
+            started = time.monotonic()
+            status, _, body = call(self.app, f'/api/v2/events/{self.event.pk}/changes/', f'since={since}', self.auth)
+            took = time.monotonic() - started
+            saver.join()
+            push.flush()
+        self.assertEqual(saved, [200])
+        answer = json.loads(body)
+        self.assertEqual((status, answer['changed'], answer['preview']), (200, True, True))
+        self.assertLess(took, 4)
+        version, tabs = self.bundle_tabs(self.auth)
+        self.assertEqual(version, answer['content_version'])
+        self.assertNotIn('locations', tabs)
+        self.assertEqual(self.bundle_tabs(attendee)[1], published_tabs)  # attendees wait for Publish
+        self.assertEqual(sent, [(['phone-1'], 0, version)])  # a draft change: the preview phone only, no wait
+        names = [c.args[1] for c in emit.call_args_list]
+        self.assertIn('push.content.scheduled', names)
+        record = next(c.kwargs for c in emit.call_args_list if c.args[1] == 'push.content.sent')
+        self.assertEqual((record['kind'], record['previews'], record['delivered']), ('draft', 1, 1))
+        self.assertEqual(record['preview_results'][0].split(':')[1:], ['ios', 'delivered'])
+        poll = next(c.kwargs for c in emit.call_args_list if c.args[1] == 'server.preview.poll')
+        self.assertEqual((poll['outcome'], poll['path']), ('changed_waiting', 'asgi'))

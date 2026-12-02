@@ -127,6 +127,16 @@
 .line-legend strong { color: var(--color-text); font-weight: 600; }
 .legend-total i { background: var(--color-brand); }
 .legend-new i { background: var(--color-brand-mid); }
+/* The version share chart (Platform → App usage): one colour per version, "Older and other" muted */
+.line-chart { --series-1: var(--color-brand); --series-2: var(--color-info); --series-3: var(--color-success);
+  --series-4: var(--color-warning); --series-5: var(--color-danger); --series-6: var(--color-secondary); --series-other: var(--color-muted); }
+.line-chart .line-s1, .line-chart .dot-s1 { stroke: var(--series-1); } .legend-s1 i { background: var(--series-1); }
+.line-chart .line-s2, .line-chart .dot-s2 { stroke: var(--series-2); } .legend-s2 i { background: var(--series-2); }
+.line-chart .line-s3, .line-chart .dot-s3 { stroke: var(--series-3); } .legend-s3 i { background: var(--series-3); }
+.line-chart .line-s4, .line-chart .dot-s4 { stroke: var(--series-4); } .legend-s4 i { background: var(--series-4); }
+.line-chart .line-s5, .line-chart .dot-s5 { stroke: var(--series-5); } .legend-s5 i { background: var(--series-5); }
+.line-chart .line-s6, .line-chart .dot-s6 { stroke: var(--series-6); } .legend-s6 i { background: var(--series-6); }
+.line-chart .line-other, .line-chart .dot-other { stroke: var(--series-other); stroke-dasharray: 4 3; } .legend-other i { background: var(--series-other); }
 .usage-ticks { position: relative; height: 1.4rem; margin-bottom: var(--space-1); font-size: .72rem; color: var(--color-muted); }
 .usage-ticks span { position: absolute; top: .2rem; left: var(--x); white-space: nowrap; }
 .usage-ticks span { transform: translateX(-50%); }

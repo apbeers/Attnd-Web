@@ -268,8 +268,46 @@ def new_uid():
 def render(name, data, request=None, surface='page', part=None, uid=''):
     comp = get(name)
     template = comp.template + (f'#{part}' if part else '')
-    return render_to_string(template, {'d': data, 'surface': surface, 'uid': uid, 'request': request},
+    html = render_to_string(template, {'d': data, 'surface': surface, 'uid': uid, 'request': request},
                             request=request)
+    frame = working_card(name, data) if surface == 'chat' and not part else None
+    if frame:  # an editable form in the Ask Attnd chat: the framed working card (docs/web/ask-attnd.md)
+        from django.utils.safestring import mark_safe
+        html = render_to_string('components/_working_card.html', {'w': frame, 'body': mark_safe(html), 'uid': uid})
+    return html
+
+
+# Working cards (Dec 2, 2026): in the Ask Attnd chat a component that edits something (it carries a form with a
+# Save button: location / schedule item / event / notification forms, settings forms…) is framed as one distinct
+# card: a header (icon, "Editing Food Truck Alley" / "New location", a status pill, collapse), the form, and its
+# actions in the card's own footer. Read-only cards (lists, maps, overviews) are drawn as they are.
+WORKING_ICONS = {'location_form': 'pin', 'schedule_item_form': 'calendar', 'notification_form': 'bell',
+                 'event_new_form': 'stars', 'event_theme': 'brush', 'event_theme_editor': 'brush',
+                 'app_layout': 'phone', 'live_activity_settings': 'phone', 'event_flyer': 'printer',
+                 'event_rollover': 'copy', 'event_context_form': 'chat', 'website_watching': 'globe'}
+WORKING_LABELS = {'notification_form': lambda d: 'New notification',
+                  'event_form': lambda d: f'Editing {d.get("name") or "the event"}',
+                  'event_rollover': lambda d: f'Copy {d.get("name") or "this event"}'}
+
+
+def _is_form(value):
+    return isinstance(value, dict) and 'layout' in value and bool(value.get('submit'))
+
+
+def working_card(name, data):
+    """The working card's header for a chat rendering ({label, name, icon, new}), or None for a read-only card."""
+    if not isinstance(data, dict) or not any(_is_form(v) for v in data.values()):
+        return None
+    subject = str(data.get('title') or data.get('name') or get(name).title)
+    if name in WORKING_LABELS:
+        label = WORKING_LABELS[name](data)
+    elif subject.startswith('New '):
+        label = subject
+    else:
+        label = f'Editing {subject}'
+    new = label.startswith('New ')
+    return {'label': label, 'name': '' if new else str(data.get('name') or subject), 'new': new,
+            'icon': WORKING_ICONS.get(name, 'edit')}
 
 
 # ---------------------------------------------------------------------------

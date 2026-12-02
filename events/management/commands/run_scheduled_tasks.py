@@ -71,6 +71,8 @@ class Command(BaseCommand):
             with jobs.one_off():  # this dyno's AI job threads run only what it queued itself
                 self._handle()
         finally:
+            from events import push
+            push.flush()  # content pushes this run scheduled (DEMO reloads, plan suggestions) go out before it exits
             capture.flush()  # this one-off dyno exits soon: write the task runs and records now
 
     def _handle(self):
@@ -129,6 +131,11 @@ class Command(BaseCommand):
         purged = step('purge_logs', purge_diagnostics)
         if purged:
             self.stdout.write('diagnostics purged: ' + ', '.join(f'{k} {v}' for k, v in purged.items() if v))
+
+        # App versions (events/versions.py): today's and yesterday's active devices per version (idempotent, every run),
+        # and VERSION_DAYS_KEPT days of those snapshots and of the API request counts.
+        from events import versions
+        step('versions', versions.daily)
 
         from attnd import indexnow
         step('indexnow', indexnow.flush)  # IndexNow: the queued page changes, one POST per host (production only)

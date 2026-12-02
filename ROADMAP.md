@@ -219,6 +219,12 @@ the branch, `TICKETS_ENABLED=1`):
   Sheets/CSV, Mailchimp import, calendar feeds), legal/compliance (ToS, privacy, data requests, WCAG for sites,
   moderation), help center + AI support for organizers.
 
+## App version headers (parked Dec 2, 2026)
+- **Both apps send `X-Attnd-App-Version` and `X-Attnd-Build` on every request** (a tracker entry first): the server
+  already reads `X-Attnd-App-Version` (request counts, kept requests), so nearby/, lookup/ and usage/ requests get a
+  version in the deprecation check, and Android's versionCode reaches `Device.build` (today only iOS's build arrives,
+  through its User-Agent).
+
 ## MCP server follow-ups (docs/web/mcp-design.md)
 
 - Turn production on (`MCP_ENABLED=1` on attnd-web) once the owner has tried the dev connector.

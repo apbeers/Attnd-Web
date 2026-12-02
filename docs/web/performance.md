@@ -6,6 +6,7 @@ owns:
   - "attnd/search.py"
   - "attnd/middleware.py"
   - "events/tests_perf.py"
+  - "events/request_counts.py"
 ---
 # Performance
 
@@ -25,11 +26,25 @@ owns:
   (`naturaltime`, `intcomma`) for "… ago" and counts. Not done: splitting `agent.js` into modules (ROADMAP).
 - **Bundle** (`events/apis_v2.py`): with `If-None-Match` the 304 is answered from `content_version` alone (one
   query, the bundle is never built); the serialized bundle is cached per (event, content_version, origin) for 5 min
-  in Django's cache; a device's `last_seen` is written at most every 10 min by polls.
+  in Django's cache; a device's `last_seen` is written at most every 10 min by polls (a new build, catalogue version
+  or App Clip state from the headers joins the same single UPDATE's condition, so it is written on the first poll).
 - **gzip**: `attnd.middleware.CompressionMiddleware` (after WhiteNoise) compresses text responses (API JSON, HTML;
   the DEMO bundle 22 KB → 4 KB) and keeps ETags strong, because every view compares `If-None-Match` exactly.
 - **Images for the apps**: v2 rewrites Cloudinary image URLs to `f_auto,q_auto,c_limit,w_<n>` (locations 1200,
   logo 512, flyer 2000; `content.app_image_url`); other hosts, PDFs and GIFs are untouched.
+- **API request counts** (`events/request_counts.py`, `ApiRequestDay`: UTC day × method × route × platform × app
+  version → requests, exact, `/api/v2/` only, for the deprecation check in
+  [`platform-and-billing.md`](platform-and-billing.md)): `ApiCountMiddleware` (after the request log) adds 1 to an
+  in-memory dict under a lock after the view (route = the URL pattern with ids as `{id}`, as the request log and
+  endpoint timings name it); one daemon thread per process writes it every 60 s (sooner at 2,000 keys, and once more
+  at exit) as one `INSERT … ON CONFLICT DO UPDATE SET count = count + EXCLUDED.count` in key order, so flushes from
+  several processes add up exactly; a failed write puts the counts back for the next flush; a hard kill loses at most
+  a minute. Only authenticated requests, never CI keys or `ci-…` devices. Platform: the attestation token, else the
+  User-Agent; app version: `X-Attnd-App-Version` when an app sends it (none does yet), else the device the request
+  names: join/ and devices/ hand theirs over, bundle/ and changes/ look `X-Device-Id` up once per device per process
+  and hour (one primary-key read, cached, 20,000 devices at most); nearby/, lookup/, usage/ and the uploads count
+  without a version. Cost in the request path: a dict update (no write); in tests `API_REQUEST_COUNTS = 'off'`
+  (`manual` where a test checks it). Tests: `events/tests_versions.py` (concurrent writers stay exact).
 - Usage counts are one `INSERT … ON CONFLICT` per batch (`events/usage.py`). Console lists count related rows with
   subqueries, never with joins + DISTINCT (the dashboard took 1.7 s on the DEMO event that way).
 - Query-count regression tests: `events/tests_perf.py`.
