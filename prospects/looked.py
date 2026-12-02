@@ -17,6 +17,11 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 
+def on_event_opened(sender, event, request=None, device=None, **kwargs):
+    """events.hooks.event_opened: the join page (join/views.py) or an app join (events.apis.register_device)."""
+    note_open(event, request=request, device=device)
+
+
 def note_open(event, request=None, device=None):
     """Count one open of a prospect test event. Never raises into the request that opened it."""
     if event is None or not getattr(event, 'testing_only', False):

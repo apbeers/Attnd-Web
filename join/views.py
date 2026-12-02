@@ -60,8 +60,8 @@ def _count_open(event, kind, user_agent, request=None):
     if kind != 'bot' and 'attnd-ci' not in user_agent.lower():
         from events import usage
         usage.record(event, 'link_open', detail=kind)
-        from prospects.looked import note_open  # a prospect test event: "the organizer looked" (not staff)
-        note_open(event, request=request)
+        from events import hooks  # e.g. a prospect test event: "the organizer looked" (prospects/looked.py)
+        hooks.event_opened.send(sender=type(event), event=event, request=request)
 
 
 def _landing(request, event, kind, extra=None):

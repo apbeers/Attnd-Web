@@ -104,8 +104,8 @@ organizer contacts their own pages publish, and make testing-only copies of them
   `action=follow_up`, date `YYYY-MM-DD` or empty to clear; the detail card's form). `due(user)` = due today (in the
   Prospects time zone) or overdue, not lost / dismissed: the Pipeline page, `list_prospects due`, MCP
   `prospect_follow_ups` and `whats_new.follow_ups_due`.
-- **"The organizer looked"** (`prospects/looked.py`, `note_open`): a testing-only event's join page / QR / App Clip
-  page open (`join/views._count_open`: not bots or `attnd-ci`, not a signed-in staff member) and a new app join
+- **"The organizer looked"** (`prospects/looked.py`, `note_open`, connected to `events.hooks.event_opened` in
+  `prospects/apps.py`): a testing-only event's join page / QR / App Clip page open (`join/views._count_open`: not bots or `attnd-ci`, not a signed-in staff member) and a new app join
   (`events.apis.register_device`: not CI devices, not a device that is a preview phone at that moment) add to
   `Prospect.view_count` and set `first_viewed_at` / `last_viewed_at` (one indexed update; other events skip it on
   `testing_only`). Staff scanning their own QR on a phone that isn't signed in still counts (the server can't tell).

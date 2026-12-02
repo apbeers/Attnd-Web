@@ -30,6 +30,8 @@ from django.db.models.signals import post_save, pre_delete, pre_save
 from django.dispatch import receiver
 from django.utils import timezone
 
+from events import hooks as event_hooks
+
 logger = logging.getLogger(__name__)
 
 LIFETIME = timedelta(hours=24)
@@ -65,6 +67,12 @@ class Recorder:
 
     def key(self, obj):
         return (_label(obj), str(obj.pk))
+
+
+@receiver(event_hooks.wholesale_change)
+def _wholesale_change(sender, **kwargs):
+    """events.content.restore (a revision, a discarded draft) swaps whole rows back: one Undo step of its own."""
+    own_step()
 
 
 def own_step():

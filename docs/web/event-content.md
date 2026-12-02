@@ -9,6 +9,22 @@ shared:
 ---
 # Event content and its rules
 
+## What the core asks of the apps above it (`events/hooks.py`)
+
+`events` never imports Studio, the Platform admin, Prospects or the console (the layering graph,
+[`architecture-checks.md`](../system/architecture-checks.md#the-layering-graph)). Where it needs them it declares an
+extension point (`attnd/hooks.py`) and they plug in from their `AppConfig.ready`:
+
+| Hook | Kind | Provided / received by | Used by |
+|---|---|---|---|
+| `website_url(event)` | provider | `studio/apps.py` → `studio.publishing.website_url` | the bundle's `event.website_url` (API-016), the theme's sources |
+| `published_site_files(event)` | provider | `studio/apps.py` → `studio.publishing.published_files` | the theme's colours (`events/theme_ai.py`) |
+| `event_override(event)`, `platform_settings()` | providers | `platform_admin/apps.py` → `EventOverride.of`, `PlatformSettings.load` | the free limit (`events/free_limit.py`) |
+| `event_opened` (event, request / device) | signal | `prospects/apps.py` → `prospects.looked.note_open` | `join/views._count_open`, `events.apis.register_device` |
+| `wholesale_change` (event) | signal | `console/undo.py` → `undo.own_step` | `events.content.restore` (a revision, a discarded draft) |
+
+A provider called before its app registered raises `ImproperlyConfigured` (never a silent default).
+
 ## Data Models (`events/models.py`)
 
 | Model | Key fields |

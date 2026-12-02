@@ -242,8 +242,8 @@ def register_device(device_id, event=..., platform='', push_token=None, app_vers
         usage.record(None, 'install', platform=device.platform)
     if newly_joined is not None:
         usage.record(newly_joined, 'join', platform=device.platform)
-        from prospects.looked import note_open  # a prospect test event: "the organizer looked" (not preview phones)
-        note_open(newly_joined, device=device)
+        from events import hooks  # e.g. a prospect test event: "the organizer looked" (prospects/looked.py)
+        hooks.event_opened.send(sender=type(newly_joined), event=newly_joined, device=device)
     return device
 
 

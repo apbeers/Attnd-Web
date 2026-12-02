@@ -104,7 +104,7 @@ shared:
   changed again since (names who, from the newer entry), something deleted since or a row already back; then restores
   in one transaction with `save()` / `delete()` (signals: `content_version` bumps, pushes) and records the redo.
   Saves of the same rows within 2 minutes merge into one step (autosave), except a request marked `undo.own_step()`
-  (`events.content.restore`: restoring a version, discarding unpublished changes), so Undo after a quick edit and a
+  (`events.content.restore` sends `events.hooks.wholesale_change`: restoring a version, discarding unpublished changes), so Undo after a quick edit and a
   discard brings the draft back instead of cancelling out.
   `POST /console/undo/last/` undoes the person's latest. Both are agent writes (`undo_change`, `undo_last_change`: "undo
   that"). Ask Attnd steps store `AgentStep.undo_id` (from the header) and the chat shows **Undo** next to every changing

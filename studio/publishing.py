@@ -169,3 +169,10 @@ def website_url(event):
     if site is None or not site.is_live:  # published, not taken down, the event itself published (batch 7 §6)
         return None
     return hosting.site_url(site) or None
+
+
+def published_files(event):
+    """{path: text} of the event's published site, {} without one (the theme's colours, events/theme_ai.py)."""
+    site = Site.objects.filter(event=event).select_related('published').first()
+    version = site.published if site is not None and site.published_id else None
+    return (version.files if version else None) or {}
