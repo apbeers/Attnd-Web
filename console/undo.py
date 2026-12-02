@@ -151,7 +151,7 @@ def same(a, b):
         from decimal import Decimal, InvalidOperation
         try:
             return Decimal(str(a)) == Decimal(str(b))
-        except (InvalidOperation, ValueError):
+        except (InvalidOperation, ValueError):  # Not logged: not numbers: compared as different
             return False
     return False
 
@@ -161,7 +161,7 @@ def _numeric(value):
     try:
         Decimal(str(value))
         return True
-    except (InvalidOperation, ValueError):
+    except (InvalidOperation, ValueError):  # Not logged: not a number
         return False
 
 

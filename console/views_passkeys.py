@@ -38,7 +38,7 @@ BACKEND = 'console.auth_backends.EmailOrUsernameBackend'
 def _body(request) -> dict:
     try:
         data = json.loads(request.body or b'{}')
-    except (ValueError, UnicodeDecodeError):
+    except (ValueError, UnicodeDecodeError):  # Not logged: a malformed body is refused as empty
         return {}
     return data if isinstance(data, dict) else {}
 

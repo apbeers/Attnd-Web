@@ -394,7 +394,7 @@ def confirm_email(request):
         from django.core.validators import validate_email
         try:
             validate_email(new)
-        except ValidationError:
+        except ValidationError:  # Not logged: the person's typo; shown on the page
             error = 'Enter a full email address, like name@example.com.'
         if error is None and new == normalize_email(user.email):
             error = 'That’s the address we already sent the code to.'

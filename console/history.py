@@ -29,7 +29,7 @@ HIDDEN = {'locked_fields'}
 def _verbose(cls, name):
     try:
         text = str(cls._meta.get_field(name).verbose_name)
-    except Exception:
+    except Exception:  # Not logged: not a model field (a property or a removed field): its name stands in
         text = name.replace('_', ' ')
     return text[:1].upper() + text[1:]
 

@@ -103,7 +103,7 @@ def _named(event_rows, model, event):
     for detail, count in event_rows:
         try:
             name = names.get(int(detail))
-        except ValueError:
+        except ValueError:  # Not logged: a non-numeric detail has no name
             name = None
         if name:
             out.append({'name': name, 'count': count})

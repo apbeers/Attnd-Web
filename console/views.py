@@ -64,7 +64,7 @@ class SignUpView(View):
         required = settings.EMAIL_CONFIRM_REQUIRED
         try:
             user = create_account(email, password, confirmed=not required)
-        except IntegrityError:
+        except IntegrityError:  # Not logged: the email is taken; shown on the form
             form.add_error('email', 'An account with this email already exists.')
             return self._render(request, form, form_open=True)
 

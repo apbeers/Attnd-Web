@@ -92,7 +92,7 @@ def _walk(value, found):
 def _url_name(path):
     try:
         match = resolve(path.split('?')[0].split('#')[0])
-    except Resolver404:
+    except Resolver404:  # Not logged: a path outside the URLconf has no name (parity check)
         return ''
     return f'{match.namespace}:{match.url_name}' if match.namespace else match.url_name
 
@@ -114,7 +114,7 @@ def sample_ids(event):
         from prospects.models import Prospect, ProspectRun
         out['prospect_id'] = list(Prospect.objects.order_by('pk').values_list('pk', flat=True)[:1])
         out['prospect_run_id'] = list(ProspectRun.objects.order_by('pk').values_list('pk', flat=True)[:1])
-    except Exception:
+    except Exception:  # Not logged: parity check samples: no prospects to sample is fine
         pass
     return {k: v for k, v in out.items() if v}
 
@@ -153,7 +153,7 @@ def chat_coverage(user, event):
         for items in _samples(comp, samples):
             try:
                 found_data += C.instances(user, cname, items, limit=3)
-            except Exception:  # a component that needs other ids or data: its declared actions still count
+            except Exception:  # Not logged: needs other ids or data; its declared actions still count
                 continue
         found = set()
         for ids, data in found_data:
@@ -161,7 +161,7 @@ def chat_coverage(user, event):
             if comp.page:
                 try:
                     pages.setdefault(_url_name(comp.page(ids)), set()).add(cname)
-                except (KeyError, NoReverseMatch):
+                except (KeyError, NoReverseMatch):  # Not logged: parity check: a page that needs other ids is skipped
                     pass
         for kind, value in found:
             if kind == 'action':
@@ -189,7 +189,7 @@ def drawn(client, user, event, route_kwargs, url_name):
         kwargs[key] = samples[sample][0]
     try:
         url = reverse(url_name, kwargs=kwargs)
-    except NoReverseMatch:
+    except NoReverseMatch:  # Not logged: parity check: no sample for this URL's ids
         return None
     response = client.get(url + ('?page=1' if '?' not in url else ''), secure=True)
     if response.status_code != 200 or 'text/html' not in response.get('Content-Type', ''):

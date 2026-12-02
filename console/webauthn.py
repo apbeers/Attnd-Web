@@ -163,7 +163,7 @@ def client_challenge(credential) -> str:
     try:
         client = json.loads(b64url_decode(_response(credential).get('clientDataJSON')).decode('utf-8'))
         return str(client.get('challenge', '')) if isinstance(client, dict) else ''
-    except (UnicodeDecodeError, ValueError, WebAuthnError):
+    except (UnicodeDecodeError, ValueError, WebAuthnError):  # Not logged: unreadable: no challenge, so it fails later
         return ''
 
 

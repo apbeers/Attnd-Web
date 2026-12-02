@@ -423,7 +423,7 @@ def task_restart(request, job_id):
             again = testing.restart(job, request.user, source_url=request.POST.get('source_url', ''),
                                     source_text=request.POST.get('source_text', ''),
                                     from_prospect_fields=bool(request.POST.get('from_prospect_fields')))
-        except testing.CannotCreate as exc:
+        except testing.CannotCreate as exc:  # Not logged: the reason is returned to the page, answered 400
             return JsonResponse({'error': str(exc)}, status=400)
     else:
         again = jobs.restart(job, request.user)
@@ -449,7 +449,7 @@ def tasks_feed(request):
             continue
         try:
             asked.append(uuid.UUID(raw))
-        except ValueError:
+        except ValueError:  # Not logged: a malformed task id from the page is skipped
             continue
     if asked:
         wanted |= Q(pk__in=asked)
@@ -1475,7 +1475,7 @@ def event_screens(request, event):
         if request.POST.get('mode') == 'json' or 'sections' in request.POST:
             try:
                 raw = json.loads(request.POST.get('sections') or '[]')
-            except (TypeError, ValueError):
+            except (TypeError, ValueError):  # Not logged: malformed JSON from the page, answered with an error
                 return fail('sections must be a JSON list.')
             sections = L.clean_sections(raw, screen)
         else:
@@ -2044,7 +2044,7 @@ def location_fill(request, event):
         return JsonResponse({'error': 'You’ve filled many forms from websites. Try again in an hour.'}, status=429)
     try:
         found = places.fill_from_website(event, request.POST.get('url', ''))
-    except ValueError as exc:
+    except ValueError as exc:  # Not logged: the reason (bad or unreachable URL) is returned to the page, answered 400
         return JsonResponse({'error': str(exc)}, status=400)
     logger.info('Location fill for event %s from %s: %d fields, $%s', event.pk, found['host'], len(found['fields']),
                 found['cost'])

@@ -50,7 +50,7 @@ def match_step(secret_b32: str, code: str, after_step: int | None = None, at: fl
         return None
     try:
         key = _key(secret_b32)
-    except (ValueError, TypeError):
+    except (ValueError, TypeError):  # Not logged: a malformed secret matches no step
         return None
     now = time_step(at)
     for candidate in range(now - window, now + window + 1):

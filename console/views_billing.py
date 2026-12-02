@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 from agent import summaries as S
 from agent.registry import agent_action, param as P
 from console.views_events import event_view
+from diagnostics import log
 from attnd.public import public
 from platform_admin import billing, plans
 from platform_admin.models import Invoice
@@ -131,6 +132,7 @@ def stripe_webhook(request):
         raise Http404
     try:
         billing.handle_webhook(request.body, request.headers.get('Stripe-Signature', ''))
-    except ValueError:
+    except ValueError as exc:  # a bad signature: a wrong STRIPE_WEBHOOK_SECRET, or not Stripe
+        log.caught(exc, 'ext', where='stripe_webhook', level='warning')
         return HttpResponse(status=400)
     return HttpResponse(status=200)

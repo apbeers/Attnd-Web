@@ -215,7 +215,7 @@ def context_fields(kind, raw):
 def _real(lat, lng):
     try:
         lat, lng = float(lat), float(lng)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError):  # Not logged: missing or non-numeric coordinates are not real ones
         return False
     return -90 <= lat <= 90 and -180 <= lng <= 180 and not (abs(lat) < 1e-6 and abs(lng) < 1e-6)
 

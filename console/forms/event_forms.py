@@ -36,7 +36,7 @@ class CoordinateField(forms.DecimalField):
     def has_changed(self, initial, data):
         try:
             data = self.to_python(data)
-        except forms.ValidationError:
+        except forms.ValidationError:  # Not logged: invalid input counts as changed; the form shows the error
             return True
         initial = round(Decimal(str(initial)), 7) if initial not in (None, '') else None
         if initial is None or data is None:
@@ -549,7 +549,7 @@ class EventThemeForm(forms.Form):
             if name in data:
                 try:
                     data[name] = self._clean_hex(name)
-                except forms.ValidationError as e:
+                except forms.ValidationError as e:  # Not logged: the organizer's input error is shown on the field
                     self.add_error(name, e)
         return data
 

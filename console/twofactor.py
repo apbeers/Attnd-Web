@@ -45,13 +45,13 @@ def security(user) -> SignInSecurity:
     """The account's SignInSecurity row (made on first use, with a new random WebAuthn user handle)."""
     try:
         return user.sign_in_security
-    except SignInSecurity.DoesNotExist:
+    except SignInSecurity.DoesNotExist:  # Not logged: the first use: the row is made below
         pass
     handle = webauthn.b64url_encode(webauthn.new_user_handle())
     try:
         with transaction.atomic():
             row, _ = SignInSecurity.objects.get_or_create(user=user, defaults={'user_handle': handle})
-    except IntegrityError:  # made by a concurrent request
+    except IntegrityError:  # Not logged: made by a concurrent request; read it
         row = SignInSecurity.objects.get(user=user)
     user.sign_in_security = row
     return row
