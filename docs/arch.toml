@@ -17,11 +17,11 @@ module = "attnd.arch_rules"
 [[rule]]
 id = "layering"
 area = "layering"
-severity = "warn"
+severity = "error"
 matcher = "layering"
 description = "Django apps import only the apps below them: kit → events (core) → scrape → features → console / agent / platform admin → MCP."
 doc = "docs/system/architecture-checks.md#the-layering-graph"
-hint = "Move the shared piece down (into events, attnd or a service module), or call it through Ask Attnd's dispatch; if the edge is intended, add it to `allow` in docs/arch.toml."
+hint = "Move the shared piece down (into events, attnd or a service module), let the lower app declare a hook the higher one registers in AppConfig.ready (attnd/hooks.py, events/hooks.py, scrape/hooks.py), or call it through Ask Attnd's dispatch; if the edge is intended, add it to `allow` in docs/arch.toml with the reason."
 packages = ["attnd", "attestation", "background", "credit", "design", "diagnostics", "events", "scrape", "studio",
             "prospects", "home", "join", "console", "agent", "platform_admin", "mcp_server"]
 # Any app may import these: the project kit, logging, background tasks, the AI ledger, the one mail sender, Ask

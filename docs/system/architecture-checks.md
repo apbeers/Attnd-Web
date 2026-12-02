@@ -126,10 +126,31 @@ Apps import downwards: the kit (`attnd`, `diagnostics`, `background`, `design`, 
 `diagnostics.log`, `background`, `credit.ledger` / `credit.decorators`, `console.mail` / `console.organizer_mail` (the
 one mail sender), `console.paging`, `agent.registry` / `agent.summaries` (`@agent_action` and confirm texts). `events`
 may not import console, agent, MCP, Studio, Prospects or home; `mcp_server` reaches writes only through Ask Attnd's
-dispatch, never `*.views*` modules (`deny`); `home` imports no console internals. Composition roots are `exempt`:
+dispatch, never `*.views*` modules (`deny`); `home` imports no console internals except the account's
+email-confirmed gate (`console.email_confirm`, like Prospects). Composition roots are `exempt`:
 `attnd/urls.py`, `attnd/asgi.py`, `attnd/longpoll_asgi.py`, settings, management commands (the scheduler runs every
 app's jobs), tests and migrations. The allowed edges per app are `[rule.allow]` in `docs/arch.toml`; the report shows
-the current edges with ✗ on the ones that aren't allowed.
+the current edges with ✗ on the ones that aren't allowed. The rule is `error`: a new upward import fails CI.
+
+When a lower app needs something from above, it doesn't import it:
+- **Move the piece to the layer that owns it.** Shared helpers are in the kit (`attnd/fetch.py` the SSRF-guarded
+  fetcher, `attnd/ai.py` the image model, `attnd/images.py`, `attnd/zones.py`, `attnd/csv_export.py`,
+  `attnd/agent_context.py`, `design/brand.py`); rules about the core's data are in `events` (`Event.indexable`,
+  `events/usage_summary.py`, `events/self_host.py`); Prospects owns which test events the home page shows
+  (`prospects/gallery.py`).
+- **A hook the higher app registers** (`attnd/hooks.py`): the lower app declares a `Provider` (one function it asks
+  for; `ImproperlyConfigured` when nothing provides it) or a Django `Signal`, and the higher app plugs in from its
+  `AppConfig.ready`. The core's are in `events/hooks.py` (Studio's website URL and published files, the Platform
+  admin's overrides, `event_opened` for Prospects, `wholesale_change` for the console's Undo,
+  [`event-content.md`](../web/event-content.md)); the AI import's in `scrape/hooks.py` (Prospects' test imports,
+  Studio's site import, [`content-pipeline.md`](../web/content-pipeline.md)).
+- **A service module instead of a view**: what two apps show the same way is a function outside `views*`
+  (`scrape/tasks.py`, `studio/tasks.py`: the task cards the console and the MCP `task_status` tool share).
+- **An allowed edge with its reason** only where the import is by design and downward (`docs/arch.toml` comments: the
+  MCP server's reads, home's email-confirmed gate, Studio's `scrape.hooks`).
+
+Known gap: the `**/testing.py` exemption (meant for test helpers) also covers `prospects/testing.py`, the prospect
+test-event workflow, which reads `home.onboarding` (the gallery cache, `NEAR_MILES`).
 
 ## What stays a hard failure
 
