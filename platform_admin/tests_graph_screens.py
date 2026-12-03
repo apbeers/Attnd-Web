@@ -14,7 +14,7 @@ from platform_admin import graph as G
 from platform_admin import graph_apps as A
 from platform_admin import graph_screens as S
 
-PAGES = [{'id': 'places', 'title': 'Places', 'tab': True, 'ios': {'screen': 'locations'}},
+PAGES = [{'id': 'places', 'title': 'Places', 'tab': True, 'ios': {'screen': 'locations'}, 'hide': ['ghost']},
          {'id': 'place', 'title': 'A place', 'ios': {'screen': 'location'}},
          {'id': 'home', 'title': 'Home', 'tab': True, 'ios': {'screen': 'home'}}]
 
@@ -133,6 +133,7 @@ class AttachTests(SimpleTestCase):
             {'id': 'places.row', 'x': 0, 'y': 10, 'w': 100, 'h': 8.5},
             {'id': 'place.hours', 'x': 0, 'y': 30, 'w': 50, 'h': 10},
             {'id': 'ghost.thing', 'x': 1, 'y': 1, 'w': 2, 'h': 2},
+            {'id': 'other.thing', 'x': 1, 'y': 1, 'w': 2, 'h': 2},
             {'id': 'broken', 'x': 'a'}]))
         (cap / 'capture.json').write_text(json.dumps({'app': 'ios', 'sha': 'f' * 40, 'run': 7}))
         out = Path(tmp.name) / 'out'
@@ -148,8 +149,9 @@ class AttachTests(SimpleTestCase):
         self.assertEqual(rows['places.row']['target'], 'place')
         self.assertEqual(rows['places.row']['node'], 'ios:element:places.row')
         self.assertEqual(rows['place.hours']['node'], 'ios:element:place.hours')  # from the template
-        self.assertIsNone(rows['ghost.thing']['node'])
-        self.assertEqual([u['id'] for u in export['unmatched']], ['ghost.thing'])
+        self.assertNotIn('ghost.thing', rows)  # the page hides ghost.* (a screen under a sheet)
+        self.assertIsNone(rows['other.thing']['node'])
+        self.assertEqual([u['id'] for u in export['unmatched']], ['other.thing'])
         edges = _edges(g)
         self.assertIn(('ios:page:places', 'ios:element:places.row', 'contains'), edges)
         self.assertIn(('ios:page:places', 'ios:page:place', 'navigates'), edges)  # through its row

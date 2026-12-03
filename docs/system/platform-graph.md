@@ -131,7 +131,8 @@ and a page `navigates` wherever its elements do.
 ```
 
 **The plan**, `platform_admin/screens.json`: `pages` (id, title, `tab`, and per app the screenshot-mode state:
-`screen`, `clock`, `opens`, `location`, `lock`; a page without one is a navigation target only) and `console` (id,
+`screen`, `clock`, `opens`, `location`, `lock`; a page without one is a navigation target only; `hide`: element id
+prefixes whose boxes are dropped, the screen under a sheet such as Home under Ask Attnd) and `console` (id,
 title, console URL name).
 
 **Capture** (manual, occasional; light only):

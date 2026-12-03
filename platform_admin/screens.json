@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "about": "The platform graph's screens (docs/system/platform-graph.md → Screens): the main app screens the apps' store-screenshots.yml captures with screens: true (fetched from attnd-web develop), and the console pages web.yml's console capture takes. Each app entry is a story state of the app's screenshot mode (docs/web/see-it-work-story.md): screen, clock, opens, location, lock. A page without an app entry is a navigation target only (no capture).",
+  "about": "The platform graph's screens (docs/system/platform-graph.md → Screens): the main app screens the apps' store-screenshots.yml captures with screens: true (fetched from attnd-web develop), and the console pages web.yml's console capture takes. Each app entry is a story state of the app's screenshot mode (docs/web/see-it-work-story.md): screen, clock, opens, location, lock. A page without an app entry is a navigation target only (no capture). hide: element id prefixes whose boxes are left out (the screen under a sheet).",
   "pages": [
     {"id": "launch", "title": "Launch: join an event",
      "ios": {"screen": "launch", "clock": "09:30", "opens": "10:30"},
@@ -27,7 +27,7 @@
     {"id": "updates", "title": "Updates", "tab": true,
      "ios": {"screen": "updates", "clock": "13:00", "opens": "10:30"},
      "android": {"screen": "notifications", "clock": "13:00", "opens": "10:30"}},
-    {"id": "assistant", "title": "Ask Attnd",
+    {"id": "assistant", "title": "Ask Attnd", "hide": ["home"],
      "ios": {"screen": "assistant", "clock": "13:00", "opens": "10:30"},
      "android": {"screen": "assistant", "clock": "13:00", "opens": "10:30"}},
     {"id": "live", "title": "Live Activity / Live Update (Lock Screen)",

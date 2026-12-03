@@ -116,8 +116,9 @@ def attach(g, app, root, plan, out_dir, scan=None):
         width, height = write_image(png, Path(out_dir) / rel, IMAGE_WIDTH[app])
         elements = []
         seen = set()
+        hidden = tuple(f'{prefix}.' for prefix in page.get('hide', []))
         for box in read_boxes(boxes_file):
-            if box['id'] in seen:
+            if box['id'] in seen or (hidden and box['id'].startswith(hidden)):
                 continue
             seen.add(box['id'])
             if app == 'web':

@@ -17,7 +17,7 @@ fetch() {  # repo artifact app
     return 0
   fi
   for id in $(gh api "repos/apbeers/$repo/actions/artifacts?name=$name&per_page=20" \
-      --jq '.artifacts[] | select(.expired | not) | .workflow_run.id' 2>/dev/null); do
+      --jq '[.artifacts[] | select(.expired | not)] | sort_by(.created_at) | reverse | .[].workflow_run.id' 2>/dev/null); do
     if [ "$(gh api "repos/apbeers/$repo/actions/runs/$id" --jq .conclusion 2>/dev/null)" = success ]; then
       run=$id
       break
