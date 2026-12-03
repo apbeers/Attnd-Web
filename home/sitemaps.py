@@ -7,7 +7,9 @@ class StaticSitemap(Sitemap):
     priority = 0.8
 
     def items(self):
-        return ['home:homepage', 'home:see_it_work', 'home:privacy']  # never the embeds or the sandbox endpoints
+        from home import story_page
+        pages = ['home:homepage', 'home:see_it_work', 'home:privacy']  # never the embeds or the sandbox endpoints
+        return pages if story_page.enabled() else [p for p in pages if p != 'home:see_it_work']  # SEE_IT_WORK
 
     def location(self, item):
         return reverse(item)

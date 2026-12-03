@@ -26,9 +26,16 @@ import posixpath
 from functools import lru_cache
 from pathlib import Path
 
+from django.conf import settings
 from django.contrib.staticfiles import finders
 from django.templatetags.static import static
 from django.urls import reverse
+
+
+def enabled():
+    """Is See it work on (`SEE_IT_WORK`, off by default: dev.attnd.app only for now)? Off, its pages and endpoints
+    answer 404, the home page has no link to it and it is out of the sitemap; the embed widget and pitch pages stay."""
+    return bool(getattr(settings, 'SEE_IT_WORK', False))
 
 logger = logging.getLogger(__name__)
 

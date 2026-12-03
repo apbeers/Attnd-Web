@@ -15,7 +15,10 @@ owns:
 
 ## Onboarding: the home page and "Try it on your event" (`home/`)
 - **Home page** (`home/views.home`, `home/templates/home/home.html` + `onboarding.css` + `home.js`; our own design and
-  words): a greeting with the Attnd mark, the **composer** (`_composer.html`: typed placeholder examples, attach a
+  words): a greeting with the Attnd mark, the **composer** (`_composer.html`, the same on the home page, See it work's #build and the console's first screen:
+  typed placeholder examples, the short set `PLACEHOLDERS_SHORT` on phones so a whole one fits; attach and mic are
+  matching 44 px icon buttons with 20 px icons, the Build my event pill never shrinks below its label and the bar wraps
+  rather than clip; attach a
   flyer / PDF / spreadsheet checked by its first bytes, speak (Web Speech), **Build my event**), the chips (Import from a
   website · Start from a flyer · Just looking: the website and the flyer are the main way in; they fill the composer and switch the
   **live phone preview** beside the hero, `_phone.html`: HTML/CSS drawn from the showcase looks with their themes,
@@ -90,7 +93,7 @@ owns:
   `source_urls[0]`, https only; none for showcase events.
 ## See it work (`/see-it-work/`, Dec 2, 2026)
 
-Linked as **See it work** from the home page's nav (the home page itself is unchanged; the owner decides later how to
+Linked as **See it work** from the home page's nav while `SEE_IT_WORK` is on (below; the home page itself is unchanged; the owner decides later how to
 merge them). `home/views_story.py`, `home/templates/home/see_it_work.html` (+ `_story_screen.html` phone mocks,
 `_story_console.html` console mocks), `home/static/home/story.css` (the `story` extra), `story.js`, `home/story_page.py`,
 `home/sandbox.py`. Public, SEO (title, description, canonical, Open Graph with `og.png`), in the sitemap, the legal line.
@@ -147,6 +150,20 @@ merge them). `home/views_story.py`, `home/templates/home/see_it_work.html` (+ `_
   (`<track>-<step>`, once per visit), `story_qr` (sandbox / demo / build), `story_open` (sandbox / demo / build /
   embed), `sandbox_created`, `sandbox_action` (the button), `embed_view` (the event code), `submit` with detail
   `story`. Tests: `home/tests_see_it_work.py`.
+
+### See it work behind `SEE_IT_WORK`
+
+The owner keeps the page off production until it is ready: `SEE_IT_WORK` (env, default **off**; `1` on attnd-dev
+only). `home.story_page.enabled()` reads it at request time. Off: `/see-it-work/`, `/see-it-work/try/`, the
+story-build polling (`home:story_build`) and the sandbox endpoints (`sandbox_start`, `sandbox_action`,
+`sandbox_state`, `sandbox_qr`) answer 404 (`views_story.see_it_work_only`; `try_prototype` checks it itself); the home
+page's two nav links don't render (`see_it_work` in its context); the sitemap leaves it out; `run_scheduled_tasks`
+skips the `sandboxes` step; the composer's `next=story` falls back to the usual flow (`views.start`,
+`onboarding.after_consume_url`). **Stay on either way**: the embed widget `/embed/<code>/` and its Sharing kit snippet
+("Made with Attnd" links the home page instead of See it work), the pitch pages `/for/<token>/` with the prototype
+inside them and its images (`home:try_image`, which every pitch page uses; only the prototype's own page is hidden),
+and the ended-link page (its See it work button goes; Attnd home stays). On, everything is as above.
+Tests: `home/tests_see_it_work.py` `SeeItWorkOffTests`, `home/tests_pitch.py` `SeeItWorkOffTests`.
 
 ## The clickable prototype and pitch pages
 

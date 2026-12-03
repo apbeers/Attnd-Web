@@ -45,7 +45,9 @@ def home(request):
         return redirect('console:dashboard')
     site_url = getattr(settings, 'SITE_URL', 'https://attnd.app').rstrip('/')
     context = onboarding.page_context(request)
-    context.update(release=_release(), site_url=site_url, structured_data=_structured_data(site_url))
+    from home import story_page
+    context.update(release=_release(), site_url=site_url, structured_data=_structured_data(site_url),
+                   see_it_work=story_page.enabled())  # the nav link only while See it work is on (SEE_IT_WORK)
     return render(request, 'home/home.html', context)
 
 
@@ -67,7 +69,9 @@ def start(request):
     it becomes their AI import (home.onboarding.consume)."""
     from attnd.ratelimit import RateLimit, client_ip
     from home.models import HomeMetric
-    story = request.POST.get('next') == onboarding.NEXT_STORY  # See it work's "Watch us build yours"
+    from home import story_page
+    # See it work's "Watch us build yours" (only while that page is on, SEE_IT_WORK)
+    story = request.POST.get('next') == onboarding.NEXT_STORY and story_page.enabled()
     back = reverse('console:dashboard') if request.user.is_authenticated else reverse('home:home_page') + '#try'
     if story:
         back = reverse('home:see_it_work') + '#build'

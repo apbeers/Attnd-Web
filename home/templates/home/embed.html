@@ -25,7 +25,7 @@ shows in an iframe. Only this route may be framed (frame-ancestors *). Links ope
     <a class="button button--primary" href="{{ open.fallback }}" data-open-ios="{{ open.ios }}" data-open-android="{{ open.android }}" target="_blank" rel="noopener" data-metric="story_open" data-detail="embed">Open in Attnd</a>
     <span class="small muted">or go to <a href="{{ join }}" target="_blank" rel="noopener">{{ join|cut:'https://' }}</a></span>
   </div>
-  <p class="embed__legal small muted"><a href="{{ site_url }}/see-it-work/" target="_blank" rel="noopener">Made with Attnd</a> · {% include "legal/_line.html" %}</p>
+  <p class="embed__legal small muted"><a href="{{ site_url }}/{% if see_it_work %}see-it-work/{% endif %}" target="_blank" rel="noopener">Made with Attnd</a> · {% include "legal/_line.html" %}</p>
 </main>
 <script src="{% static 'home/home.js' %}" defer></script>
 </body>

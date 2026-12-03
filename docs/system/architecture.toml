@@ -164,6 +164,7 @@ layer = "apps"
 tags = ["web"]
 description = "The home page, onboarding composer, gallery, privacy page, sitemaps."
 code = ["home/"]
+env = ["SEE_IT_WORK"]
 
 [[node]]
 id = "join"

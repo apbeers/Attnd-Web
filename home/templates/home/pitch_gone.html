@@ -15,7 +15,7 @@
     <a class="brand" href="{% url 'home:home_page' %}">attnd<span>.</span></a>
     <h1>This link has ended</h1>
     <p class="muted">The page you followed isn’t available any more. You can still see how Attnd works, or try a demo event on your phone.</p>
-    <div class="cluster"><a class="button button--primary" href="{% url 'home:see_it_work' %}">See it work</a><a class="button button--outline" href="{% url 'home:home_page' %}">Attnd home</a></div>
+    <div class="cluster">{% if see_it_work %}<a class="button button--primary" href="{% url 'home:see_it_work' %}">See it work</a><a class="button button--outline" href="{% url 'home:home_page' %}">Attnd home</a>{% else %}<a class="button button--primary" href="{% url 'home:home_page' %}">Attnd home</a>{% endif %}</div>
     <p class="small muted">{% include "legal/_line.html" %}</p>
   </div>
 </main>

@@ -25,11 +25,15 @@ def _site_url():
 
 @require_GET
 def try_prototype(request):
-    """The prototype on its own page (linked from See it work)."""
+    """The prototype on its own page (linked from See it work; 404 while See it work is off, SEE_IT_WORK). Its images
+    (try_image) stay, since every pitch page embeds the prototype."""
+    from home import story_page
+    if not story_page.enabled():
+        raise Http404('Not here')
     from home.models import HomeMetric
     HomeMetric.add('try_view')
     return render(request, 'home/try.html', {'proto': prototype.data(), 'site_url': _site_url(),
-                                             'metric_url': reverse('home:metric')})
+                                             'metric_url': reverse('home:metric'), 'see_it_work': True})
 
 
 @require_GET
@@ -59,7 +63,9 @@ def _counts(request):
 
 
 def _not_found(request):
-    response = render(request, 'home/pitch_gone.html', {'site_url': _site_url()}, status=404)
+    from home import story_page
+    response = render(request, 'home/pitch_gone.html', {'site_url': _site_url(), 'see_it_work': story_page.enabled()},
+                      status=404)
     response['X-Robots-Tag'] = NOINDEX
     response['Cache-Control'] = 'no-store'
     response['Referrer-Policy'] = 'no-referrer'
@@ -124,6 +130,7 @@ def pitch_page(request, token):
     from attnd.links import join_url, open_in_app_links, qr_svg
     from django.utils.safestring import mark_safe
     from home import onboarding
+    from home import story_page
     from prospects import claims, pitch_page as pages
     page = pages.find(token)
     if page is None:
@@ -143,6 +150,7 @@ def pitch_page(request, token):
         'claim_url': reverse('home:claim', args=[event.event_code]) if claim else '',
         'contact_email': getattr(settings, 'CONTACT_EMAIL', ''), 'site_url': _site_url(),
         'count_url': reverse('home:pitch_metric', args=[page.token]),
+        'see_it_work': story_page.enabled(),  # off: the prototype stays, links to the hidden page don't
     }
     response = render(request, 'home/pitch.html', context)
     response['X-Robots-Tag'] = NOINDEX

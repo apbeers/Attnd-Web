@@ -5,6 +5,7 @@ Every view here is public (home.urls is a public_include); the sandbox ones find
 cookie and answer 404 without one. docs/web/home-and-onboarding.md → See it work."""
 
 import uuid
+from functools import wraps
 
 from django.conf import settings
 from django.http import Http404, HttpResponse, JsonResponse
@@ -17,6 +18,16 @@ from django.views.decorators.http import require_GET, require_POST
 from home import sandbox, story_page as story
 
 NOINDEX = 'noindex, nofollow'
+
+
+def see_it_work_only(view):
+    """404 while See it work is off (`SEE_IT_WORK`, story_page.enabled)."""
+    @wraps(view)
+    def wrapper(request, *args, **kwargs):
+        if not story.enabled():
+            raise Http404('Not here')
+        return view(request, *args, **kwargs)
+    return wrapper
 
 
 def _site_url():
@@ -44,6 +55,7 @@ def _sandbox_context(box):
             'qr_svg': mark_safe(svg[svg.find('<svg'):]), 'status': sandbox.status(box)}  # inline: no XML header
 
 
+@see_it_work_only
 @require_GET
 def see_it_work(request):
     """The page. ?build=<job id>: the signed-in visitor's own import as the story (after the composer)."""
@@ -61,6 +73,7 @@ def see_it_work(request):
     box = _sandbox_context(sandbox.current(request))
     context = {
         'story': story.load(), 'site_url': _site_url(), 'placeholders': onboarding.PLACEHOLDERS,
+        'placeholders_short': onboarding.PLACEHOLDERS_SHORT,
         'build': build, 'sandbox': box, 'demo': _demo(),
         'buttons': box['status']['buttons'] if box else sandbox.buttons(None),
         'refused': request.GET.get('sandbox', '') if request.GET.get('sandbox') in ('full', 'rate_limited',
@@ -85,6 +98,7 @@ def _json_or_back(request, data, status=200, box=None):
     return response
 
 
+@see_it_work_only
 @require_POST
 def sandbox_start(request):
     """Make the visitor's copy of DEMO (or keep the one they have)."""
@@ -101,6 +115,7 @@ def sandbox_start(request):
                                    'qr_svg': str(context['qr_svg']), 'status': context['status']}, box=box)
 
 
+@see_it_work_only
 @require_POST
 def sandbox_action(request):
     """One of the fixed buttons on the visitor's own copy."""
@@ -124,6 +139,7 @@ def sandbox_action(request):
                          status=200 if ok else 400)
 
 
+@see_it_work_only
 @require_GET
 def sandbox_state(request):
     """The page's poll: has the phone joined, does it have the latest change."""
@@ -136,6 +152,7 @@ def sandbox_state(request):
     return response
 
 
+@see_it_work_only
 @require_GET
 def sandbox_qr(request):
     """The visitor's preview join QR as an SVG file (the page inlines the same code)."""
@@ -149,6 +166,7 @@ def sandbox_qr(request):
     return response
 
 
+@see_it_work_only
 @require_GET
 def story_build(request, job_id):
     """"Watch us build yours": the signed-in visitor's own import, polled by the page."""
@@ -181,6 +199,7 @@ def embed(request, event_code):
     HomeMetric.add('embed_view', event.event_code)
     response = render(request, 'home/embed.html', {
         'event': event, 'dates': onboarding._dates(event), 'join': join_url(event), 'open': open_in_app_links(event),
-        'qr': reverse('join:join_qr', args=[event.event_code]), 'site_url': _site_url()})
+        'qr': reverse('join:join_qr', args=[event.event_code]), 'site_url': _site_url(),
+        'see_it_work': story.enabled()})  # "Made with Attnd" goes to See it work, else the home page
     response['X-Robots-Tag'] = NOINDEX
     return response

@@ -18,6 +18,7 @@
   <meta name="theme-color" content="#431f86">
   <script type="application/ld+json" nonce="{{ csp_nonce }}">{{ structured_data|safe }}</script>
   {% stylesheets "site" "onboarding" %}
+  <script src="{% static 'console/screen.js' %}"></script>
 </head>
 <body class="site home" data-reading>
 
@@ -26,7 +27,7 @@
     <a class="brand" href="{% url 'home:home_page' %}">attnd<span>.</span></a>
     <div class="site-nav__links">
       <a href="#see-it-live">See it live</a>
-      <a href="{% url 'home:see_it_work' %}">See it work</a>
+      {% if see_it_work %}<a href="{% url 'home:see_it_work' %}">See it work</a>{% endif %}
       <a href="#features">Features</a>
       <a href="#download">Get the app</a>
       {% if user.is_authenticated %}<a href="{% url 'console:dashboard' %}">Console</a>{% else %}<a href="{% url 'login' %}" data-passkey-immediate data-options-url="{% url 'passkey_auth_options' %}" data-verify-url="{% url 'passkey_auth' %}" data-next="{% url 'console:dashboard' %}">Sign in</a>{% endif %}
@@ -36,7 +37,7 @@
       <summary>Menu</summary>
       <div class="site-nav__links">
         <a href="#see-it-live">See it live</a>
-        <a href="{% url 'home:see_it_work' %}">See it work</a>
+        {% if see_it_work %}<a href="{% url 'home:see_it_work' %}">See it work</a>{% endif %}
         <a href="#features">Features</a>
         <a href="#download">Get the app</a>
         {% if user.is_authenticated %}<a href="{% url 'console:dashboard' %}">Console</a>{% else %}<a href="{% url 'login' %}" data-passkey-immediate data-options-url="{% url 'passkey_auth_options' %}" data-verify-url="{% url 'passkey_auth' %}" data-next="{% url 'console:dashboard' %}">Sign in</a>{% endif %}

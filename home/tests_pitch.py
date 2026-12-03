@@ -181,6 +181,30 @@ class PageTests(CaptureMixin, PitchBase):
         self.assertNotIn(page.token, home)
 
 
+@override_settings(SEE_IT_WORK=False)
+class SeeItWorkOffTests(CaptureMixin, PitchBase):
+    """See it work hidden (SEE_IT_WORK off, production for now): the pitch page keeps the prototype and its images
+    but links nowhere near the hidden page; an ended link offers the home page only."""
+
+    def test_pitch_page_keeps_the_prototype_without_links_to_the_hidden_page(self):
+        response = self.open(self.make_page())
+        self.assertEqual(response.status_code, 200)
+        html = response.content.decode()
+        self.assertIn('data-proto', html)
+        self.assertIn(reverse('home:try_image', args=['ios', 'home']), html)
+        self.assertNotIn('/see-it-work/"', html)
+        self.assertNotIn('/see-it-work/#', html)
+        self.assertNotIn('/see-it-work/try/"', html)
+        image = self.client.get(reverse('home:try_image', args=['ios', 'home']), secure=True)
+        self.assertEqual(image.status_code, 200)
+        self.assertEqual(self.client.get(reverse('home:try_prototype'), secure=True).status_code, 404)
+
+    def test_ended_link_offers_the_home_page_only(self):
+        response = self.open('x' * 30)
+        self.assertEqual(response.status_code, 404)
+        self.assertNotIn('see-it-work', response.content.decode())
+
+
 class CountTests(PitchBase):
     def beacon(self, token, what, **kw):
         return self.client.post(reverse('home:pitch_metric', args=[token]), json.dumps({'what': what}),
@@ -225,6 +249,7 @@ class CountTests(PitchBase):
         self.assertContains(response, 'Revoke link')
 
 
+@override_settings(SEE_IT_WORK=True)
 class PrototypeTests(CaptureMixin, TestCase):
     def test_navigation_data_from_the_capture(self):
         data = prototype.data()

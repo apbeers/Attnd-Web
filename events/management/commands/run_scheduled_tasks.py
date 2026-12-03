@@ -126,8 +126,9 @@ class Command(BaseCommand):
         from events import showcase
         step('showcase', showcase.refresh, guarded=False)  # the home page's showcase events stay happening now (dev only for now)
         from home.onboarding import purge_pending
-        from home import sandbox
-        step('sandboxes', sandbox.purge)  # See it work's remote-control copies of DEMO, an hour after they were made
+        from home import sandbox, story_page
+        if story_page.enabled():  # SEE_IT_WORK off (production for now): no sandboxes are made, nothing to do
+            step('sandboxes', sandbox.purge)  # See it work's remote-control copies of DEMO, an hour after they were made
 
         def purge_stale():
             from datetime import timedelta

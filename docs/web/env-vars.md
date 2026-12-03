@@ -31,6 +31,7 @@ owns:
 | `SIGNUPS_OPEN` | No | Default on: anyone signs up and makes demo events (20 phones each, API-025). `0` = invited emails only (console.signups) |
 | `FREE_DEVICE_LIMIT` / `NEW_ACCOUNT_DAILY_IMPORTS` | No | API-025 phones per unpaid event (20) / AI imports a day for accounts under a week old (3) |
 | `SHOWCASE_EVENTS` | No | The home page's showcase events: unset = dev.attnd.app and DEBUG only; `1` / `0` overrides |
+| `SEE_IT_WORK` | No | Default off: See it work (`/see-it-work/`, `/see-it-work/try/`, the story-build polling, the remote-control sandbox) answers 404, has no home-page nav link, is out of the sitemap and the scheduler skips its sandbox step. `1` on dev.attnd.app; the embed widget and pitch pages work either way ([home-and-onboarding.md](home-and-onboarding.md)) |
 | `CHAT_DEFAULT_ON` | No | Default on: new accounts open the console in the full-screen chat (off in tests) |
 | `ADMIN_EMAILS` | No | Comma-separated; get server error emails |
 | `EMAIL_ALLOWED_RECIPIENTS` | No | Comma-separated addresses/@domains; when set, nobody else is emailed (for dev) |

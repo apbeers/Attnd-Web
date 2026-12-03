@@ -25,6 +25,7 @@ def counted(name, detail=''):
     return row.count if row else 0
 
 
+@override_settings(SEE_IT_WORK=True)
 class PageTests(TestCase):
     def test_page_is_public_with_both_tracks_seo_legal_line_and_a_count(self):
         resp = self.client.get('/see-it-work/', secure=True)
@@ -69,6 +70,7 @@ class PageTests(TestCase):
         self.assertFalse(HomeMetric.objects.filter(name='visitor_id').exists())
 
 
+@override_settings(SEE_IT_WORK=True)
 class ManifestTests(TestCase):
     def setUp(self):
         cache.clear()  # story_manifest.current() is cached
@@ -136,6 +138,7 @@ class ManifestTests(TestCase):
 
 
 @override_settings(API_KEY='test-key')
+@override_settings(SEE_IT_WORK=True)
 class SandboxTestCase(TestCase):
     @classmethod
     def setUpTestData(cls):
@@ -374,6 +377,7 @@ class EmbedTests(TestCase):
         self.assertTrue(data['embed']['why_not'])
 
 
+@override_settings(SEE_IT_WORK=True)
 class BuildYoursTests(TestCase):
     def setUp(self):
         self.user = User.objects.create_user('v', 'v@example.com', 'pw')
@@ -406,3 +410,78 @@ class BuildYoursTests(TestCase):
             html = self.client.get(f'/see-it-work/?build={job.pk}', secure=True).content.decode()
         self.assertIn('data-build-url', html)
         self.assertIn('Reading 3 web pages', html)
+
+
+@override_settings(SEE_IT_WORK=False, SITE_URL='https://attnd.app', API_KEY='test-key')
+class SeeItWorkOffTests(TestCase):
+    """SEE_IT_WORK off (the default; production for now): the page, its prototype page, the build polling and the
+    sandbox endpoints answer 404, the home page has no link and the sitemap leaves it out; the embed widget stays."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user('o', 'o@example.com', 'pw')
+        self.event = Event.objects.create(name='River Fest', event_code='RIVER', user=self.owner, public=True, paid=True,
+                                          status=Event.STATUS_PUBLISHED, timezone='UTC',
+                                          start_time=timezone.now() + timedelta(days=2))
+
+    def test_off(self):
+        from django.conf import settings
+        self.assertFalse(settings.SEE_IT_WORK)
+        self.assertFalse(story.enabled())
+
+    def test_pages_and_endpoints_answer_404(self):
+        import uuid
+        for url in ('/see-it-work/', '/see-it-work/try/', '/see-it-work/sandbox/state/', '/see-it-work/sandbox/qr.svg',
+                    f'/see-it-work/build/{uuid.uuid4()}/'):
+            self.assertEqual(self.client.get(url, secure=True).status_code, 404, url)
+        for url in ('/see-it-work/sandbox/', '/see-it-work/sandbox/do/'):
+            self.assertEqual(self.client.post(url, {'action': 'food_truck'}, secure=True).status_code, 404, url)
+        self.assertFalse(Sandbox.objects.exists())
+        self.assertEqual(counted('story_view'), 0)
+
+    def test_no_nav_link_and_not_in_the_sitemap(self):
+        html = self.client.get('/home/', secure=True).content.decode()
+        self.assertNotIn('See it work', html)
+        self.assertNotIn('/see-it-work/', html)
+        self.assertIn('Build my event', html)  # the composer is there
+        xml = self.client.get('/sitemap.xml', secure=True).content.decode()
+        self.assertNotIn('see-it-work', xml)
+        self.assertIn('/privacy/</loc>', xml)
+
+    def test_embed_widget_still_works_and_links_home(self):
+        resp = self.client.get('/embed/RIVER/', secure=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('frame-ancestors *', resp['Content-Security-Policy'])
+        html = resp.content.decode()
+        self.assertIn('/join/RIVER/qr.svg', html)
+        self.assertNotIn('see-it-work', html)
+        self.assertIn('href="https://attnd.app/"', html)
+
+    def test_composer_from_the_story_goes_to_the_job_page(self):
+        import uuid
+        from types import SimpleNamespace
+        from home import onboarding
+        job = SimpleNamespace(pk=uuid.uuid4())
+        request = SimpleNamespace(session={onboarding.NEXT_KEY: onboarding.NEXT_STORY})
+        self.assertEqual(onboarding.after_consume_url(request, job), reverse('console:job', args=[job.pk]))
+        with override_settings(SEE_IT_WORK=True):
+            request = SimpleNamespace(session={onboarding.NEXT_KEY: onboarding.NEXT_STORY})
+            self.assertTrue(onboarding.after_consume_url(request, job).startswith('/see-it-work/?build='))
+
+    def test_scheduler_skips_the_sandbox_step(self):
+        with patch('home.sandbox.purge') as purge, \
+                patch('events.management.commands.run_scheduled_tasks.keep_demo_current', return_value=False):
+            call_command('run_scheduled_tasks', stdout=StringIO())
+        purge.assert_not_called()
+        with override_settings(SEE_IT_WORK=True), patch('home.sandbox.purge') as purge, \
+                patch('events.management.commands.run_scheduled_tasks.keep_demo_current', return_value=False):
+            call_command('run_scheduled_tasks', stdout=StringIO())
+        purge.assert_called_once()
+
+    def test_setting_reads_the_environment_default_off(self):
+        import os
+        import attnd.settings as conf
+        with patch.dict(os.environ, {}, clear=False):
+            os.environ.pop('SEE_IT_WORK', None)
+            self.assertFalse(conf._env_bool('SEE_IT_WORK', False))
+            os.environ['SEE_IT_WORK'] = '1'
+            self.assertTrue(conf._env_bool('SEE_IT_WORK', False))

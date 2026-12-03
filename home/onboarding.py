@@ -47,6 +47,13 @@ PLACEHOLDERS = [
     'Your festival’s website, or the poster on the fence…',
     'Attach the program or the vendor map…',
 ]
+# The same ideas for phones (attndScreen 'phone', home.js), short enough to show whole in the composer.
+PLACEHOLDERS_SHORT = [
+    'Paste your website…',
+    'Drop a flyer or PDF…',
+    'Your event’s website…',
+    'Attach the program…',
+]
 
 
 # ---------------------------------------------------------------------------
@@ -343,7 +350,8 @@ def consume(request):
 def after_consume_url(request, job):
     """Where the visitor goes once their import started: the job page, or See it work's "Watch us build yours" when
     that's where they typed it."""
-    if request.session.pop(NEXT_KEY, '') == NEXT_STORY:
+    from home import story_page
+    if request.session.pop(NEXT_KEY, '') == NEXT_STORY and story_page.enabled():
         return reverse('home:see_it_work') + f'?build={job.pk}#build'
     return reverse('console:job', args=[job.pk])
 
@@ -395,7 +403,7 @@ def cached_gallery():
 def page_context(request, preview=False, near=None):
     (near_you, showcase_cards), where = cached_gallery() if near is None else (gallery(near), region())
     return {
-        'chips': CHIPS, 'placeholders': PLACEHOLDERS, 'looks': looks(), 'near_you': near_you,
+        'chips': CHIPS, 'placeholders': PLACEHOLDERS, 'placeholders_short': PLACEHOLDERS_SHORT, 'looks': looks(), 'near_you': near_you,
         'showcase': showcase_cards, 'categories': categories(showcase_cards), 'region': where,
         'preview': preview, 'free_limit': int(getattr(settings, 'FREE_DEVICE_LIMIT', 20)),
         'max_file_mb': MAX_FILE_MB, 'geo_key': getattr(settings, 'GOOGLE_MAPS_BROWSER_KEY', ''),

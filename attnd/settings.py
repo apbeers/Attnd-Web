@@ -795,6 +795,11 @@ ANDROID_REQUIRE_PLAY_LICENSE = _env_bool('ANDROID_REQUIRE_PLAY_LICENSE', True)
 ANDROID_REQUIRE_STRONG_INTEGRITY = _env_bool('ANDROID_REQUIRE_STRONG_INTEGRITY', False)
 ANDROID_SIGNING_CERT_SHA256 = os.getenv('ANDROID_SIGNING_CERT_SHA256', '') or os.getenv('ANDROID_SHA256_FINGERPRINT', '')
 
+# See it work (/see-it-work/, its prototype page, the story-build polling, the remote-control sandbox): off unless
+# SEE_IT_WORK=1 (owner, Dec 3, 2026: on for dev.attnd.app, hidden on production until it's ready). The embed widget
+# and pitch pages work either way. docs/web/home-and-onboarding.md → See it work behind SEE_IT_WORK.
+SEE_IT_WORK = _env_bool('SEE_IT_WORK', False)
+
 
 # Billing (batch 7): Stripe Checkout + Customer Portal + webhooks, off until both are set (platform_admin/billing.py).
 # The legal entity that runs Attnd (owner, Nov 29, 2026): every footer, email, invoice, hosted site and legal page
