@@ -1,0 +1,34 @@
+{% comment %} The clickable prototype (home/prototype.py, prototype.js): the latest screens capture's app screenshots in a
+phone frame. `proto` = prototype.data(); `metric_url` = count taps as HomeMetric try_tap (the /see-it-work/try/ page
+only; pitch pages count their own). Without JavaScript: a plain gallery of the screens. No capture shipped: a message
+and a link to See it work. {% endcomment %}<div class="proto" data-proto data-platform="ios"{% if metric_url %} data-metric-url="{{ metric_url }}"{% endif %}>
+{% if proto.available %}{{ proto.apps|json_script:pid }}
+  <div class="proto__live" data-proto-live hidden>
+    <div class="proto__stage">
+      <div class="cluster proto__controls">
+        <div class="segmented" role="group" aria-label="Which phone">{% for a in proto.apps %}<button type="button" class="segmented__option" data-proto-platform="{{ a.id }}" aria-pressed="false">{{ a.label }}</button>{% endfor %}</div>
+        <button type="button" class="button button--outline button--small" data-proto-back disabled>← Back</button>
+      </div>
+      <div class="proto-phone"><div class="proto-phone__screen" data-proto-screen>
+        <img data-proto-img src="" alt="" width="640" height="1391" decoding="async">
+        <div class="proto__taps" data-proto-taps></div>
+        <div class="proto__blank" data-proto-blank hidden><strong data-proto-blank-title></strong><p class="small muted">This screen isn’t in the latest capture yet.</p><p><button type="button" class="button button--outline button--small">← Back</button></p></div>
+      </div></div>
+      <div class="segmented proto__tabs" role="group" aria-label="Tabs" data-proto-tabs></div>
+    </div>
+    <div class="proto__side">
+      <p class="eyebrow">You’re looking at</p>
+      <h3 data-proto-title tabindex="-1" aria-live="polite"></h3>
+      <p class="small muted">Tap a glowing spot on the phone, a tab under it, or pick a screen. These are real screenshots of the app.</p>
+      <nav aria-label="Screens"><ol class="proto__list" data-proto-list></ol></nav>
+      {% if proto.captured %}<p class="small muted">Captured {{ proto.captured }}.</p>{% endif %}
+    </div>
+  </div>
+  <div class="proto__gallery stack" data-proto-gallery>{% for a in proto.apps %}
+    <h3>{{ a.label }}</h3>
+    <ul class="proto__grid">{% for s in a.screens %}<li><figure><img src="{{ s.image }}" alt="{{ a.label }}: {{ s.title }}" width="{{ s.width }}" height="{{ s.height }}" loading="lazy" decoding="async"><figcaption>{{ s.title }}</figcaption></figure></li>{% endfor %}</ul>{% endfor %}
+  </div>
+{% else %}
+  <p class="notice notice--info">The app’s screens aren’t on this server yet. <a href="{% url 'home:see_it_work' %}">See it work</a> walks through the app step by step.</p>
+{% endif %}
+</div>

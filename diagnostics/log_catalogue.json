@@ -2296,6 +2296,36 @@
     "server"
    ]
   },
+  "server.pitch_page.created": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "prospect_id",
+    "page_id"
+   ],
+   "optional": [],
+   "fields_doc": "**`prospect_id`**, **`page_id`** (the pitch page row; the token is never logged)",
+   "when": "staff made a prospect's pitch page link, attnd.app/for/<token>/ (prospects/pitch_page.py: the console, Ask Attnd or MCP pitch_page_link)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.pitch_page.revoked": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "prospect_id",
+    "pages"
+   ],
+   "optional": [
+    "views"
+   ],
+   "fields_doc": "**`prospect_id`**, **`pages`** (links revoked), `views` (their views together)",
+   "when": "staff revoked a prospect's pitch page link (revoke_pitch_page_link); the page answers a friendly 404 from then on",
+   "sources": [
+    "server"
+   ]
+  },
   "server.request": {
    "category": "server",
    "level": "info",

@@ -72,7 +72,8 @@ def prospect_row(user, prospect_id=None, prospect=None):
            actions=(('save_prospect', 'Save'), ('create_test_event', 'Create test event'),
                     ('toggle_prospect_contact_dnc', 'Do not contact'), ('remove_prospect_contact', 'Remove'),
                     ('set_prospect_follow_up', 'Save follow-up'), ('hand_over_test_event', 'Hand over'),
-                    ('feature_on_home', 'Show on the home page'), ('set_home_card_cities', 'Save city')),
+                    ('feature_on_home', 'Show on the home page'), ('set_home_card_cities', 'Save city'),
+                    ('pitch_page_link', 'Make pitch page link'), ('revoke_pitch_page_link', 'Revoke link')),
            page=lambda ids: reverse('prospects:detail', args=[ids['prospect_id']]))
 def prospect_detail(user, prospect_id=None, prospect=None):
     from console.components import get, resolve_actions
@@ -123,6 +124,13 @@ def prospect_detail(user, prospect_id=None, prospect=None):
         city, source = onboarding.card_city(p.event)  # the card's city (set_home_card_cities overrides it)
         home = {**home, 'city': city, 'city_source': source, 'city_override': p.event.home_city}
         actions.append({'name': 'set_home_card_cities', 'style': 'outline', 'fields': {'event_id': p.event_id}})
+    from prospects import pitch_page
+    pitch_link = pitch_page.summary(p)  # the pitch page, attnd.app/for/<token>/ (pitch_page_link)
+    if pitch_link and pitch_link['url']:
+        actions.append({'name': 'revoke_pitch_page_link', 'style': 'danger',
+                        'confirm_text': 'Revoke this pitch page link? Anyone who opens it sees “This link has ended”.'})
+    elif pitch_link and pitch_link['can_create']:
+        actions.append({'name': 'pitch_page_link', 'style': 'outline', 'icon': 'globe'})
     with timezone.override(timezone.get_current_timezone()):
         activity = [{'when': fmt(a.created_at, 'M j, g:i A'), 'text': a.text, 'who': a.user.email if a.user_id else 'Attnd'}
                     for a in p.activity.select_related('user')[:12]]
@@ -151,7 +159,7 @@ def prospect_detail(user, prospect_id=None, prospect=None):
                   'last': fmt(p.last_viewed_at, 'M j, g:i A') if p.last_viewed_at else ''},
         'handover': {'email': p.handover_email, 'when': fmt(p.handed_over_at, 'M j, g:i A'),
                      'accepted': bool(p.handover_accepted_at)} if p.handed_over_at else None,
-        'home': home, 'actions': actions,
+        'home': home, 'pitch_page': pitch_link, 'actions': actions,
     }
 
 

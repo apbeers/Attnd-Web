@@ -1,6 +1,6 @@
 ---
 kind: reference
-summary: The public home page, the composer, showcase events, the gallery, claims, covers; See it work (the story manifest, the remote-control sandbox, the embed widget).
+summary: The public home page, the composer, showcase events, the gallery, claims, covers; See it work (the story manifest, the remote-control sandbox, the embed widget), the clickable prototype and per-prospect pitch pages.
 read-when: changing the public site, sign-up onboarding, showcase events or gallery covers
 owns:
   - "home/**"
@@ -147,6 +147,45 @@ merge them). `home/views_story.py`, `home/templates/home/see_it_work.html` (+ `_
   (`<track>-<step>`, once per visit), `story_qr` (sandbox / demo / build), `story_open` (sandbox / demo / build /
   embed), `sandbox_created`, `sandbox_action` (the button), `embed_view` (the event code), `submit` with detail
   `story`. Tests: `home/tests_see_it_work.py`.
+
+## The clickable prototype and pitch pages
+
+`home/prototype.py`, `home/views_pitch.py`, `home/templates/home/_prototype.html` (+ `try.html`, `pitch.html`,
+`pitch_gone.html`), `home/static/home/prototype.css` (the `prototype` extra), `prototype.js`, `pitch.js`. Public
+(`attnd/tests_public.py`); tests: `home/tests_pitch.py`.
+
+- **The prototype** (`/see-it-work/try/`, linked from See it work's Going track, and on every pitch page): the app in a
+  phone frame made of the real screenshots of the latest screens capture the deploy ships
+  ([platform-graph.md](../system/platform-graph.md) → Screens: the graph file's `screens` export and
+  `platform-screens/<app>/*.webp`, read as files with the same settings, `PLATFORM_GRAPH_FILE` /
+  `PLATFORM_SCREENS_DIR`; only the export is cached, until the file changes). `prototype.data()` per app (iPhone,
+  Android; never the console capture): the captured pages in `screens.json` order, each with its **taps**: element
+  boxes (% of the image) whose `navigates` target is a page; an element with none whose name after the dot is a
+  captured page goes there (`home.map` → `map`); a `tabs` box is split between the tab pages; boxes that go nowhere
+  aren't drawn. It opens on Home (Launch → Home is in the list). A target with no screenshot (`item`) shows a plain screen with its
+  title and Back. The tab pages are
+  also a tab row under the phone; **Back** (a history), a **screen list**, the **iPhone / Android** switch (the
+  visitor's own phone first, `navigator.userAgent`, allow-listed). Taps are real buttons with labels ("Open Map"),
+  focus moves to the screen's title; hints **pulse** on the taps, and under reduced motion only a still outline
+  shows. Without JavaScript: a plain gallery of the screens. No capture shipped: "The app's screens aren't on this
+  server yet" and a link to See it work. Images: `home:try_image` (`/see-it-work/try/<ios|android>/<screen>.webp`,
+  public, a day's cache; 404 for anything else). Light screenshots only (the capture has no dark ones). Counts:
+  `HomeMetric` `try_view`, `try_tap` (the target screen).
+- **Pitch pages** (`/for/<token>/`, `home.views_pitch.pitch_page`; the link and its counts are Prospects',
+  `prospects/pitch_page.py`, [prospects.md](prospects.md) → Pitch pages): one page per prospect with a test event:
+  "We already built <name>'s app", its dates and city (`card_city`) and cover (`onboarding._cover`), **Open <name>
+  on your phone**: the home page's live phone preview (`_phone.html`) drawn from their event (its places, first
+  items and theme) beside the test event's own join QR (inline SVG of `join_url`; a phone gets Open in Attnd), so a
+  scan counts as "the organizer looked"; the See it work attendee steps with their event's name in the captions
+  (`STEP_TEXT`); the prototype; **What it costs** (Free up to `FREE_DEVICE_LIMIT` phones, Standard and Studio from
+  the Platform pricing settings through `events.hooks.platform_settings`); **It's yours if you want it**: Claim it
+  (the existing `/claim/<code>/` flow, while the event is claimable) and Write to us (`CONTACT_EMAIL`, a mailto: Attnd
+  sends nothing); the legal line. `noindex` (header and meta), `Referrer-Policy: no-referrer`, `no-store`; never in
+  the sitemap, nearby, the gallery or IndexNow (making a link changes nothing on the event). An unknown, revoked or
+  expired link answers a friendly 404 (`pitch_gone.html`, "This link has ended"). Counts (`pitch.js` → POST
+  `/for/<token>/m/` `{what: tap|qr|cta}`, always 204, `home_metric_ip`): views on the server (not bots, not signed-in
+  staff), the QR shown (once a visit; Open in Attnd on a phone), a CTA clicked, each prototype tap. No identifier,
+  IP or text is kept.
 
 ## Older
 - The old home page's anonymous trial import (`POST /scrape/`, `scrape:job_status`, sign-up `?claim=` for `trialuser`

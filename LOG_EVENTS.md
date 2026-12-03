@@ -306,6 +306,8 @@ Fields in **bold** are required.
 | `server.sandbox.created` | `server` | info | server | **`sandbox_ref`** (first 8 hex of the sandbox id), **`live`** (sandboxes live now, this one included), `event_code` (the copy's code) | See it work's remote-control demo made a visitor's copy of DEMO (home/sandbox.py; no visitor identifier is logged) |
 | `server.sandbox.expired` | `server` | info | server | **`sandboxes`** (how many were deleted), `actions` (buttons pressed in them, together) | remote-control copies of DEMO past their hour were deleted (run_scheduled_tasks, or before a new one is made) |
 | `server.sandbox.refused` | `server` | info | server | **`reason`** (`rate_limited`: too many from one address / `full`: the cap of live sandboxes / `no_demo`: no DEMO event / `error`: making the copy failed), `live` | See it work couldn't make a remote-control demo; the page shows DEMO's own join QR instead (level warning for `full` and `no_demo`, error for `error`) |
+| `server.pitch_page.created` | `server` | info | server | **`prospect_id`**, **`page_id`** (the pitch page row; the token is never logged) | staff made a prospect's pitch page link, attnd.app/for/<token>/ (prospects/pitch_page.py: the console, Ask Attnd or MCP pitch_page_link) |
+| `server.pitch_page.revoked` | `server` | info | server | **`prospect_id`**, **`pages`** (links revoked), `views` (their views together) | staff revoked a prospect's pitch page link (revoke_pitch_page_link); the page answers a friendly 404 from then on |
 | `server.request` | `server` | info | server | **`method`**, **`path`**, **`status`**, **`ms`**, **`req_id`** | the server handled a request it keeps (errors, slow, sampled, debug sessions); warning ≥ 400, error ≥ 500 |
 
 ### share

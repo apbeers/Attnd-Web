@@ -80,7 +80,8 @@ on Save does; there is no second copy of any business logic.
     `publish_changes`, `send_notification` (also scheduling), `send_scheduled_notification`,
     `edit_scheduled_notification`, `publish_website`, `publish_website_version`, `unpublish_website`,
     `studio_site_settings` (the public address), `approve_held_site`, `reject_held_site`, `take_down_studio_site`,
-    `feature_on_home`, `set_home_card_cities`.
+    `feature_on_home`, `set_home_card_cities`, `revoke_pitch_page_link` (turns off a public pitch page; making one,
+    `pitch_page_link`, runs at once: it is unlisted and nothing is sent).
   - Outside people or money: `hand_over_test_event`, `approve_event_claim`, `approve_upgrade_request`,
     `decline_upgrade_request`, `send_invoice`, `send_receipt`, `mark_event_paid`, `record_payment`,
     `save_event_overrides`, `save_platform_pricing`, `save_ai_limits`, `set_ai_limit_override`,

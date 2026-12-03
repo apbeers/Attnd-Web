@@ -253,3 +253,24 @@ class RecapDraft(models.Model):
 
     def __str__(self):
         return self.subject
+
+
+class PitchPage(models.Model):
+    """A prospect's pitch page, /for/<token>/ (prospects/pitch_page.py): unguessable, revocable; anonymous counts."""
+    prospect = models.ForeignKey(Prospect, on_delete=models.CASCADE, related_name='pitch_pages')
+    token = models.CharField(max_length=64, unique=True)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_at = models.DateTimeField(default=timezone.now)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    views = models.PositiveIntegerField(default=0)
+    prototype_taps = models.PositiveIntegerField(default=0)
+    qr_shown = models.PositiveIntegerField(default=0)
+    cta_clicks = models.PositiveIntegerField(default=0)
+    first_viewed_at = models.DateTimeField(null=True, blank=True)
+    last_viewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+    def __str__(self):
+        return f'Pitch page for {self.prospect_id}{" (revoked)" if self.revoked_at else ""}'

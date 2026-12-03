@@ -1,6 +1,6 @@
 from django.urls import path
 
-from home import views, views_story
+from home import views, views_pitch, views_story
 
 app_name = 'home'
 urlpatterns = [
@@ -22,4 +22,9 @@ urlpatterns = [
     path('see-it-work/sandbox/qr.svg', views_story.sandbox_qr, name='sandbox_qr'),
     path('see-it-work/build/<uuid:job_id>/', views_story.story_build, name='story_build'),
     path('embed/<str:event_code>/', views_story.embed, name='embed'),
+    # The clickable prototype and per-prospect pitch pages (Dec 3, 2026; home/views_pitch.py)
+    path('see-it-work/try/', views_pitch.try_prototype, name='try_prototype'),
+    path('see-it-work/try/<str:app>/<str:screen>.webp', views_pitch.try_image, name='try_image'),
+    path('for/<str:token>/', views_pitch.pitch_page, name='pitch_page'),
+    path('for/<str:token>/m/', views_pitch.pitch_metric, name='pitch_metric'),
 ]

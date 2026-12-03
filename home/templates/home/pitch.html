@@ -1,0 +1,114 @@
+{% load static design %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  {% include 'home/_icons.html' %}
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>{{ name }} in the Attnd app</title>
+  <meta name="theme-color" content="#431f86">
+  <script nonce="{{ csp_nonce }}">document.documentElement.classList.add('js');</script>
+  {% stylesheets "site" "onboarding" "story" "prototype" %}
+</head>
+<body class="site story-page">
+
+<a class="visually-hidden" href="#main">Skip to your event</a>
+<nav class="site-nav">
+  <div class="gutter site-nav__bar">
+    <a class="brand" href="{% url 'home:home_page' %}">attnd<span>.</span></a>
+    <div class="site-nav__links">
+      <a href="#try">Try it</a>
+      <a href="#prototype">Tap through</a>
+      <a href="#cost">What it costs</a>
+      <a class="button button--primary button--small" href="#yours">Make it yours</a>
+    </div>
+  </div>
+</nav>
+
+<main id="main" class="story pitch" data-pitch data-platform="ios" data-count-url="{{ count_url }}">
+<header class="pitch-hero">
+  <div class="gutter pitch-hero__grid{% if not cover %} pitch-hero__grid--solo{% endif %}">
+    <div class="stack">
+      <p class="eyebrow">Made for {{ name }}</p>
+      <h1>We already built {{ name }}’s app.</h1>
+      <p class="lead muted">{% if dates %}{{ dates }}{% endif %}{% if dates and city %} · {% endif %}{{ city }}</p>
+      <p class="measure">Attnd read your website and turned it into a working app for your attendees: a map of the grounds,
+        the schedule, and updates you can send to everyone’s phone. Scan it to try it. Nothing to sign up for.</p>
+      <div class="cluster"><a class="button button--primary" href="#try">Try it on your phone</a><a class="button button--outline" href="#prototype">Tap through it here</a></div>
+    </div>
+    {% if cover %}<figure class="stack stack--tight"><img class="pitch-cover" src="{{ cover }}" alt="" width="1200" height="675" decoding="async">{% if credit %}<figcaption class="pitch-cover__credit">{{ credit }}</figcaption>{% endif %}</figure>{% endif %}
+  </div>
+</header>
+
+<section class="band band--tint" id="try" aria-labelledby="try-title">
+  <div class="gutter stack">
+    <div class="band__head"><p class="eyebrow">Live, right now</p><h2 id="try-title">Open {{ name }} on your phone</h2>
+      <p class="muted">This is your event, live: scan the code with your phone’s camera. On iPhone it opens as an App Clip, no download; on Android Google Play opens once, then Attnd opens on your event.</p></div>
+    <div class="pitch-try">
+      {% include 'home/_phone.html' with looks=look_list %}
+      <div class="pitch-try__join">
+        <div class="story-qr story-qr--inline not-phone" role="img" aria-label="QR code to open {{ name }} in the Attnd app" data-pitch-view="qr">{{ qr_svg }}</div>
+        <p class="small not-phone">Scan with your phone’s camera.</p>
+        <a class="button button--primary only-phone" href="{{ open.fallback }}" data-open-ios="{{ open.ios }}" data-open-android="{{ open.android }}" data-pitch-open>Open {{ name }} in Attnd</a>
+        <p class="small muted">Or open <a href="{{ join }}" rel="nofollow">{{ join }}</a></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="band pitch-steps" aria-labelledby="steps-title">
+  <div class="gutter stack">
+    <div class="band__head"><p class="eyebrow">See it work</p><h2 id="steps-title">A day at {{ name }}, on an attendee’s phone</h2></div>
+    <ol class="story-list">{% for s in steps %}
+      <li class="story-step">
+        <div class="story-step__text"><span class="story-step__num" aria-hidden="true">{{ forloop.counter }}</span><h3>{{ s.title }}</h3><p class="muted">{{ s.text }}</p></div>
+        <div class="story-step__shot" aria-hidden="true"><div class="story-phone story-phone--small"><div class="story-phone__screen">{% include 'home/_story_screen.html' with s=s ring=False %}</div></div></div>
+      </li>{% endfor %}
+    </ol>
+  </div>
+</section>
+
+<section class="band band--tint" id="prototype" aria-labelledby="proto-title">
+  <div class="gutter stack">
+    <div class="band__head"><p class="eyebrow">Tap through it</p><h2 id="proto-title">The app, in your browser</h2>
+      <p class="muted">The real screens of the app (shown with our demo festival): tap what glows to go where it goes.</p></div>
+    {% include 'home/_prototype.html' with pid='proto-data' %}
+  </div>
+</section>
+
+<section class="band" id="cost" aria-labelledby="cost-title">
+  <div class="gutter stack">
+    <div class="band__head"><p class="eyebrow">What it costs</p><h2 id="cost-title">Free to start. Pay only when it works for you.</h2></div>
+    <div class="pitch-prices">
+      <div class="pitch-price"><p class="eyebrow">Free</p><p class="pitch-price__amount">$0</p><p class="muted">The whole app for up to {{ prices.free_limit }} phones: perfect to try it with your team.</p></div>
+      <div class="pitch-price"><p class="eyebrow">Standard</p><p class="pitch-price__amount">{{ prices.standard }} <span class="small muted">per event</span></p><p class="muted">No phone limit, and your event is listed for people nearby.</p></div>
+      <div class="pitch-price"><p class="eyebrow">Studio</p><p class="pitch-price__amount">{{ prices.studio }} <span class="small muted">per event</span></p><p class="muted">Everything in Standard, plus your event’s website, built and kept up to date with the app.</p></div>
+    </div>
+  </div>
+</section>
+
+<section class="band band--dark" id="yours" aria-labelledby="yours-title">
+  <div class="gutter pitch-cta">
+    <h2 id="yours-title">It’s yours if you want it</h2>
+    <p class="measure">Take over {{ name }}’s app: change anything in the console, add your own updates, and share the code with your attendees.</p>
+    <div class="cluster">
+      {% if claim_url %}<a class="button button--light" href="{{ claim_url }}" data-pitch-cta>Claim {{ name }}</a>{% endif %}
+      {% if contact_email %}<a class="button button--outline" href="mailto:{{ contact_email }}?subject={{ name|urlencode }}" data-pitch-cta>Write to us</a>{% endif %}
+    </div>
+    {% if claim_url %}<p class="small">Claiming asks you to sign in with your email; we check it and hand the event to you.</p>{% endif %}
+  </div>
+</section>
+</main>
+
+<footer class="site-footer">
+  <div class="gutter site-footer__bar">
+    <span>{% include "legal/_line.html" %}</span>
+    <span><a href="{% url 'home:home_page' %}">Home</a> · <a href="{% url 'home:privacy' %}">Privacy</a></span>
+  </div>
+</footer>
+
+<script src="{% static 'home/prototype.js' %}" defer></script>
+<script src="{% static 'home/pitch.js' %}" defer></script>
+</body>
+</html>

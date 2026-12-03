@@ -51,6 +51,10 @@ class HomeMetric(models.Model):
         'sandbox_created': 'Remote-control demo made',
         'sandbox_action': 'Remote-control button pressed',
         'embed_view': 'Embed widget shown',
+        # The clickable prototype on its own page, /see-it-work/try/ (Dec 3, 2026); pitch pages count per page
+        # (prospects.PitchPage)
+        'try_view': 'Prototype opened',
+        'try_tap': 'Prototype tapped',
     }
     day = models.DateField()
     name = models.CharField(max_length=32)

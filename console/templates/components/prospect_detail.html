@@ -59,6 +59,16 @@
         {% with hc=d.actions|named:"set_home_card_cities" %}{% if hc and surface != 'chat' %}<form method="post" action="{{ hc.0.url }}" class="cluster">{% csrf_token %}<input type="hidden" name="event_id" value="{{ hc.0.fields.event_id }}"><input type="hidden" name="prospect" value="{{ d.id }}">
           <label class="field field--small"><span class="field__label">Card city override</span><input name="city" value="{{ d.home.city_override }}" maxlength="60" placeholder="Empty: automatic"></label>
           <button class="button button--outline button--small" data-confirm="Change the city this test event’s card shows on the public attnd.app home page?">Save city</button></form>{% endif %}{% endwith %}{% endif %}
+        {% if d.pitch_page %}<div class="stack stack--tight">
+          <{% if surface == 'chat' %}h4{% else %}h3{% endif %} class="eyebrow">{% icon "globe" %} Pitch page</{% if surface == 'chat' %}h4{% else %}h3{% endif %}>
+          {% if d.pitch_page.url %}<p class="small cluster"><span class="mono">{{ d.pitch_page.url|truncatechars:60 }}</span><button type="button" class="button button--ghost button--small" data-copy="{{ d.pitch_page.url }}">Copy link</button>{% if d.pitch_page.live %}<a class="small" href="{{ d.pitch_page.url }}" target="_blank" rel="noopener noreferrer">Open</a>{% endif %}</p>
+            {% if d.pitch_page.live %}<p class="small">{% if d.pitch_page.views %}<span class="badge badge--success">{{ d.pitch_page.views_line }}</span>{% else %}<span class="muted">{{ d.pitch_page.views_line }}</span>{% endif %}</p>
+            <p class="small muted">Prototype taps {{ d.pitch_page.prototype_taps }} · QR shown {{ d.pitch_page.qr_shown }} · CTA clicked {{ d.pitch_page.cta_clicks }} <span title="Anonymous counts; your own visits while signed in don’t count">(anonymous)</span></p>
+            {% else %}<p class="small"><span class="badge badge--warning">Not showing</span> <span class="muted">{{ d.pitch_page.why_not }}: the link answers “This link has ended”.</span></p>{% endif %}
+          {% elif d.pitch_page.can_create %}<p class="small muted">A page just for them: their event, a phone preview with its QR, the app to tap through, the prices and Claim it. Noindex, unlisted; nothing is sent.</p>
+          {% else %}<p class="small muted">No pitch page: {{ d.pitch_page.why_not }}.</p>{% endif %}
+          <div class="cluster">{% include 'components/_actions.html' with actions=d.actions|named:"pitch_page_link" %}{% include 'components/_actions.html' with actions=d.actions|named:"revoke_pitch_page_link" %}</div>
+        </div>{% endif %}
         {% with ho=d.actions|named:"hand_over_test_event" %}{% if ho %}<div class="cluster">{% include 'components/_actions.html' with actions=ho %}</div>
         <p class="small muted">The event becomes theirs when they sign up or sign in with that email; the free phone limit stays. Attnd emails nobody: send them the sign-up link yourself.</p>{% endif %}{% endwith %}
       {% elif d.importing_url %}<p class="small"><span class="spinner"></span> Importing… <a href="{{ d.importing_url }}">Follow the import</a></p>
