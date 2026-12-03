@@ -10,6 +10,7 @@ owns:
   - "home/tests_story.py"
   - "home/migrations/0002_storyset.py"
   - "scripts/story/**"
+  - ".github/workflows/story.yml"
 ---
 # See it work: the story capture pipeline
 
@@ -94,17 +95,24 @@ a fresh DEMO (`load_demo_event`) owned by a story account, and **recorded AI res
 served by a fake Claude in that process: no AI call, no credit spent; the crawler reads recorded pages). Captures
 (`page` ids): `paste` (the composer with the website pasted), `import` (the import job's steps), `review` (the review
 page), `chat` (the chat's working card adding "Taco Loco"), `publish` (Publish done), `phones` (the before / after
-pair, from the bundle before and after Publish). Each PNG gets its `.elements.json` from `[data-story]` / the named
-selectors. It also records the whole flow as a WebM (`console.webm`).
+pair: the attendees' bundle from the API before and after Publish, drawn as the app's Places list by the script). Before
+the chat the script publishes the event, so the chat's change is a draft until the Publish step. Each PNG gets its
+`.elements.json` from the selectors in `ELEMENTS`. No screen video: Chromium's recorder stalls screenshots once the chat
+has run, so the organizer clip is made from the stills.
 
 ## Videos (`scripts/story/stitch.py`, ffmpeg)
 
-From the captures (PNG stills with a slow zoom, the highlight box drawn in, the caption burned in) and the recorded
-screen clips: `hero` (both tracks, 1920×1080, ≤ 30 s), `attendee` and `organizer` (1080×1920 for phones / 1920×1080
-for the console, 20–40 s), each as **MP4** (H.264, yuv420p, faststart, no audio) and **WebM** (VP9) plus a poster JPEG.
-**Store preview files** (artifacts only, never uploaded): App Store app previews 886×1920 (6.9" / 6.3" portrait),
-15–30 s, 30 fps, H.264 MP4 with a silent stereo AAC track; Google Play 1080×1920 MP4 for a YouTube upload (Play takes a
-YouTube link, not a file). `stitch.py --check` validates durations and sizes.
+From the stills (a frame per step drawn with Pillow: the brand gradient, the capture(s) with the highlight box, the
+caption and the story clock; a slow zoom and 0.4 s cross-fades; the apps' short `.mov` / `.mp4` screen recordings stay
+in the artifacts for hand editing): `hero` (both tracks, 1920×1080, ≤ 30 s, steps shortened to fit), `attendee`
+(1080×1920, the iPhone and the Android phone side by side) and `organizer` (1920×1080), each as **MP4** (H.264 High
+4.0, yuv420p, CRF 23, faststart, no audio) and **WebM** (VP9) plus a poster JPEG; `videos.json` and `segments.json`
+(each step's start / end in its clip) for the manifest. **Store preview files** (artifacts only, never uploaded):
+`videos/store/app-store-preview-886x1920.mp4` (Apple's app preview spec, checked Dec 2026: 886×1920 portrait for the
+6.9", 6.3" and 6.5" iPhones, 15–30 s, ≤ 30 fps, H.264 High ≤ 4.0 at 10–12 Mbps, stereo AAC 256 kbps 48 kHz: a silent
+track) and `videos/store/play-preview-1080x1920.mp4` (Play takes a YouTube link, not a file: upload it to YouTube by
+hand; Google's current spec page couldn't be read from the build session). `stitch.py --check` validates sizes,
+lengths, codec, frame rate and the App Store audio track.
 
 ## The manifest (`story.json`)
 
@@ -163,10 +171,14 @@ paths. Dev only for now: the web `story.yml` workflow runs it against attnd-dev.
 
 1. iOS: Actions → "Store screenshots" → `story: true` (never uploads to App Store Connect) → artifact `story-ios`.
 2. Android: Actions → "Store screenshots" → `story: true` (never uploads to Play) → artifact `story-android`.
-3. Web: Actions → "Story" (`story.yml`, ref `develop`): downloads the newest `story-ios` / `story-android` artifacts,
-   runs the console capture, stitches the videos (artifact `story-set`), then (input `publish`, default on)
-   `publish_story` against **attnd-dev** only.
+3. Web: Actions → "Story" (`story.yml`, ref `develop`; a manual workflow can only be started once its file is on
+   `main`, so it becomes available with the next release; until then the same steps run locally, below): downloads the newest `story-ios` / `story-android` artifacts
+   (or the runs named by the `ios_run` / `android_run` inputs), runs the console capture against a local server with a
+   Postgres service, stitches the videos (artifact `story-set`), then (input `publish`, default on) `publish_story`
+   against **attnd-dev** only: the job (environment dev) reads attnd-dev's config vars through the Heroku Platform API
+   (masked; refused for any other app) and runs the command on the runner against dev's database and Cloudinary.
 
-Locally: `uv run python scripts/story/console_server.py &` then `node scripts/story/console_capture.cjs out/console`,
-copy the app artifacts into `out/ios` / `out/android`, `python3 scripts/story/stitch.py out`,
+Locally: `uv run python scripts/story/console_server.py &` (its own database `attnd_story_capture`, port 8791, story
+account `story@example.org`), `node scripts/story/console_capture.cjs out` (Playwright on the `NODE_PATH`), copy the
+app artifacts' `ios/` and `android/` folders into `out`, `uv run python scripts/story/stitch.py out`, then
 `uv run python manage.py publish_story out --dry-run`.

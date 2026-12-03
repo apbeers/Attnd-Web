@@ -18,6 +18,7 @@ real users, CI runs the bare minimum needed to iterate:
 | attnd-ios | push to develop: **Archive & upload** only (Dev → TestFlight, ~8 Mac min). Push to main: Test + Archive + Submit for App Review | The Test job on develop pushes (unit tests: run by hand with "Run workflow", or set CI_FULL); Integration · dev / prod |
 | attnd-android | **nothing automatic**: the whole pipeline runs only when started by hand (Actions → Android → Run workflow, pick the branch) | Every push/PR trigger; the integration matrix (needs CI_FULL) |
 | manual workflows (all repos) | unchanged: store text, store screenshots, symbolicate (iOS), upgrade deps (web) | — |
+| "See it work" story (manual) | iOS / Android `store-screenshots.yml` with input `story` (the story states from attnd-web develop's `home/story/apps.json`, artifacts `story-ios` / `story-android`, never uploaded to a store); then web `story.yml` (console capture with recorded AI, ffmpeg clips, artifact `story-set`, `publish_story` against attnd-dev only): [`web/see-it-work-story.md`](../web/see-it-work-story.md) | — |
 
 Working rules in lean mode (Claude follows these):
 - **Android**: never start an Android build unless the owner asks for one. Commits still go to develop.
