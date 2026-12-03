@@ -101,7 +101,7 @@ Read before working on:
 - `docs/system/coordination.md`: changing anything the apps consume, or working across repos
 - `docs/system/legal-entity.md`: adding a customer-facing surface (page, email, invoice, store text)
 - `docs/system/overview.md`: starting work in any of the three repos, or on anything that crosses them
-- `docs/system/platform-graph.md`: changing the graph builder, its scanners or views, annotating an app screen, or reading a trace
+- `docs/system/platform-graph.md`: changing the graph builder, its scanners or views, annotating an app screen or element, capturing the screens, or reading a trace
 - `docs/system/release-and-ci.md`: changing deployment, the release phase or Heroku setup
 - `docs/web/ai-credit.md`: adding an AI call or entry point, or changing AI limits
 - `docs/web/ask-attnd-chat.md`: changing the chat panel, the composer, working cards (editable components in the chat) or how the chat looks and scrolls

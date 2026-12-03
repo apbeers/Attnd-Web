@@ -3,6 +3,7 @@
 #   push to develop      → deploy to the Heroku dev app        (environment: dev)
 #                          → then "Integration · dev": live tests (live_tests/) against the new dev deploy
 #   push to main         → deploy to the Heroku production app (environment: production)
+#   run by hand with screens: true → first the console screenshots for the platform graph (screens-web)
 #   every push           → "Integration · prod": live tests against attnd.app with the DEMO-only CI key
 #                          (API-008), in parallel with the tests; informational, never gates anything
 #
@@ -21,6 +22,11 @@ on:
   pull_request:
     paths: ['**', '!**/*.md', '!docs/**', 'docs/arch.toml', 'docs/docs.toml']
   workflow_dispatch:
+    inputs:
+      screens:
+        description: 'Capture the console screens for the platform graph first (docs/system/platform-graph.md → Screens)'
+        type: boolean
+        default: false
 
 concurrency:
   group: web-${{ github.ref }}
@@ -30,10 +36,68 @@ concurrency:
 
 permissions:
   contents: read
+  actions: read  # the platform graph downloads the newest screen captures (scripts/ci/screens_artifacts.sh)
 
 jobs:
+  console-screens:
+    name: Console screens (platform graph)
+    # Only when run by hand with screens: true. The console pages of platform_admin/screens.json on the DEMO fixture
+    # (scripts/story/console_screens.py + .cjs), light, with their component boxes → artifact screens-web, which the
+    # test job's platform graph joins (and later runs reuse: the newest successful one).
+    if: github.event_name == 'workflow_dispatch' && inputs.screens
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: attnd
+          POSTGRES_PASSWORD: attnd
+          POSTGRES_DB: attnd_story_capture
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U attnd" --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgres://attnd:attnd@localhost:5432/attnd_story_capture
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - name: Install uv and the app
+        run: python -m pip install --upgrade uv && uv sync --frozen
+      - name: Playwright (Chromium)
+        run: |
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --silent playwright@1.63.0
+          npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
+      - name: Capture the console pages
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          uv run python scripts/story/console_screens.py build/screens/plan.json > build-server.log 2>&1 &
+          for i in $(seq 1 90); do
+            curl -sf -o /dev/null http://127.0.0.1:8791/accounts/login/ && [ -f build/screens/plan.json ] && break
+            sleep 2
+          done
+          node scripts/story/console_screens.cjs build/screens/plan.json build/screens/web/screens
+          python3 -c "import json, os, datetime; json.dump({'app': 'web', 'sha': os.environ['GITHUB_SHA'], \
+            'run': int(os.environ['GITHUB_RUN_ID']), 'captured': datetime.datetime.now(datetime.timezone.utc) \
+            .isoformat(timespec='seconds')}, open('build/screens/web/capture.json', 'w'))"
+      - name: Server log
+        if: failure()
+        run: tail -n 80 build-server.log
+      - uses: actions/upload-artifact@v7
+        with:
+          name: screens-web
+          path: build/screens/web
+          retention-days: 90
+          if-no-files-found: error
+
   test:
     name: Checks & tests
+    # After the console capture when there is one (skipped otherwise: the tests run either way).
+    needs: console-screens
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -97,23 +161,36 @@ jobs:
           path: arch-report.json
           retention-days: 14
           if-no-files-found: warn
+      - name: This run's console capture
+        if: ${{ !cancelled() && needs.console-screens.result == 'success' }}
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: screens-web
+          path: captures/web
       - name: Platform graph
         # docs/system/platform-graph.md: the server traced on the DEMO fixture (a throwaway database) + both apps scanned
-        # → platform-graph.json, validated (no dangling edges) with a summary in the log. The deploy job ships it with
-        # the release (scripts/ci/heroku_deploy.sh); it is never committed. A failure never blocks a deploy (that
-        # release has no graph and Platform → Architecture → Trace says so).
+        # + the newest screen captures joined (screens_artifacts.sh) → platform-graph.json and platform-screens/,
+        # validated (no dangling edges) with a summary in the log. The deploy job ships them with the release
+        # (scripts/ci/heroku_deploy.sh); they are never committed. A failure never blocks a deploy (that release has no
+        # graph and Platform → Architecture → Trace says so).
         if: ${{ !cancelled() }}
         continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          bash scripts/ci/screens_artifacts.sh captures
           uv run python manage.py build_graph --apps ../Attnd-iOS ../Attnd-Android --out platform-graph.json \
-            | tee graph-summary.txt
+            --screens captures | tee graph-summary.txt
           { echo '### Platform graph'; echo '```'; cat graph-summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
       - name: Upload the platform graph
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:
           name: platform-graph
-          path: platform-graph.json
+          path: |
+            platform-graph.json
+            platform-screens/
           retention-days: 14
           if-no-files-found: warn
       - name: Deprecation check (Django / Python deprecations are errors)
@@ -124,7 +201,8 @@ jobs:
 
   deploy-dev:
     name: Deploy → Heroku dev
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop'
+    # (needs.test.result, not the default success(): a skipped console capture must not skip the deploy.)
+    if: ${{ !cancelled() && needs.test.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop' }}
     needs: test
     runs-on: ubuntu-latest
     environment:
@@ -150,7 +228,7 @@ jobs:
 
   deploy-prod:
     name: Deploy → Heroku production
-    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
+    if: ${{ !cancelled() && needs.test.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     needs: test
     runs-on: ubuntu-latest
     environment:
@@ -176,7 +254,7 @@ jobs:
   integration-dev:
     name: Integration · dev
     # Tests the dev server this run just deployed. Gates nothing (it runs after the deploy).
-    if: vars.CI_FULL == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop'
+    if: ${{ !cancelled() && needs.deploy-dev.result == 'success' && vars.CI_FULL == 'true' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop' }}
     needs: deploy-dev
     runs-on: ubuntu-latest
     timeout-minutes: 10

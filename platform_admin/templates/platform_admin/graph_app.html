@@ -14,6 +14,13 @@
     <p class="small muted">{{ app.counts.file }} files, {{ app.counts.screen }} screens ({{ app.screens_reading }} read API fields), {{ app.counts.field }} model fields mapped to the API, {{ app.counts.storage }} stored keys, {{ app.calls|length }} API calls.</p>
   </section>
 
+  <section class="stack stack--tight" aria-label="Captured screens">
+    <h2 class="title-4">Screens as captured</h2>
+    {% if app.captured %}<p class="small muted">Real screenshots with every element boxed: hover or tap one for what it is, the API fields that feed it and its trace.</p>
+    <nav class="screen-picker" aria-label="{{ app.label }} screens">{% for s in app.captured %}<a class="screen-picker__item" href="{% url 'platform:architecture_screens' %}?app={{ app.repo }}&amp;screen={{ s.id }}"><img src="{% url 'platform:architecture_screen_image' app.repo s.id %}" width="{{ s.width }}" height="{{ s.height }}" alt="" loading="lazy"><span class="small">{{ s.title }}</span><span class="small muted">{{ s.count }} element{{ s.count|pluralize }}</span></a>{% endfor %}</nav>
+    {% else %}<p class="small muted">No screenshots in this graph: store-screenshots.yml with <span class="mono">screens: true</span> captures them and the next deploy picks them up (<a href="{% url 'platform:architecture_screens' %}?app={{ app.repo }}">Screens</a>).</p>{% endif %}
+  </section>
+
   <section class="stack stack--tight" aria-label="Layers">
     <h2 class="title-4">Layers</h2>
     <p class="small muted">{% if app.repo == 'ios' %}Files by layer; an arrow = files of one layer naming types declared in another (above: left to right, below: right to left; thicker = more).{% else %}Packages; an arrow = imports from one package into another (above: left to right, below: right to left; thicker = more).{% endif %}</p>

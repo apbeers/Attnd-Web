@@ -19,3 +19,4 @@ arch-report.json
 
 # The platform connection graph (manage.py build_graph; CI builds it and ships it with the deploy)
 platform-graph.json
+platform-screens/

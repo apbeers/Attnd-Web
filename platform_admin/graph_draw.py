@@ -177,6 +177,9 @@ def app_tab(g, repo):
         'storage': info.get('storage', []), 'dependencies': info.get('dependencies', []),
         'matrix': g.data.get('matrix') or {}, 'unmatched': (g.data.get('coverage') or {}).get(f'{repo}_unmatched', []),
         'annotations': (g.data.get('coverage') or {}).get(f'{repo}_annotations', []),
+        'captured': [{'id': s['id'], 'title': s['title'], 'count': len(s['elements']), 'width': s['width'],
+                      'height': s['height']}
+                     for s in ((g.data.get('screens') or {}).get(repo) or {}).get('screens') or []],
         'repo_url': G.REPO_URLS[repo], 'counts': {k: len(g.by_kind.get(f'{repo}:{k}', []))
                                                   for k in ('screen', 'file', 'field', 'storage')},
     }
@@ -190,4 +193,90 @@ def commits(g):
         if sha:
             base = re.sub(r'/blob/develop/$', '', G.REPO_URLS[repo])
             out.append({'repo': label, 'sha': sha[:10], 'url': f'{base}/commit/{sha}'})
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Screens (real screenshots with their elements; graph_screens.py)
+# ---------------------------------------------------------------------------
+
+SCREEN_APPS = (('ios', 'iOS'), ('android', 'Android'), ('web', 'Console'))
+
+
+def _fields_read(g, node_id):
+    """API fields a node reads: directly, or through the app model fields it reads (maps_to)."""
+    fields = set()
+    for e in g.out.get(node_id, []):
+        if e['kind'] == 'reads':
+            fields |= {e['to']} if e['to'].startswith('api:field:') else _api_fields_of(g, e['to'])
+    return fields
+
+
+def element_feeds(g, node_id):
+    """What feeds one screen element: the API fields it reads (its own annotations, what it renders, else the View
+    it sits in) and the graph nodes they come through."""
+    if not node_id or node_id not in g.nodes:
+        return {'fields': [], 'nodes': [], 'from_view': False, 'label': 'API fields'}
+    fields, via = _fields_read(g, node_id), []
+    for e in g.out.get(node_id, []):
+        if e['kind'] in ('reads', 'renders'):
+            via.append(e['to'])
+        if e['kind'] == 'renders':
+            fields |= _fields_read(g, e['to'])
+        if e['kind'] == 'renders' and e['to'].startswith('api:section:'):
+            # A section type: the layout field it comes in and what the app's renderers of that type read.
+            app = node_id.split(':', 1)[0]
+            for r in g.inc.get(e['to'], []):
+                if r['kind'] == 'contains' and r['from'].startswith('api:field:'):
+                    fields.add(r['from'])
+                elif r['kind'] == 'renders' and r['from'].startswith(f'{app}:screen:'):
+                    fields |= _fields_read(g, r['from'])
+                    via.append(r['from'])
+    if node_id.startswith('web:component:'):  # a console component: the columns and API fields it shows
+        fields |= {e['to'] for e in g.out.get(node_id, []) if e['kind'] == 'reads' and e['to'].startswith('db:')}
+    views = [e['from'] for e in g.inc.get(node_id, []) if e['kind'] == 'contains'
+             and G.kind_of(e['from']).endswith(':screen')]
+    from_view = False
+    if not fields:
+        for v in views:
+            fields |= _fields_read(g, v)
+        from_view = bool(fields)
+    via += views
+    nodes = [node_view(g, n) for n in dict.fromkeys(via) if n in g.nodes and not n.startswith('db:')]
+    return {'fields': sorted(f.split(':', 2)[2] for f in fields), 'nodes': nodes[:12], 'from_view': from_view,
+            'label': 'Columns' if node_id.startswith('web:') else 'API fields'}
+
+
+def screens_tab(g, app, screen_id=''):
+    """The Screens tab: one app's captured screens and, for the picked one, its elements with what feeds them."""
+    shots = (g.data.get('screens') or {}).get(app) or {}
+    screens = shots.get('screens') or []
+    titles = {s['id']: s['title'] for s in screens}
+    picked = next((s for s in screens if s['id'] == screen_id), screens[0] if screens else None)
+    source = shots.get('source') or {}
+    repo = {'web': 'web'}.get(app, app)
+    sha = source.get('sha') or ''
+    base = re.sub(r'/blob/develop/$', '', G.REPO_URLS.get(repo, G.REPO_URLS['web']))
+    out = {'app': app, 'label': dict(SCREEN_APPS)[app], 'apps': [{'id': a, 'label': lab} for a, lab in SCREEN_APPS],
+           'screens': [{'id': s['id'], 'title': s['title'], 'image': s['image'], 'count': len(s['elements']),
+                        'width': s['width'], 'height': s['height']}
+                       for s in screens],
+           'not_captured': shots.get('not_captured') or [],
+           'source': {**source, 'short': sha[:10], 'url': f'{base}/commit/{sha}' if len(sha) >= 7 else ''},
+           'screen': None}
+    if picked is None:
+        return out
+    elements = []
+    for i, e in enumerate(picked['elements']):
+        node = node_view(g, e['node']) if e.get('node') else None
+        feeds = element_feeds(g, e.get('node'))
+        target = e.get('target')
+        elements.append({
+            **e, 'n': i + 1, 'anchor': 'hs-' + re.sub(r'[^\w-]', '-', e['id']), 'node_view': node,
+            'about': (node or {}).get('summary') or (node or {}).get('kind_label') or 'Not in the code (no node)',
+            'feeds': feeds, 'target': target, 'target_title': titles.get(target) or target or '',
+            'target_captured': target in titles,
+            # The card opens below the box, or above it when the box sits low on the screen.
+            'low': e['y'] + e['h'] > 62})
+    out['screen'] = {**picked, 'elements': elements, 'node_view': node_view(g, picked['node'])}
     return out

@@ -1,11 +1,14 @@
 ---
 kind: reference
-summary: The platform connection graph: one graph of the server, the API and both apps (traced on the DEMO fixture + the apps scanned), how CI builds and ships it, node ids, annotations, the Trace / iOS / Android views and the MCP trace tool.
-read-when: changing the graph builder, its scanners or views, annotating an app screen, or reading a trace
+summary: The platform connection graph: one graph of the server, the API and both apps (traced on the DEMO fixture + the apps scanned), how CI builds and ships it, node ids, annotations, screen elements and the captured screenshots, the Trace / iOS / Android / Screens views and the MCP trace tool.
+read-when: changing the graph builder, its scanners or views, annotating an app screen or element, capturing the screens, or reading a trace
 owns:
   - "platform_admin/graph*.py"
   - "platform_admin/views_graph.py"
-  - "platform_admin/tests_graph.py"
+  - "platform_admin/tests_graph*.py"
+  - "platform_admin/screens.json"
+  - "scripts/story/console_screens.*"
+  - "scripts/ci/screens_artifacts.sh"
   - "platform_admin/management/commands/build_graph.py"
   - "platform_admin/templates/platform_admin/graph_*.html"
   - "platform_admin/templates/platform_admin/_graph_source.html"
@@ -16,8 +19,9 @@ owns:
 One graph of how the platform connects: an app screen → the model property it reads → the API field → the column it
 comes from → the console view, page, Ask Attnd action and MCP tool that write that column, and everything in between
 (endpoints, components, jobs, scheduler steps, outside services, docs). **One source, two views**: CI builds the graph
-(`platform-graph.json`), the Platform pages draw it (2D now: Trace, iOS, Android; a 3D explorer and hover on real
-screenshots can later read the same file through the per-node slices).
+(`platform-graph.json`, with the captured screenshots in `platform-screens/`), the Platform pages draw it (Trace, iOS,
+Android, and Screens: real screenshots whose elements show what feeds them; a 3D explorer can later read the same file
+through the per-node slices and the elements export).
 
 ## What is in it
 
@@ -39,18 +43,22 @@ web, data, external, docs), and typed edges.
 | `job`, `sched:step` | `job:ingest`, `job:content_push`, `sched:step:watch` | threads, `background.enqueue`, the scheduler's `step(…)` |
 | `ext` | `ext:google_places`, `ext:anthropic`, `ext:event_websites` | `docs/system/architecture.toml`'s outside services (by host) |
 | `doc` | `doc:docs/web/console.md`, `doc:ios:docs/api-notes.md` | each repo's `docs/**/*.md` |
+| `ios:page`, `android:page` | `ios:page:locations` | the pages of `platform_admin/screens.json` (a main screen; captured or a navigation target) |
+| `ios:element`, `android:element` | `ios:element:schedule.row`, `android:element:home.countdown` | the element ids in the app code ([Screens](#screens-elements-and-screenshots)) |
 | `ios:*`, `android:*` | `ios:screen:PlaceHoursLine`, `ios:field:LocationContext.hours`, `android:field:LocationDto.name`, `ios:file:Attnd/Models.swift`, `android:storage:<key>` | the app scanners |
 
 Edges: `renders` (page → component, renderer → section type), `calls` (page / action / MCP tool → view, app file →
 endpoint, code → outside service), `reads` / `writes` (code → column or table; app screen → model field),
 `triggers` (→ job or scheduler step), `pushes_to` (→ push type → APNs / FCM → the app file handling it), `maps_to`
 (app field → API field → column; Android domain field → DTO field), `described_by` (→ doc), `contains` (table →
-column, endpoint → field, field → sub-field, file → screen). An edge may carry `via` (`trace`, `bundle-trace`,
+column, endpoint → field, field → sub-field, file → screen, screen or page → element), `navigates` (element or page →
+the page it opens; not followed by a trace: a tap, not data). An edge may carry `via` (`trace`, `bundle-trace`,
 `scan`, `annotation`, `registry`) and `detail` (`filters` / `orders` for a column that filters or orders a list).
 
 The file also holds `repos` (the three commit shas), `generated`, `schema` (1), `counts` per kind, `apps` (each app's
 layers, layer edges, architecture rule results, stored keys, dependencies, files with their files.md text), `matrix`
-(section and block types × server / iOS / Android) and `coverage` (what was skipped and why, app types not matched).
+(section and block types × server / iOS / Android), `coverage` (what was skipped and why, app types not matched,
+elements with no box, boxes with no element) and `screens` (the export below).
 
 ## How the server part is traced (`graph_server.py`, `graph_recorder.py`)
 
@@ -99,15 +107,65 @@ struct PlaceHoursLine: View {
     // graph: reads locations[].context.hours
 ```
 
-`// graph: <reads|writes|calls|renders|maps_to> <target>[, <target>…]`; a target is a contract key path or a full
-node id (`db:column:…`). It applies to the screen it sits in (else the file). The `graph-annotations` rule (warn,
-cross-repo, `attnd/arch_rules.py`) reports one that points at nothing.
+`// graph: <reads|writes|calls|renders|maps_to|navigates> <target>[, <target>…]`; a target is a contract key path or
+a full node id (`db:column:…`), for `navigates` a page of `screens.json`. It applies to the screen it sits in (else the
+file), or to an element (below). The `graph-annotations` rule (warn, cross-repo, `attnd/arch_rules.py`) reports one
+that points at nothing, a `navigates` to no page and a malformed element id.
+
+## Screens: elements and screenshots
+
+**Elements** (`graph_apps.py`): the ids screenshot mode reports boxes for are the graph's elements, `<screen>.<element>`
+(`schedule.row`, `assistant.answer`; [see-it-work-story.md](../web/see-it-work-story.md) → element boxes). iOS:
+`.storyElement("id")` (or `.storyElement("id", when: …)` to tag one instance, e.g. the first row); Android:
+`testTag("id")`. An interpolated id (`"home.\(section.type)"`, `"home.${section.type}"`) is a template: each captured
+`home.<type>` becomes an element that `renders` `api:section:<type>`. `// graph: element <id>` declares one with no
+tag (the tab bar `tabs`, Android's notification `live.activity`). The `// graph:` lines right above a tag, on its line,
+or right below an `element` line belong to the element (`reads` its fields, `renders` its view, `navigates <page>`);
+the View it sits in `contains` it. Every element also sits on the page its id starts with (`tabs` on every tab page),
+and a page `navigates` wherever its elements do.
+
+```swift
+// graph: reads schedule[].name, schedule[].start_time
+// graph: navigates item
+.storyElement("schedule.row", when: item.id == first?.id)
+```
+
+**The plan**, `platform_admin/screens.json`: `pages` (id, title, `tab`, and per app the screenshot-mode state:
+`screen`, `clock`, `opens`, `location`, `lock`; a page without one is a navigation target only) and `console` (id,
+title, console URL name).
+
+**Capture** (manual, occasional; light only):
+- the apps' `store-screenshots.yml` run by hand with `screens: true` (and `upload: false`): fetches `screens.json`
+  from attnd-web develop, captures each page through the story runner (`STORY_PLAN`, `STORY_DARK=0`,
+  `STORY_VIDEO=0`, `STORY_OUT`), and uploads the PNGs with their .elements.json and a capture.json ({app, sha,
+  run, captured}) as **screens-ios** / **screens-android** (90 days);
+- web.yml run by hand with `screens: true`: job **Console screens** runs `scripts/story/console_screens.py` (the
+  story server on the DEMO fixture, writing the URL plan) and `console_screens.cjs` (Playwright, 1440 px, at most
+  2400 px of each page, a first-visit dialog closed; one box per console component, `component:<name>`) →
+  **screens-web**, before the tests.
+
+**Join** (`graph_screens.py`, `build_graph --screens <dir>`): `scripts/ci/screens_artifacts.sh` puts the newest
+successful capture of each into `<dir>/<app>/` (this run's console capture when there is one). Each captured page's
+boxes join their element nodes (console: `web:component:<name>`, the page node found by its URL name); a box with no
+element is listed in coverage. The screenshots are written as WebP (640 px wide for the apps, 1440 for the console)
+to `platform-screens/<app>/<page>.webp` next to the graph, which the deploy ships with it. The export, in the graph
+file under `screens` and at `platform:architecture_elements_json`:
+
+```json
+{"ios": {"source": {"app": "ios", "sha": "…", "run": 1, "captured": "…"}, "not_captured": [{"id", "title", "reason"}],
+  "screens": [{"id": "schedule", "title": "Schedule", "node": "ios:page:schedule", "image": "ios/schedule.webp",
+    "width": 640, "height": 1391, "elements": [{"id": "schedule.row", "x": 4.1, "y": 30.2, "w": 91.8, "h": 7.5,
+      "node": "ios:element:schedule.row", "target": "item"}]}]}, "android": {…}, "web": {…}}
+```
+
+Boxes are percent of the image; larger boxes first. `PLATFORM_SCREENS_DIR` (setting) points the views elsewhere.
 
 ## Pipeline
 
 web.yml's **Checks & tests** job, after cloning both apps' develop: step **Platform graph**
-(`manage.py build_graph --apps ../Attnd-iOS ../Attnd-Android`, ≈ 1 min; the summary goes to the step log and the
-step summary; `continue-on-error`) and the artifact **platform-graph** (14 days). The deploy jobs download it and
+(`screens_artifacts.sh captures`, then `manage.py build_graph --apps ../Attnd-iOS ../Attnd-Android --screens captures`,
+≈ 1 min; the summary goes to the step log and the step summary; `continue-on-error`; `actions: read` for the
+downloads) and the artifact **platform-graph** (the file and `platform-screens/`, 14 days). The deploy jobs download it and
 `scripts/ci/heroku_deploy.sh` adds it to the deployed tree with a throwaway commit on top of HEAD that exists only in
 the CI checkout and on Heroku, so the generated file ships with exactly the code it describes and never enters git
 (`.gitignore` lists it). A run without a graph deploys without one (the pages say so). The builder fails on dangling
@@ -128,8 +186,16 @@ the repo root (`--out`, `--keepdb` to reuse the fixture). `PLATFORM_GRAPH_FILE` 
   layers diagram with reference counts, the app's architecture rules, screens and the API fields they read, the section
   and block matrix, data flow (endpoints → tables; bundle fields → columns per table), stored keys, dependencies,
   files by layer with their files.md text, what wasn't matched. Labelled with the source commits.
+- **Screens** (`platform:architecture_screens`, `?app=ios|android|web&screen=<id>`, read action
+  `platform_graph_screens`): the captured screens of one app (or the console) with the capture's commit; the picked
+  screen's screenshot with each element boxed. Hover, tap or tab to a box (CSS only: `:hover`, `:focus-within`,
+  `:target`) for a card: what it is (its code), the API fields that feed it (its own `reads`, what it renders, else
+  its View's; columns for a console component), the graph nodes they come through, the screen it opens and a link to
+  its trace; the same as a table below. The iOS and Android tabs show the captured screens as thumbnails. Images:
+  `platform:architecture_screen_image` (EXCLUDED: an image).
 - **Slices**: `platform:architecture_trace_json` (`?node=&depth=&kinds=`) returns one node's paths as JSON (in
-  `agent/registry.py` EXCLUDED: the page and the MCP tool give the same).
+  `agent/registry.py` EXCLUDED: the page and the MCP tool give the same); `platform:architecture_elements_json` the
+  screens export (EXCLUDED: the Screens page reads the same).
 - **MCP** `trace(node or search, depth?, kinds?)` (read-only, `platform_admin.view_architecture`,
   [`mcp.md`](../web/mcp.md)): the same paths as data, or the matching nodes for a search.
 

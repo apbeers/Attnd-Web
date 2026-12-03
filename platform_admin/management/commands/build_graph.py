@@ -3,6 +3,7 @@ throwaway database, scan the apps, validate, write platform-graph.json.
 
     uv run python manage.py build_graph --apps ../Attnd-iOS ../Attnd-Android
     uv run python manage.py build_graph --out /tmp/platform-graph.json --keepdb
+    uv run python manage.py build_graph --screens captures/   # + the screenshots (captures/ios, android, web)
 
 CI (web.yml) runs it after the tests and ships the file with the deploy (scripts/ci/heroku_deploy.sh)."""
 
@@ -17,6 +18,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from platform_admin import graph as G
+from platform_admin import graph_screens
 
 ROOT = Path(settings.BASE_DIR)
 GRAPH_EMAIL = 'platform-graph@example.com'
@@ -33,6 +35,10 @@ class Command(BaseCommand):
         parser.add_argument('--keepdb', action='store_true', help='Keep the throwaway test database between runs')
         parser.add_argument('--no-server', action='store_true', help='Skip tracing the server (apps and the contract '
                                                                      'only; for trying the scanners)')
+        parser.add_argument('--screens', default='', help='Folder with the screen captures (ios/, android/, web/: the '
+                                                          'screens-* artifacts) to join to the graph')
+        parser.add_argument('--screens-out', default='', help='Where the screenshots go (default platform-screens/ '
+                                                              'next to --out)')
 
     def handle(self, *args, **options):
         from django.test.runner import DiscoverRunner
@@ -43,7 +49,9 @@ class Command(BaseCommand):
         runner = DiscoverRunner(verbosity=0, interactive=False, keepdb=options['keepdb'])
         old = runner.setup_databases()
         try:
-            data = self.build(apps, trace_server=not options['no_server'])
+            out_dir = Path(options['screens_out'] or Path(options['out']).resolve().parent / graph_screens.DIR_NAME)
+            data = self.build(apps, trace_server=not options['no_server'], screens=options['screens'],
+                              screens_out=out_dir)
         finally:
             runner.teardown_databases(old)
             teardown_test_environment()
@@ -67,7 +75,7 @@ class Command(BaseCommand):
                 raise CommandError(f'{p}: neither attnd-ios nor attnd-android')
         return apps
 
-    def build(self, apps, trace_server=True):
+    def build(self, apps, trace_server=True, screens='', screens_out=None):
         from django.contrib.auth.models import User
         from django.core.management import call_command
         from django.db import connection
@@ -112,15 +120,18 @@ class Command(BaseCommand):
         matrix = self.catalogues(g, apps)
         app_data, coverage = {}, {'skipped': tracer.skipped}
         objects = graph_apps.object_keys(g)
+        plan = graph_screens.load_plan()
+        scans = {}
         for repo, path in sorted(apps.items()):
             docs = graph_server.Docs(path, repo)
             docs.add_nodes(g)
-            scan = graph_apps.AppScan(repo, path, g, docs)
+            scan = scans[repo] = graph_apps.AppScan(repo, path, g, docs, pages=plan['pages'])
             app_data[repo] = scan.run(objects, self._renderer_sources(repo, path))
             coverage[f'{repo}_unmatched'] = app_data[repo].pop('unmatched')
             coverage[f'{repo}_annotations'] = app_data[repo]['annotation_problems']
             self.stdout.write(f'  {repo}: {app_data[repo]["screens"]} screens, {len(app_data[repo]["models"])} model '
                               f'types matched, {len(coverage[f"{repo}_unmatched"])} unmatched')
+        shots = self.screens(g, scans, plan, screens, screens_out, coverage)
         problems = g.problems()
         if problems:
             raise CommandError('the graph has dangling edges or unknown kinds:\n  ' + '\n  '.join(problems[:30]))
@@ -128,10 +139,33 @@ class Command(BaseCommand):
         for repo, info in app_data.items():
             repos[repo] = {'sha': info.pop('sha')}
         return g.to_dict({'generated': dt.datetime.now(dt.UTC).isoformat(timespec='seconds'), 'repos': repos,
-                          'apps': app_data, 'matrix': matrix, 'coverage': coverage, 'stats': stats})
+                          'apps': app_data, 'matrix': matrix, 'coverage': coverage, 'stats': stats,
+                          'screens': shots})
+
+    def screens(self, g, scans, plan, folder, out_dir, coverage):
+        """The captures joined to the graph (graph_screens.attach): {app: export}; the screenshots go to out_dir."""
+        import shutil
+        if out_dir is not None and Path(out_dir).is_dir():
+            shutil.rmtree(out_dir)  # never a screenshot of an older capture next to this graph
+        shots = {}
+        for app in graph_screens.APPS:
+            if app != 'web' and app not in scans:
+                continue
+            root = Path(folder) / app if folder else None
+            export = graph_screens.attach(g, app, root, plan, out_dir, scans.get(app))
+            if app != 'web':
+                coverage[f'{app}_elements_without_box'] = graph_screens.coverage(g, app, export)
+            coverage[f'{app}_boxes_unmatched'] = export.pop('unmatched')
+            shots[app] = export
+            boxes = sum(len(s['elements']) for s in export['screens'])
+            mapped = sum(1 for s in export['screens'] for e in s['elements'] if e['node'])
+            self.stdout.write(f"  screens {app}: {len(export['screens'])} captured, {boxes} element boxes "
+                              f"({mapped} on graph nodes), source {(export['source'].get('sha') or 'none')[:10]}")
+        return shots
 
     def _contract_only(self, tracer, contract):
         """--no-server: the API nodes from the contract (enough for the app scanners)."""
+        from platform_admin import graph_server
         for key, fields in graph_server.contract_fields(contract).items():
             eid = graph_server.endpoint_for_response(key)
             tracer.g.node(eid, label=eid.split(':', 2)[2])

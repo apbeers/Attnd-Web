@@ -65,3 +65,26 @@ a.graph-box:hover rect, a.graph-box:focus-visible rect { stroke: var(--color-bra
 .graph-matrix, .graph-two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); align-items: start; }
 .graph-files summary { cursor: pointer; font-weight: 600; }
 .graph-edge-counts { gap: var(--space-1) var(--space-3); }
+
+/* Screens: real screenshots with their elements boxed (graph_screens.html). A hotspot's box and card are placed from
+   --x/--y/--w/--h (percent of the image, set by the template); the card shows on hover, focus and :target. */
+.screen-picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(7.5rem, 1fr)); gap: var(--space-2); }
+.hotspot:target { scroll-margin-top: var(--space-4); }
+.screen-picker__item { display: grid; gap: var(--space-1); align-content: start; padding: var(--space-2); border-radius: var(--radius-lg); color: inherit; text-decoration: none; background: var(--color-surface); box-shadow: var(--shadow-sm); }
+.screen-picker__item img { width: 100%; height: 7rem; object-fit: cover; object-position: top; border-radius: var(--radius-sm); background: var(--color-subtle); }
+.screen-picker__item[aria-current] { outline: 3px solid var(--color-brand); outline-offset: -3px; }
+.screen-view { display: grid; gap: var(--space-4); align-items: start; }
+.screen-shot { position: relative; margin: 0; max-width: 24rem; border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-sm); }
+.screen-shot--web { max-width: none; }
+.screen-shot img { display: block; width: 100%; height: auto; border-radius: var(--radius-lg); }
+.hotspot { position: absolute; inset: 0; pointer-events: none; }
+.hotspot__box, .hotspot__card { pointer-events: auto; }
+.hotspot__box { position: absolute; left: var(--x); top: var(--y); width: var(--w); height: var(--h); border: 2px solid transparent; border-radius: var(--radius-sm); }
+.screen-shot:hover .hotspot__box { border-color: var(--color-border); }
+.hotspot:hover .hotspot__box, .hotspot__box:focus-visible, .hotspot:target .hotspot__box { border-color: var(--color-brand); background: var(--color-brand-soft); opacity: .85; outline: none; }
+.hotspot__card { display: none; position: absolute; z-index: 3; top: calc(var(--y) + var(--h)); left: min(var(--x), calc(100% - min(20rem, 100%))); width: min(20rem, 100%); padding: var(--space-3); border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-lg); overflow-wrap: anywhere; }
+.hotspot--low .hotspot__card { top: auto; bottom: calc(100% - var(--y)); }
+.hotspot:is(:hover, :focus-within, :target) .hotspot__card { display: grid; }
+.hotspot:is(:hover, :focus-within) .hotspot__card { z-index: 4; }
+@media (min-width: 1024px) { .screen-view { grid-template-columns: minmax(0, auto) minmax(18rem, 1fr); } .screen-view:has(.screen-shot--web) { grid-template-columns: minmax(0, 1fr); } }
+@media (prefers-reduced-motion: reduce) { .hotspot__box { transition: none; } }

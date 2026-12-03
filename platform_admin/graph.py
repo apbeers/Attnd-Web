@@ -18,10 +18,12 @@ from pathlib import Path
 SCHEMA_VERSION = 1
 FILE_NAME = 'platform-graph.json'
 
-EDGE_KINDS = ('renders', 'calls', 'reads', 'writes', 'triggers', 'pushes_to', 'maps_to', 'described_by', 'contains')
-# Which way data flows along an edge: 'fwd' = from → to, 'rev' = to → from, None = not followed by a trace (docs).
+EDGE_KINDS = ('renders', 'calls', 'reads', 'writes', 'triggers', 'pushes_to', 'maps_to', 'described_by', 'contains',
+              'navigates')
+# Which way data flows along an edge: 'fwd' = from → to, 'rev' = to → from, None = not followed by a trace (docs, and
+# navigation between app screens: a tap, not data).
 FLOW = {'writes': 'fwd', 'calls': 'fwd', 'triggers': 'fwd', 'pushes_to': 'fwd', 'contains': 'fwd',
-        'reads': 'rev', 'maps_to': 'rev', 'renders': 'rev', 'described_by': None}
+        'reads': 'rev', 'maps_to': 'rev', 'renders': 'rev', 'described_by': None, 'navigates': None}
 
 # Past a node that writes (upstream) or reads (downstream) the traced data, a trace follows only who runs that node,
 # not everything else it reads or writes (a console view reads dozens of columns that say nothing about this field).
@@ -33,6 +35,8 @@ KIND_LABELS = {
     'ios:screen': 'iOS screen', 'ios:file': 'iOS file', 'ios:field': 'iOS model field', 'ios:storage': 'iOS stored key',
     'android:screen': 'Android screen', 'android:file': 'Android file', 'android:field': 'Android model field',
     'android:storage': 'Android stored key',
+    'ios:page': 'iOS screen (captured)', 'ios:element': 'iOS screen element',
+    'android:page': 'Android screen (captured)', 'android:element': 'Android screen element',
     'api:endpoint': 'API endpoint', 'api:field': 'API field', 'api:push': 'Push type',
     'api:section': 'Screen section type', 'api:block': 'Assistant block type',
     'web:page': 'Console page', 'web:view': 'View', 'web:component': 'Component', 'agent:action': 'Ask Attnd action',
@@ -44,6 +48,7 @@ LAYERS = ['app', 'api', 'web', 'data', 'external', 'docs']
 KIND_LAYER = {
     'ios:screen': 'app', 'ios:file': 'app', 'ios:field': 'app', 'ios:storage': 'app',
     'android:screen': 'app', 'android:file': 'app', 'android:field': 'app', 'android:storage': 'app',
+    'ios:page': 'app', 'ios:element': 'app', 'android:page': 'app', 'android:element': 'app',
     'api:endpoint': 'api', 'api:field': 'api', 'api:push': 'api', 'api:section': 'api', 'api:block': 'api',
     'web:page': 'web', 'web:view': 'web', 'web:component': 'web', 'agent:action': 'web', 'mcp:tool': 'web',
     'job': 'web', 'sched:step': 'web',

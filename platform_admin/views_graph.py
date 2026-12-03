@@ -1,13 +1,14 @@
 """Platform → Architecture → Trace, iOS and Android (superusers, like the Architecture tab): the platform connection
 graph CI builds and ships with the deploy (platform_admin/graph.py, docs/system/platform-graph.md)."""
 
-from django.http import Http404, JsonResponse
+from django.http import FileResponse, Http404, JsonResponse
 from django.shortcuts import render
 
 from agent.registry import agent_action
 from attnd.permissions import requires
 from platform_admin import graph as G
 from platform_admin import graph_draw as D
+from platform_admin import graph_screens
 
 
 def _base(g, tab):
@@ -95,3 +96,43 @@ def trace_json(request):
     if kinds:
         args['kinds'] = kinds
     return JsonResponse(G.tool(args))
+
+
+@agent_action('platform_graph_screens', "Real screenshots of the apps' main screens and of console pages in the platform "
+              'connection graph (superusers): each element boxed, with what it is, the API fields and graph nodes '
+              "that feed it, the screen it opens and a link to its trace. ?app=ios|android|web&screen=<id>; the "
+              "capture's app commit is shown.", kind='read')
+@requires('platform_admin.view_architecture')
+def screens(request):
+    g = G.load()
+    ctx = _base(g, 'screens')
+    app = request.GET.get('app') or 'ios'
+    if app not in graph_screens.APPS:
+        app = 'ios'
+    if g is not None:
+        ctx['shots'] = D.screens_tab(g, app, (request.GET.get('screen') or '')[:60])
+    ctx['app_id'] = app
+    return render(request, 'platform_admin/graph_screens.html', ctx)
+
+
+@requires('platform_admin.view_architecture')
+def screen_image(request, app, screen):
+    """One captured screenshot (WebP, written by build_graph next to the graph)."""
+    if app not in graph_screens.APPS or not graph_screens.SCREEN_ID.match(screen):
+        raise Http404('No such screen')
+    file = graph_screens.path() / app / f'{screen}.webp'
+    if not file.is_file():
+        raise Http404('No screenshot of this screen on this server')
+    response = FileResponse(file.open('rb'), content_type='image/webp')
+    response['Cache-Control'] = 'private, max-age=3600'
+    return response
+
+
+@requires('platform_admin.view_architecture')
+def elements_json(request):
+    """The screens export as JSON: per app its capture commit and, per screen, the elements with their box in percent
+    of the image, graph node and the screen they navigate to (docs/system/platform-graph.md → Screens)."""
+    g = G.load()
+    if g is None:
+        raise Http404('No platform graph on this server')
+    return JsonResponse({'generated': g.data.get('generated', ''), 'screens': g.data.get('screens') or {}})

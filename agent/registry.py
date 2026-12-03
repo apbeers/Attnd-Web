@@ -68,6 +68,10 @@ EXCLUDED = {
     'platform:customers_csv': 'CSV download of the customers list; the Customers tab shows the same.',
     'platform:architecture_trace_json': "JSON of one node's paths in the connection graph for the diagrams; "
                                         'platform_graph_trace reads the same page and MCP has the trace tool.',
+    'platform:architecture_screen_image': 'An image (one captured app or console screenshot); platform_graph_screens '
+                                          'lists the same screen with its elements.',
+    'platform:architecture_elements_json': 'JSON export of the captured screens and their element boxes for tools; '
+                                           'platform_graph_screens reads the same data.',
     'credit:export': 'CSV download of the month\'s AI calls; the AI spend page shows the same numbers.',
     'console:event_preview_qr': 'An image (the preview QR code), no content.',
     'console:event_phones': 'JSON for the QR card\'s live phone line; the card shows the same.',

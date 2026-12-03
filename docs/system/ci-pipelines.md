@@ -30,7 +30,9 @@ Working rules in lean mode (Claude follows these):
 - Artifacts: iOS dSYMs kept 30 days (was 90), test results 7 days, web `arch-report` and `platform-graph` 14 days.
 - The platform graph ([`platform-graph.md`](platform-graph.md)): web.yml's **Platform graph** step builds
   `platform-graph.json` after the architecture check (never blocks), the deploy jobs download it and
-  `scripts/ci/heroku_deploy.sh` ships it in a throwaway commit that only Heroku sees (never in the GitHub repo).
+  `scripts/ci/heroku_deploy.sh` ships it in a throwaway commit that only Heroku sees (never in the GitHub repo), with
+  the screenshots of the newest successful screen captures (`platform-screens/`): the apps' store-screenshots.yml and
+  web.yml run by hand with `screens: true` (artifacts `screens-ios`, `screens-android`, `screens-web`, 90 days).
 - The architecture check (`scripts/arch/check.py`, [`architecture-checks.md`](architecture-checks.md)): web.yml's
   Checks & tests job (after cloning the app repos' `develop` next to it for the cross-repo rules; skipped with a
   notice if that fails); iOS's own Linux workflow `arch.yml` on every push (so `docs/arch.toml` changes run it without

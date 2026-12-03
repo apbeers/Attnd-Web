@@ -9,6 +9,11 @@
   (`.hours` in the screen's code where the file names the model type) → `reads`;
 * `// graph: reads locations[].hours` annotations where a scan can't be sure (the graph-annotations rule warns about
   ones that point at nothing);
+* screen elements (docs/system/platform-graph.md → Screens): the ids screenshot mode reports boxes for (iOS
+  `.storyElement("schedule.row")`, Android `testTag("schedule.row")`; `home.\\(section.type)` / `"home.${…}"` are
+  templates for one element per section type) and `// graph: element <id>` for one without a tag; the `// graph:` lines
+  right above a tag (or on its line, or right below an `element` line) belong to that element, `navigates <page>` among
+  them (the pages of platform_admin/screens.json);
 * the section and block renderers, stored keys, dependencies, layers and import edges, files with their files.md
   descriptions and the app's own architecture check status, for the iOS and Android tabs.
 """
@@ -21,9 +26,16 @@ import tempfile
 from collections import defaultdict
 from pathlib import Path
 
-ANNOTATION = re.compile(r'//\s*graph:\s*(reads|writes|calls|renders|maps_to)\s+(.+?)\s*(?:\*/)?$', re.M)
+ANNOTATION = re.compile(r'//\s*graph:\s*(reads|writes|calls|renders|maps_to|navigates|element)\s+(.+?)\s*(?:\*/)?$',
+                        re.M)
 EDGE_FOR_ANNOTATION = {'reads': 'reads', 'writes': 'writes', 'calls': 'calls', 'renders': 'renders',
-                       'maps_to': 'maps_to'}
+                       'maps_to': 'maps_to', 'navigates': 'navigates'}
+# A screen element's id where screenshot mode reports its box: iOS `.storyElement("…")` (also `, when: …`), Android
+# `testTag("…")`. An interpolated id (`"home.\(section.type)"`, `"home.${section.type}"`) is a template: one element
+# per section type, `home.<type>` renders api:section:<type>.
+ELEMENT_TAG = {'ios': re.compile(r'\.storyElement\(\s*"([^"]+)"'), 'android': re.compile(r'\btestTag\(\s*"([^"]+)"')}
+TEMPLATE = re.compile(r'^([a-z][\w-]*\.)(?:\\\(|\$\{)')
+ELEMENT_ID = re.compile(r'^[a-z][a-z0-9-]*(?:\.[A-Za-z0-9_-]+)*$')
 IGNORED_PROPS = {'id'}  # every model has one: a screen reading `.id` says nothing about which field it shows
 
 APPS = {
@@ -44,6 +56,14 @@ def annotations(text):
             if target:
                 out.append((line, m.group(1), target))
     return out
+
+
+def page_id(repo, page):
+    return f'{repo}:page:{page}'
+
+
+def element_id(repo, element):
+    return f'{repo}:element:{element}'
 
 
 def annotation_target(target):
@@ -279,10 +299,12 @@ def same_set(root, source):
 # ---------------------------------------------------------------------------
 
 class AppScan:
-    def __init__(self, repo, root, graph, docs=None):
+    def __init__(self, repo, root, graph, docs=None, pages=None):
         self.repo, self.root, self.g = repo, Path(root), graph
         self.cfg = APPS[repo]
         self.docs = docs
+        self.pages = pages or []  # platform_admin/screens.json's pages
+        self.templates = []  # element id templates (`home.\\(section.type)`): prefix, screen, path, line
         self.unmatched = []
         self.notes = []
         self.files = {}  # rel path -> text
@@ -423,6 +445,7 @@ class AppScan:
             for t, props in property_types(text, self.repo == 'ios').items():
                 self.prop_types.setdefault(t, {}).update(props)
         screens = 0
+        regions_by_file = {}
         for rel, text in self.files.items():
             if self.repo == 'ios':
                 regions = swift_views(text)
@@ -446,19 +469,118 @@ class AppScan:
                         for prop, fid in self.models[t].items():
                             if prop in props_used and prop not in IGNORED_PROPS:
                                 self.g.edge(sid, fid, 'reads', via='scan')
+            regions_by_file[rel] = placed
+        # Annotations and elements once every screen node exists (an annotation may name another file's screen).
+        for rel, placed in regions_by_file.items():
+            text = self.files[rel]
+            owned = self.scan_elements(rel, text, placed)
             for line, kind, target in annotations(text):
-                pos = len('\n'.join(text.split('\n')[:line - 1]))
-                inner = [p for p in placed if p[0] <= pos < p[1]]
-                src = min(inner, key=lambda p: p[1] - p[0])[2] if inner else self.file_node(rel)
+                if line in owned or kind == 'element':
+                    continue  # an element's own lines (scan_elements)
+                src = self._screen_at(text, line, placed) or self.file_node(rel)
                 self._annotate(src, kind, target, rel, line)
         return screens
 
+    @staticmethod
+    def _screen_at(text, line, placed):
+        pos = len('\n'.join(text.split('\n')[:line - 1]))
+        inner = [p for p in placed if p[0] <= pos < p[1]]
+        return min(inner, key=lambda p: p[1] - p[0])[2] if inner else None
+
+    # -- screen elements -----------------------------------------------------------------------------------------
+
+    def add_pages(self):
+        """The pages of platform_admin/screens.json as `<app>:page:<id>` nodes (navigation targets, captures)."""
+        for page in self.pages:
+            entry = page.get(self.repo) or {}
+            self.g.node(page_id(self.repo, page['id']), label=page.get('title') or page['id'], repo=self.repo,
+                        page=page['id'], screen=entry.get('screen'), tab=bool(page.get('tab')))
+
+    def scan_elements(self, rel, text, placed):
+        """The element tags and `// graph: element <id>` lines of one file → element nodes (`contains` from the screen
+        they sit in) with their own annotations; returns the annotation lines the elements own."""
+        lines = text.split('\n')
+        by_line = defaultdict(list)
+        for line, kind, target in annotations(text):
+            by_line[line].append((kind, target))
+
+        def is_graph(n):  # 1-based
+            return 1 <= n <= len(lines) and lines[n - 1].lstrip().startswith('//') and 'graph:' in lines[n - 1]
+
+        owned, found = set(), []
+        for m in ELEMENT_TAG[self.repo].finditer(text):
+            line = line_of(text, m.start())
+            own, n = list(by_line.get(line, [])), line - 1
+            if own:
+                owned.add(line)
+            while is_graph(n):
+                own += by_line.get(n, [])
+                owned.add(n)
+                n -= 1
+            found.append((m.group(1), line, own))
+        for line, items in sorted(by_line.items()):
+            declared = [target for kind, target in items if kind == 'element']
+            if not declared:
+                continue
+            own, n = [], line + 1
+            owned.add(line)
+            while is_graph(n) and not any(k == 'element' for k, _ in by_line.get(n, [])):
+                own += by_line.get(n, [])
+                owned.add(n)
+                n += 1
+            found.extend((el, line, own) for el in declared)
+        for raw, line, own in found:
+            screen = self._screen_at(text, line, placed)
+            template = TEMPLATE.match(raw)
+            if template:
+                self.templates.append({'prefix': template.group(1), 'screen': screen, 'path': rel, 'line': line,
+                                       'annotations': own})
+                continue
+            if not ELEMENT_ID.match(raw):
+                self.annotation_problems.append({'file': rel, 'line': line, 'target': raw,
+                                                 'message': f'element id {raw!r} is not <screen>.<element> '
+                                                            '(lower case, dots)'})
+                continue
+            nid = element_id(self.repo, raw)
+            if not self.g.has(nid):
+                doc = self.docs.owner(rel) if self.docs else ''
+                self.g.node(nid, label=raw, repo=self.repo, path=rel, line=line, element=raw, doc=doc,
+                            doc_repo=self.repo)
+            self.g.edge(screen or self.file_node(rel), nid, 'contains', via='scan')
+            for kind, target in own:
+                if kind != 'element':
+                    self._annotate(nid, kind, target, rel, line)
+        return owned
+
+    def template_element(self, raw):
+        """The node of a captured element a template declares (`home.countdown` from `home.\\(section.type)`), made
+        on first use: `contains` from the template's screen, `renders` api:section:<type> when it exists."""
+        for tpl in self.templates:
+            if not raw.startswith(tpl['prefix']):
+                continue
+            nid = element_id(self.repo, raw)
+            if not self.g.has(nid):
+                self.g.node(nid, label=raw, repo=self.repo, path=tpl['path'], line=tpl['line'], element=raw,
+                            template=tpl['prefix'] + '*', doc_repo=self.repo,
+                            doc=self.docs.owner(tpl['path']) if self.docs else '')
+            if tpl['screen']:
+                self.g.edge(tpl['screen'], nid, 'contains', via='scan')
+            section = f"api:section:{raw[len(tpl['prefix']):]}"
+            if self.g.has(section):
+                self.g.edge(nid, section, 'renders', via='scan')
+            for kind, target in tpl['annotations']:
+                if kind != 'element':
+                    self._annotate(nid, kind, target, tpl['path'], tpl['line'])
+            return nid
+        return None
+
     def _annotate(self, src, kind, target, rel, line):
-        node = annotation_target(target)
+        node = page_id(self.repo, target) if kind == 'navigates' else annotation_target(target)
         if not self.g.has(node):
             self.annotation_problems.append({'file': rel, 'line': line, 'target': target,
                                              'message': f'graph annotation points at {node}, which is not in the '
-                                                        'graph (a contract key path or a node id)'})
+                                                        'graph (a contract key path, a node id or, for navigates, a '
+                                                        'page of platform_admin/screens.json)'})
             return
         self.g.edge(src, node, EDGE_FOR_ANNOTATION[kind], via='annotation', line=line)
 
@@ -643,9 +765,10 @@ class AppScan:
 
     def run(self, objects, renderer_sources):
         self.scan_models(objects)
-        screens = self.scan_screens()
+        self.add_pages()
         calls = self.scan_api_client()
         self.scan_pushes()
+        screens = self.scan_screens()
         renderers = self.scan_renderers(renderer_sources)
         storage = self.scan_storage()
         files, layer_edges = self.layers()

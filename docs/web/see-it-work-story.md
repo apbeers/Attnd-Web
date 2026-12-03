@@ -87,12 +87,15 @@ and "now" reads the clock in the event's time zone; updates not yet sent at that
 
 Every app capture is made twice: light (<step>.png) and, right after, the same screen in **dark mode**
 (<step>.dark.png: iOS `simctl ui appearance dark`, Android `cmd uimode night yes`; `STORY_DARK=0` skips it).
+`STORY_VIDEO=0` skips the screen recordings and `STORY_OUT` sets the output folder (the platform graph's screens
+capture uses both, [`platform-graph.md`](../system/platform-graph.md) → Screens).
 
 Each capture also writes its **element boxes**: <image>.elements.json beside the PNG, a list of
 `{"id": "home.countdown", "x": 4.1, "y": 18.0, "w": 91.8, "h": 15.6}` (percent of the screenshot, origin top
-left). iOS: the views tagged with `storyElement(_:)` report their frames from the app (Documents/attnd-story-elements.json);
-Android: `uiautomator dump` of the `testTag`s (exposed as resource ids in screenshot mode). The platform graph's later
-phase reads the same format.
+left). iOS: the views tagged with `storyElement(_:)` (or `storyElement(_:when:)` for one instance of a list) report
+their frames from the app (Documents/attnd-story-elements.json); Android: `uiautomator dump` of the `testTag`s
+(exposed as resource ids in screenshot mode; any `<screen>.<element>` tag). The platform graph joins the same ids and
+format to its element nodes ([`platform-graph.md`](../system/platform-graph.md) → Screens).
 
 ## Console captures (`scripts/story/console_capture.cjs`)
 

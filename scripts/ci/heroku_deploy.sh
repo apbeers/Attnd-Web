@@ -16,12 +16,14 @@ fi
 echo "Deploying $(git rev-parse --short HEAD) to $HEROKU_APP"
 # The platform graph CI built for this commit (docs/system/platform-graph.md) is generated, not source: it goes into
 # the deployed tree through a throwaway commit on top of HEAD that exists only in this checkout and on Heroku, never in
-# the GitHub repository (.gitignore lists the file).
+# the GitHub repository (.gitignore lists the file). Its screenshots (platform-screens/, WebP) go with it.
 if [ -f platform-graph.json ]; then
   git add -f platform-graph.json
+  [ -d platform-screens ] && git add -f platform-screens
   git -c user.name="Attnd CI" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
     commit -q -m "Deploy $(git rev-parse --short HEAD) with its platform graph (not in git history)"
-  echo "Platform graph: $(wc -c < platform-graph.json) bytes added to the deployed tree"
+  echo "Platform graph: $(wc -c < platform-graph.json) bytes added to the deployed tree" \
+    "($(find platform-screens -name '*.webp' 2>/dev/null | wc -l | tr -d ' ') screenshots)"
 else
   echo "Platform graph: none for this run (Platform → Architecture → Trace says so)"
 fi

@@ -248,12 +248,14 @@ def architecture_drift(rule, ctx):
 
 def graph_annotations(rule, ctx):
     """`// graph: reads locations[].context.hours` in the apps (platform_admin/graph_apps.py) must point at an API key
-    path of contract/v2.json, a column of our models, or a node of the shipped platform-graph.json."""
+    path of contract/v2.json, a column of our models, or a node of the shipped platform-graph.json; `navigates <page>`
+    at a page of platform_admin/screens.json; `element <id>` must be a `<screen>.<element>` id."""
     import json
 
     from django.apps import apps
 
-    from platform_admin import graph, graph_apps, graph_server
+    from platform_admin import graph, graph_apps, graph_screens, graph_server
+    pages = {p['id'] for p in graph_screens.load_plan()['pages']}
     contract = json.loads((ROOT / 'contract' / 'v2.json').read_text())
     known = set()
     for key, fields in graph_server.contract_fields(contract).items():
@@ -271,14 +273,23 @@ def graph_annotations(rule, ctx):
                 text = path.read_text(encoding='utf-8', errors='replace')
                 if 'graph:' not in text:
                     continue
-                for line, _kind, target in graph_apps.annotations(text):
+                for line, kind, target in graph_apps.annotations(text):
+                    where = f'{folder}/{path.relative_to(root).as_posix()}'
+                    if kind == 'element':
+                        if not graph_apps.ELEMENT_ID.match(target):
+                            yield where, line, f'graph element {target!r} is not a <screen>.<element> id'
+                        continue
+                    if kind == 'navigates':
+                        if target not in pages:
+                            yield where, line, f'graph navigates to {target}, which is not a page of ' \
+                                'platform_admin/screens.json'
+                        continue
                     node = graph_apps.annotation_target(target)
                     if node in known or (shipped is not None and node in shipped.nodes):
                         continue
                     if shipped is None and not node.startswith(('api:field:', 'db:')):
                         continue  # other node ids need the built graph to check
-                    yield f'{folder}/{path.relative_to(root).as_posix()}', line, \
-                        f'graph annotation points at {node}, which does not exist'
+                    yield where, line, f'graph annotation points at {node}, which does not exist'
 
 
 def data_model_doc_current(rule, ctx):
