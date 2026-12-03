@@ -13,9 +13,9 @@ STORY_DIR = Path(__file__).resolve().parent / 'story'
 PLATFORMS = ('ios', 'android', 'web')
 APP_PLATFORMS = ('ios', 'android')
 # The story states both apps' screenshot modes know (docs/web/see-it-work-story.md → App story states).
-APP_SCREENS = ('home', 'live', 'walk', 'urgent', 'wrap', 'heart', 'ask', 'clip')
+APP_SCREENS = ('launch', 'home', 'map', 'location', 'live', 'walk', 'urgent', 'wrap', 'heart', 'ask', 'clip')
 # The captures scripts/story/console_capture.cjs makes.
-CONSOLE_PAGES = ('paste', 'import', 'review', 'chat', 'publish', 'phones')
+CONSOLE_PAGES = ('poster', 'paste', 'import', 'review', 'chat', 'publish', 'phones')
 CAPTION_MAX = 90
 SECONDS_RANGE = (2.0, 8.0)
 _ID = re.compile(r'^[a-z0-9][a-z0-9-]{0,39}$')

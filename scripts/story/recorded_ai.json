@@ -12,7 +12,7 @@
   },
   {
    "url": "https://example.org/fort-worth-food-and-music-festival/food",
-   "text": "Food: Taco Row (12 trucks), BBQ Pit Lane, Sweet Spot, Chef Demo Kitchen with Brisket 101 and more."
+   "text": "Food: BBQ Pit Lane, Sweet Spot, Chef Demo Kitchen with Brisket 101 and more."
   },
   {
    "url": "https://example.org/fort-worth-food-and-music-festival/map",
@@ -80,18 +80,6 @@
     "address": "",
     "latitude": 32.7495898,
     "longitude": -97.3309591
-   },
-   {
-    "existing_id": null,
-    "name": "Taco Row",
-    "snippet": "12 taco trucks",
-    "description": "Twelve trucks from across Tarrant County. Vegetarian options at trucks 3, 7 and 11.",
-    "category": "Food",
-    "website": null,
-    "image_url": null,
-    "address": "",
-    "latitude": 32.7492305,
-    "longitude": -97.3325613
    },
    {
     "existing_id": null,
@@ -390,24 +378,24 @@
  "chat": [
   {
    "pause": 1.5,
-   "text": "Adding Taco Loco next to the Main Stage.",
+   "text": "Adding Taco Row next to the Main Stage.",
    "calls": [
     {
      "name": "add_location",
      "args": {
       "event_id": "$event",
-      "name": "Taco Loco",
+      "name": "Taco Row",
       "category": "Food",
-      "snippet": "Street tacos by the Main Stage",
-      "description": "Al pastor, birria and veggie tacos from a family truck, next to the Main Stage.",
+      "snippet": "12 taco trucks",
+      "description": "Twelve trucks from across Tarrant County. Vegetarian options at trucks 3, 7 and 11.",
       "address": null,
-      "latitude": 32.7498593,
-      "longitude": -97.3317068,
+      "latitude": 32.7492305,
+      "longitude": -97.3325613,
       "website": null,
       "image": null,
       "image_url": null,
       "hidden": null,
-      "tags_text": "food, tacos",
+      "tags_text": "food, tacos, vegetarian",
       "ctx_about": null,
       "ctx_menu": null,
       "ctx_hours": null,
@@ -424,7 +412,7 @@
     {
      "name": "finish",
      "args": {
-      "summary": "Added Taco Loco (Food) next to the Main Stage. Publish when you're ready and it shows up on phones.",
+      "summary": "Added Taco Row (Food) next to the Main Stage. Publish when you're ready and it shows up on phones.",
       "suggest": [
        "Publish the changes",
        "Show the map"

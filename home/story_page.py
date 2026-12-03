@@ -10,6 +10,8 @@ app screenshots (relative paths under `home/static/home/`). `load()` turns eithe
 - per step: `caption`, `time` (the time-lapse's clock; the time-lapse = the attendee steps with a time),
   `platforms.ios` / `.android` (`image`, `image_2x`, `width`, `height`, `highlight` {x, y, w, h} in % of the image)
   → the phone, `platforms.web` → the console; the highlight box becomes the ring's centre and radius;
+  `image_dark` / `image_dark_2x` (when the set has dark captures) → a `<picture>` source under
+  prefers-color-scheme: dark;
 - `videos.attendee` (mp4 / webm / poster) replaces the time-lapse's frames with the clip when present.
 
 Keys the page adds on top (readers ignore unknown keys, so the placeholder may carry them and a capture set may add
@@ -72,7 +74,9 @@ def _shot(raw, default_size):
     if not src:
         return None
     w, h = int(_number(raw.get('width'), 0)) or default_size[0], int(_number(raw.get('height'), 0)) or default_size[1]
-    return {'src': src, 'src2x': _url(raw.get('image_2x')), 'w': w, 'h': h, 'highlight': raw.get('highlight')}
+    dark = _url(raw.get('image_dark')) or _url(raw.get('original_dark'))
+    return {'src': src, 'src2x': _url(raw.get('image_2x')), 'w': w, 'h': h, 'highlight': raw.get('highlight'),
+            'dark': dark, 'dark2x': _url(raw.get('image_dark_2x')) if dark else ''}
 
 
 def _focus(shot, on):

@@ -109,7 +109,8 @@ merge them). `home/views_story.py`, `home/templates/home/see_it_work.html` (+ `_
   the current `home.StorySet` through `home.story_manifest.current()`); `home/story_page.py` `load()` maps it to the
   page: `attendee` → Going, `organizer` → Running, each step's caption (or an added `title` / `text`), `time` (the
   time-lapse = the attendee steps with a time, 20 s shared between them), the ios / android images in the phone frames
-  (`image` + `image_2x` as srcset), the `web` image in the console, the `highlight` box as the ring (its centre,
+  (`image` + `image_2x` as srcset; `image_dark` / `image_dark_2x`, when the set has them, as a `<picture>` source under
+  prefers-color-scheme: dark), the `web` image in the console (the same), the `highlight` box as the ring (its centre,
   half its larger side), `videos.attendee` instead of the time-lapse's frames. Until a set is published the page reads
   the placeholder `home/static/home/story/story.json` in the same schema (`"placeholder": true`): HTML mock screens
   (the added `screen` key) with hand-set `focus` rings and the home page's map screenshot. Lenient: a bad step is

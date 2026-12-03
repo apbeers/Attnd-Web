@@ -7,7 +7,7 @@ Runs `runserver` in this process (no reloader) with the AI replaced by recording
 scripts/story/recorded_ai.json, so the organizer story is deterministic and free: the crawler "reads" the recorded
 pages (with the pauses a real crawl has), the extraction returns the recorded festival, the detail-fill pass and every
 other Claude call get nothing (no AI call is ever made: attnd.claude's client raises), and Ask Attnd's model is a
-scripted provider that calls the real `add_location` tool for "Taco Loco" and then finishes. Before serving it
+scripted provider that calls the real `add_location` tool for "Taco Row" and then finishes. Before serving it
 migrates its own database (DATABASE_URL, default attnd_story_capture on the local Postgres) and makes the story
 account (STORY_EMAIL / STORY_PASSWORD, printed). Never point it at a shared or production database.
 """

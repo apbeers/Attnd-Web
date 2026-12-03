@@ -4,6 +4,18 @@
   "ios": [
     {
       "track": "attendee",
+      "step": "join",
+      "event": "DEMO",
+      "screen": "launch",
+      "clock": "09:30",
+      "opens": "10:30",
+      "location": null,
+      "lock": false,
+      "element": null,
+      "seconds": 3.0
+    },
+    {
+      "track": "attendee",
       "step": "home",
       "event": "DEMO",
       "screen": "home",
@@ -25,6 +37,18 @@
       "lock": true,
       "element": "live.activity",
       "seconds": 4.0
+    },
+    {
+      "track": "attendee",
+      "step": "map",
+      "event": "DEMO",
+      "screen": "map",
+      "clock": "12:15",
+      "opens": "10:30",
+      "location": null,
+      "lock": false,
+      "element": null,
+      "seconds": 3.5
     },
     {
       "track": "attendee",
@@ -85,11 +109,35 @@
       "lock": true,
       "element": "live.activity",
       "seconds": 3.5
+    },
+    {
+      "track": "organizer",
+      "step": "phones",
+      "event": "DEMO",
+      "screen": "location",
+      "clock": null,
+      "opens": null,
+      "location": "Taco Row",
+      "lock": false,
+      "element": "phones.after",
+      "seconds": 4.5
     }
   ],
   "android": [
     {
       "track": "attendee",
+      "step": "join",
+      "event": "DEMO",
+      "screen": "launch",
+      "clock": "09:30",
+      "opens": "10:30",
+      "location": null,
+      "lock": false,
+      "element": null,
+      "seconds": 3.0
+    },
+    {
+      "track": "attendee",
       "step": "home",
       "event": "DEMO",
       "screen": "home",
@@ -111,6 +159,18 @@
       "lock": true,
       "element": "live.activity",
       "seconds": 4.0
+    },
+    {
+      "track": "attendee",
+      "step": "map",
+      "event": "DEMO",
+      "screen": "map",
+      "clock": "12:15",
+      "opens": "10:30",
+      "location": null,
+      "lock": false,
+      "element": null,
+      "seconds": 3.5
     },
     {
       "track": "attendee",
@@ -171,6 +231,18 @@
       "lock": true,
       "element": "live.activity",
       "seconds": 3.5
+    },
+    {
+      "track": "organizer",
+      "step": "phones",
+      "event": "DEMO",
+      "screen": "location",
+      "clock": null,
+      "opens": null,
+      "location": "Taco Row",
+      "lock": false,
+      "element": "phones.after",
+      "seconds": 4.5
     }
   ]
 }

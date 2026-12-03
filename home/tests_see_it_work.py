@@ -96,6 +96,8 @@ class ManifestTests(TestCase):
                 {'id': 'attendee', 'title': 'A day at the festival', 'summary': 'One day.', 'steps': [
                     {'id': 'home', 'caption': 'Before the gates open.', 'time': '10:00', 'platforms': {
                         'ios': {'image': 'https://cdn.example/ios.png?w=430', 'image_2x': 'https://cdn.example/ios.png?w=860',
+                                'image_dark': 'https://cdn.example/ios-dark.png?w=430',
+                                'image_dark_2x': 'https://cdn.example/ios-dark.png?w=860',
                                 'width': 1000, 'height': 2000, 'highlight': {'id': 'h', 'x': 10, 'y': 20, 'w': 80, 'h': 10}},
                         'android': {'image': 'https://cdn.example/android.png', 'width': 1000, 'height': 2000,
                                     'highlight': None}}},
@@ -123,6 +125,9 @@ class ManifestTests(TestCase):
         self.assertTrue(phones['connect'])
         html = self.client.get('/see-it-work/', secure=True).content.decode()
         self.assertIn('https://cdn.example/ios.png?w=860 2x', html)
+        self.assertIn('<source media="(prefers-color-scheme: dark)" srcset="https://cdn.example/ios-dark.png?w=430 1x, '
+                      'https://cdn.example/ios-dark.png?w=860 2x">', html)
+        self.assertEqual(home['shots']['android']['dark'], '')  # no dark twin: the light image in both
         self.assertIn('<video', html)
 
     def test_parse_never_raises(self):

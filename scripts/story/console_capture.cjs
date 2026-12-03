@@ -3,11 +3,12 @@
 // (scripts/story/console_server.py: recorded AI, no AI calls).
 //
 //   uv run python scripts/story/console_server.py &       # port 8791
-//   node scripts/story/console_capture.cjs <out dir>       # → <out>/web/organizer/<step>.png, .elements.json
+//   node scripts/story/console_capture.cjs <out dir>       # → <out>/web/<track>/<step>.png, .dark.png, .elements.json
 //
-// Steps (home/story/organizer.toml console.page): paste → import → review → chat → publish → phones. Playwright
-// (Chromium) at 1440×900, device scale 2, light (no screen video: Chromium's recorder stalls screenshots once the
-// chat has run; the organizer clip is made from these stills). Each PNG gets
+// Steps (the story files' console.page): paste → import → review → (the event goes live: attendee/poster) → chat →
+// publish → phones. Playwright (Chromium) at 1440×900, device scale 2, light, and each step again in dark
+// (<step>.dark.png, the same page under prefers-color-scheme: dark; not the printed poster). No screen video:
+// Chromium's recorder stalls screenshots once the chat has run; the organizer clip is made from these stills. Each PNG gets
 // its element boxes ({id, x, y, w, h} in percent) from the selectors in ELEMENTS. Env: STORY_BASE (default
 // http://127.0.0.1:8791), STORY_EMAIL / STORY_PASSWORD (the server's story account), PLAYWRIGHT_BROWSERS_PATH.
 'use strict';
@@ -19,15 +20,16 @@ const BASE = process.env.STORY_BASE || 'http://127.0.0.1:8791';
 const EMAIL = process.env.STORY_EMAIL || 'story@example.org';
 const PASSWORD = process.env.STORY_PASSWORD || 'see-it-work-story';
 const SITE = 'https://example.org/fort-worth-food-and-music-festival';
-const ASK = 'Add Taco Loco next to the main stage';
+const ASK = 'Add Taco Row next to the main stage';
 const VIEWPORT = { width: 1440, height: 900 };
 
 const out = path.resolve(process.argv[2] || 'build/story');
-const dir = path.join(out, 'web', 'organizer');
-fs.mkdirSync(dir, { recursive: true });
+const dirs = { organizer: path.join(out, 'web', 'organizer'), attendee: path.join(out, 'web', 'attendee') };
+Object.values(dirs).forEach((d) => fs.mkdirSync(d, { recursive: true }));
 
 // Element boxes per step: the story file's highlight element → a selector on that page.
 const ELEMENTS = {
+  poster: { 'poster.code': 'img[alt="QR code"]' },
   paste: { composer: 'form:has(textarea[name="ai-urls"])' },
   import: { 'import.steps': '.job, main .card, main section' },
   review: { 'review.changes': 'main' },
@@ -51,11 +53,20 @@ async function boxes(page, step) {
   return found;
 }
 
-async function shot(page, step) {
+async function shot(page, step, { track = 'organizer', dark = true } = {}) {
+  const dir = dirs[track];
   await page.waitForTimeout(400);
   await page.screenshot({ path: path.join(dir, `${step}.png`), caret: 'hide', timeout: 90000 });
   fs.writeFileSync(path.join(dir, `${step}.elements.json`), JSON.stringify(await boxes(page, step), null, 2));
-  console.log(`  ${step}.png`);
+  if (dark) {
+    // The same page in dark (the console follows prefers-color-scheme): the page shows it in dark mode.
+    await page.emulateMedia({ colorScheme: 'dark' });
+    await page.waitForTimeout(500);
+    await page.screenshot({ path: path.join(dir, `${step}.dark.png`), caret: 'hide', timeout: 90000 });
+    await page.emulateMedia({ colorScheme: 'light' });
+    await page.waitForTimeout(200);
+  }
+  console.log(`  ${track}/${step}.png${dark ? ' (+ dark)' : ''}`);
 }
 
 async function bundle(request, eventId) {
@@ -90,6 +101,8 @@ function phonesHtml(before, after) {
     li b{display:block;font-size:15px}li span{font-size:12.5px;color:#6b6585}
     li.new{background:#F3EDFF;outline:2px solid #7B4FD6}li em{position:absolute;right:10px;top:12px;font-style:normal;
       font-size:11px;font-weight:700;color:#fff;background:#7B4FD6;border-radius:99px;padding:2px 8px}
+    @media (prefers-color-scheme: dark){body{background:linear-gradient(160deg,#160A2E,#2E1A5C)}
+      .phone{background:#16121f;color:#ece8f6;border-color:#000}h3,li span{color:#a59fbd}li.new{background:#2a1f45}}
   </style>${phone(before, 'Before', 'before')}${phone(after, 'After Publish', 'after')}`;
 }
 
@@ -140,11 +153,17 @@ async function main() {
   await page.goto(`${BASE}/console/events/${eventId}/`);
   await page.waitForLoadState('networkidle');
   await shot(page, 'review');
-  if (!fs.existsSync(path.join(dir, 'import.png'))) console.warn('  (the import finished before its capture)');
+  if (!fs.existsSync(path.join(dirs.organizer, 'import.png'))) console.warn('  (the import finished before its capture)');
 
   // The event goes live first (attendees get the published copy; the chat's change waits for Publish).
   await publishEvent(page, eventId);
   const before = await bundle(page.request, eventId);
+
+  // The attendee track's poster: the live event's printable poster (its QR code and event code); paper, so light only.
+  await page.goto(`${BASE}/console/events/${eventId}/poster/`);
+  await page.waitForLoadState('networkidle');
+  await page.addStyleTag({ content: '.tools{display:none!important}' });  // the page's Print / paper links
+  await shot(page, 'poster', { track: 'attendee', dark: false });
 
   // 4. chat: Ask Attnd adds Taco Loco (the scripted model calls the real add_location tool).
   await page.goto(`${BASE}/console/events/${eventId}/`);
@@ -154,7 +173,7 @@ async function main() {
   await box.focus();
   await box.pressSequentially(ASK, { delay: 30 });
   await page.keyboard.press('Enter');
-  await page.getByText('Taco Loco').last().waitFor({ timeout: 60000 }).catch(() => console.warn('  (no Taco Loco in the chat)'));
+  await page.getByText('Taco Row').last().waitFor({ timeout: 60000 }).catch(() => console.warn('  (no Taco Row in the chat)'));
   await page.waitForTimeout(2500);
   await shot(page, 'chat');
 
@@ -182,11 +201,11 @@ async function main() {
   await page.setContent(phonesHtml(before, after));
   await page.waitForTimeout(800);
   await shot(page, 'phones');
-  if (!(after && (after.locations || []).some((l) => l.name === 'Taco Loco'))) console.warn('  (Taco Loco is not in the published bundle)');
+  if (!(after && (after.locations || []).some((l) => l.name === 'Taco Row'))) console.warn('  (Taco Row is not in the published bundle)');
 
   await context.close();
   await browser.close();
-  console.log(`Console captures in ${dir}`);
+  console.log(`Console captures in ${path.join(out, 'web')}`);
 }
 
 async function publishEvent(page, eventId) {

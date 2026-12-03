@@ -73,7 +73,10 @@ and "now" reads the clock in the event's time zone; updates not yet sent at that
 
 | `app.screen` | What it shows |
 |---|---|
+| `launch` | The launch screen, no event joined: scan the code, events nearby, the code field (the join step; the scripts grant location and place the device so the nearby list loads without a prompt) |
 | `home` | Home with My schedule seeded (screenshot mode's seed at the story time) |
+| `map` | The Map tab (all the places), no position |
+| `location` | The place `app.location` names, its detail page (the organizer's `phones` step: DEMO's Taco Row, the place the console's chat adds) |
 | `live` | The Live Activity / Live Update on the Lock Screen (iOS: the app's rendered Lock Screen, `live-activity-preview`; Android: the real lock screen with the device clock at the story time) |
 | `walk` | The Map tab on `app.location` (default "Panther Island Pavilion") with the walk from a spot ~300 m away (simulator / emulator location set by the script) |
 | `urgent` | Home with an urgent update "Gates moved to Lot B" sent 2 minutes before the story time |
@@ -81,6 +84,9 @@ and "now" reads the clock in the event's time zone; updates not yet sent at that
 | `heart` | The Schedule tab's My Schedule with the next set just added (♥ filled) |
 | `ask` | Ask Attnd over Home answering "tacos near the main stage" (rule-based router, never the on-device model) |
 | `clip` | iOS only, skipped: the simulator can't show an App Clip card (it needs an App Clip Code / NFC / Safari banner on a device) |
+
+Every app capture is made twice: light (<step>.png) and, right after, the same screen in **dark mode**
+(<step>.dark.png: iOS `simctl ui appearance dark`, Android `cmd uimode night yes`; `STORY_DARK=0` skips it).
 
 Each capture also writes its **element boxes**: <image>.elements.json beside the PNG, a list of
 `{"id": "home.countdown", "x": 4.1, "y": 18.0, "w": 91.8, "h": 15.6}` (percent of the screenshot, origin top
@@ -90,12 +96,14 @@ phase reads the same format.
 
 ## Console captures (`scripts/story/console_capture.cjs`)
 
-Playwright (Chromium, 1440×900 at 2x, light) against a local dev server started by `scripts/story/console_server.py`:
+Playwright (Chromium, 1440×900 at 2x, light, and each page again under prefers-color-scheme: dark → <step>.dark.png) against a local dev server started by `scripts/story/console_server.py`:
 its own database and a story account, and **recorded AI responses** (`scripts/story/recorded_ai.json`, hand-written
 from the DEMO festival: the crawler "reads" the recorded pages, the extraction returns the recorded festival, Ask
 Attnd's model is a scripted provider that calls the real `add_location` tool, and every other Claude call raises: no AI
-call, no credit spent). Captures (`page` ids): `paste` (the new-event form with the website), `import` (the import
-job's progress), `review` (the new event's overview), `chat` (Ask Attnd's run adding "Taco Loco"), `publish` (the
+call, no credit spent). Captures (`page` ids): `poster` (the attendee track's first step: the live event's printable
+poster, its print links hidden; light only, it's paper), `paste` (the new-event form with the website), `import` (the import
+job's progress), `review` (the new event's overview), `chat` (Ask Attnd's run adding "Taco Row", the DEMO place the recorded website leaves out, so the apps' `location`
+capture of DEMO's Taco Row is the same place), `publish` (the
 unpublished-changes bar with Publish), `phones` (the before / after
 pair: the attendees' bundle from the API before and after Publish, drawn as the app's Places list by the script). Before
 the chat the script publishes the event, so the chat's change is a draft until the Publish step. Each PNG gets its
@@ -138,7 +146,8 @@ lengths, codec, frame rate and the App Store audio track.
        {"id": "home", "caption": "Before the gates open: the countdown and your plan.", "time": "10:00",
         "platforms": {
           "ios": {"image": "https://…/attendee/home/ios.png?w=430", "image_2x": "https://…?w=860",
-                  "original": "https://…/attendee/home/ios.png", "width": 1206, "height": 2622,
+                  "original": "https://…/attendee/home/ios.png", "image_dark": "…", "image_dark_2x": "…",
+                  "original_dark": "…", "width": 1206, "height": 2622,
                   "highlight": {"id": "home.countdown", "x": 4.1, "y": 18.0, "w": 91.8, "h": 15.6}},
           "android": {"image": "…", "image_2x": "…", "original": "…", "width": 1344, "height": 2992,
                       "highlight": null}
@@ -149,6 +158,8 @@ lengths, codec, frame rate and the App Store audio track.
 }
 ```
 
+- `image_dark` / `image_dark_2x` / `original_dark`: the same from <step>.dark.png, only when the set has it (the
+  page puts them in a `<picture>` source under prefers-color-scheme: dark; without them the light image is used).
 - `image` is 430 px wide for phones and 1440 for the console, `image_2x` twice that (Cloudinary transforms through
   `attnd.images.variant`; local dev gets Pillow copies). `highlight` is null when the step has none or no box was found;
   `time` is null on the organizer track; `video` is null when the step isn't in a clip.

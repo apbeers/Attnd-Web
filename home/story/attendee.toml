@@ -9,6 +9,24 @@ opens = "10:30"
 order = 1
 
 [[steps]]
+id = "poster"
+time = "09:15"
+caption = "At the gates: the event's poster with its code. No app to find first."
+platforms = ["web"]
+seconds = 3.0
+console = { page = "poster" }
+highlight = { element = "poster.code", box = [30, 30, 40, 40] }
+
+[[steps]]
+id = "join"
+time = "09:30"
+caption = "Scan it, or find the event nearby: you're in, no account needed."
+platforms = ["ios", "android"]
+seconds = 3.0
+app = { screen = "launch" }
+highlight = { box = [3, 10, 94, 30] }
+
+[[steps]]
 id = "home"
 time = "10:00"
 caption = "Before the gates open: the countdown, what's on and your plan."
@@ -25,6 +43,15 @@ platforms = ["ios", "android"]
 seconds = 4.0
 app = { screen = "live", lock = true }
 highlight = { element = "live.activity", box = [3, 52, 94, 22] }
+
+[[steps]]
+id = "map"
+time = "12:15"
+caption = "The festival map: every stage, truck and first-aid tent."
+platforms = ["ios", "android"]
+seconds = 3.5
+app = { screen = "map" }
+highlight = { box = [3, 12, 94, 60] }
 
 [[steps]]
 id = "walk"

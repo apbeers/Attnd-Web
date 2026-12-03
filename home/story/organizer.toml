@@ -3,7 +3,7 @@
 # against a local server with recorded AI responses (no AI call).
 track = "organizer"
 title = "From your website to every phone"
-summary = "An organizer pastes the festival's website, checks what Attnd found, adds a taco truck and publishes."
+summary = "An organizer pastes the festival's website, checks what Attnd found, adds the taco trucks and publishes."
 event = "DEMO"
 order = 2
 
@@ -33,7 +33,7 @@ highlight = { element = "review.changes", box = [20, 18, 60, 64] }
 
 [[steps]]
 id = "chat"
-caption = "\"Add Taco Loco next to the main stage.\" Done, in the chat."
+caption = "\"Add Taco Row next to the main stage.\" Done, in the chat."
 platforms = ["web"]
 seconds = 5.0
 console = { page = "chat" }
@@ -50,7 +50,8 @@ highlight = { element = "publish", box = [70, 4, 26, 10] }
 [[steps]]
 id = "phones"
 caption = "It shows up on every phone, in seconds."
-platforms = ["web"]
+platforms = ["web", "ios", "android"]
 seconds = 4.5
 console = { page = "phones" }
+app = { screen = "location", location = "Taco Row" }
 highlight = { element = "phones.after" }

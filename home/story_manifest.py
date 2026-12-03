@@ -7,6 +7,7 @@ the storage URLs. ``current()`` is what the page calls: the current ``home.Story
 Artifact directory (what the CI jobs and ``scripts/story/stitch.py`` write):
 
     <root>/<platform>/<track>/<step>.png            ios, android, web
+    <root>/<platform>/<track>/<step>.dark.png       the same in dark mode (optional)
     <root>/<platform>/<track>/<step>.elements.json  [{"id", "x", "y", "w", "h"}] in percent (optional)
     <root>/videos/<name>.mp4 | .webm | .jpg         hero, attendee, organizer
     <root>/videos/videos.json                       {"<name>": {"width", "height", "seconds"}}
@@ -71,6 +72,18 @@ def highlight(step, elements):
     return None
 
 
+def dark_path(rel):
+    """A capture's dark-mode twin: ``ios/attendee/home.png`` → ``ios/attendee/home.dark.png``."""
+    return rel[:-len('.png')] + '.dark.png'
+
+
+def dark_files(tracks, root):
+    """The relative paths of the dark twins that exist (of captures that exist)."""
+    root = Path(root)
+    return [dark_path(rel) for *_, rel, exists in captures(tracks, root)
+            if exists and (root / dark_path(rel)).is_file()]
+
+
 def captures(tracks, root):
     """Every capture the story files ask for: (track, step, platform, relative PNG path, exists)."""
     root = Path(root)
@@ -110,10 +123,16 @@ def build(tracks, root, url_for, *, set_name, generated_at, sources=None, varian
         size = png_size(root / rel) or (0, 0)
         elements = read_json((root / rel).with_suffix('.elements.json'), [])
         width = DISPLAY_WIDTH.get(platform, 430)
-        by_step.setdefault((track.id, step.id), {})[platform] = {
+        shot = {
             'image': variant(url, width), 'image_2x': variant(url, width * 2), 'original': url,
             'width': size[0], 'height': size[1], 'highlight': highlight(step, elements),
         }
+        dark = dark_path(rel)
+        dark_url = url_for(dark) if (root / dark).is_file() else None
+        if dark_url:
+            shot.update(image_dark=variant(dark_url, width), image_dark_2x=variant(dark_url, width * 2),
+                        original_dark=dark_url)
+        by_step.setdefault((track.id, step.id), {})[platform] = shot
     out_tracks = []
     for track in tracks:
         steps = []

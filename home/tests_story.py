@@ -62,7 +62,8 @@ class StoryFileTests(SimpleTestCase):
         self.assertEqual(attendee.step('home').time, '10:00')
         self.assertEqual(attendee.step('wrap').time, '21:00')
         self.assertTrue(all(s.time for s in attendee.steps))
-        self.assertTrue(all(s.platforms == ('web',) for s in tracks[1].steps))
+        self.assertTrue(all('web' in s.platforms for s in tracks[1].steps))  # the console, + the phones after Publish
+        self.assertEqual(tracks[1].step('phones').platforms, ('web', 'ios', 'android'))
 
     def test_parse_a_track(self):
         track = story_files.parse_track(TRACK, 'attendee.toml')
@@ -121,8 +122,10 @@ console = { page = "paste" }
         self.assertEqual(result.returncode, 0, result.stderr)
         plan = json.loads((ROOT / 'home/story/apps.json').read_text())
         self.assertEqual({e['screen'] for e in plan['ios']} >= {'home', 'live', 'walk', 'urgent', 'wrap'}, True)
-        first = plan['android'][0]
-        self.assertEqual((first['screen'], first['clock'], first['opens']), ('home', '10:00', '10:30'))
+        home = next(e for e in plan['android'] if e['step'] == 'home')
+        self.assertEqual((home['screen'], home['clock'], home['opens']), ('home', '10:00', '10:30'))
+        phones = next(e for e in plan['ios'] if e['step'] == 'phones')  # no story clock on the organizer track
+        self.assertEqual((phones['screen'], phones['location'], phones['clock']), ('location', 'Taco Row', None))
 
 
 def capture_set(tmp, *, elements=True, videos=True):
@@ -131,6 +134,7 @@ def capture_set(tmp, *, elements=True, videos=True):
         (root / platform / 'attendee').mkdir(parents=True)
         (root / platform / 'attendee' / 'home.png').write_bytes(png(*size))
     (root / 'ios' / 'attendee' / 'wrap.png').write_bytes(png(1206, 2622))
+    (root / 'ios' / 'attendee' / 'home.dark.png').write_bytes(png(1206, 2622))
     if elements:
         (root / 'ios' / 'attendee' / 'home.elements.json').write_text(json.dumps([
             {'id': 'other', 'x': 1, 'y': 1, 'w': 1, 'h': 1},
@@ -165,6 +169,10 @@ class ManifestTests(SimpleTestCase):
         self.assertEqual((ios['width'], ios['height']), (1206, 2622))
         self.assertEqual(ios['image'], 'https://cdn/ios/attendee/home.png?w=430')
         self.assertEqual(ios['image_2x'], 'https://cdn/ios/attendee/home.png?w=860')
+        # The dark twin where the set has one; none for Android here.
+        self.assertEqual(ios['image_dark'], 'https://cdn/ios/attendee/home.dark.png?w=430')
+        self.assertEqual(ios['image_dark_2x'], 'https://cdn/ios/attendee/home.dark.png?w=860')
+        self.assertNotIn('image_dark', home['platforms']['android'])
         # The exported element box wins over the hand-set one…
         self.assertEqual(ios['highlight'], {'id': 'home.header', 'x': 4.12, 'y': 18.0, 'w': 91.8, 'h': 15.6})
         # …which is the fallback where the capture exported none.
@@ -235,6 +243,7 @@ class PublishStoryTests(TestCase):
         self.assertTrue(row.name.endswith('-abcdef1'))
         ios = row.manifest['tracks'][0]['steps'][0]['platforms']['ios']
         self.assertTrue(ios['original'].startswith(f'/media/story/{row.name}/ios/attendee/home'))
+        self.assertTrue(ios['original_dark'].startswith(f'/media/story/{row.name}/ios/attendee/home.dark'))
         self.assertTrue(Path(self.media.name, 'story', row.name, 'videos').is_dir())
         self.assertEqual(story_manifest.current()['set'], row.name)
 

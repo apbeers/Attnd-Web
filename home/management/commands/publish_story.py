@@ -90,6 +90,7 @@ class Command(BaseCommand):
         from attnd.images import variant
         urls = {}
         uploads = [(rel, image_storage()) for _, _, _, rel, _ in captured]
+        uploads += [(rel, image_storage()) for rel in story_manifest.dark_files(tracks, root)]
         uploads += [(rel, video_storage() if rel.endswith(('.mp4', '.webm')) else image_storage())
                     for rel in story_manifest.video_files(root)]
         for rel, storage in uploads:
