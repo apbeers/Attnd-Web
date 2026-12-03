@@ -2250,6 +2250,82 @@
     "server"
    ]
   },
+  "server.sandbox.created": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "sandbox_ref",
+    "live"
+   ],
+   "optional": [
+    "event_code"
+   ],
+   "fields_doc": "**`sandbox_ref`** (first 8 hex of the sandbox id), **`live`** (sandboxes live now, this one included), `event_code` (the copy's code)",
+   "when": "See it work's remote-control demo made a visitor's copy of DEMO (home/sandbox.py; no visitor identifier is logged)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.sandbox.expired": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "sandboxes"
+   ],
+   "optional": [
+    "actions"
+   ],
+   "fields_doc": "**`sandboxes`** (how many were deleted), `actions` (buttons pressed in them, together)",
+   "when": "remote-control copies of DEMO past their hour were deleted (run_scheduled_tasks, or before a new one is made)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.sandbox.refused": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "reason"
+   ],
+   "optional": [
+    "live"
+   ],
+   "fields_doc": "**`reason`** (`rate_limited`: too many from one address / `full`: the cap of live sandboxes / `no_demo`: no DEMO event / `error`: making the copy failed), `live`",
+   "when": "See it work couldn't make a remote-control demo; the page shows DEMO's own join QR instead (level warning for `full` and `no_demo`, error for `error`)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.pitch_page.created": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "prospect_id",
+    "page_id"
+   ],
+   "optional": [],
+   "fields_doc": "**`prospect_id`**, **`page_id`** (the pitch page row; the token is never logged)",
+   "when": "staff made a prospect's pitch page link, attnd.app/for/<token>/ (prospects/pitch_page.py: the console, Ask Attnd or MCP pitch_page_link)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.pitch_page.revoked": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "prospect_id",
+    "pages"
+   ],
+   "optional": [
+    "views"
+   ],
+   "fields_doc": "**`prospect_id`**, **`pages`** (links revoked), `views` (their views together)",
+   "when": "staff revoked a prospect's pitch page link (revoke_pitch_page_link); the page answers a friendly 404 from then on",
+   "sources": [
+    "server"
+   ]
+  },
   "server.request": {
    "category": "server",
    "level": "info",
@@ -2706,6 +2782,119 @@
    "sources": [
     "ios",
     "android"
+   ]
+  },
+  "task.scheduler.history_purge": {
+   "category": "task",
+   "level": "info",
+   "required": [
+    "runs",
+    "steps",
+    "attachments",
+    "sessions",
+    "calls",
+    "days"
+   ],
+   "optional": [
+    "more"
+   ],
+   "fields_doc": "",
+   "when": "the scheduler deleted Ask Attnd chat history (runs with their steps, proposals and attachments; a conversation goes whole once its last activity is older than `days`) and MCP history (sessions with their calls) past CHAT_HISTORY_DAYS; one line per scheduler run that deleted something; `more` true: a table hit the batch cap and the next run continues",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.job.record_failed": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "where",
+    "name"
+   ],
+   "optional": [
+    "type"
+   ],
+   "fields_doc": "",
+   "when": "the job-run row of a background job (Platform → Jobs, background/runs.py) could not be written at its start or end (`where` start / finish); the job itself runs on",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.job.lost": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "name",
+    "key",
+    "why"
+   ],
+   "optional": [],
+   "fields_doc": "",
+   "when": "the scheduler's jobs step closed a job run that still said running but whose worker is gone (a newer run of the same job started, its own row has ended, or nothing heard for 6 h)",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.job.stuck": {
+   "category": "task",
+   "level": "error",
+   "required": [
+    "name",
+    "key",
+    "minutes",
+    "threshold"
+   ],
+   "optional": [],
+   "fields_doc": "",
+   "when": "a background job has been running longer than its kind's limit (`threshold` minutes; scheduler steps 15, AI imports 20, Studio and Ask Attnd runs their own cap + 5, others 30-45): once per run, an error group per kind, so the alert email goes out",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.job.failing": {
+   "category": "task",
+   "level": "error",
+   "required": [
+    "name",
+    "failures",
+    "hours"
+   ],
+   "optional": [],
+   "fields_doc": "",
+   "when": "one kind of background job failed `failures` times in a row within `hours` (Platform → Jobs): once per streak, an error group per kind, so the alert email goes out",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.job.action": {
+   "category": "task",
+   "level": "info",
+   "required": [
+    "action",
+    "name",
+    "key",
+    "ok"
+   ],
+   "optional": [],
+   "fields_doc": "",
+   "when": "a staff member stopped or retried a background job from Platform → Jobs (`action` stop / retry; Ask Attnd `stop_job` / `retry_job`, always ask)",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.job.cost_forecast": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "spent_usd",
+    "projected_usd",
+    "alert_usd"
+   ],
+   "optional": [],
+   "fields_doc": "",
+   "when": "this month's AI spend, projected in a straight line to the month's end, passes the platform alert before the spend itself does (once a month; Platform → Jobs shows the forecast)",
+   "sources": [
+    "server"
    ]
   }
  }

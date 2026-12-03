@@ -29,9 +29,11 @@
   const full = root.dataset.mode === 'full';
   const canvas = full ? document.querySelector('[data-canvas]') : null;
   const fromPage = root.dataset.from || '';
-  // Where cards and details go is decided in one place: `placement()` below (the canvas on the wide full-screen page,
-  // inline in the chat everywhere else; the cards themselves are drawn the same way, makeCard).
-  const onCanvas = () => full && !!canvas && window.attndScreen.is('wide');
+  // Where cards and details go is decided in one place: `placement()` below (the canvas while the full-screen page
+  // shows it, inline in the chat everywhere else; the cards themselves are drawn the same way, makeCard). Whether the
+  // canvas is on screen is CSS's call (agent.css: docked from the medium breakpoint, unless the person chose the chat
+  // alone), so JavaScript asks the canvas itself instead of checking a width.
+  const onCanvas = () => full && !!canvas && canvas.getClientRects().length > 0;
   const csrf = form.querySelector('input[name=csrfmiddlewaretoken]').value;
   const runUrl = (id, tail) => root.dataset.runUrl.replace(/\/0\/$/, `/${id}/`) + (tail || '');
   const eventId = root.dataset.eventId ? parseInt(root.dataset.eventId, 10) : null;
@@ -48,6 +50,7 @@
   let timer = null;
   let live = false;        // steps arriving now (not history loaded with the page)
   let wasActive = false;
+  let mcpView = null;      // the Claude (MCP) session shown read only, or null (agent/mcp_history.py)
   let attachments = [];
   let dirty = false;
   const renderedSteps = new Set();  // step ids in the log (taps add steps the poll would bring again)
@@ -86,6 +89,28 @@
     store.set('sessionStorage', 'attnd.agent.open', '1');
     saveScroll();
   });
+
+  // ---- Docked or the chat alone (Dec 3, 2026): from the medium breakpoint the full-screen page docks the canvas
+  // (the page) beside the chat; the expand button switches to the chat alone and back. The choice is a per-viewer
+  // convenience (localStorage `attnd.agent.layout` = `chat`; assistant.html applies it before the first paint).
+  const shell = full ? document.querySelector('.assistant') : null;
+  const dockButton = $('[data-agent-dock]');
+  function showDocked() {
+    const alone = shell.classList.contains('is-chat-only');
+    dockButton.setAttribute('aria-pressed', String(!alone));
+    dockButton.title = alone ? 'Show the page beside the chat' : 'Chat full width';
+    dockButton.querySelector('.visually-hidden').textContent = dockButton.title;
+  }
+  if (shell && dockButton) {
+    showDocked();
+    dockButton.addEventListener('click', () => {
+      const alone = shell.classList.toggle('is-chat-only');
+      store.set('localStorage', 'attnd.agent.layout', alone ? 'chat' : 'docked');
+      showDocked();
+      preloadCanvas();  // first time on screen (folded, or the chat alone, until now)
+    });
+    window.attndScreen.on(() => preloadCanvas());  // unfolded or rotated into room for both columns
+  }
 
   // ---- Background / Watch (the floating panel, wide screens only: phones use the full-screen page) ----------
   watchBox.checked = store.get('localStorage', 'attnd.agent.watch') === '1';
@@ -614,6 +639,7 @@
 
   function newChat() {
     stopPolling();
+    leaveMcpView();
     log.textContent = '';
     lastSeq = 0;
     renderedSteps.clear();
@@ -638,6 +664,7 @@
   // A request from the history list: shown on its own (a new conversation that starts with it).
   async function show(id, isLive) {
     const data = await get(runUrl(id, '?after=0'));
+    leaveMcpView();
     log.textContent = '';
     renderedSteps.clear();
     unfinished.clear();
@@ -696,6 +723,7 @@
     e.preventDefault();
     const text = input.value.trim();
     if (!text) { input.focus(); return; }
+    if (mcpView) leaveMcpView();  // a Claude session is read only: the request starts a new Ask Attnd conversation
     const send = sendButton;
     send.disabled = true;
     const replying = run && run.status === 'waiting_reply';
@@ -907,7 +935,7 @@
   // Stage I15: on a phone, the full-screen chat shows the event's sections as chips above the composer; each shows
   // its cards in the chat, and the pages stay one tap away.
   (function phoneTabs() {
-    if (!full || !eventId || window.attndScreen.is('wide')) return;
+    if (!full || !eventId) return;  // agent.css hides the chips while the canvas is docked beside the chat
     const row = document.createElement('div');
     row.className = 'agent__tabs-chips';
     row.setAttribute('role', 'group');
@@ -1209,7 +1237,8 @@
     line.type = 'button';
     line.className = 'agent__shown link-button small';
     line.textContent = `Showing ${what} →`;
-    line.addEventListener('click', () => showOnCanvas(step, line));
+    // Folded, rotated or switched to the chat alone since: the cards come into the chat instead.
+    line.addEventListener('click', () => (onCanvas() ? showOnCanvas(step, line) : PLACES.chat.step(step)));
     return line;
   }
   async function showOnCanvas(step, opener, items) {
@@ -2260,8 +2289,10 @@
     return true;
   }
 
+  let canvasLoaded = false;
   async function preloadCanvas() {
-    if (!onCanvas()) return;
+    if (!onCanvas() || canvasLoaded) return;
+    canvasLoaded = true;
     if (adoptCanvas()) {
       const kept = rememberedTab();
       const active = [...tabs.values()].find((t) => !t.pane.hidden);
@@ -2334,17 +2365,61 @@
   document.addEventListener('pointerdown', (e) => {
     if (!recentBox.hidden && !recentBox.contains(e.target) && !historyButton.contains(e.target)) closeRecent(false);
   });
-  historyButton.addEventListener('click', async (e) => {
-    const button = e.currentTarget;
-    const show_ = recentBox.hidden;
-    recentBox.hidden = !show_;
-    button.setAttribute('aria-expanded', String(show_));
-    if (!show_) return;
-    const list = $('[data-agent-recent]');
+  // The sheet's two sides (only for people who use Attnd from Claude): Ask Attnd's requests | Claude's MCP sessions.
+  const recentTabs = $('[data-agent-recent-tabs]');
+  let recentSide = store.get('sessionStorage', 'attnd.agent.recentSide') === 'mcp' ? 'mcp' : 'chat';
+  function markSide() {
+    recentTabs.querySelectorAll('[data-agent-recent-tab]').forEach((b) => {
+      const on = b.dataset.agentRecentTab === recentSide;
+      b.classList.toggle('is-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+  recentTabs.addEventListener('click', (e) => {
+    const b = e.target.closest('[data-agent-recent-tab]');
+    if (!b || b.dataset.agentRecentTab === recentSide) return;
+    recentSide = b.dataset.agentRecentTab;
+    store.set('sessionStorage', 'attnd.agent.recentSide', recentSide);
+    markSide();
+    fillRecent().catch((err) => bubble('error', err.message));
+  });
+  const emptyItem = (list, text) => { const li = document.createElement('li'); li.className = 'muted small'; li.textContent = text; list.appendChild(li); };
+  const when = (iso) => new Date(iso).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  async function fillMcpList(list) {
+    const data = await get(root.dataset.mcpUrl);
     list.textContent = '';
-    try {
-      const data = await get(root.dataset.runsUrl);
-      if (!data.runs.length) { const li = document.createElement('li'); li.className = 'muted small'; li.textContent = 'Nothing yet.'; list.appendChild(li); }
+    if (!data.sessions.length) { emptyItem(list, 'Nothing from Claude yet. Its sessions show here once it uses Attnd.'); return; }
+    data.sessions.forEach((s) => {
+      const li = document.createElement('li');
+      li.className = 'agent__mcp-item';
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'link-button small';
+      b.textContent = `${s.client} · ${when(s.started_at)}`;
+      b.addEventListener('click', () => { closeRecent(false); showMcpSession(s.id).catch((err) => bubble('error', err.message)); });
+      const meta = document.createElement('span');
+      meta.className = 'muted small';
+      const counts = [s.duration, `${s.changes} change${s.changes === 1 ? '' : 's'}`, `${s.reads} read${s.reads === 1 ? '' : 's'}`];
+      if (s.events.length) counts.push(s.events.join(', '));
+      meta.textContent = counts.join(' · ');
+      meta.classList.add('agent__mcp-sub');
+      li.append(b, meta);
+      if (s.waiting) {
+        const badge = document.createElement('span');
+        badge.className = 'badge badge--warning';
+        badge.textContent = `${s.waiting} waiting`;
+        meta.append(' ', badge);
+      }
+      list.appendChild(li);
+    });
+  }
+  async function fillRecent(data) {
+    const list = $('[data-agent-recent]');
+    if (recentSide === 'mcp' && !recentTabs.hidden) { await fillMcpList(list); list.querySelector('button')?.focus({ preventScroll: true }); return; }
+    data = data || await get(root.dataset.runsUrl);
+    list.textContent = '';
+    {
+      if (!data.runs.length) emptyItem(list, 'Nothing yet.');
       data.runs.forEach((r) => {
         const li = document.createElement('li');
         const b = document.createElement('button');
@@ -2363,8 +2438,122 @@
       spend.textContent = `Today: $${data.spent_today} of $${data.cap}`;
       list.appendChild(spend);
       list.querySelector('button')?.focus({ preventScroll: true });
+    }
+  }
+  historyButton.addEventListener('click', async (e) => {
+    const button = e.currentTarget;
+    const show_ = recentBox.hidden;
+    recentBox.hidden = !show_;
+    button.setAttribute('aria-expanded', String(show_));
+    if (!show_) return;
+    $('[data-agent-recent]').textContent = '';
+    try {
+      const data = await get(root.dataset.runsUrl);
+      recentTabs.hidden = !data.mcp;  // no MCP connection and no sessions: no toggle, Ask Attnd only
+      if (!data.mcp) recentSide = 'chat';
+      markSide();
+      await fillRecent(data);
     } catch (err) { bubble('error', err.message); }
   });
+
+  // ---- A Claude (MCP) session, read only: what Claude did in Attnd (its tool calls), never the conversation -----
+  // Drawn with the chat's own lines: changes as step lines (✓ / × marks, the approval state, Undo where it can),
+  // reads as lighter one-liners; a banner on top. The composer stays Ask Attnd's: sending starts a new conversation.
+  function leaveMcpView() {
+    if (!mcpView) return;
+    mcpView = null;
+    root.classList.remove('is-mcp-view');
+    store.remove('sessionStorage', 'attnd.agent.mcp');
+    log.textContent = '';
+    input.placeholder = 'What should Attnd do?';
+  }
+  function mcpBanner(s) {
+    const el = document.createElement('div');
+    el.className = 'agent__mcp-banner';
+    el.setAttribute('role', 'note');
+    const mark = document.createElement('span');
+    mark.className = 'status-mark status-mark--info';
+    mark.setAttribute('aria-hidden', 'true');
+    mark.textContent = 'i';
+    const text = document.createElement('div');
+    text.className = 'grow';
+    const title = document.createElement('strong');
+    title.textContent = `This happened in ${s.client} · continue there`;
+    const sub = document.createElement('div');
+    sub.className = 'small muted';
+    const counts = [when(s.started_at), s.duration, `${s.changes} change${s.changes === 1 ? '' : 's'}`, `${s.reads} read${s.reads === 1 ? '' : 's'}`];
+    sub.textContent = `${counts.join(' · ')}. Attnd saw ${s.client}’s tool calls, not its conversation. Read only: what you type below goes to Ask Attnd.`;
+    text.append(title, sub);
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'link-button small';
+    back.textContent = 'Back to Ask Attnd';
+    back.addEventListener('click', () => newChat());
+    text.append(back);
+    el.append(mark, text);
+    log.appendChild(el);
+  }
+  function mcpCall(c) {
+    const time = new Date(c.at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (c.kind === 'read') {
+      const el = stepLine(`${c.title}${c.event ? ` · ${c.event}` : ''}`, c.failed ? 'failed' : '');
+      el.classList.add('agent__mcp-read');
+      const meta = document.createElement('span');
+      meta.className = 'agent__mcp-meta';
+      const bits = [time];
+      if (c.summary) bits.push(c.summary);
+      if (c.count !== null && c.count !== undefined) bits.push(`${c.count} result${c.count === 1 ? '' : 's'}`);
+      bits.push(`${c.ms} ms`);
+      meta.textContent = bits.join(' · ');
+      el.append(meta);
+      return el;
+    }
+    const what = c.text || c.title;
+    const declined = c.outcome === 'declined' || c.outcome === 'expired';
+    const el = stepLine(`${c.event ? `${c.event}: ` : ''}${what}`, c.failed ? 'failed' : (c.changed || c.outcome.startsWith('approved')) ? 'changed' : '');
+    el.classList.add('agent__mcp-write');
+    const state = document.createElement('span');
+    const tone = c.failed ? 'danger' : c.outcome === 'waiting' ? 'warning' : declined ? 'neutral' : 'success';
+    state.className = `badge badge--${tone} agent__mcp-state`;
+    state.textContent = c.failed ? 'Failed' : c.outcome_label;
+    el.append(' ', state);
+    const meta = document.createElement('span');
+    meta.className = 'agent__mcp-meta';
+    meta.textContent = [time, c.summary].filter(Boolean).join(' · ');
+    el.append(meta);
+    if (c.undo) addUndo(el, c.undo.id, c.undo.state, c.event_id);
+    return el;
+  }
+  async function showMcpSession(id) {
+    const data = await get(`${root.dataset.mcpUrl}${id}/`);
+    stopPolling();
+    log.textContent = '';
+    renderedSteps.clear();
+    unfinished.clear();
+    run = null;
+    lastSeq = 0;
+    wasActive = false;
+    setChatIds([]);
+    store.remove('sessionStorage', 'attnd.agent.thread');
+    store.set('sessionStorage', 'attnd.agent.fresh', '1');  // a reload shows this session again, not the latest chat
+    store.set('sessionStorage', 'attnd.agent.mcp', String(id));
+    mcpView = id;
+    root.classList.add('is-mcp-view');
+    confirmBox.hidden = true;
+    thinking.hidden = true;
+    undoButton.hidden = true;
+    refreshButton.hidden = true;
+    syncLinks();
+    setSendMode(false);
+    showSuggestions([]);
+    live = false;
+    mcpBanner(data.session);
+    if (!data.calls.length) bubble('assistant', 'No calls in this session.');
+    data.calls.forEach(mcpCall);
+    live = true;
+    input.placeholder = 'Something new for Ask Attnd';
+    log.scrollTop = 0;
+  }
 
   // "Earlier · 12": older requests of a long conversation, loaded on demand above the first one.
   function earlierButton(older) {
@@ -2390,6 +2579,12 @@
   (async () => {
     if (full) { root.classList.add('is-open'); preloadCanvas(); }
     else if (store.get('sessionStorage', 'attnd.agent.open') === '1') open(false);
+    // A Claude session on screen (picked in the history, or ?mcp= from Platform → Connected apps): shown again.
+    const mcpWanted = (full && new URLSearchParams(location.search).get('mcp')) || store.get('sessionStorage', 'attnd.agent.mcp');
+    if (mcpWanted && /^\d+$/.test(mcpWanted)) {
+      try { await showMcpSession(parseInt(mcpWanted, 10)); } catch (e) { store.remove('sessionStorage', 'attnd.agent.mcp'); }
+      if (mcpView) { if (pendingAim) { aimAt(pendingAim); pendingAim = null; } return; }
+    }
     // One request for the whole conversation (its runs with their steps), drawn hidden, scrolled once, faded in.
     const ids = chatIds();
     if (ids.length) root.classList.add('is-restoring');
@@ -2421,7 +2616,7 @@
     if (pendingAim) { aimAt(pendingAim); pendingAim = null; }
   })();
   if (root.dataset.openOnLoad) { delete root.dataset.openOnLoad; if (panel.hidden) open(); }  // the click that loaded us
-  if (!chatIds().length && (full || !panel.hidden)) brief();
+  if (!chatIds().length && !mcpView && !store.get('sessionStorage', 'attnd.agent.mcp') && (full || !panel.hidden)) brief();
   window.attndAgentReady = true;  // agent-loader.js: later clicks reach the handlers above directly
   if (window.attndAgentPending) { const b = window.attndAgentPending; window.attndAgentPending = null; b.click(); }
 })();

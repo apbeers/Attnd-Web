@@ -27,7 +27,10 @@
     const text = form.querySelector('[data-composer-text]');
     const file = form.querySelector('[data-composer-file]');
     const name = form.querySelector('[data-composer-file-name]');
-    const examples = (text.dataset.placeholders || '').split('|').filter(Boolean);
+    // Phones type the short examples, so a whole one fits the box (owner's screenshot, Dec 3, 2026).
+    const narrow = window.attndScreen && window.attndScreen.is('phone') && text.dataset.placeholdersShort;
+    const examples = ((narrow ? text.dataset.placeholdersShort : text.dataset.placeholders) || '').split('|').filter(Boolean);
+    if (narrow && examples.length) text.setAttribute('placeholder', examples[0]);
     if (!calm && examples.length > 1) {
       let i = 0, shown = 0, timer = null;
       const tick = () => {

@@ -16,9 +16,35 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   live in `agent/tools.py` (`tools_for` for the chat, `mcp_tools_for` for MCP: the chat's reads, `search_everything`,
   `get_component`, and registry writes marked `@agent_action(..., mcp=True)`); every MCP call runs through the chat's
   own dispatcher (`agent.tools.run_tool` → `agent.loop._call` → `agent/internal.py` → the real views), as an Ask
-  Attnd run with `source='mcp'` (left out of the chat's lists; shown on Platform → Connected apps). A new MCP tool =
+  Attnd run with `source='mcp'` (left out of the chat's own requests; its call is in the session history below). A new MCP tool =
   `mcp=True` on its registry action, nothing else. The protocol layer (`mcp_server/server.py`) only translates
   between the SDK's types and `mcp_server/service.py` (plain sync Django).
+- **Sessions and history** (Dec 2, 2026; `agent/mcp_history.py`, models `agent.McpSession` / `agent.McpCall`):
+  Attnd sees only tool calls and their results over MCP, never the conversation in the client, so this is "what
+  Claude did in Attnd", not a transcript. `service.call` records **every** call, reads included (business tools,
+  `list_prospects`, cards and refused or unknown tools too): one light `McpCall` (tool; read or write = a registry
+  write offered over MCP, as in the annotations; a short argument summary; outcome `ok` / `error` / `waiting` /
+  `approved_chat` / `approved_link` / `declined`; result count when the result has one, result size in characters,
+  duration, event; the write's `AgentRun` and the waiting step when there is one) in the connection's
+  `McpSession` (grant id, person, client name, started / last call, calls, changes, errors, events touched). A call
+  joins the grant's latest session when that session's last call was less than 30 minutes before it
+  (`SESSION_GAP`), else it starts a new one; each grant has its own sessions. Cost per call: one select, one update
+  or insert, one insert, in a savepoint; a failure is logged (`error.caught`, warning) and never fails the call.
+  **The summary** (`summarize`) keeps ids (`*_id`, `*_ids`), numbers and booleans, and the text of a few naming keys
+  (`q`, `query`, `name`, `title`, `component`, `status`, … ≤ 60 characters, email addresses masked); keys that look
+  like credentials (`token`, `secret`, `password`, `key`, `auth`, `session`, `hash`, …) are dropped, and any other
+  string (descriptions, bodies, emails, notes) appears only as a field name (`fields: address, email`). Writes keep
+  their full Ask Attnd run as before (steps, History / Undo). **Approval**: a waiting call is `waiting`; `settle`
+  marks it `approved_chat` / `approved_link` / `declined` by the path that answered (the chat's approval prompt or the
+  confirm page); a dismissed prompt leaves it waiting, and one that expired shows as expired. **Retention**:
+  a session goes `CHAT_HISTORY_DAYS` (90) days after its last call with its calls, and the run
+  of a write with it once no kept call points at it (`agent/retention.py`, run by `run_scheduled_tasks`; the same
+  purge as the chat's history, [`ask-attnd-chat.md`](ask-attnd-chat.md) → How long the history is kept), and with the
+  account (cascade). The pages say so ("Kept for 90 days; …", the `history_kept` tag). **Shown** in the chat's history ("Claude
+  (MCP)", [`ask-attnd-chat.md`](ask-attnd-chat.md)) for the person's own sessions and on Platform → Connected apps
+  ([`platform-and-billing.md`](platform-and-billing.md)). The chat learns whether the person has an active connection
+  through `agent/hooks.py` (`has_mcp_connection`, provided by `mcp_server/apps.py`). Tests:
+  `mcp_server/tests_history.py`.
 - **OAuth** (django-oauth-toolkit, `OAUTH2_PROVIDER` in settings): authorization code + PKCE S256 only, Client ID
   Metadata Documents from `MCP_CIMD_HOSTS` (claude.ai, claude.com; no open registration), Claude's callback
   `https://claude.ai/api/mcp/auth_callback` and Claude Code's loopback on any port, `resource` = `MCP_RESOURCE_URL`
@@ -101,7 +127,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `prospect_funnel` (the funnel; card: `show_component` `prospect_funnel`), all in `docs/web/prospects.md`,
   `list_organizers` (accounts + events, unassigned events), `list_support_messages` ("Talk to a person" messages,
   now stored as `agent.SupportMessage` as well as emailed), `list_ai_reviews` (pending change sets with change ids),
-  `list_do_not_contact` (the one list to check before any send, or `email` → blocked?), `deprecation_check`
+  `list_do_not_contact` (the one list to check before any send, or `email` → blocked?), `deprecation_check` (also `node`: an API field, endpoint or push type id from the platform graph → which app versions still read it, their devices and requests over 30 days and a verdict; [platform-graph](../system/platform-graph.md) → Deprecation), `trace` (a node's paths in the platform connection graph, with where it is boxed on a captured screenshot; `mode: diff` with `from` / `to` releases: what changed for that node or overall between two stored deploys, with the red flags; superusers; [platform-graph](../system/platform-graph.md)), `jobs` (background jobs: running and recent, totals per kind, scheduler health, the month's AI cost forecast, database connections, or one job's timeline, changes, AI calls, log lines and error group; superusers, `background.view_jobrun`; [platform-and-billing](platform-and-billing.md) → Jobs)
   (site admins, `events.view_all_usage`: `platform`, `min_version`, optional `route` and `days`; the active devices
   below that version, their events and the requests below it to the route, `events/versions.py`,
   [`platform-and-billing.md`](platform-and-billing.md) → App usage), `task_status` (an AI job or
@@ -138,7 +164,8 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   contact removal, prospect deletes and `feature_on_home` (`event_ids`, `featured`: prospect test events on the
   attnd.app home page whatever their date; one approval per batch; refuses non-test events per event) and
   `set_home_card_cities` (`labels`: [{`event_id`, `city`}], an empty city clears; one approval per batch; per event the
-  card's label now and its source) always ask). `preview_home_page` (read, `latitude` / `longitude` optional) returns the home page gallery as that visitor sees it (`home.onboarding.preview`): the "Happening near" cards in order with name, dates, city and `city_source` (`override` / `locality` / `address`), miles and featured, then the showcase cards. Discovery runs and settings aren't offered yet; there is no send
+  card's label now and its source) always ask); `pitch_page_link` makes (or returns) the prospect's pitch page link
+  with its anonymous counts at once, `revoke_pitch_page_link` always asks (it turns a public page off). `preview_home_page` (read, `latitude` / `longitude` optional) returns the home page gallery as that visitor sees it (`home.onboarding.preview`): the "Happening near" cards in order with name, dates, city and `city_source` (`override` / `locality` / `address`), miles and featured, then the showcase cards. Discovery runs and settings aren't offered yet; there is no send
   tool.
 - Tests: `mcp_server/tests.py` (the OAuth dance, rotation and reuse, the grant's end, metadata, the tool list,
   confirm page, MCP App, Connected apps, the protocol over ASGI with the SDK, approval in the chat for both protocol

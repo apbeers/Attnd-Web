@@ -50,6 +50,54 @@ The agent, its tools, confirms, the full-screen canvas and components in the cha
   thread over. Tests: `agent/tests_phone_chat.py` (and, with `ATTND_BROWSER_CHECKS=1`, `scripts/ci/chat_check.cjs` on an
   emulated iPhone 15 Pro and 1440 × 900: open, send, keyboard, history, close and reopen; `ATTND_CHAT_SHOTS=<dir>`
   saves screenshots).
+- **Docked** (Dec 3, 2026; the owner on an unfolded iPhone Duo saw the chat fill the screen with the page behind
+  it): the full-screen page shows the chat and the canvas (the page: Events, Overview, Locations, Schedule,
+  Notifications…) as **two columns from the medium breakpoint** (`(min-width: 601px)`; agent.css "Docked"), each
+  scrolling on its own with the composer pinned at the bottom of the chat column. The chat stays on the left, as on
+  desktop. Chosen by width, never the device: Safari 27.1 on iPhone Duo is 382 px wide folded (portrait; ~594 in
+  landscape) and 385 per window in a split inner display, all phones (≤ 600, one column as before), and 669 (portrait)
+  / 951 (landscape) unfolded, both docked: two equal columns up to 1023px, the chat at ~36% from 1024px. **The fold**:
+  where Safari reports two side-by-side viewport segments (`@media (horizontal-viewport-segments: 2)`, the Viewport
+  Segments API, a feature-flagged preview in Safari 27.1 and only while the Duo is partly folded), the chat fills the
+  leading segment and the canvas starts past the hinge (`env(viewport-segment-*)`); flat, the split is plain columns.
+  The split isn't resizable. **The expand button** (`data-agent-dock`, from 601px; `aria-pressed`) switches between
+  docked and the chat alone (`.assistant.is-chat-only`, localStorage `attnd.agent.layout` = `chat`, applied by a
+  nonce'd line in `assistant.html` before the first paint; storage errors mean docked); Exit (the collapse arrows)
+  still goes back to the page, and the floating panel's Full screen button now shows from 601px. What goes to the
+  canvas follows the canvas being on screen (`onCanvas()` asks the canvas, not a width); a "Showing … →" line tapped
+  once the canvas is gone (folded, the chat alone) draws its cards in the chat, and the canvas loads when it first
+  appears (`preloadCanvas` once, on the toggle and on a breakpoint change). The section chips above the composer show
+  only while the canvas is not docked. One template and code path for every width as before.
+- **Ask Attnd | Claude (MCP)** (Dec 2, 2026; `_panel.html` `data-agent-recent-tabs`, agent.js "A Claude (MCP)
+  session"): the history sheet has a segmented control **Ask Attnd | Claude (MCP)**, shown only when `agent:runs`
+  says `mcp` (an active MCP connection or sessions from before; hidden for everyone else, who see the list as
+  before). The Claude side lists the person's own sessions ([`mcp.md`](mcp.md) → Sessions and history): client and
+  start, length, changes, reads, events touched and a "N waiting" badge. Picking one shows it **read only** in the
+  log, with the chat's own lines: a banner on top ("This happened in Claude · continue there", when, how long, that
+  Attnd saw its tool calls, not its conversation, and that what is typed below goes to Ask Attnd; **Back to Ask
+  Attnd**), each change as a step line ("Gallery Night: Edit event · Address", ✓ / × mark) with its approval state
+  as a badge (Done, Waiting for approval, Approved in the chat / with the link, Declined, Expired) and the Undo of that
+  change while it is available (the same `undo_states` and Undo button as chat steps), each read as a lighter
+  one-liner (tool, event, argument summary, result count, ms). No reply goes into it: the composer stays Ask Attnd's
+  (placeholder "Something new for Ask Attnd"), and sending, "+" or picking a request leaves the view
+  and starts an Ask Attnd conversation. The view survives a reload (sessionStorage `attnd.agent.mcp`); the
+  full-screen page opens one with `?mcp=<id>` (Connected apps links there for the person's own sessions). The side
+  picked is remembered per tab (`attnd.agent.recentSide`). One template and one code path for the floating panel,
+  the full screen and phones. Tests: `mcp_server/tests_history.py` (`ChatHistoryTests`).
+- **How long the history is kept** (`agent/retention.py`, `CHAT_HISTORY_DAYS` = 90 in settings):
+  `run_scheduled_tasks` (step `scheduler:purge_chat_history`) deletes what had no activity for 90 days. A
+  conversation (the runs of one `thread`) goes whole, and only once none of its runs was active since the cutoff;
+  a run's activity is the newest of created / started / finished / undone / feedback and its steps; a run without a
+  thread goes on its own. With a run go its steps (a confirmation still waiting included), its change proposals and
+  its attached files; files attached that never reached a run go 90 days after upload. MCP sessions go 90 days after
+  their last call with their calls, and the runs of their writes once no kept call points at them. **Kept**: Ask
+  Attnd's notes (`ConsolePreference.agent_notes`, Account → What Ask Attnd remembers) until the person removes them,
+  AI cost rows (`AgentUsage`, run link SET_NULL; `credit.AiSpend`), History, Undo entries (their own 24 hours),
+  support messages (run SET_NULL). Deletes go 500 rows at a time, at most 20 batches per table per scheduler run (the
+  next run continues), and a run that deleted anything logs one `task.scheduler.history_purge` line with the counts.
+  `retention.counts()` says what a purge would delete without deleting. The history sheet, Account and Connected
+  apps say "Kept for 90 days; Ask Attnd's notes about how you work stay until you remove them." (`history_kept` in
+  `console_tags`, from the setting). Tests: `agent/tests_retention.py`.
 - **Send animation**: Enter / Send morphs the typed text into the new bubble: FLIP from the textarea's text position
   to the bubble's final spot (~320 ms, ease-out, Web Animations API), the composer clears at the same time; a failed
   send puts the text back. Reduced motion: a plain fade. A reply drawn this way isn't drawn again when its step comes.

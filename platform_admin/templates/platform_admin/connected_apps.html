@@ -29,12 +29,15 @@
     {% if revoked %}<details><summary class="small">Recently ended ({{ revoked|length }})</summary>{% item_list class="list small" %}{% for g in revoked %}{% item %}{{ g.client_name }}{% if manage %} · {{ g.user.email }}{% endif %} · ended {{ g.revoked_at|date:"M j, H:i" }} · {{ g.revoked_reason }}{% enditem %}{% endfor %}{% enditem_list %}</details>{% endif %}
   </section>
   <section class="stack">
-    <h2 class="title-3">Recent activity</h2>
-    <div class="panel panel--flush">{% data_table "When" manage|yesno:"Person," "Assistant" "Tool" "Result" compact=True class="small" empty="Nothing yet." %}
-    {% for r in runs %}{% row %}
-      <td title="{{ r.created_at|date:'c' }}">{{ r.created_at|date:"M j, H:i" }}</td>{% if manage %}<td class="mono">{{ r.user.email }}</td>{% endif %}
-      <td>{{ r.client|default:"—" }}</td><td class="mono">{{ r.goal }}</td>
-      <td>{% if r.status == 'waiting_confirmation' %}<span class="badge badge--warning">Waiting for confirmation</span>{% elif r.status == 'failed' %}<span class="badge badge--danger">Failed</span>{% else %}{{ r.summary|truncatechars:120 }}{% endif %}</td>
+    <h2 class="title-3">Recent sessions</h2>
+    <p class="small muted">What an assistant did in Attnd: its tool calls, grouped per connection (30 minutes without a call starts a new session). Attnd sees the calls and their results, never the conversation in the assistant. {% history_kept %}</p>
+    <div class="panel panel--flush">{% data_table "Started" manage|yesno:"Person," "Assistant" "Length" "Changes:num" "Reads:num" "Events" "Actions:hidden" compact=True class="small" empty="Nothing yet." %}
+    {% for s in sessions %}{% row %}
+      <td title="{{ s.started_at|date:'c' }}">{{ s.started_at|date:"M j, H:i" }}</td>{% if manage %}<td class="mono">{{ s.session.user.email }}</td>{% endif %}
+      <td>{{ s.client }}</td><td>{{ s.duration }}</td>
+      <td>{{ s.changes }}{% if s.waiting %} <span class="badge badge--warning">{{ s.waiting }} waiting</span>{% endif %}{% if s.errors %} <span class="badge badge--danger">{{ s.errors }} failed</span>{% endif %}</td>
+      <td>{{ s.reads }}</td><td>{{ s.events|join:", "|default:"—"|truncatechars:80 }}</td>
+      <td><a class="button button--ghost button--small" href="{% url 'platform:connected_app_session' s.id %}">Open</a></td>
     {% endrow %}{% endfor %}
     {% enddata_table %}</div>
   </section>

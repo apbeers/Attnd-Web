@@ -1,0 +1,93 @@
+/* ==========================================================================
+   The clickable prototype (/see-it-work/try/, every pitch page) and the pitch pages (/for/<token>/), Dec 3, 2026:
+   an extra after the site bundle ({% stylesheets "site" "onboarding" "story" "prototype" %}). Tokens, layout primitives
+   and components come from the design layers; this file defines no tokens.
+   1. The prototype (phone, taps, hints, tabs, screen list, gallery)  2. The pitch page  3. Motion
+   ========================================================================== */
+
+/* 1. The prototype. Without JavaScript only the gallery shows; prototype.js unhides the live phone. */
+.proto { display: grid; gap: var(--space-5); }
+.proto__live { display: grid; grid-template-columns: auto minmax(14rem, 22rem); gap: var(--space-6); align-items: start;
+  justify-content: center; }
+.proto__live[hidden], .proto__gallery[hidden], .proto__blank[hidden] { display: none; }
+.proto__controls { align-items: center; gap: var(--space-3); }
+.proto__stage { display: grid; justify-items: center; gap: var(--space-3); }
+.proto-phone { position: relative; width: min(300px, 74vw, calc((100svh - 11rem) * .46)); padding: 3.4%; background: var(--mock-frame); border-radius: 13% / 6.2%;
+  box-shadow: var(--shadow-lg), inset 0 0 0 2px var(--mock-frame-line); container-type: inline-size; }
+.proto-phone__screen { position: relative; overflow: hidden; aspect-ratio: var(--proto-ratio, 640 / 1391); border-radius: 10.5% / 4.9%;
+  background: var(--mock-screen); }
+.proto[data-platform="android"] .proto-phone { border-radius: 9% / 4.2%; }
+.proto[data-platform="android"] .proto-phone__screen { border-radius: 6.5% / 3%; }
+.proto-phone__screen img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.proto__taps { position: absolute; inset: 0; }
+.proto__tap { position: absolute; left: calc(var(--x) * 1%); top: calc(var(--y) * 1%); width: calc(var(--w) * 1%); height: calc(var(--h) * 1%);
+  min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 3cqw; background: transparent; cursor: pointer; }
+.proto__tap::before { content: ""; position: absolute; inset: 0; border-radius: inherit;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-brand-mid) 70%, transparent);
+  background: color-mix(in srgb, var(--color-brand-mid) 10%, transparent); opacity: .9; }
+.proto__tap:hover::before, .proto__tap:focus-visible::before { opacity: 1; background: color-mix(in srgb, var(--color-brand-mid) 22%, transparent);
+  box-shadow: 0 0 0 3px var(--color-brand-mid); }
+.proto__tap:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 2px; }
+.proto__tap.is-tapped::after { content: ""; position: absolute; left: 50%; top: 50%; width: 12cqw; aspect-ratio: 1; border-radius: 50%;
+  translate: -50% -50%; background: color-mix(in srgb, var(--color-brand) 55%, transparent); }
+.proto__blank { position: absolute; inset: 0; display: grid; place-content: center; gap: var(--space-3); padding: 10%; text-align: center;
+  background: var(--color-surface); color: var(--color-text); }
+.proto__blank strong { font-size: var(--text-lg); }
+.proto__tabs { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; }
+.proto__side { display: grid; gap: var(--space-3); align-content: start; }
+.proto__side h3 { margin: 0; }
+.proto__side h3:focus { outline: none; }
+.proto__side h3:focus-visible { outline: 3px solid var(--color-brand); outline-offset: 4px; }
+.proto__list { margin: 0; padding: 0; list-style: none; display: grid; gap: .35rem; }
+.proto__list button { width: 100%; justify-content: flex-start; text-align: start; }
+.proto__list button[aria-current="true"] { background: var(--color-brand-soft); color: var(--color-brand-text); }
+.proto__grid { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr)); }
+.proto__grid figure { margin: 0; display: grid; gap: var(--space-2); }
+.proto__grid img { width: 100%; height: auto; border-radius: var(--radius-lg); border: 1px solid var(--color-border); background: var(--mock-screen); }
+.proto__grid figcaption { font-size: var(--text-sm); color: var(--color-muted); }
+@media (max-width: 600px) {
+  .proto__live { grid-template-columns: 1fr; justify-items: center; }
+  .proto__side { justify-self: stretch; }
+}
+
+/* 2. The pitch page */
+.pitch-hero { padding-block: clamp(1.75rem, 4vw, 3rem); }
+.pitch-hero__grid { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: var(--space-6); align-items: center; }
+.pitch-hero h1 { margin: 0; max-width: 24ch; }
+.pitch-cover { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: var(--radius-lg); border: 1px solid var(--color-border);
+  background: var(--color-subtle); }
+.pitch-cover__credit { font-size: var(--text-xs); color: var(--color-muted); }
+.pitch-try { display: grid; grid-template-columns: auto auto; gap: var(--space-5); align-items: center; justify-content: center; }
+.pitch-try .hero-phone { width: min(230px, 60vw); }
+.pitch-try__join { display: grid; gap: var(--space-3); justify-items: center; text-align: center; }
+.pitch-try__join .story-qr { width: 176px; }
+.pitch-prices { display: grid; gap: var(--space-4); grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); }
+.pitch-price { display: grid; gap: var(--space-2); align-content: start; padding: var(--space-5); background: var(--color-surface);
+  border: 1px solid var(--color-border); border-radius: var(--radius-lg); }
+.pitch-price__amount { font-size: var(--text-2xl); font-weight: 800; }
+.pitch-price p { margin: 0; }
+.pitch-cta { display: grid; gap: var(--space-4); justify-items: center; text-align: center; }
+.pitch-steps .story-list { grid-template-columns: repeat(auto-fill, minmax(min(100%, 26rem), 1fr)); }
+/* The steps stay a plain list here (See it work's scroll stage is not on this page). */
+.js .pitch-steps .story-list { gap: var(--space-5); }
+.js .pitch-steps .story-step { display: grid; min-height: 0; padding: var(--space-5); opacity: 1; background: var(--color-surface);
+  border: 1px solid var(--color-border); }
+.js .pitch-steps .story-step__shot { display: block; }
+.pitch-hero__grid--solo { grid-template-columns: minmax(0, 1fr); }
+@media (max-width: 1023px) {
+  .pitch-hero__grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .pitch-try { grid-template-columns: 1fr; justify-items: center; }
+}
+
+/* 3. Motion: hints pulse on the tappable areas; nothing moves under reduced motion (the outline stays). */
+@media (prefers-reduced-motion: no-preference) {
+  .proto[data-hints="on"] .proto__tap::before { animation: proto-hint 2.2s ease-in-out infinite; }
+  .proto__tap.is-tapped::after { animation: proto-tap .35s ease-out forwards; }
+  .proto-phone__screen img { transition: opacity .2s ease; }
+  .proto-phone__screen.is-changing img { opacity: .2; }
+}
+@keyframes proto-hint { 0%, 100% { box-shadow: 0 0 0 2px color-mix(in srgb, var(--color-brand-mid) 70%, transparent); }
+  50% { box-shadow: 0 0 0 2px var(--color-brand-mid), 0 0 0 2.4cqw color-mix(in srgb, var(--color-brand-mid) 25%, transparent); } }
+@keyframes proto-tap { from { opacity: .9; scale: .4; } to { opacity: 0; scale: 2.2; } }

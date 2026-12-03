@@ -3,8 +3,11 @@
 - ``PendingImport``: what a visitor typed or attached in the home page's composer before they had an account. Kept in
   the database (bytes like ``IngestJob.upload_data``), referenced from their session; after sign-up / sign-in
   ``home.onboarding.consume`` turns it into their AI import (a demo event they own). Unused ones are purged after a day.
+- ``StorySet``: the published "See it work" capture sets (story.json manifests), one current.
 - ``HomeMetric``: anonymous counts of the page's own interactions (chip taps, QR views, composer submits) per day; no
-  identifier, no text, no IP.
+  identifier, no text, no IP. "See it work" (/see-it-work/) and the embed widget count here too.
+- ``Sandbox``: "See it work"'s remote-control demo (Dec 2, 2026): one visitor's throwaway copy of DEMO for an hour
+  (home/sandbox.py), found from a signed cookie; no account, no text from the visitor.
 """
 
 import uuid
@@ -39,6 +42,19 @@ class HomeMetric(models.Model):
         'open_app': 'Gallery Open in Attnd tapped',
         'claim': 'Claim it tapped',
         'gallery_filter': 'Gallery category chosen',
+        # See it work (/see-it-work/) and the embed widget (Dec 2, 2026)
+        'story_view': 'See it work opened',
+        'story_track': 'See it work track chosen',
+        'story_step': 'See it work step reached',
+        'story_qr': 'See it work QR shown',
+        'story_open': 'See it work Open in Attnd tapped',
+        'sandbox_created': 'Remote-control demo made',
+        'sandbox_action': 'Remote-control button pressed',
+        'embed_view': 'Embed widget shown',
+        # The clickable prototype on its own page, /see-it-work/try/ (Dec 3, 2026); pitch pages count per page
+        # (prospects.PitchPage)
+        'try_view': 'Prototype opened',
+        'try_tap': 'Prototype tapped',
     }
     day = models.DateField()
     name = models.CharField(max_length=32)
@@ -62,3 +78,34 @@ class HomeMetric(models.Model):
         if not created:
             cls.objects.filter(pk=row.pk).update(count=F('count') + 1)
         return True
+
+
+class StorySet(models.Model):
+    """One published "See it work" capture set (``manage.py publish_story``, docs/web/see-it-work-story.md): its
+    ``story.json`` manifest with the storage URLs. The ``current`` one is what the /see-it-work/ page shows
+    (``home.story_manifest.current()``); older rows are the last good sets."""
+    name = models.CharField(max_length=64, unique=True)
+    manifest = models.JSONField(default=dict)
+    created_at = models.DateTimeField(default=dj_tz.now, db_index=True)
+    current = models.BooleanField(default=False)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['current'], condition=models.Q(current=True),
+                                               name='home_story_set_one_current')]
+
+    def __str__(self):
+        return f'{self.name}{" (current)" if self.current else ""}'
+
+class Sandbox(models.Model):
+    """One visitor's copy of DEMO for See it work's remote control (home/sandbox.py): a testing-only event owned by
+    the sandbox account, joined by their phone as a preview phone (API-026), deleted after an hour."""
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    event = models.OneToOneField('events.Event', on_delete=models.CASCADE, related_name='sandbox')
+    created_at = models.DateTimeField(default=dj_tz.now)
+    expires_at = models.DateTimeField(db_index=True)
+    # Which buttons are on ({"food_truck": true, …}), the moved set's original times, urgent updates sent.
+    state = models.JSONField(default=dict, blank=True)
+    actions = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return f'Sandbox {str(self.pk)[:8]} until {self.expires_at:%H:%M}'

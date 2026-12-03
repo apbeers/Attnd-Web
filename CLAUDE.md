@@ -7,6 +7,7 @@ only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how th
 
 ## Working here
 
+- **Keep the main chat free**: do the owner's requests in background sub-agents (builds, tests, CI and deploy waits, releases included); the main session plans, launches, answers and reports, and never sits waiting on a pipeline.
 - `main` = production (default branch), `develop` = dev. Pushing to `develop` deploys to dev.attnd.app / TestFlight /
   Play internal testing; `main` deploys to production. While there are no real users, commit and push straight to
   `develop` (no feature branches or PRs); merge `develop` → `main` to release.
@@ -100,6 +101,7 @@ Read before working on:
 - `docs/system/coordination.md`: changing anything the apps consume, or working across repos
 - `docs/system/legal-entity.md`: adding a customer-facing surface (page, email, invoice, store text)
 - `docs/system/overview.md`: starting work in any of the three repos, or on anything that crosses them
+- `docs/system/platform-graph.md`: changing the graph builder, its scanners, layout or views, annotating an app screen or element, capturing the screens, comparing releases, checking whether an API field can go, or reading a trace
 - `docs/system/release-and-ci.md`: changing deployment, the release phase or Heroku setup
 - `docs/web/ai-credit.md`: adding an AI call or entry point, or changing AI limits
 - `docs/web/ask-attnd-chat.md`: changing the chat panel, the composer, working cards (editable components in the chat) or how the chat looks and scrolls
@@ -122,6 +124,7 @@ Read before working on:
 - `docs/web/platform-and-billing.md`: changing plans, prices, billing, invoices, Stripe or Platform admin pages
 - `docs/web/prospects.md`: changing Prospects discovery, contacts, test events or pitches
 - `docs/web/security.md`: adding a view, changing sign-in, sessions, permissions or security headers
+- `docs/web/see-it-work-story.md`: changing the See it work story, its captures, videos, manifest or publish_story, or adding a story step
 - `docs/web/stack.md`: adding a dependency, a Django app or a top-level folder
 - `docs/web/studio-spec.md`: changing Studio behaviour in depth
 - `docs/web/studio.md`: changing Studio, hosted sites or website publishing

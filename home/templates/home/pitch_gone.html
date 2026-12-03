@@ -1,0 +1,23 @@
+{% load static design %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  {% include 'home/_icons.html' %}
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow, noarchive">
+  <meta name="referrer" content="no-referrer">
+  <title>This link has ended · Attnd</title>
+  {% stylesheets "site" %}
+</head>
+<body class="site">
+<main class="page page--centered">
+  <div class="panel stack narrow center">
+    <a class="brand" href="{% url 'home:home_page' %}">attnd<span>.</span></a>
+    <h1>This link has ended</h1>
+    <p class="muted">The page you followed isn’t available any more. You can still see how Attnd works, or try a demo event on your phone.</p>
+    <div class="cluster">{% if see_it_work %}<a class="button button--primary" href="{% url 'home:see_it_work' %}">See it work</a><a class="button button--outline" href="{% url 'home:home_page' %}">Attnd home</a>{% else %}<a class="button button--primary" href="{% url 'home:home_page' %}">Attnd home</a>{% endif %}</div>
+    <p class="small muted">{% include "legal/_line.html" %}</p>
+  </div>
+</main>
+</body>
+</html>

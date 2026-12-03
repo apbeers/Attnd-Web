@@ -301,6 +301,9 @@ def runs(request):
                     for r in recent],
            'spent_today': f'{loop.spent_today(request.user):.2f}',
            'cap': f'{loop.daily_cap():.2f}'}
+    if 'chat' not in request.GET:  # the history sheet: its "Claude (MCP)" side shows only for people who use MCP
+        from agent import mcp_history
+        out['mcp'] = mcp_history.has_history(request.user)
     if 'chat' in request.GET:
         # The conversation on reload, in one request (A21): the runs of this chat (?chat=3,5,8) plus an active one,
         # each with its steps, oldest first. Stage I4: with no ids (another device, after signing in again, a new
@@ -565,3 +568,30 @@ def assistant_page(request):
     return render(request, 'agent/assistant.html', {'agent_event': event, 'back_url': back,
                                                     'canvas_tabs': canvas.build(request, event),
                                                     'canvas_routes': canvas.routes_json()})
+
+
+# ---------------------------------------------------------------------------
+# What Claude did in Attnd (MCP sessions, agent/mcp_history.py): the history sheet's "Claude (MCP)" side
+# ---------------------------------------------------------------------------
+
+@signed_in
+@require_GET
+def mcp_sessions(request):
+    """The person's own MCP sessions, newest first (30)."""
+    from agent import mcp_history
+    from agent.models import McpSession
+    rows = mcp_history.session_rows(McpSession.objects.filter(user=request.user).order_by('-last_at')[:30])
+    return JsonResponse({'sessions': [mcp_history.session_json(r) for r in rows]})
+
+
+@signed_in
+@require_GET
+def mcp_session(request, session_id):
+    """One of the person's own MCP sessions with its calls, read only (the chat draws it; Undo where it can)."""
+    from agent import mcp_history
+    from agent.models import McpSession
+    session = get_object_or_404(McpSession, pk=session_id, user=request.user)
+    row = mcp_history.session_rows([session])[0]
+    calls = mcp_history.call_rows(session, request.user)[:300]
+    return JsonResponse({'session': mcp_history.session_json(row),
+                         'calls': [mcp_history.call_json(c) for c in calls]})

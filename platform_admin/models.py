@@ -179,3 +179,31 @@ class EmailLog(models.Model):
     def purge(cls, days=None):
         days = days or int(getattr(settings, 'EMAIL_LOG_DAYS', 90))
         return cls.objects.filter(created_at__lt=timezone.now() - __import__('datetime').timedelta(days=days)).delete()[0]
+
+
+class GraphSnapshot(models.Model):
+    """Each deploy's platform graph, the last KEEP per server (docs/system/platform-graph.md → Releases)."""
+    # Stored by the release phase (`manage.py store_graph`), one row per web + app commits on this server. `data` is
+    # the nodes and edges as gzipped JSON (graph_history.py); `reads` the API ids each app's code reads and `versions`
+    # the app versions scanned, so the deprecation link needs no unpacking.
+    KEEP = 30
+    site = models.CharField(max_length=120)
+    web_sha = models.CharField(max_length=40)
+    ios_sha = models.CharField(max_length=40, blank=True)
+    android_sha = models.CharField(max_length=40, blank=True)
+    generated = models.CharField(max_length=40, blank=True)
+    production = models.BooleanField(default=False)  # the web commit was on main when the graph was built
+    deployed_at = models.DateTimeField(default=timezone.now)
+    counts = models.JSONField(default=dict, blank=True)
+    versions = models.JSONField(default=dict, blank=True)
+    reads = models.JSONField(default=dict, blank=True)
+    data = models.BinaryField()
+
+    class Meta:
+        ordering = ['-deployed_at', '-id']
+        constraints = [
+            models.UniqueConstraint(fields=['site', 'web_sha', 'ios_sha', 'android_sha'], name='graph_snapshot_unique'),
+            json_is('counts', 'object'), json_is('versions', 'object'), json_is('reads', 'object')]
+
+    def __str__(self):
+        return f'{self.site} {self.web_sha[:10]} ({self.deployed_at:%Y-%m-%d %H:%M})'

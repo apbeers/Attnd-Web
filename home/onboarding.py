@@ -24,6 +24,10 @@ from prospects.gallery import (GALLERY_CACHE_KEY, GALLERY_CACHE_SECONDS, NEAR_MI
 
 logger = logging.getLogger(__name__)
 SESSION_KEY = 'pending_import'
+# See it work's composer ("Watch us build yours", Dec 2, 2026): after consume the visitor goes back there to watch
+# their import as the story instead of the console's job page.
+NEXT_KEY = 'pending_import_next'
+NEXT_STORY = 'story'
 PENDING_HOURS = 24
 MAX_TEXT = 8000
 MAX_FILE_MB = 15
@@ -42,6 +46,13 @@ PLACEHOLDERS = [
     'Drop your flyer: a photo, a PDF or a spreadsheet…',
     'Your festival’s website, or the poster on the fence…',
     'Attach the program or the vendor map…',
+]
+# The same ideas for phones (attndScreen 'phone', home.js), short enough to show whole in the composer.
+PLACEHOLDERS_SHORT = [
+    'Paste your website…',
+    'Drop a flyer or PDF…',
+    'Your event’s website…',
+    'Attach the program…',
 ]
 
 
@@ -336,6 +347,15 @@ def consume(request):
     return job, ''
 
 
+def after_consume_url(request, job):
+    """Where the visitor goes once their import started: the job page, or See it work's "Watch us build yours" when
+    that's where they typed it."""
+    from home import story_page
+    if request.session.pop(NEXT_KEY, '') == NEXT_STORY and story_page.enabled():
+        return reverse('home:see_it_work') + f'?build={job.pk}#build'
+    return reverse('console:job', args=[job.pk])
+
+
 def purge_pending():
     from home.models import PendingImport
     cutoff = timezone.now() - timedelta(hours=PENDING_HOURS)
@@ -383,7 +403,7 @@ def cached_gallery():
 def page_context(request, preview=False, near=None):
     (near_you, showcase_cards), where = cached_gallery() if near is None else (gallery(near), region())
     return {
-        'chips': CHIPS, 'placeholders': PLACEHOLDERS, 'looks': looks(), 'near_you': near_you,
+        'chips': CHIPS, 'placeholders': PLACEHOLDERS, 'placeholders_short': PLACEHOLDERS_SHORT, 'looks': looks(), 'near_you': near_you,
         'showcase': showcase_cards, 'categories': categories(showcase_cards), 'region': where,
         'preview': preview, 'free_limit': int(getattr(settings, 'FREE_DEVICE_LIMIT', 20)),
         'max_file_mb': MAX_FILE_MB, 'geo_key': getattr(settings, 'GOOGLE_MAPS_BROWSER_KEY', ''),

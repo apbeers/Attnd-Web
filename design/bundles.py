@@ -18,6 +18,8 @@ BUNDLES = {
 EXTRAS = {
     'agent': 'agent/agent.css',                  # Ask Attnd's panel and full-screen chat
     'onboarding': 'home/onboarding.css',         # the home page's hero, gallery and composer (also the console's)
+    'story': 'home/story.css',                   # See it work's tracks, mock screens, remote control; the embed widget
+    'prototype': 'home/prototype.css',           # the clickable prototype (/see-it-work/try/) and pitch pages (/for/…)
     'architecture': 'platform_admin/architecture.css',
 }
 

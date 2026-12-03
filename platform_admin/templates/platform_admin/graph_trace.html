@@ -1,0 +1,70 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags design %}
+{% block title %}Trace · Architecture{% endblock %}
+{% block head %}{% stylesheets "architecture" %}{% endblock %}
+{% block content %}
+<div class="stack stack--loose arch graph">
+  {% platform_nav "architecture" %}
+  <div class="cluster">{% include 'platform_admin/_arch_tabs.html' %}</div>
+  {% include 'platform_admin/_graph_source.html' %}
+  {% if graph %}
+  {% action_form method="get" class="cluster cluster--bottom graph-controls" %}
+    <label class="field grow"><span class="field__label">Node or search</span>
+      <input type="search" name="q" value="{% if node %}{{ node.id }}{% else %}{{ query }}{% endif %}" placeholder="e.g. locations hours, events_location.name, location_edit" aria-label="Node id or words"></label>
+    <label class="field"><span class="field__label">Depth</span>
+      <select name="depth">{% for d in depths %}<option value="{{ d }}"{% if d == depth %} selected{% endif %}>{{ d }}</option>{% endfor %}</select></label>
+    <fieldset class="field graph-kinds"><legend class="field__label">Edges (none = all)</legend>
+      <div class="cluster">{% for k in edge_kinds %}<label class="chip"><input type="checkbox" name="kinds" value="{{ k }}"{% if k in kinds %} checked{% endif %}> {{ k }}</label>{% endfor %}</div></fieldset>
+    <button class="button button--primary button--small">Trace</button>
+  {% endaction_form %}
+  {% if not node %}
+    {% if matches %}
+    <section class="panel stack stack--tight" aria-label="Matches">
+      <h2 class="title-4">{{ matches|length }} node{{ matches|length|pluralize }} match “{{ query }}”</h2>
+      {% data_table "Node" "Kind" "Code" compact=True %}{% for m in matches %}{% row %}<td><a href="{{ m.trace }}">{{ m.label }}</a> <span class="small muted mono">{{ m.id }}</span></td><td>{{ m.kind_label }}</td><td>{% if m.code %}<a class="small mono" href="{{ m.code }}">{{ m.path }}</a>{% endif %}</td>{% endrow %}{% endfor %}{% enddata_table %}
+    </section>
+    {% elif query %}<p class="notice">Nothing in the graph matches “{{ query }}”.</p>{% endif %}
+    <section class="stack stack--tight" aria-label="Examples">
+      <p class="small muted">Trace any node: an app screen or model field, an API field or endpoint, a console page, view or component, an Ask Attnd action or MCP tool, a table or column, a job or scheduler step, an outside service. Upstream is where its data comes from, downstream where it goes.</p>
+      <div class="cluster">{% for e in examples %}<a class="chip" href="{{ e.trace }}">{{ e.label }}</a>{% endfor %}</div>
+    </section>
+  {% else %}
+  <section class="panel stack stack--tight graph-node" aria-label="Traced node">
+    <div class="cluster"><h2 class="title-3 grow">{{ node.label }}</h2><span class="badge">{{ node.kind_label }}</span></div>
+    <p class="small mono muted">{{ node.id }}</p>
+    {% if node.summary %}<p class="small">{{ node.summary }}</p>{% endif %}
+    <div class="cluster small">{% if node.code %}<a href="{{ node.code }}">{% icon "code" %} {{ node.path }}{% if node.line %}:{{ node.line }}{% endif %}</a>{% endif %}
+      {% if node.doc_url %}<a href="{{ node.doc_url }}">{% icon "link" %} {{ node.doc }}</a>{% endif %}
+      {% for d in docs %}{% if d.doc_url and d.path != node.doc %}<a href="{{ d.doc_url }}">{{ d.path }}</a>{% endif %}{% endfor %}</div>
+    {% text_list edge_summary_text class="small muted graph-edge-counts" %}
+    <div class="cluster small"><a href="{% url 'platform:architecture_roots' %}#node={{ node.id|urlencode:'' }}">See it in Roots 3D</a>
+      {% for s in screens %}<a href="{{ s.url }}">Screenshot: {{ s.title }}{% if s.element %} ({{ s.element }}){% endif %}</a>{% endfor %}</div>
+  </section>
+  {% if usage and not usage.error %}
+  <section class="panel stack stack--tight" aria-label="Who still reads it">
+    <h2 class="title-4">Who still reads it (last {{ usage.days }} days)</h2>
+    <p class="notice notice--compact small {% if usage.safe %}notice--success{% elif usage.safe is False %}notice--error{% else %}notice--warning{% endif %}">{{ usage.verdict }}</p>
+    {% if usage.route %}<p class="small muted">Requests counted on <span class="mono">{{ usage.method }} {{ usage.route }}</span>.</p>{% endif %}
+    {% data_table "App" "Versions that read it" "Devices" "Requests" "Readers in the code" compact=True %}{% for app in usage.apps.values %}{% row %}<td>{{ app.label }}{% if app.current_version %} <span class="small muted">(code at {{ app.current_version }})</span>{% endif %}</td><td>{{ app.versions }}</td><td>{{ app.devices }}</td><td>{{ app.requests }}</td><td class="small mono">{% for r in app.readers|slice:":6" %}<a href="?node={{ r|urlencode:'' }}">{{ r }}</a>{% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}</td>{% endrow %}{% endfor %}{% enddata_table %}
+  </section>
+  {% endif %}
+  <div class="graph-legend cluster small" aria-hidden="true">{% for k in edge_kinds %}<span class="graph-legend__item"><svg viewBox="0 0 28 8" width="28" height="8"><path class="graph-edge graph-edge--{{ k }}" d="M0,4 L28,4"/></svg> {{ k }}</span>{% endfor %}</div>
+  <div class="graph-canvas" tabindex="0" aria-label="Trace diagram (scrolls)">
+    <svg class="graph-svg" viewBox="0 0 {{ diagram.width }} {{ diagram.height }}" width="{{ diagram.width }}" height="{{ diagram.height }}" role="img" aria-label="Upstream and downstream of {{ node.label }}" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="graph-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+      {% for h in diagram.heads %}<text class="graph-head" x="{{ h.x }}" y="22">{{ h.label }} · {{ h.count }}</text>{% endfor %}
+      <g>{% for e in diagram.edges %}<path class="graph-edge graph-edge--{{ e.kind }}" d="{{ e.d }}" marker-end="url(#graph-arrow)"><title>{{ e.title }}</title></path>{% endfor %}</g>
+      {% for b in diagram.boxes %}<a href="{{ b.trace }}" class="graph-box graph-box--{{ b.layer }}{% if b.picked %} is-picked{% endif %}"><title>{{ b.kind_label }}: {{ b.id }}</title>
+        <rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="8"/>
+        <text x="{{ b.tx }}" y="{{ b.ty }}">{{ b.short }}</text></a>{% endfor %}
+    </svg>
+  </div>
+  {% if more %}<p class="small muted">Some levels have more nodes than drawn ({% for k, v in more.items %}{{ k }}: +{{ v }}{% if not forloop.last %}, {% endif %}{% endfor %}); filter by edge kind or lower the depth.</p>{% endif %}
+  <section class="stack stack--tight" aria-label="Nodes on the paths">
+    <h2 class="title-4">On the paths ({{ rows|length }})</h2>
+    {% data_table "Node" "Kind" "Side" "Code" "Doc" compact=True %}{% for r in rows %}{% row %}<td><a href="{{ r.trace }}">{{ r.label }}</a></td><td>{{ r.kind_label }}</td><td>{{ r.side }} {{ r.level }}</td><td>{% if r.code %}<a class="small mono" href="{{ r.code }}">{{ r.path }}{% if r.line %}:{{ r.line }}{% endif %}</a>{% endif %}</td><td>{% if r.doc_url %}<a class="small" href="{{ r.doc_url }}">{{ r.doc }}</a>{% endif %}</td>{% endrow %}{% endfor %}{% enddata_table %}
+  </section>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

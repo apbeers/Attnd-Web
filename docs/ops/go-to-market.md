@@ -84,7 +84,9 @@ the do-not-contact list are saved as do not contact: never pitch them. Fix detai
 (`create_test_event`; a site that blocks the crawler falls back to the prospect's own details, or pass
 `source_url` / `source_text` / `from_prospect_fields`; a stuck or failed import: `restart_import` with the task id from
 `list_prospects`), check them (`show_event_overview`; wrong dates: `align_test_event_dates`, other fixes:
-`edit_event`), draft the pitch (`draft_prospect_pitch`), ask the owner to
+`edit_event`), make its pitch page (`pitch_page_link`: attnd.app/for/<token>/, their event, the QR, the app to tap
+through, the prices and Claim it; unlisted, revocable with `revoke_pitch_page_link`), draft the pitch
+(`draft_prospect_pitch`, which links the page), ask the owner to
 send it from Gmail, then `log_pitch` status sent (sets the next follow-up: +4 days, +10 after a second pitch).
 Replies: `log_pitch` replied / declined / bounced (clears the follow-up); yes → `hand_over_test_event` (owner
 approves in the chat's prompt, or through the confirmation link); not now → `set_prospect_follow_up`; stop → `mark_email_do_not_contact`.

@@ -3,7 +3,7 @@
   data-mode="{{ mode|default:'panel' }}"{% if user.is_staff or user.is_superuser %} data-staff{% endif %}{% if user.is_superuser %} data-superuser{% endif %} data-assistant-url="{% url 'console:assistant' %}"
   data-event-id="{% if agent_event.id %}{{ agent_event.id }}{% elif event.id %}{{ event.id }}{% endif %}"
   {% if mode == 'full' %}data-from="{{ back_url }}"{% endif %}
-  data-start-url="{% url 'agent:start' %}" data-runs-url="{% url 'agent:runs' %}" data-attach-url="{% url 'agent:attach' %}"
+  data-start-url="{% url 'agent:start' %}" data-runs-url="{% url 'agent:runs' %}" data-mcp-url="{% url 'agent:mcp_sessions' %}" data-attach-url="{% url 'agent:attach' %}"
   data-run-url="{% url 'agent:run' 0 %}" data-contact-url="{% url 'agent:contact' %}" data-components-url="{% url 'agent:component_render' %}" data-batch-url="{% url 'agent:component_batch' %}"
   data-pick-url="{% url 'agent:component_pick' %}" data-act-url="{% url 'agent:component_act' %}"
   data-undo-url="{% url 'console:undo' 0 %}" data-reorder-url="{% url 'console:locations_reorder' 0 %}">
@@ -20,14 +20,22 @@
       <button type="button" class="button button--ghost button--small" data-agent-new>{% icon "plus" %}<span class="visually-hidden">New chat</span></button>
       <button type="button" class="button button--ghost button--small" data-agent-history aria-expanded="false"
               aria-controls="agent-recent">{% icon "history" %}<span class="visually-hidden">Recent requests</span></button>
-      {% if mode == 'full' %}<a class="button button--ghost button--small" href="{{ back_url }}" data-agent-exit title="Back to the page">{% icon "collapse" %}<span class="visually-hidden">Exit full screen</span></a>
+      {% if mode == 'full' %}{# Docked (the page beside the chat, from the medium breakpoint) ⇄ the chat alone; agent.js keeps the label. #}
+      <button type="button" class="button button--ghost button--small agent__dock" data-agent-dock aria-pressed="true" title="Chat full width">{% icon "expand" "agent__dock-to-chat" %}{% icon "columns" "agent__dock-to-split" %}<span class="visually-hidden">Chat full width</span></button>
+      <a class="button button--ghost button--small" href="{{ back_url }}" data-agent-exit title="Back to the page">{% icon "collapse" %}<span class="visually-hidden">Exit full screen</span></a>
       {% else %}<a class="button button--ghost button--small agent__full-link" href="{% url 'console:assistant' %}" data-agent-full title="Full screen">{% icon "expand" %}<span class="visually-hidden">Full screen</span></a>
       <button type="button" class="button button--ghost button--small" data-agent-close aria-label="Close Ask Attnd">{% icon "close" %}</button>{% endif %}
     {# Recent requests: a sheet that drops over the log (never in its flow); agent.js closes it on a pick, Esc, × or outside. #}
       <div class="agent__recent" id="agent-recent" role="dialog" aria-label="Recent requests" hidden>
         <div class="agent__recent-head"><div class="eyebrow">Recent requests</div>
           <button type="button" class="button button--ghost button--small" data-agent-recent-close aria-label="Close recent requests">{% icon "close" %}</button></div>
+        {# Only for people who use Attnd from Claude (an MCP connection or sessions from before; runs?mcp). #}
+        <div class="segmented agent__recent-tabs" role="group" aria-label="Show requests from" data-agent-recent-tabs hidden>
+          <button type="button" class="segmented__option is-on" aria-pressed="true" data-agent-recent-tab="chat">Ask Attnd</button>
+          <button type="button" class="segmented__option" aria-pressed="false" data-agent-recent-tab="mcp">Claude (MCP)</button>
+        </div>
         <ul class="agent__recent-list" data-agent-recent></ul>
+        <p class="agent__recent-note small muted">{% history_kept %}</p>
       </div>
     </header>
     <div class="agent__log" role="log" aria-live="polite" aria-relevant="additions" data-agent-log>

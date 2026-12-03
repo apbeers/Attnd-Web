@@ -1,0 +1,56 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags design %}
+{% block title %}Screens · Architecture{% endblock %}
+{% block head %}{% stylesheets "architecture" %}{% endblock %}
+{% block content %}
+<div class="stack stack--loose arch graph">
+  {% platform_nav "architecture" %}
+  <div class="cluster">{% include 'platform_admin/_arch_tabs.html' %}</div>
+  {% include 'platform_admin/_graph_source.html' %}
+  {% if shots %}
+  <nav class="cluster" aria-label="App">
+    {% for a in shots.apps %}<a class="chip" href="?app={{ a.id }}"{% if a.id == shots.app %} aria-current="page"{% endif %}>{{ a.label }}</a>{% endfor %}
+  </nav>
+  {% if not shots.screens %}
+  <p class="notice">No {{ shots.label }} screenshots in this graph yet. {% if shots.app == 'web' %}web.yml's console capture (run it with <span class="mono">screens: true</span>){% else %}The app's store-screenshots.yml with <span class="mono">screens: true</span>{% endif %} makes them; the next deploy picks up the newest successful capture.</p>
+  {% else %}
+  <p class="small muted">Captured {% if shots.source.captured %}{{ shots.source.captured }} {% endif %}from {% if shots.source.url %}<a class="mono" href="{{ shots.source.url }}">{{ shots.label }} {{ shots.source.short }}</a>{% else %}an unknown commit{% endif %}{% if shots.source.run %} (CI run {{ shots.source.run }}){% endif %}. Hover, tap or tab to an element to see what it is, what feeds it and where it goes.</p>
+  <nav class="screen-picker" aria-label="{{ shots.label }} screens">
+    {% for s in shots.screens %}<a class="screen-picker__item" href="?app={{ shots.app }}&amp;screen={{ s.id }}"{% if shots.screen.id == s.id %} aria-current="page"{% endif %}><img src="{% url 'platform:architecture_screen_image' shots.app s.id %}" width="{{ s.width }}" height="{{ s.height }}" alt="" loading="lazy"><span class="small">{{ s.title }}</span><span class="small muted">{{ s.count }} element{{ s.count|pluralize }}</span></a>{% endfor %}
+  </nav>
+  {% with screen=shots.screen %}
+  <section class="screen-view" aria-label="{{ screen.title }}">
+    <div class="stack stack--tight">
+      <h2 class="title-3">{{ screen.title }} <a class="small" href="{% url 'platform:architecture_trace' %}{{ screen.node_view.trace }}">Trace</a></h2>
+      <figure class="screen-shot screen-shot--{{ shots.app }}">
+        <img src="{% url 'platform:architecture_screen_image' shots.app screen.id %}" width="{{ screen.width }}" height="{{ screen.height }}" alt="{{ shots.label }} screenshot: {{ screen.title }}">
+        {% for e in screen.elements %}
+        <div class="hotspot{% if e.low %} hotspot--low{% endif %}" id="{{ e.anchor }}" style="--x: {{ e.x }}%; --y: {{ e.y }}%; --w: {{ e.w }}%; --h: {{ e.h }}%">
+          <a class="hotspot__box" href="#{{ e.anchor }}" aria-describedby="{{ e.anchor }}-card"><span class="visually-hidden">{{ e.id }}</span></a>
+          <div class="hotspot__card stack stack--tight" id="{{ e.anchor }}-card" role="tooltip">
+            <p><strong class="mono">{{ e.id }}</strong>{% if e.node_view %} · <span class="small muted">{{ e.node_view.kind_label }}</span>{% endif %}</p>
+            {% if e.node_view and e.node_view.path %}<p class="small"><a class="mono" href="{{ e.node_view.code }}">{{ e.node_view.path|cut:"app/src/main/java/com/arcu/attnd/" }}{% if e.node_view.line %}:{{ e.node_view.line }}{% endif %}</a></p>{% elif not e.node_view %}<p class="small muted">No element with this id in the code.</p>{% endif %}
+            {% if e.feeds.fields %}<p class="small"><span class="muted">{{ e.feeds.label }}{% if e.feeds.from_view %} (of its view){% endif %}:</span> <span class="mono">{{ e.feeds.fields|join:", "|truncatechars:260 }}</span></p>{% endif %}
+            {% if e.feeds.nodes %}<p class="small"><span class="muted">Fed by:</span> {% for n in e.feeds.nodes %}<a href="{% url 'platform:architecture_trace' %}{{ n.trace }}">{{ n.label|truncatechars:40 }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}</p>{% endif %}
+            {% if e.target %}<p class="small"><span class="muted">Opens:</span> {% if e.target_captured %}<a href="?app={{ shots.app }}&amp;screen={{ e.target }}">{{ e.target_title }}</a>{% else %}{{ e.target_title }}{% endif %}</p>{% endif %}
+            {% if e.node_view %}<p class="small"><a href="{% url 'platform:architecture_trace' %}{{ e.node_view.trace }}">Trace {{ e.id }}</a></p>{% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </figure>
+    </div>
+    <div class="stack stack--tight">
+      <h3 class="title-4">Elements</h3>
+      {% data_table "Element" "Fed by (API fields or columns)" "Opens" compact=True empty="No element boxes on this screen." %}{% for e in screen.elements %}{% row %}<td><a class="mono" href="#{{ e.anchor }}">{{ e.id }}</a>{% if e.node_view %} · <a class="small" href="{% url 'platform:architecture_trace' %}{{ e.node_view.trace }}">Trace</a>{% endif %}</td><td class="small">{{ e.feeds.fields|join:", "|truncatechars:160|default:"—" }}</td><td class="small">{% if e.target_captured %}<a href="?app={{ shots.app }}&amp;screen={{ e.target }}">{{ e.target_title }}</a>{% else %}{{ e.target_title|default:"" }}{% endif %}</td>{% endrow %}{% endfor %}{% enddata_table %}
+    </div>
+  </section>
+  {% endwith %}
+  {% endif %}
+  {% if shots.not_captured %}
+  <details class="graph-files"><summary>Not captured · {{ shots.not_captured|length }}</summary>
+    {% data_table "Screen" "Why" compact=True %}{% for s in shots.not_captured %}{% row %}<td>{{ s.title|default:s.id }}</td><td class="small muted">{{ s.reason }}</td>{% endrow %}{% endfor %}{% enddata_table %}
+  </details>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}

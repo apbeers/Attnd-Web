@@ -29,7 +29,7 @@ owns:
   staff the same links except one **Platform** button (only with a platform permission; it opens the person's first
   sub-tab). Every admin tool is a Platform sub-tab gated by its own permission (`{% platform_nav "<key>" %}` at the
   top of each area page; their URLs are unchanged, so old links work): Health, Customers, Upgrade requests, Pricing,
-  Overrides (platform admins), AI spend, Diagnostics, Prospects, Claims, Studio reports (staff), App usage (platform
+  Overrides (platform admins), AI spend, Diagnostics, Jobs (superusers), Prospects, Claims, Studio reports (staff), App usage (platform
  admins), plus the actions **Preview onboarding** and **Django admin** (superusers). Architecture, App options, Brand, Emails, Site styles and Components are sub-tabs. The full-screen canvas likewise has one **Platform** tab (Health, AI spend,
   Prospects sections, each only with its permission; toolbar AI limits / Overrides / Discovery settings / CSV).
   `platform_admin/tests_nav.py` asserts the top bar and the canvas tabs of an organizer and of staff / a superuser
@@ -43,17 +43,58 @@ owns:
   timings: green / amber / red). A server-drawn layered SVG (Clients → Edge → Django apps → Data → External) with pan /
   zoom, search, layer toggles, a side panel (code links on GitHub develop), Flows (QR → join, AI import, watching,
   urgent, preview phone, Studio publish, AI credit; step by step, Reduce Motion: a list), Data tab, export SVG / PNG /
-  Markdown. **Adding an integration = add it to docs/system/architecture.toml**: the `architecture-toml-drift` architecture rule reports a
+  Markdown. More tabs draw the platform connection graph CI ships with the deploy: **Trace** (any node's
+  upstream and downstream paths, and for an API field or endpoint who still reads it), **iOS**, **Android**,
+  **Screens**, **Roots 3D** (`roots.js`, WebGL, no libraries) and **Changes** (between two deploys' stored graphs,
+  `GraphSnapshot`) ([`platform-graph.md`](../system/platform-graph.md)). **Adding an integration = add it to docs/system/architecture.toml**: the `architecture-toml-drift` architecture rule reports a
   Django app, an https host our code names, a settings env var or a push type is missing there. **App options**
   (`platform:app_options`): every server-driven option (display config and preset defaults, the layout catalogue
   per screen with since / needs / parts, conditions, theme roles and defaults, Live Activity settings). **Brand**
   (`platform:brand`, staff; public copy `/brand/`, `home:brand`): wordmark and app icon SVG, the PNG icons, colours,
   type, voice, do / don't, a zip of everything. The brand data, files and page response are the design system's
   (`design/brand.py`, `design/_brand_body.html`); `home.views.brand_public` draws the public copy.
+- **Jobs** (`platform:jobs`, `platform_admin/views_jobs.py` + `platform_admin/jobs.py`; Dec 3, 2026): the background
+  jobs that ran, from `background.JobRun` ([background-work](background-work.md) → Job runs). Superusers only
+  (`background.view_jobrun` / `change_jobrun` are in no role); Ask Attnd reads `platform_jobs` and `platform_job`.
+  The page: alerts (scheduler not run for 25 min or steps overdue, the month's AI spend on course past the platform
+  alert, connections ≥ 80 % of the limit), four numbers (running now; jobs, failures and failure rate in 24 h; their
+  AI cost and time; AI this month with the straight-line projection), **Running now** (stuck ones flagged past their
+  kind's limit: scheduler steps 15 min, AI imports 20, Studio / Ask Attnd their own cap + 5, discovery 45, tasks 30),
+  **Recent jobs** (100, filters kind / status / `?event=`; scheduler steps that went fine only with "Scheduler steps
+  that went fine", `?scheduler=1`, as 15 of them run every 10 minutes): started, kind and detail, who or what it ran
+  for (person → their customer page, event → its overview, the event's owner when someone else ran it, else
+  Scheduler / Prospects / Attnd), status, duration, peak memory (+ growth), AI cost and tokens, changes. **Totals per
+  kind** for 24 h and 7 days (runs, failed incl. lost, failure rate, total time, AI cost), **Scheduler** (each step's
+  last run in 7 days, status, time, Overdue after 25 min), **AI cost this month** (whole ledger, the part in jobs,
+  projection vs `AiLimits.platform_alert_usd`, cost by kind) and **Database connections** (`pg_stat_activity` of this
+  database by state vs `max_connections`, the per-process pool size). A job's page (`platform:job`): who / when /
+  took + CPU / peak memory / AI calls and tokens, its result (the task card's title, summary and link for imports and
+  Studio runs, the change set, the Ask Attnd goal and summary, discovery's counts, a task's return value or
+  traceback), its error group and TaskRun (DB time), a **timeline** (start, the job's own steps, outside calls from its
+  spans, the end), **What it changed** (the History entries it wrote, old → new, Undo for the person who can still
+  undo them; the event's History), its **AI calls** (`AiSpend.job_run`) and **log lines** (the context's lines while
+  it ran; Open in Logs). **Stop** (running AI imports: `scrape.jobs.stop`; Ask Attnd runs: `agent.loop.stop`) and
+  **Retry** (failed or lost AI imports that didn't read an attached file: `jobs.restart` / a prospect's
+  `testing.restart`; Studio runs: `studio.agent.retry` within the event's Studio budget, one run at a time; discovery:
+  a new run; queued tasks: a copy of the row) always ask (page `data-confirm`, Ask Attnd `stop_job` / `retry_job`,
+  confirm=True) and log `task.job.action`; scheduler steps aren't retried (the next run is ≤ 10 min away). The
+  scheduler's `jobs` step (`jobs.watch`) closes running rows whose worker is gone as `lost` (a newer run of the same
+  key, its own row ended, or 6 h with nothing to ask), logs `task.job.stuck` once per run past its limit and
+  `task.job.failing` when a kind's last 3 finished runs in 24 h all failed (error records: an error group per kind, so
+  the alert email of [logging](../shared/logging.md) §6), and `task.job.cost_forecast` once a month when the
+  projection passes the platform alert before the spend does (`AiCreditNotice` level `forecast`). The MCP tool `jobs`
+  (superusers, read-only, [mcp](mcp.md)) returns the same. Tests: `platform_admin/tests_jobs.py`.
 - **Connected apps** (`platform:connected_apps`, `platform_admin/views_mcp.py`, `mcp_server.use_mcp`): the MCP
   grants ([`mcp-design.md`](mcp-design.md)). The page reads and revokes them through `platform_admin/hooks.py`
   (`mcp_grants`, `revoke_mcp_grant`), which `mcp_server/apps.py` provides: the Platform admin never imports the MCP
-  server above it.
+  server above it. **Recent sessions** (Dec 2, 2026, replacing the last 30 MCP runs): the last 30 MCP sessions
+  ([`mcp.md`](mcp.md) → Sessions and history) in a `data_table`: started, person (admins), assistant, length,
+  changes (with "N waiting" / "N failed" badges), reads, events touched and **Open** →
+  `platform:connected_app_session` (`/console/platform/connected-apps/sessions/<id>/`, `@requires(mcp_server.use_mcp)`, the
+  read action `platform_connected_app_session`): every call in a table (time, tool, the change's line and the argument
+  summary, event, outcome badge, result count and size, time taken), and for the person's own session a link that
+  opens it in Ask Attnd (`/console/assistant/?mcp=<id>`, where Undo is). Staff see their own sessions; platform admins
+  (`mcp_server.manage_mcp`) see everyone's; anyone else's session is a 404.
 - **Billing** (`platform_admin/billing.py`, `Invoice`, `console/views_billing.py`, component `event_billing`,
   sidenav **Billing**, owner + event admins): plan, total paid, invoices (sequential `ATT-2026-0001`, date, amount,
   Paid / Due, a hand-written PDF), **Send a receipt** (always asks; the PDF attached), CSV export. **Pay now** = Stripe

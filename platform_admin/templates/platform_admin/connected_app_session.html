@@ -1,0 +1,25 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags %}
+{% block title %}{{ row.client }} session{% endblock %}
+{% block content %}
+<div class="stack stack--loose">
+  {% platform_nav "connected_apps" %}
+  <section class="stack">
+    <p class="small"><a href="{% url 'platform:connected_apps' %}">← Connected apps</a></p>
+    <h1 class="title-2">What {{ row.client }} did in Attnd</h1>
+    <p class="muted">{% if manage %}<span class="mono">{{ row.session.user.email }}</span> · {% endif %}{{ row.started_at|date:"M j, H:i" }} · {{ row.duration }} · {{ row.changes }} change{{ row.changes|pluralize }} · {{ row.reads }} read{{ row.reads|pluralize }}{% if row.waiting %} · <span class="badge badge--warning">{{ row.waiting }} waiting</span>{% endif %}{% if row.events %} · {{ row.events|join:", " }}{% endif %}</p>
+    <p class="small muted">Tool calls only: Attnd never sees the conversation in the assistant. {% history_kept %}{% if own %} <a href="{% url 'console:assistant' %}?mcp={{ row.id }}">Open in Ask Attnd</a> to undo a change.{% endif %}</p>
+  </section>
+  <div class="panel panel--flush">{% data_table "Time" "Tool" "Details" "Event" "Result" "Size:num" "Time taken:num" compact=True class="small" empty="No calls." %}
+  {% for c in calls %}{% row %}
+    <td title="{{ c.at|date:'c' }}">{{ c.at|date:"H:i:s" }}</td>
+    <td>{% if c.kind == 'write' %}<strong>{{ c.title }}</strong>{% else %}{{ c.title }}{% endif %}</td>
+    <td>{% if c.text %}{{ c.text|truncatechars:120 }}{% if c.summary %}<br>{% endif %}{% endif %}{% if c.summary %}<span class="mono muted">{{ c.summary }}</span>{% endif %}{% if not c.text and not c.summary %}—{% endif %}</td>
+    <td>{{ c.event|default:"—" }}</td>
+    <td>{% if c.failed %}<span class="badge badge--danger">{% if c.outcome == 'error' %}Error{% else %}Failed{% endif %}</span>{% elif c.outcome == 'waiting' %}<span class="badge badge--warning">{{ c.outcome_label }}</span>{% elif c.outcome == 'declined' or c.outcome == 'expired' %}<span class="badge badge--neutral">{{ c.outcome_label }}</span>{% elif c.kind == 'write' %}<span class="badge badge--success">{{ c.outcome_label }}</span>{% else %}{{ c.outcome_label }}{% endif %}</td>
+    <td>{% if c.count is not None %}{{ c.count }} · {% endif %}{{ c.size|filesizeformat }}</td>
+    <td>{{ c.ms }} ms</td>
+  {% endrow %}{% endfor %}
+  {% enddata_table %}</div>
+</div>
+{% endblock %}

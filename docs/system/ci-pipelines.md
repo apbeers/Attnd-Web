@@ -18,6 +18,7 @@ real users, CI runs the bare minimum needed to iterate:
 | attnd-ios | push to develop: **Archive & upload** only (Dev → TestFlight, ~8 Mac min). Push to main: Test + Archive + Submit for App Review | The Test job on develop pushes (unit tests: run by hand with "Run workflow", or set CI_FULL); Integration · dev / prod |
 | attnd-android | **nothing automatic**: the whole pipeline runs only when started by hand (Actions → Android → Run workflow, pick the branch) | Every push/PR trigger; the integration matrix (needs CI_FULL) |
 | manual workflows (all repos) | unchanged: store text, store screenshots, symbolicate (iOS), upgrade deps (web) | — |
+| "See it work" story (manual) | iOS / Android store-screenshots.yml with input `story` (the story states from attnd-web develop's `home/story/apps.json`, artifacts `story-ios` / `story-android`, never uploaded to a store); then web `story.yml` (console capture with recorded AI, ffmpeg clips, artifact `story-set`, `publish_story` against attnd-dev only): [`web/see-it-work-story.md`](../web/see-it-work-story.md) | — |
 
 Working rules in lean mode (Claude follows these):
 - **Android**: never start an Android build unless the owner asks for one. Commits still go to develop.
@@ -26,7 +27,12 @@ Working rules in lean mode (Claude follows these):
   run the full XCTest suite by hand ("Run workflow" on develop) before a release, or when something risky changed.
 - **Web**: Linux minutes are cheap; normal pushes are fine. Docs-only commits (`*.md`, `docs/**`) never run, except a change to `docs/arch.toml` or `docs/docs.toml` (a rule flip runs the check).
 - Newer pushes cancel older runs on develop (all repos).
-- Artifacts: iOS dSYMs kept 30 days (was 90), test results 7 days, web `arch-report` 14 days.
+- Artifacts: iOS dSYMs kept 30 days (was 90), test results 7 days, web `arch-report` and `platform-graph` 14 days.
+- The platform graph ([`platform-graph.md`](platform-graph.md)): web.yml's **Platform graph** step builds
+  `platform-graph.json` after the architecture check (never blocks), the deploy jobs download it and
+  `scripts/ci/heroku_deploy.sh` ships it in a throwaway commit that only Heroku sees (never in the GitHub repo), with
+  the screenshots of the newest successful screen captures (`platform-screens/`): the apps' store-screenshots.yml and
+  web.yml run by hand with `screens: true` (artifacts `screens-ios`, `screens-android`, `screens-web`, 90 days).
 - The architecture check (`scripts/arch/check.py`, [`architecture-checks.md`](architecture-checks.md)): web.yml's
   Checks & tests job (after cloning the app repos' `develop` next to it for the cross-repo rules; skipped with a
   notice if that fails); iOS's own Linux workflow `arch.yml` on every push (so `docs/arch.toml` changes run it without

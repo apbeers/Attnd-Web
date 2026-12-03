@@ -105,23 +105,41 @@ class Command(BaseCommand):
         from agent.loop import recover_stale as recover_agent_runs
         step('recover_agent', recover_agent_runs, guarded=False)  # Ask Attnd runs interrupted by a restart; unanswered confirmations after a day
         watched, queued = step('watch', watch.check_watched_events, guarded=False)
-        from attestation.views import purge_expired_nonces
-        purge_expired_nonces()
-        from console.undo import purge as purge_undo
-        purge_undo()  # Undo entries a day past their 24 h
-        from console.user_sessions import purge as purge_sessions
-        purge_sessions()
-        from platform_admin.models import EmailLog
-        EmailLog.purge()  # the Emails log keeps EMAIL_LOG_DAYS (90) days
+        # Platform → Jobs (platform_admin/jobs.py): runs whose worker is gone are closed, stuck runs and kinds failing
+        # in a row are alerted (error records → the error group email), the month's AI cost forecast is checked.
+        from platform_admin import jobs as job_runs
+        step('jobs', job_runs.watch)
+
+        def purge_expired():
+            from attestation.views import purge_expired_nonces
+            from console.undo import purge as purge_undo
+            from console.user_sessions import purge as purge_sessions
+            from platform_admin.models import EmailLog
+            purge_expired_nonces()
+            purge_undo()  # Undo entries a day past their 24 h
+            purge_sessions()  # signed-in sessions that have ended (Account → Signed in on other devices)
+            EmailLog.purge()  # the Emails log keeps EMAIL_LOG_DAYS (90) days
+        step('purge_expired', purge_expired, guarded=False)
+        from agent import retention
+        # Ask Attnd chat history and MCP sessions 90 days after their last activity (CHAT_HISTORY_DAYS; notes stay)
+        step('purge_chat_history', retention.purge)
         from events import showcase
         step('showcase', showcase.refresh, guarded=False)  # the home page's showcase events stay happening now (dev only for now)
         from home.onboarding import purge_pending
-        purge_pending()  # home page composer submissions nobody signed up for, after a day  # signed-in sessions that have ended (Account → Signed in on other devices)
-        # Privacy policy: device records unused for 12 months are deleted
-        from datetime import timedelta
-        from django.utils import timezone
-        from events.models import Device
-        Device.objects.filter(last_seen__lt=timezone.now() - timedelta(days=365)).delete()
+        from home import sandbox, story_page
+        if story_page.enabled():  # SEE_IT_WORK off (production for now): no sandboxes are made, nothing to do
+            step('sandboxes', sandbox.purge)  # See it work's remote-control copies of DEMO, an hour after they were made
+
+        def purge_stale():
+            from datetime import timedelta
+
+            from django.utils import timezone
+
+            from events.models import Device
+            purge_pending()  # home page composer submissions nobody signed up for, after a day
+            # Privacy policy: device records unused for 12 months are deleted
+            return Device.objects.filter(last_seen__lt=timezone.now() - timedelta(days=365)).delete()[0]
+        step('purge_stale', purge_stale, guarded=False)
         self.stdout.write(f'notifications sent: {sent}; stale jobs recovered: {recovered}; '
                           f'websites checked: {watched}; AI updates queued: {queued}')
 
@@ -140,7 +158,7 @@ class Command(BaseCommand):
         from attnd import indexnow
         step('indexnow', indexnow.flush)  # IndexNow: the queued page changes, one POST per host (production only)
         # Idempotent and cheap: delete unclaimed trial events past their expiry
-        call_command('expire_trial_events', stdout=self.stdout)
+        step('trials', lambda: call_command('expire_trial_events', stdout=self.stdout), guarded=False)
 
         # The demo event (store reviewers and sales demos use it) must always be happening now.
         step('demo', lambda: keep_demo_current(self.stdout), guarded=False)

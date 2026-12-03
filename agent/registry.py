@@ -66,6 +66,18 @@ EXCLUDED = {
     'console:event_poster': 'A printable poster; the overview has the same join link and code.',
     'studio:version_preview': 'Redirects to a signed preview link on the sites host (outside the console).',
     'platform:customers_csv': 'CSV download of the customers list; the Customers tab shows the same.',
+    'platform:architecture_trace_json': "JSON of one node's paths in the connection graph for the diagrams; "
+                                        'platform_graph_trace reads the same page and MCP has the trace tool.',
+    'platform:architecture_screen_image': 'An image (one captured app or console screenshot); platform_graph_screens '
+                                          'lists the same screen with its elements.',
+    'platform:architecture_elements_json': 'JSON export of the captured screens and their element boxes for tools; '
+                                           'platform_graph_screens reads the same data.',
+    'platform:architecture_roots_json': "JSON of every graph node's 3D position and the edges for the Roots view's "
+                                        'canvas; platform_graph_roots reads the same page and MCP has the trace tool.',
+    'platform:architecture_changes_json': "JSON of the Roots view's diff overlay; platform_graph_changes reads the "
+                                          'same changes and MCP trace has mode diff.',
+    'platform:architecture_usage_json': "JSON of an API node's readers and usage for the Roots side panel; the Trace "
+                                        'page shows the same and MCP deprecation_check takes the node.',
     'credit:export': 'CSV download of the month\'s AI calls; the AI spend page shows the same numbers.',
     'console:event_preview_qr': 'An image (the preview QR code), no content.',
     'console:event_phones': 'JSON for the QR card\'s live phone line; the card shows the same.',
@@ -92,6 +104,8 @@ EXCLUDED = {
     'agent:component_batch': 'Ask Attnd\'s own endpoints (several components in one request).',
     'agent:component_pick': 'Ask Attnd\'s own endpoints (the chat\'s components).',
     'agent:component_act': 'Ask Attnd\'s own endpoints (only the person\'s click confirms).',
+    'agent:mcp_sessions': 'Ask Attnd\'s own endpoints (the history sheet\'s Claude side; Connected apps has a read).',
+    'agent:mcp_session': 'Ask Attnd\'s own endpoints (one Claude session in the chat; platform_connected_app_session reads it).',
     'mcp:confirm': 'Where the person confirms a change an MCP client asked for: only their click confirms.',
 }
 

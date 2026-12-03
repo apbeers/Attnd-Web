@@ -12,4 +12,10 @@
     </div>
   </div>
   <div class="cluster">{% for p in d.prints %}<a class="button button--secondary button--small" href="{{ p.url }}" target="_blank" rel="noopener">{% icon "printer" %} {{ p.label }}</a>{% endfor %}</div>
+  <div class="stack stack--tight"><span class="eyebrow">Add this to your website</span>
+    {% if d.embed.snippet %}<p class="small muted">Paste this where the event’s app should show: a card with the join QR code and Open in Attnd.</p>
+    <pre class="small mono scroll-x">{{ d.embed.snippet }}</pre>
+    <div class="cluster"><button type="button" class="button button--outline button--small" data-copy="{{ d.embed.snippet }}">Copy the code</button>
+      <a class="button button--outline button--small" href="{{ d.embed.url }}" target="_blank" rel="noopener">Preview</a></div>
+    {% else %}<p class="small muted">A card for your own website with the join QR code. {{ d.embed.why_not }}</p>{% endif %}</div>
 </div>

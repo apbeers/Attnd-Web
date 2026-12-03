@@ -1,0 +1,59 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags design %}
+{% block title %}Changes · Architecture{% endblock %}
+{% block head %}{% stylesheets "architecture" %}{% endblock %}
+{% block content %}
+<div class="stack stack--loose arch graph">
+  {% platform_nav "architecture" %}
+  <div class="cluster">{% include 'platform_admin/_arch_tabs.html' %}</div>
+  {% include 'platform_admin/_graph_source.html' %}
+  {% action_form method="get" class="cluster cluster--bottom graph-controls" %}
+    <label class="field"><span class="field__label">From</span>
+      <select name="from"><option value="">The previous production release</option>{% for r in releases %}<option value="{{ r.id }}"{% if r.id == ref_from %} selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></label>
+    <label class="field"><span class="field__label">To</span>
+      <select name="to"><option value="current"{% if ref_to == 'current' %} selected{% endif %}>The current graph</option>{% for r in releases %}<option value="{{ r.id }}"{% if r.id == ref_to %} selected{% endif %}>{{ r.label }}</option>{% endfor %}</select></label>
+    <button class="button button--primary button--small">Compare</button>
+  {% endaction_form %}
+  <p class="small muted">Each deploy stores its graph (the release phase's <span class="mono">store_graph</span>; the last {{ keep }} on this server). Red: API fields or endpoints removed or renamed, and app screens that lost a field they read. The <a href="{% url 'platform:architecture_roots' %}#diff=">Roots 3D</a> view highlights the same changes.</p>
+  {% if error %}<p class="notice">{{ error }}</p>{% endif %}
+  {% if diff %}
+  <section class="panel stack stack--tight" aria-label="Summary">
+    <h2 class="title-4">{{ diff.from.label }} → {{ diff.to.label }}</h2>
+    <p class="cluster small"><span class="graph-added">+{{ diff.counts.nodes_added }} node{{ diff.counts.nodes_added|pluralize }}</span> <span class="graph-removed">−{{ diff.counts.nodes_removed }} node{{ diff.counts.nodes_removed|pluralize }}</span> <span class="graph-added">+{{ diff.counts.edges_added }} edge{{ diff.counts.edges_added|pluralize }}</span> <span class="graph-removed">−{{ diff.counts.edges_removed }} edge{{ diff.counts.edges_removed|pluralize }}</span> <span>{{ diff.counts.flags }} flag{{ diff.counts.flags|pluralize }}</span></p>
+  </section>
+  {% if diff.flags %}
+  <section class="panel graph-flag stack stack--tight" aria-label="Flags">
+    <h2 class="title-4 graph-removed">Breaking for the apps?</h2>
+    {% data_table "Flag" "What changed" "Node" compact=True %}{% for f in diff.flags %}{% row %}<td><span class="badge badge--danger">{{ f.kind_label }}</span></td><td>{% if f.trace %}<a href="{% url 'platform:architecture_trace' %}{{ f.trace }}">{{ f.text }}</a>{% else %}{{ f.text }}{% endif %}</td><td class="small mono muted">{{ f.node }}</td>{% endrow %}{% endfor %}{% enddata_table %}
+  </section>
+  {% endif %}
+  <div class="grid graph-two">
+    <section class="stack stack--tight" aria-label="Nodes added">
+      <h2 class="title-4 graph-added">Nodes added ({{ diff.counts.nodes_added }})</h2>
+      {% for grp in diff.nodes_added %}<details class="graph-files"><summary>{{ grp.label }} · {{ grp.count }}</summary>
+        {% data_table "Node" "Id" compact=True %}{% for r in grp.rows %}{% row %}<td>{% if r.trace %}<a href="{% url 'platform:architecture_trace' %}{{ r.trace }}">{{ r.label }}</a>{% else %}{{ r.label }}{% endif %}</td><td class="small mono muted">{{ r.id }}</td>{% endrow %}{% endfor %}{% enddata_table %}
+        {% if grp.count > grp.rows|length %}<p class="small muted">The first {{ grp.rows|length }} of {{ grp.count }}.</p>{% endif %}</details>
+      {% empty %}<p class="small muted">None.</p>{% endfor %}
+    </section>
+    <section class="stack stack--tight" aria-label="Nodes removed">
+      <h2 class="title-4 graph-removed">Nodes removed ({{ diff.counts.nodes_removed }})</h2>
+      {% for grp in diff.nodes_removed %}<details class="graph-files"><summary>{{ grp.label }} · {{ grp.count }}</summary>
+        {% data_table "Node" "Id" compact=True %}{% for r in grp.rows %}{% row %}<td>{{ r.label }}</td><td class="small mono muted">{{ r.id }}</td>{% endrow %}{% endfor %}{% enddata_table %}</details>
+      {% empty %}<p class="small muted">None.</p>{% endfor %}
+    </section>
+    <section class="stack stack--tight" aria-label="Edges added">
+      <h2 class="title-4 graph-added">Edges added ({{ diff.counts.edges_added }})</h2>
+      {% for grp in diff.edges_added %}<details class="graph-files"><summary>{{ grp.kind }} · {{ grp.count }}</summary>
+        {% data_table "From" "To" compact=True %}{% for e in grp.edges %}{% row %}<td class="small mono">{{ e.0 }}</td><td class="small mono">{{ e.1 }}</td>{% endrow %}{% endfor %}{% enddata_table %}</details>
+      {% empty %}<p class="small muted">None.</p>{% endfor %}
+    </section>
+    <section class="stack stack--tight" aria-label="Edges removed">
+      <h2 class="title-4 graph-removed">Edges removed ({{ diff.counts.edges_removed }})</h2>
+      {% for grp in diff.edges_removed %}<details class="graph-files"><summary>{{ grp.kind }} · {{ grp.count }}</summary>
+        {% data_table "From" "To" compact=True %}{% for e in grp.edges %}{% row %}<td class="small mono">{{ e.0 }}</td><td class="small mono">{{ e.1 }}</td>{% endrow %}{% endfor %}{% enddata_table %}</details>
+      {% empty %}<p class="small muted">None.</p>{% endfor %}
+    </section>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

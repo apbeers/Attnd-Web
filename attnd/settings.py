@@ -281,6 +281,8 @@ RATE_LIMITS = {
     'place_photo_ip': _rate('place_photo_ip', '300/600'),  # live Google place photos per IP, 10 minutes (API-031)  # the home page's approximate "near you" lookups per IP, 10 minutes
     'pending_import_ip': _rate('pending_import_ip', '10/3600'),  # home composer submissions per IP, an hour
     'claim_user': _rate('claim_user', '5/86400'),  # "Claim this event" requests per person, a day
+    'sandbox_ip': _rate('sandbox_ip', '4/3600'),  # See it work's remote-control demos made per IP, an hour
+    'sandbox_action_ip': _rate('sandbox_action_ip', '60/600'),  # its buttons pressed per IP, 10 minutes
     'mcp_token_ip': _rate('mcp_token_ip', '60/600'),  # OAuth token requests per IP, 10 minutes
     'mcp_calls_user': _rate('mcp_calls_user', '600/600'),  # MCP tool calls per person, 10 minutes
     'browser_log_user': _rate('browser_log_user', '60/600'),  # console log batches (POST /console/log/) per person
@@ -463,6 +465,9 @@ EMAIL_ALLOWED_RECIPIENTS = [e.strip().lower() for e in os.getenv('EMAIL_ALLOWED_
 # Mailgun's webhook signing key (Sending → Webhooks): delivered / failed / complained events update the Emails log.
 MAILGUN_WEBHOOK_SIGNING_KEY = os.getenv('MAILGUN_WEBHOOK_SIGNING_KEY', '')
 EMAIL_LOG_DAYS = int(os.getenv('EMAIL_LOG_DAYS', '90'))  # the Emails log's retention
+# Ask Attnd chat history and MCP history (agent/retention.py, owner Dec 2, 2026): a conversation, a run or an MCP session
+# goes this many days after its last activity; Ask Attnd's notes (console.ConsolePreference.agent_notes) stay.
+CHAT_HISTORY_DAYS = 90
 MAILERS = {
     'default': ({'BACKEND': 'console.mail.AllowListSMTPBackend', 'OPTIONS': EMAIL_SMTP_OPTIONS} if EMAIL_ENABLED
                 else {'BACKEND': 'django.core.mail.backends.console.EmailBackend'}),
@@ -789,6 +794,11 @@ ANDROID_ALLOW_UNRECOGNIZED_APP = _env_bool('ANDROID_ALLOW_UNRECOGNIZED_APP', Fal
 ANDROID_REQUIRE_PLAY_LICENSE = _env_bool('ANDROID_REQUIRE_PLAY_LICENSE', True)
 ANDROID_REQUIRE_STRONG_INTEGRITY = _env_bool('ANDROID_REQUIRE_STRONG_INTEGRITY', False)
 ANDROID_SIGNING_CERT_SHA256 = os.getenv('ANDROID_SIGNING_CERT_SHA256', '') or os.getenv('ANDROID_SHA256_FINGERPRINT', '')
+
+# See it work (/see-it-work/, its prototype page, the story-build polling, the remote-control sandbox): off unless
+# SEE_IT_WORK=1 (owner, Dec 3, 2026: on for dev.attnd.app, hidden on production until it's ready). The embed widget
+# and pitch pages work either way. docs/web/home-and-onboarding.md → See it work behind SEE_IT_WORK.
+SEE_IT_WORK = _env_bool('SEE_IT_WORK', False)
 
 
 # Billing (batch 7): Stripe Checkout + Customer Portal + webhooks, off until both are set (platform_admin/billing.py).

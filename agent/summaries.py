@@ -335,6 +335,18 @@ def hand_over_test_event(ctx):
             'with that email. It stops being a test copy and stays unpaid (free phone limit). Attnd emails nobody.')
 
 
+@safe
+def revoke_pitch_page_link(ctx):
+    from prospects.models import Prospect
+    p = Prospect.objects.get(pk=ctx.args['pk'])
+    page = p.pitch_pages.filter(revoked_at__isnull=True).first()
+    if page is None:
+        return f'“{p.name}” has no live pitch page link: nothing to revoke.'
+    seen = f'viewed {page.views:,} time{"" if page.views == 1 else "s"}' if page.views else 'not viewed yet'
+    return (f'Revoke the public pitch page link for “{p.name}” ({seen})? Anyone who opens it sees “This link has '
+            'ended”. A new link can be made later.')
+
+
 def _featured(value):
     from prospects.testing import YES
     return value is True or str(value).strip().lower() in YES

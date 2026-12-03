@@ -548,6 +548,42 @@ def pitch(request, pk):
                                            'log_pitch (status sent).'}})
 
 
+@agent_action('pitch_page_link', "Make (or get) the prospect's pitch page link, attnd.app/for/<token>/: a noindex page "
+              'with their test event (name, dates, city, cover), a phone preview with its join QR, the See it work '
+              'steps, the clickable app prototype, the prices and Claim it. One live link per prospect (an existing one '
+              'is returned); the token is unguessable. The result has the link and its anonymous counts (views, '
+              'prototype taps, QR shown, CTA clicked). Refused without a test event, for dismissed prospects and when '
+              'every contact with an email is do not contact. Nothing is sent: put the link in your own email.',
+              fixed={'action': 'create'}, json=True, title='Made a pitch page link', mcp=True)
+@agent_action('revoke_pitch_page_link', "Revoke the prospect's pitch page link: the public page answers a friendly "
+              '404 from then on (a new pitch_page_link makes a new link).', confirm=True,
+              summary=S.revoke_pitch_page_link, fixed={'action': 'revoke'}, json=True,
+              title='Revoked a pitch page link', mcp=True)
+@staff_required
+@require_POST
+def pitch_link(request, pk):
+    """The prospect card's Pitch page: Make link / Revoke (prospects/pitch_page.py), and the two tools."""
+    from prospects import pitch_page as pages
+    prospect = get_object_or_404(Prospect.objects.select_related('event'), pk=pk)
+    back = reverse('prospects:detail', args=[pk])
+    action = request.POST.get('action', '')
+    if action == 'revoke':
+        n = pages.revoke(prospect, request.user)
+        text = ('Revoked the pitch page link: it now answers “This link has ended”.' if n else
+                'This prospect has no live pitch page link.')
+        return _answer(request, {'revoked': n, 'text': text, 'pitch_page': pages.summary(prospect)}, back=back)
+    if action != 'create':
+        raise Http404
+    try:
+        page, made = pages.create(prospect, request.user)
+    except pages.CannotLink as exc:  # Not logged: the reason is shown on the page, answered 400
+        return _answer(request, {'error': str(exc)}, status=400, back=back)
+    link = pages.url(page)
+    text = f'{"Made" if made else "Already has"} a pitch page link: {link}. Nothing was sent: put it in your own email.'
+    return _answer(request, {'url': link, 'made': made, 'text': text, 'pitch_page': pages.summary(prospect)},
+                   back=back)
+
+
 @agent_action('mark_email_do_not_contact', 'Mark every prospect contact with this email address do not contact (e.g. '
               'after an unsubscribe reply). Attnd keeps honouring it in every list and draft.',
               params={'email': P('string', 'the email address')}, json=True, title='Marked do not contact',

@@ -93,11 +93,13 @@ def record(*, cost, model='', provider='anthropic', input_tokens=0, output_token
         visitor = ctx.get('visitor') if user is None else ''
         if callable(visitor):
             visitor = visitor()
+        from background import runs  # the job this call is made in (Platform → Jobs: its AI cost and tokens)
+        runs.note_ai(cost, input_tokens, output_tokens)
         row = AiSpend.objects.create(
             user=user, visitor=visitor or '', event=event, feature=feature[:32],
             provider=(provider or '')[:16], model=(model or '')[:64], input_tokens=int(input_tokens or 0),
             output_tokens=int(output_tokens or 0), cost_usd=Decimal(str(cost or 0)).quantize(Decimal('0.00001')),
-            request_id=(request_id or '')[:80], counted=not exempt, background=background)
+            request_id=(request_id or '')[:80], counted=not exempt, background=background, job_run=runs.current_id())
         if row.counted and user is not None:
             warn(user)
         platform_alert()

@@ -33,7 +33,7 @@ organizer contacts their own pages publish, and make testing-only copies of them
   (`STUDIO_PRICES`) + `PROSPECT_WEB_SEARCH_CALL_USD` per `web_search_call`. A run stops at `PROSPECT_RUN_MAX_MINUTES`,
   at its cap of new events, or at `PROSPECT_DAILY_SPEND_CAP_USD` (all runs, UTC day). `claim` locks the settings row,
   so runs never overlap (a running one older than the time cap + 10 min counts as interrupted).
-- **Running it**: "Run now" (a daemon thread in the web dyno, like AI imports), `python manage.py find_prospects
+- **Running it** (each run a task run `prospects:discover` and a job run on Platform → Jobs): "Run now" (a daemon thread in the web dyno, like AI imports), `python manage.py find_prospects
   [--max N]` (inline), or the schedule: `run_scheduled_tasks` calls `prospects.schedule.maybe_run()` (inline, only
   when enabled and `interval_days` have passed since the last run started; off by default; a scheduled run stops
   after 8 minutes so it ends before the next scheduler dyno).
@@ -98,6 +98,18 @@ organizer contacts their own pages publish, and make testing-only copies of them
   (`pitch.footer`, shared with recaps). The postal address line is added only when `LEGAL_ADDRESS` is set
   (`pitch.address_lines`); no placeholder. Refused for do-not-contact contacts, prospects without a test event and
   lost / dismissed ones. Stored as `PitchDraft`; `log_pitch` records sent / replied / declined / bounced.
+- **Pitch pages** (`prospects/pitch_page.py`, model `PitchPage`; the public page is
+  [home-and-onboarding.md](home-and-onboarding.md) → Pitch pages): attnd.app/for/<token>/, one live link per
+  prospect with a test event. The token is `secrets.token_urlsafe(18)` (never the event code or an id). The detail
+  card's **Pitch page** (the link, Copy link, Open, "Viewed 3 times, last 2 days ago", prototype taps · QR shown ·
+  CTA clicked) with **Make pitch page link** (`pitch_page_link`, runs at once: unlisted, nothing sent; an existing live
+  link is returned) and **Revoke link** (`revoke_pitch_page_link`, always asks: it turns a public page off), both
+  `prospects:pitch_link` (`action=create|revoke`), `mcp=True`, JSON with the link and its counts. Revoked links stay
+  revoked (a new link is a new token). **Expiry**: the page answers 404 while the prospect is dismissed, when every
+  contact with an email is do not contact (the pitch draft's own rule), or without a published test event; nothing
+  is deleted, so it comes back if that changes (unless revoked). Activity lines "Pitch page link made / revoked";
+  logged `server.pitch_page.created` / `.revoked` (never the token). `draft_prospect_pitch` adds "I also made a page
+  that shows how it works …" with the link when one is live (`pitch_page_url` in its result).
 - **Follow-ups** (`prospects/followups.py`): `Prospect.next_follow_up` + `follow_up_note`. `log_pitch` sent sets it
   to the pitch's day + 4 days after the first sent pitch, + 10 after the second, none after a third; replied,
   declined or bounced clears it, and so does a prospect left with no contactable email (`after_do_not_contact`, from
@@ -165,5 +177,5 @@ organizer contacts their own pages publish, and make testing-only copies of them
 - **Sales playbook** (`prospects/playbook.py`): `docs/ops/go-to-market.md` without its front matter, read from the
   deployed code (one source; the slug has no `.slugignore`): MCP `sales_playbook` (staff) and Prospects → Playbook
   (`prospects:playbook`, read `sales_playbook` for Ask Attnd).
-- Tests: `prospects/tests.py` (discovery, schedule, test events, CSV) and `prospects/tests_sales.py` (the sales tools
-  above, over MCP and the views).
+- Tests: `prospects/tests.py` (discovery, schedule, test events, CSV), `prospects/tests_sales.py` (the sales tools
+  above, over MCP and the views) and `home/tests_pitch.py` (pitch pages).

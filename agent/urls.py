@@ -19,5 +19,7 @@ urlpatterns = [
     path('runs/<int:run_id>/undo/', views.undo, name='undo'),
     path('runs/<int:run_id>/feedback/', views.feedback, name='feedback'),
     path('contact/', views.contact, name='contact'),
+    path('mcp/', views.mcp_sessions, name='mcp_sessions'),
+    path('mcp/<int:session_id>/', views.mcp_session, name='mcp_session'),
     path('proposals/<int:proposal_id>/apply/', proposals.apply, name='proposal_apply'),
 ]

@@ -88,6 +88,8 @@ def record(user, operations, undo_entry=None, via=''):
         HistoryRecord.objects.create(log_entry=entry, event_id=op.get('event'), via=via, values=_values(op),
                                      undo=undo_entry)
         out.append(entry)
+    from background import runs
+    runs.note_changes(e.pk for e in out)  # made inside a background job: Platform → Jobs lists them with their Undo
     return out
 
 

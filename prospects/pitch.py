@@ -80,6 +80,11 @@ def draft(prospect, user, contact_id=None, sender_name=''):
     if items:
         found.append(f'{items} schedule item{"s" if items != 1 else ""}')
     what = f' ({" and ".join(found)})' if found else ''
+    from prospects import pitch_page
+    page = pitch_page.live_page(prospect)  # its pitch page (pitch_page_link), when one is live
+    page_url = pitch_page.url(page) if page is not None and not pitch_page.why_expired(prospect) else ''
+    page_lines = [f'I also made a page that shows how it works, with the app to tap through: {page_url}', ''] \
+        if page_url else []
     source = contact.source_url or (prospect.urls or [''])[0]
     subject = f'{prospect.name}: a free app for your attendees, already set up'[:200]
     body = '\n'.join([
@@ -91,6 +96,7 @@ def draft(prospect, user, contact_id=None, sender_name=''):
         f'Scan the QR code to try it on your phone, or open {link} (nothing to sign up for).',
         f'QR code: {qr}',
         '',
+        *page_lines,
         'If it’s useful, I’d be glad to hand it over to you to edit and publish for the event.',
         '',
         sender,
@@ -103,4 +109,4 @@ def draft(prospect, user, contact_id=None, sender_name=''):
                                       body=body, created_by=user)
     ProspectActivity.objects.create(prospect=prospect, user=user,
                                     text=f'Pitch draft for {contact} (not sent)'[:512])
-    return pitch, {'join_url': link, 'qr_url': qr}
+    return pitch, {'join_url': link, 'qr_url': qr, 'pitch_page_url': page_url or None}

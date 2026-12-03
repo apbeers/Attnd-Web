@@ -10,6 +10,7 @@ register = template.Library()
 _PATHS = {
     'arrow-left': '<path d="M19 12H5"/><path d="M12 19l-7-7 7-7"/>',
     'expand': '<path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/>',
+    'columns': '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>',
     'collapse': '<path d="M4 14h6v6"/><path d="M20 10h-6V4"/><path d="M14 10l7-7"/><path d="M3 21l7-7"/>',
     'chevron-right': '<path d="M9 18l6-6-6-6"/>',
     'chevron-up': '<path d="M6 15l6-6 6 6"/>',
@@ -159,6 +160,14 @@ def html_attrs(attrs, uid=''):
             value = ' '.join(uid + part for part in str(value).split())
         parts.append(format_html(' {}', key) if value is True else format_html(' {}="{}"', key, value))
     return mark_safe(''.join(parts))
+
+
+@register.simple_tag
+def history_kept():
+    """How long Ask Attnd and MCP history are kept (settings.CHAT_HISTORY_DAYS, agent/retention.py), one sentence."""
+    from django.conf import settings
+    return (f'Kept for {settings.CHAT_HISTORY_DAYS} days; Ask Attnd’s notes about how you work stay until you '
+            'remove them.')
 
 
 @register.simple_tag

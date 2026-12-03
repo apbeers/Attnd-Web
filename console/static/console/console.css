@@ -331,6 +331,9 @@
 .component__day { display: block; }
 /* The overview composite (chat canvas): a dashboard whose header and review run across the top. */
 .component--event_overview > .dashboard > :is(.component--event_header, .component--needs_review) { grid-column: 1 / -1; }
+/* The sales funnel: a window's four-column table needs ~18rem inside its panel, so a window gets its own column
+   only when that fits (one per row on a phone and in the chat, two in a 768px container, three when wide). */
+.component--prospect_funnel > .grid { --min: 22rem; }
 /* Rows that open their detail for editing (location_row, schedule_item_row): the whole row is the tap target (the
    title link stretches over it, buttons and the drag handle sit above), with a chevron + "Edit", hover, focus and
    pressed states. The li is the container; its inner row decides the layout from the row's own width. */
@@ -493,7 +496,7 @@ body:has(.agent__launcher):not(:has(.agent--full)) { --fab-x: 10.5rem; --fab-bar
   font-weight: 700; color: var(--color-on-brand); background: var(--color-brand); }
 .lock-preview__text { display: flex; flex-direction: column; min-width: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
 .lock-preview__app { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-xs); color: var(--color-muted); text-transform: uppercase; letter-spacing: .02em; }
-.lock-preview__now { text-transform: none; }
+.lock-preview__now { flex: none; text-transform: none; white-space: nowrap; overflow-wrap: normal; }  /* "now" keeps its place on one line */
 
 /* usage_answer bars (stage I9) */
 .usage-bars { margin: 0; }

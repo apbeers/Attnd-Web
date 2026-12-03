@@ -37,6 +37,7 @@
 .agent__recent-head { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .agent__recent-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .agent__recent-list .link-button { text-align: left; }
+.agent__recent-note { margin: var(--space-2) 0 0; }
 .agent__log { flex: 1; overflow-y: auto; padding: var(--space-3) var(--space-4); display: flex; flex-direction: column; gap: var(--space-2); }
 .agent__msg { max-width: 90%; padding: var(--space-2) var(--space-3); font-size: var(--text-sm); line-height: 1.45;
   border-radius: var(--radius); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -50,6 +51,20 @@
 .agent__msg--step.is-changed { color: var(--color-text); background: color-mix(in srgb, var(--color-success-soft) 55%, transparent); }
 .agent__msg--step.is-failed { color: var(--color-danger-text); background: color-mix(in srgb, var(--color-danger-soft) 70%, transparent); }
 .agent__open { margin-left: var(--space-1); font-weight: 600; }
+/* History sheet: Ask Attnd | Claude (MCP) (only for people who use MCP); a Claude session shown read only. */
+.agent__recent-tabs { margin: var(--space-1) 0 var(--space-2); }
+.agent__recent-tabs[hidden] { display: none; }
+.agent__mcp-item { display: grid; gap: 0; }
+.agent__mcp-item > .link-button { justify-self: start; }
+.agent__mcp-sub { display: block; }
+.agent__mcp-banner { display: flex; align-items: flex-start; gap: var(--space-2); padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm); background: var(--color-info-soft); border-radius: var(--radius); }
+.agent__mcp-banner > .status-mark { margin-top: .1rem; }
+.agent__mcp-meta { flex-basis: 100%; padding-left: calc(1.35rem + var(--space-2)); font-size: var(--text-xs);
+  color: var(--color-muted); overflow-wrap: anywhere; }
+.agent__msg--step.agent__mcp-read { padding-block: .1rem; row-gap: 0; font-size: var(--text-xs); }
+.agent__mcp-banner .link-button { margin-top: var(--space-1); }
+.agent__mcp-state { align-self: center; }
 .agent__undo { margin-left: var(--space-1); padding: .1rem .55rem; font: inherit; font-size: var(--text-xs); font-weight: 600;
   color: var(--color-brand); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-pill); cursor: pointer; }
 .agent__undo:hover:not(:disabled) { background: var(--color-brand-soft); }
@@ -136,9 +151,9 @@
 .agent__footer { padding: var(--space-2) var(--space-3) var(--space-3); }
 .agent__suggest { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .agent__suggest .agent__chip { font-size: var(--text-xs); padding: .3rem .75rem; }
-/* Floating panel → full screen (desktop only) */
+/* Floating panel → full screen (from the medium breakpoint, where the full-screen page docks the page beside the chat) */
 .agent__full-link { display: none; }
-@media (min-width: 1024px) { .agent__full-link { display: inline-flex; } }
+@media (min-width: 601px) { .agent__full-link { display: inline-flex; } }
 
 /* The thinking line: a small gradient ring and the current stage; each new stage fades out and in on the same line. */
 .agent__thinking { display: flex; align-items: center; gap: var(--space-2); align-self: flex-start; padding: var(--space-1) 0;
@@ -260,7 +275,36 @@ body:has(.assistant) > .page > .assistant { flex: 1 1 auto; height: auto; min-he
 .canvas__heading { margin: 0 0 var(--space-2); }
 .canvas__none { padding: var(--space-5) 0; text-align: center; }
 .canvas [data-sortable] > .agent__card.dragging { opacity: .4; }
-@media (max-width: 1023px) {
+/* Docked (Dec 3, 2026; owner on an unfolded iPhone Duo): from the medium breakpoint the chat and the canvas (the page)
+   are two columns, each scrolling on its own, the composer pinned at the bottom of the chat's. Chosen by width, never
+   the device: 601px is the first width past every folded or split-view phone (Duo's outer display 382 / ~594, a
+   split inner display 385) and below Duo's inner display (669 portrait, 951 landscape). Medium is two equal columns;
+   wide keeps the chat at ~36%. The expand button (agent.js) switches to the chat alone (.is-chat-only) and back. */
+.agent__dock-to-split { display: none; }
+.assistant.is-chat-only .agent__dock-to-split { display: inline; }
+.assistant.is-chat-only .agent__dock-to-chat { display: none; }
+@media (min-width: 601px) and (max-width: 1023px) {
+  .assistant { gap: var(--space-3); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .canvas { padding: var(--space-3) var(--space-3) 0; }
+  .canvas__overlay-head { padding: var(--space-3) var(--space-3) var(--space-2); }
+  .canvas__overlay-body { padding: var(--space-3); }
+}
+@media (min-width: 601px) {
+  .assistant:not(.is-chat-only) .agent__tabs-chips { display: none; }  /* the canvas has the sections as tabs */
+}
+/* The fold: where Safari reports two side-by-side viewport segments (iPhone Duo partly folded like a book; the
+   Viewport Segments API), the chat fills the leading segment and the canvas starts past the hinge, nothing under it. */
+@media (horizontal-viewport-segments: 2) {
+  .page:has(.assistant) { padding-inline: var(--space-2); }
+  .assistant { --hinge: calc(env(viewport-segment-left 1 0, 50vw) - env(viewport-segment-right 0 0, 50vw));
+    grid-template-columns: calc(env(viewport-segment-right 0 0, 50vw) - var(--space-2) * 2) minmax(0, 1fr);
+    column-gap: calc(var(--hinge) + var(--space-2) * 2); }
+}
+/* The chat alone: folded, a phone, a split view, or the person's choice on any width. */
+@media (max-width: 600px) { .agent__dock { display: none; } }
+.assistant.is-chat-only { grid-template-columns: minmax(0, 1fr); }
+.assistant.is-chat-only > .canvas { display: none; }
+@media (max-width: 600px) {
   .assistant { grid-template-columns: minmax(0, 1fr); }  /* never wider than the screen, whatever a card holds */
   .canvas { display: none; }
   .assistant > .canvas { grid-column: auto; }

@@ -14,7 +14,14 @@ change still goes through the registered console actions (and their confirmation
   `create_prospect` (prospects/manual.py).
 * `task_status(task_id)`: a background task (AI import, Studio build) by the id an action returned.
 * `deprecation_check(platform, min_version, route?, days?)`: before dropping old app behaviour, the active devices
-  below a version, their events and the requests below it to a route (events/versions.py; site admins).
+  below a version, their events and the requests below it to a route (events/versions.py; site admins); with `node`
+  (a graph id) "is it safe to remove this?" from the graph and the usage (platform_admin/graph_usage.py).
+* `trace(node or search, depth?, kinds?, mode?, from?, to?)`: a node's upstream and downstream paths in the platform
+  connection graph, with the screenshot boxes, or with `mode: diff` what changed between two deploys
+  (platform_admin/graph.py, graph_history.py, docs/system/platform-graph.md; superusers).
+* `jobs(job_id?, kind?, status?, event?)`: background jobs (Platform → Jobs, platform_admin/jobs.py; superusers):
+  running and recent, totals per kind, scheduler health, this month's AI cost forecast and the database connections,
+  or one job's timeline, changes, AI calls, log lines and error group.
 * The logs (mcp_server/logs_tools.py): search_logs, get_request, list_error_groups, get_error_group, slow_endpoints,
   event_timeline, log_stats.
 """
@@ -225,14 +232,47 @@ TOOLS = [
      'platform and a minimum app version (compared by number: 2.0.189 < 2.0.205 < 2.1.0), the active devices in the '
      'window below it (count, by version, App vs App Clip; devices that sent no version are counted apart), the '
      'events they are in, and with `route` (an /api/v2/ URL pattern like /api/v2/events/{id}/bundle/) the requests '
-     'to it from versions below it, by version and day. Read-only; the Platform → App usage page shows the same.',
-     _obj({'platform': {'type': 'string', 'enum': ['ios', 'android']},
+     'to it from versions below it, by version and day. Or give `node` (a platform graph id: api:field:…, '
+     'api:endpoint:…, api:push:…; superusers) to ask "is it safe to remove this?": which app code reads it now, which '
+     'app versions read it (from the stored releases), the devices and requests from those versions, and a verdict. '
+     'Read-only; the Platform → App usage page and the Trace page show the same.',
+     _obj({'node': {'type': 'string', 'description': 'A graph node id, e.g. api:field:locations[].context.hours'},
+           'platform': {'type': 'string', 'enum': ['ios', 'android']},
            'min_version': {'type': 'string', 'description': 'e.g. 2.0.205'},
            'route': {'type': 'string', 'description': 'Optional /api/v2/ route, ids as {id}'},
-           'days': {'type': 'integer', 'description': 'The window in days (default 30, up to 400)'}},
-          ['platform', 'min_version']),
-     lambda u, a: __import__('events.versions', fromlist=['x']).deprecation_check(
-         a.get('platform'), a.get('min_version'), a.get('route') or '', a.get('days') or 30)),
+           'days': {'type': 'integer', 'description': 'The window in days (default 30, up to 400)'}}),
+     lambda u, a: __import__('platform_admin.graph_usage', fromlist=['x']).check(u, a)),
+    ('trace', 'platform_admin.view_architecture', 'The platform connection graph (superusers): give `node` (an id '
+     'such as api:field:locations[].context.hours, db:column:events_location.name, web:view:console:location_edit, '
+     'ios:screen:…) or `search` (words) and get its upstream (where its data comes from) and downstream (where it '
+     'goes) paths as levels of nodes with typed edges (reads, writes, maps_to, calls, renders, triggers, pushes_to, '
+     'contains) and code links; nodes boxed on a captured screenshot carry their screen, element and box. Built in '
+     'CI from the server traced on the DEMO event and the apps scanned. `mode: diff` = what changed between two '
+     'deploys (stored releases; default the current graph against the previous production release): for `node` its '
+     'edges added and removed and its red flags, without one the whole graph\'s changes and flags.',
+     _obj({'node': {'type': 'string', 'description': 'A node id (exact)'},
+           'search': {'type': 'string', 'description': 'Words to find nodes by id or label'},
+           'depth': {'type': 'integer', 'description': 'Levels each way, 1-6 (default 3)'},
+           'kinds': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Only these edge kinds'},
+           'mode': {'type': 'string', 'enum': ['paths', 'diff'], 'description': 'paths (default) or diff'},
+           'from': {'type': 'string', 'description': 'diff: a release id (from the answer\'s releases)'},
+           'to': {'type': 'string', 'description': 'diff: a release id or current (default)'}}),
+     lambda u, a: __import__('platform_admin.graph', fromlist=['x']).tool(a)),
+    ('jobs', 'background.view_jobrun', 'Background jobs (superusers, read-only; Platform → Jobs): without '
+     '`job_id`, the running and recent jobs (AI imports, Studio and Ask Attnd runs, scheduler steps, queued tasks, '
+     'prospect discovery: who or what each ran for, start, duration, status, peak memory, AI cost and tokens, '
+     'changes), totals per kind over 24 h and 7 days (failure rate, time, AI cost), scheduler health (last run, '
+     'overdue and failed steps), this month\'s AI cost with a straight-line forecast against the platform alert, and '
+     'the database connections vs the limit. With `job_id`, one job: its timeline, History changes, AI calls, log '
+     'lines, error group and whether Stop / Retry apply (stop_job / retry_job always ask).',
+     _obj({'job_id': {'type': 'integer', 'description': 'One job (its id from the list)'},
+           'kind': {'type': 'string', 'description': 'A job name: ingest, studio:run, agent:run, '
+                                                     'prospects:discover, scheduler:<step>, task:<function>'},
+           'status': {'type': 'string', 'enum': ['running', 'ok', 'failed', 'skipped', 'lost']},
+           'event': {'type': 'integer', 'description': 'Only jobs for this event id'},
+           'include_scheduler': {'type': 'boolean', 'description': 'Also list scheduler steps that went fine'},
+           'limit': {'type': 'integer', 'description': 'Recent jobs to list (default 30, up to 100)'}}),
+     lambda u, a: __import__('platform_admin.jobs', fromlist=['x']).tool(u, a)),
     ('task_status', 'signed_in', 'A background task (AI import, colours, details, Studio site build) by the id an '
      'action returned (Studio builds: "studio-<n>"): status, steps and the result link.',
      _obj({'task_id': STR}, ['task_id']), lambda u, a: task_status(u, a.get('task_id'))),

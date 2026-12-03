@@ -4,6 +4,9 @@ only translates; nothing here knows about JSON-RPC.
 * **Tools** are Ask Attnd's (agent/tools.py → ``mcp_tools_for``): the same definitions, run by the chat's own
   dispatcher (``run_tool`` → agent.loop), as the person, through their grant's session. Every call is an Ask Attnd
   run with ``source='mcp'`` (the Connected apps page lists them; the chat's lists leave them out).
+* **History**: every call, reads included, is recorded lightly in the connection's session (``agent.mcp_history``:
+  tool, a safe argument summary, outcome, result size, duration, event), so the chat and Connected apps can show what
+  Claude did in Attnd.
 * **Always-ask actions** don't run until the person approves: in the chat (an elicitation prompt the client draws,
   where it supports one; server.py asks, ``answer_from_chat`` settles) or at ``/console/mcp/confirm/<step>/``. Both
   end in ``settle``; no tool or argument can approve.
@@ -11,6 +14,7 @@ only translates; nothing here knows about JSON-RPC.
   chat draw) for the ``ui://attnd/event-overview`` app, plus its data as text for clients without Apps.
 """
 
+import contextvars
 import json
 import logging
 import uuid
@@ -125,14 +129,22 @@ def annotate(user, defs):
     return defs
 
 
+# The call being recorded: the run it made (a write's History / Undo) and its event, for agent.mcp_history.
+_CURRENT = contextvars.ContextVar('mcp_call', default=None)
+
+
 def _run(principal, name, args):
     from agent.models import AgentRun
     site = urlsplit(settings.SITE_URL)
-    return AgentRun.objects.create(
+    run = AgentRun.objects.create(
         user=principal.user, goal=name, source=AgentRun.SOURCE_MCP, client=principal.grant.client_name,
         session_key=principal.grant.session_key, host=site.netloc, secure=site.scheme == 'https',
         provider='mcp', status=AgentRun.RUNNING, started_at=timezone.now(),
         event_id=args.get('event_id') if isinstance(args.get('event_id'), int) else None)
+    current = _CURRENT.get()
+    if current is not None:
+        current.update(run_id=run.pk, event_id=run.event_id)
+    return run
 
 
 def _finish(run, status, summary='', error=''):
@@ -142,7 +154,26 @@ def _finish(run, status, summary='', error=''):
 
 
 def call(principal, name, args):
-    """Run one tool. Returns {'text', 'structured' (or None), 'is_error'}."""
+    """Run one tool and record it in the connection's session (agent.mcp_history). Returns {'text', 'structured'
+    (or None), 'is_error'} and, for an always-ask action, 'step'."""
+    from agent import mcp_history
+    started = timezone.now()
+    current = {}
+    token = _CURRENT.set(current)
+    try:
+        out = _call(principal, name, args)
+    finally:
+        _CURRENT.reset(token)
+    structured = out.get('structured')
+    event_id = current.get('event_id')
+    if event_id is None and isinstance(structured, dict) and isinstance(structured.get('event_id'), int):
+        event_id = structured['event_id']
+    mcp_history.record(principal.user, principal.grant, name, args if isinstance(args, dict) else {}, out, started,
+                       run_id=current.get('run_id'), event_id=event_id)
+    return out
+
+
+def _call(principal, name, args):
     from agent import loop
     from agent.models import AgentRun
     from agent.tools import run_tool
@@ -216,16 +247,18 @@ def note(tool, path, outcome='', protocol=''):
              outcome=outcome, protocol=protocol)
 
 
-def settle(run, step_id, decision, posted_hash):
-    """The person's decision on a waiting MCP action: the confirm page and the chat's approval both end here.
-    `decision` is 'confirm' or 'cancel'. Raises agent.loop.GateError when nothing matching is waiting."""
-    from agent import loop
+def settle(run, step_id, decision, posted_hash, path='link'):
+    """The person's decision on a waiting MCP action: the confirm page (`path` 'link') and the chat's approval
+    ('chat') both end here. `decision` is 'confirm' or 'cancel'. Raises agent.loop.GateError when nothing matching is
+    waiting. The call's history row says how it was answered."""
+    from agent import loop, mcp_history
     from agent.models import AgentRun
     if decision == 'confirm':
         loop.confirm(run, step_id, posted_hash)
     else:
         loop.cancel(run, step_id)
     AgentRun.objects.filter(pk=run.pk).update(status=AgentRun.DONE)
+    mcp_history.settled(step_id, decision == 'confirm', path)
 
 
 def _waiting_step(principal, step_id):
@@ -300,7 +333,7 @@ def answer_from_chat(principal, step_id, action, content, protocol=''):
     AgentRun.objects.filter(pk=step.run_id).update(session_key=principal.grant.session_key)
     step.run.refresh_from_db()
     try:
-        settle(step.run, step.pk, 'confirm' if approved else 'cancel', step.confirm_hash)
+        settle(step.run, step.pk, 'confirm' if approved else 'cancel', step.confirm_hash, path='chat')
     except loop.GateError as exc:  # Not logged: here; note() logs the stale answer
         note(step.tool, 'chat', 'stale', protocol)
         return {'text': str(exc), 'structured': None, 'is_error': True}

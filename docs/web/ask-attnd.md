@@ -80,13 +80,16 @@ on Save does; there is no second copy of any business logic.
     `publish_changes`, `send_notification` (also scheduling), `send_scheduled_notification`,
     `edit_scheduled_notification`, `publish_website`, `publish_website_version`, `unpublish_website`,
     `studio_site_settings` (the public address), `approve_held_site`, `reject_held_site`, `take_down_studio_site`,
-    `feature_on_home`, `set_home_card_cities`.
+    `feature_on_home`, `set_home_card_cities`, `revoke_pitch_page_link` (turns off a public pitch page; making one,
+    `pitch_page_link`, runs at once: it is unlisted and nothing is sent).
   - Outside people or money: `hand_over_test_event`, `approve_event_claim`, `approve_upgrade_request`,
     `decline_upgrade_request`, `send_invoice`, `send_receipt`, `mark_event_paid`, `record_payment`,
     `save_event_overrides`, `save_platform_pricing`, `save_ai_limits`, `set_ai_limit_override`,
     `remove_ai_limit_override`, `invite_team_member`, `cancel_team_invite`, `remove_team_member`, `change_team_role`,
     `transfer_event_ownership`, `assign_event_owner`, `leave_event`.
   - Security: `revoke_connected_app`, `reset_studio_preview_links`.
+  - Someone else's background work (Platform → Jobs): `stop_job` (a customer's running import or Ask Attnd run),
+    `retry_job` (reruns a job and spends AI credit).
   - Permanent: `delete_event`, `delete_prospect`, `remove_prospect_contact`, `discard_ai_changes` (the suggestions
     are gone; re-running the import is the only way back), `delete_studio_asset`, `delete_studio_form_entry`,
     `delete_diagnostics_session`, `delete_diagnostics_report`, `delete_symbol_mapping`; and Undo all itself.
@@ -109,9 +112,14 @@ on Save does; there is no second copy of any business logic.
   the History view takes a snapshot ("Before Ask Attnd: …", `AgentRun.revisions`); "Undo all changes from this run"
   is an always-ask step that restores those revisions through the History view. It can't unsend updates.
 - **The chat UI** (the panel and its composer, one chat on every width, working cards, the send animation, status marks, the thinking line): [`ask-attnd-chat.md`](ask-attnd-chat.md).
+- **What Claude did (MCP sessions)** (`agent/mcp_history.py`, `McpSession` / `McpCall`, `agent/hooks.py`): the MCP
+  server records each of its calls there ([`mcp.md`](mcp.md) → Sessions and history); the chat's history reads the
+  person's own sessions through `agent:mcp_sessions` and `agent:mcp_session` (JSON, `@signed_in`, filtered by
+  `user=request.user`; EXCLUDED as Ask Attnd's own endpoints) and `agent:runs` says `mcp` (show the toggle) when the
+  history sheet asks. The view is in [`ask-attnd-chat.md`](ask-attnd-chat.md).
 - **Full screen** (`/console/assistant/`, `console:assistant` → `agent.views.assistant_page`, template
   `agent/assistant.html`; in `registry.EXCLUDED` and `OFF_LIMITS_PREFIXES`, so the floating panel isn't drawn there):
-  the panel header's **Full screen** button (≥ 1024px only, `data-agent-full`) opens it with `?event=` (checked with
+  the panel header's **Full screen** button (from 601px, `data-agent-full`) opens it with `?event=` (checked with
   `can_edit`) and `?from=` (a console path, not off-limits; the requests are about that page); **Exit** goes back (wide screens:
   and reopens the floating panel). Phones reach it from every opener (see One chat in [`ask-attnd-chat.md`](ask-attnd-chat.md)). Same conversation (sessionStorage chat ids, scroll). Layout (Layla's chat + canvas):
   the chat column on the left (~36%), the **canvas** on the right (`data-canvas`): what the chat `show`s appears there
@@ -123,7 +131,7 @@ on Save does; there is no second copy of any business logic.
   focus moves to the overlay, Tab is trapped inside and focus returns to the opener. Cards there are the chat's
   interactive components (forms save in place through the views, always-ask buttons still confirm). A pick is
   recorded in the run (`components/pick`) when there is one, else the detail is fetched directly (`detail_ids` on
-  each rendered card). Narrower than 1024px the page works like the panel (cards in the chat, no canvas).
+  each rendered card). Phones (≤ 600px) and the chat alone work like the panel (cards in the chat, no canvas); from 601px the canvas is docked beside the chat (Docked in [`ask-attnd-chat.md`](ask-attnd-chat.md)).
   Each tab holds **sections**, one per component (`data-section`): with `?event=` the canvas preloads Overview,
   Locations, Schedule and **Updates** (the `notification_form` compose card, then "Sent and scheduled": every
   `notification_row`; sending and scheduling still go through the confirm), empty lists say so. A list section keeps
@@ -283,7 +291,8 @@ on Save does; there is no second copy of any business logic.
     current event) in one request, "Earlier · n" loads older requests.
   - **Live ops / notification drafting**: `propose_changes` takes `notify_title` / `notify_body` / `notify_urgent`;
     after Apply the chat shows `notification_form` prefilled (sending still asks to confirm). The notification form
-    has a lock-screen preview and length counters (`lock_preview` block, console.js `enhanceLockPreview`).
+    has a lock-screen preview and length counters (`lock_preview` block, console.js `enhanceLockPreview`; its "now" keeps
+    its place on one line, `white-space: nowrap`).
   - **Voice input**: a mic button (Web Speech API; hidden where unsupported); `Permissions-Policy` allows the
     microphone for our own origin.
   - **Ask the numbers**: `usage_answer` (interactions per hour on the latest day with data as inline SVG bars, the

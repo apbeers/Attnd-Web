@@ -17,7 +17,7 @@
 .onb-mark { display: inline-grid; place-items: center; width: 1.9rem; height: 1.9rem; font-weight: 900; color: var(--color-on-brand);
   background: var(--brand-gradient); border-radius: 50%; letter-spacing: -.04em; }
 .onb-trust { margin: var(--space-2) 0 0; }
-@media (max-width: 600px) { .onb-hero__grid { grid-template-columns: 1fr; } .hero-phone { display: none; } }
+@media (max-width: 600px) { .onb-hero__grid { grid-template-columns: minmax(0, 1fr); } .hero-phone { display: none; } }
 
 /* Composer */
 .composer { margin: var(--space-3) 0 var(--space-2); padding: var(--space-3); background: var(--color-surface);
@@ -25,13 +25,19 @@
 .composer:focus-within { border-color: var(--color-brand-mid); }
 .composer textarea { display: block; width: 100%; min-height: 2.6rem; padding: .4rem .5rem; font: inherit; font-size: 1.05rem; line-height: 1.5;
   color: var(--color-text); background: transparent; border: 0; outline: none; resize: vertical; }
-.composer__bar { display: flex; align-items: center; gap: var(--space-2); }
-.composer__icon { display: inline-grid; flex: none; place-items: center; width: 2.5rem; height: 2.5rem; color: var(--color-muted); cursor: pointer;
-  background: none; border: 0; border-radius: 50%; }
+/* The bar (owner's screenshot, Dec 3, 2026): attach and mic are the same 44 px icon buttons with 20 px icons (a <button>
+   would otherwise take Safari's 13 px font and draw its icon smaller than the <label>'s), the submit pill never shrinks
+   below its label and keeps its own padding, and the row wraps (the pill to the right of the next line) rather than
+   clip when there is no room. */
+.composer__bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.composer__icon { display: inline-grid; flex: none; place-items: center; width: 44px; height: 44px; font-size: 1.25rem;
+  color: var(--color-muted); cursor: pointer; background: none; border: 0; border-radius: 50%; }
+.composer__icon .icon { width: 1.25rem; height: 1.25rem; }
 .composer__icon:hover, .composer__icon:focus-within { color: var(--color-brand-text); background: var(--color-brand-soft); }
 .composer__icon.is-listening { color: var(--color-on-brand); background: var(--color-brand); }
-.composer__file { max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.composer__go { white-space: nowrap; }
+.composer__file { flex: 0 1 auto; min-width: 0; max-width: 14rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.composer__go { flex: none; min-height: 44px; margin-inline-start: auto; white-space: nowrap; }
+.composer .button.composer__go { padding-inline: var(--space-4); }  /* over the public site's roomier .site .button */
 
 /* Chips (the shared .chip, a little larger here) */
 .chips { display: flex; flex-wrap: wrap; gap: .5rem; }
@@ -146,6 +152,3 @@
 .onb-console .gallery__head { padding-right: 9rem; }  /* clear of the Ask Attnd launcher */
 @media (max-width: 1023px) { .onb-console .gallery__head { padding-right: 0; } }
 .onb-try { margin-top: var(--space-5); }
-
-/* Phones: the composer's icon buttons are finger-sized too */
-@media (max-width: 600px) { .composer__icon { width: 44px; height: 44px; } }

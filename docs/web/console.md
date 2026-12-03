@@ -89,7 +89,8 @@ shared:
   timeline (who, when, how, field old → new, **Undo** while possible) above the `EventRevision` snapshots (rollback,
   unchanged); location and schedule item pages and their details on the full-screen canvas show the item's own
   history. Not recorded: `QuerySet.update()` writes (drag-to-reorder) and background jobs outside a request (website
-  watching). Tests: `console/tests_history.py`.
+  watching). Entries written inside a background job (an Ask Attnd run's internal requests) are also listed on its
+  job run (`background.runs.note_changes`; Platform → Jobs shows them with Undo). Tests: `console/tests_history.py`.
 - **Undo for every change** (`console/undo.py`): per change, never a whole-event rollback.
   `UndoMiddleware` (after MessageMiddleware) wraps every console POST (also Ask Attnd's internal requests and the
   chat's component forms; not `/console/undo/` or `/console/agent/`) in a `Recorder` (context variable) that the
@@ -272,8 +273,8 @@ shared:
   phones' own `phone_chat`, picked by user agent, was merged into it by migration 0016 and `is_phone` removed). The
   floating launcher's clearance is one set of tokens in console.css (`--fab-x` for wide sticky bars, `--fab-bar-y` for
   phone sticky bars and toasts, `--fab-y` for the task tray), set only on pages with the launcher. Ask Attnd decides
-  where a card, detail or form goes in one function (`placement()` in agent.js: the canvas on the wide full-screen
-  page, inline everywhere else; cards render the same either way). **Guard**: the architecture rules `css-breakpoints`,
+  where a card, detail or form goes in one function (`placement()` in agent.js: the canvas while the full-screen
+  page shows it (docked from 601px unless the person chose the chat alone; agent.js asks the canvas, not the width), inline everywhere else; cards render the same either way). **Guard**: the architecture rules `css-breakpoints`,
   `js-width-checks` and `user-agent-checks` report any other breakpoint, a `matchMedia` width check outside screen.js, or a user-agent check outside the OS-capability
   allowlist (Open in Attnd, the home page's app buttons, passkey names, sign-in session labels, join redirects, the
   retired API's update link).

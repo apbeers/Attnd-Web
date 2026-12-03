@@ -14,6 +14,7 @@ AREAS = [
     ('overrides', 'Overrides', 'platform:home', '?tab=events', 'platform_admin.change_platformsettings'),
     ('ai', 'AI spend', 'platform:home', '?tab=ai', 'credit.view_aispend'),
     ('diagnostics', 'Logs', 'diagnostics:logs', '', 'diagnostics.view_diagnosticsession'),
+    ('jobs', 'Jobs', 'platform:jobs', '', 'background.view_jobrun'),
     ('prospects', 'Prospects', 'prospects:list', '', 'prospects.view_prospect'),
     ('claims', 'Claims', 'prospects:claims', '', 'prospects.view_prospect'),
     ('studio_reports', 'Studio reports', 'studio:reports', '', 'studio.view_sitereport'),

@@ -246,6 +246,52 @@ def architecture_drift(rule, ctx):
         yield file or 'docs/system/architecture.toml', 0, f'{kind} {name} ({where}) is not in docs/system/architecture.toml'
 
 
+def graph_annotations(rule, ctx):
+    """`// graph: reads locations[].context.hours` in the apps (platform_admin/graph_apps.py) must point at an API key
+    path of contract/v2.json, a column of our models, or a node of the shipped platform-graph.json; `navigates <page>`
+    at a page of platform_admin/screens.json; `element <id>` must be a `<screen>.<element>` id."""
+    import json
+
+    from django.apps import apps
+
+    from platform_admin import graph, graph_apps, graph_screens, graph_server
+    pages = {p['id'] for p in graph_screens.load_plan()['pages']}
+    contract = json.loads((ROOT / 'contract' / 'v2.json').read_text())
+    known = set()
+    for key, fields in graph_server.contract_fields(contract).items():
+        prefix = graph_server.response_prefix(key)
+        known |= {f'api:field:{prefix}{path}' for path, _ in fields}
+    for model in apps.get_models():
+        known.add(f'db:table:{model._meta.db_table}')
+        known |= {f'db:column:{model._meta.db_table}.{f.column}' for f in model._meta.concrete_fields}
+    shipped = graph.load()
+    for repo, folder in (('ios', '../Attnd-iOS'), ('android', '../Attnd-Android')):
+        root = (ROOT / folder).resolve()
+        cfg = graph_apps.APPS[repo]
+        for src in cfg['sources']:
+            for path in sorted((root / src).rglob('*' + cfg['ext'])):
+                text = path.read_text(encoding='utf-8', errors='replace')
+                if 'graph:' not in text:
+                    continue
+                for line, kind, target in graph_apps.annotations(text):
+                    where = f'{folder}/{path.relative_to(root).as_posix()}'
+                    if kind == 'element':
+                        if not graph_apps.ELEMENT_ID.match(target):
+                            yield where, line, f'graph element {target!r} is not a <screen>.<element> id'
+                        continue
+                    if kind == 'navigates':
+                        if target not in pages:
+                            yield where, line, f'graph navigates to {target}, which is not a page of ' \
+                                'platform_admin/screens.json'
+                        continue
+                    node = graph_apps.annotation_target(target)
+                    if node in known or (shipped is not None and node in shipped.nodes):
+                        continue
+                    if shipped is None and not node.startswith(('api:field:', 'db:')):
+                        continue  # other node ids need the built graph to check
+                    yield where, line, f'graph annotation points at {node}, which does not exist'
+
+
 def data_model_doc_current(rule, ctx):
     from django.core.management import call_command
     from django.core.management.base import CommandError

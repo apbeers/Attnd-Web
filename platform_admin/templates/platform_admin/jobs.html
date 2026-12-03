@@ -1,0 +1,92 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags humanize %}
+{% block title %}Jobs{% endblock %}
+{% block content %}
+<div class="stack stack--loose">
+  {% platform_nav "jobs" %}
+  <p class="small muted">Background jobs: AI imports and updates, Studio and Ask Attnd runs, scheduler steps, queued tasks and prospect discovery (push sends are in the logs). Kept 90 days.</p>
+  {% if health.scheduler_overdue %}<div class="notice notice--error"><p><strong>The scheduler hasn't run since {% if health.last_run %}{{ health.last_run|naturaltime }}{% else %}at least a week{% endif %}.</strong> It should run every 10 minutes (Heroku Scheduler, <code>run_scheduled_tasks</code>).</p></div>
+  {% elif health.overdue %}<div class="notice notice--warning"><p>Scheduler steps overdue: {{ health.overdue|join:", " }}.</p></div>{% endif %}
+  {% if cost.passed %}<div class="notice notice--warning"><p>AI spend this month (${{ cost.spent|floatformat:2 }}) has passed the platform alert of ${{ cost.alert|floatformat:0 }}.</p></div>
+  {% elif cost.warning %}<div class="notice notice--warning"><p>AI spend is on course for <strong>${{ cost.projected|floatformat:2 }}</strong> this month, past the platform alert of ${{ cost.alert|floatformat:0 }}.</p></div>{% endif %}
+  {% if db.warning %}<div class="notice notice--warning"><p>{{ db.total }} of {{ db.limit }} database connections are in use.</p></div>{% endif %}
+
+  <div class="grid grid--4 grid--stats">
+    <div class="panel metric"><div class="stat__value">{{ running|length }}</div><div class="eyebrow">Running now</div></div>
+    {% with t=totals.0 %}<div class="panel metric"><div class="stat__value">{{ t.runs|intcomma }}</div><div class="eyebrow">Jobs in 24 h · {{ t.failed }} failed ({{ t.failure_rate }}%)</div></div>
+    <div class="panel metric"><div class="stat__value">${{ t.cost|floatformat:2 }}</div><div class="eyebrow">AI cost of jobs in 24 h · {{ t.duration|default:"0 ms" }} of work</div></div>{% endwith %}
+    <div class="panel metric"><div class="stat__value">${{ cost.spent|floatformat:2 }}</div><div class="eyebrow">AI this month · on course for ${{ cost.projected|floatformat:0 }}{% if cost.alert %}, alert at ${{ cost.alert|floatformat:0 }}{% endif %}</div></div>
+  </div>
+
+  {% if running %}<section class="stack">
+    <h2 class="title-3">Running now</h2>
+    <div class="panel panel--flush">{% data_table "Job" "For" "Started" "Running for:num" "AI:num" "Actions:hidden" compact=True class="small" %}
+    {% for r in running %}{% row %}
+      <td><a href="{% url 'platform:job' r.id %}">{{ r.kind }}</a>{% if r.stuck %} <span class="badge badge--danger">Stuck</span>{% endif %}{% if r.detail %}<br><span class="muted">{{ r.detail|truncatechars:80 }}</span>{% endif %}</td>
+      <td>{% include 'platform_admin/_job_for.html' %}</td>
+      <td title="{{ r.started_at|date:'c' }}">{{ r.started_at|date:"M j, H:i:s" }}</td>
+      <td>{{ r.duration }}</td><td>{% if r.ai_calls %}${{ r.ai_cost|floatformat:4 }}{% else %}—{% endif %}</td>
+      <td><a class="button button--ghost button--small" href="{% url 'platform:job' r.id %}">Open</a></td>
+    {% endrow %}{% endfor %}
+    {% enddata_table %}</div>
+  </section>{% endif %}
+
+  <section class="stack">
+    <h2 class="title-3">Recent jobs</h2>
+    {% action_form method="get" class="cluster" %}
+      <select name="kind" aria-label="Kind" data-autosubmit><option value="">Every kind</option>{% for k in kinds %}<option value="{{ k.name }}"{% if k.name == params.kind %} selected{% endif %}>{{ k.label }}</option>{% endfor %}</select>
+      <select name="status" aria-label="Status" data-autosubmit><option value="">Any status</option><option value="failed"{% if params.status == 'failed' %} selected{% endif %}>Failed or lost</option>{% for value, label in statuses %}<option value="{{ value }}"{% if value == params.status %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+      <label class="cluster cluster--tight small"><input type="checkbox" name="scheduler" value="1" data-autosubmit{% if params.scheduler %} checked{% endif %}> Scheduler steps that went fine</label>
+      {% if params.event %}<input type="hidden" name="event" value="{{ params.event }}">{% endif %}
+      {% submit_button "Show" variant="secondary" small=True %}
+    {% endaction_form %}
+    <div class="panel panel--flush">{% data_table "Started" "Job" "For" "Status" "Duration:num" "Memory:num" "AI:num" "Changes:num" "Actions:hidden" compact=True class="small" empty="No jobs match." %}
+    {% for r in rows %}{% row %}
+      <td title="{{ r.started_at|date:'c' }}">{{ r.started_at|date:"M j, H:i" }}</td>
+      <td><a href="{% url 'platform:job' r.id %}">{{ r.kind }}</a>{% if r.detail %}<br><span class="muted">{{ r.detail|truncatechars:70 }}</span>{% endif %}</td>
+      <td>{% include 'platform_admin/_job_for.html' %}</td>
+      <td>{% include 'platform_admin/_job_status.html' %}</td>
+      <td>{{ r.duration }}</td>
+      <td>{{ r.memory|default:"—" }}{% if r.memory_growth %}<br><span class="muted">+{{ r.memory_growth }}</span>{% endif %}</td>
+      <td>{% if r.ai_calls %}${{ r.ai_cost|floatformat:4 }}<br><span class="muted">{{ r.tokens|intcomma }} tok</span>{% else %}—{% endif %}</td>
+      <td>{{ r.changes|default:"—" }}</td>
+      <td><a class="button button--ghost button--small" href="{% url 'platform:job' r.id %}">Open</a></td>
+    {% endrow %}{% endfor %}
+    {% enddata_table %}</div>
+  </section>
+
+  <section class="stack">
+    <h2 class="title-3">Totals per kind</h2>
+    <div class="grid grid--2">{% for t in totals %}
+      <div class="stack stack--tight"><h3 class="title-4">Last {{ t.label }} · {{ t.runs|intcomma }} jobs, {{ t.failure_rate }}% failed, {{ t.duration|default:"0 ms" }}, ${{ t.cost|floatformat:2 }} AI</h3>
+      <div class="panel panel--flush">{% data_table "Kind" "Runs:num" "Failed:num" "Rate:num" "Time:num" "AI:num" compact=True class="small" empty="No jobs." %}
+      {% for k in t.rows %}{% row %}<td><a href="?kind={{ k.name|urlencode }}{% if k.name|slice:':10' == 'scheduler:' %}&amp;scheduler=1{% endif %}">{{ k.kind }}</a></td><td>{{ k.runs|intcomma }}</td><td>{{ k.failed }}</td><td>{% if k.failed %}<span class="badge badge--{% if k.failure_rate >= 50 %}danger{% else %}warning{% endif %}">{{ k.failure_rate }}%</span>{% else %}0%{% endif %}</td><td>{{ k.duration }}</td><td>{% if k.cost %}${{ k.cost|floatformat:2 }}{% else %}—{% endif %}</td>{% endrow %}{% endfor %}
+      {% enddata_table %}</div></div>
+    {% endfor %}</div>
+  </section>
+
+  <div class="grid grid--2">
+    <section class="stack">
+      <h2 class="title-3">Scheduler</h2>
+      <p class="small muted">Last run {% if health.last_run %}{{ health.last_run|naturaltime }}{% else %}— none in 7 days{% endif %}. Every 10 minutes; a step is overdue after 25.</p>
+      <div class="panel panel--flush">{% data_table "Step" "Last run" "Status" "Took:num" compact=True class="small" empty="No scheduler runs in the last 7 days." %}
+      {% for s in health.steps %}{% row %}<td><a href="{% url 'platform:job' s.id %}">{{ s.step }}</a></td><td title="{{ s.last|date:'c' }}">{{ s.last|naturaltime }}{% if s.overdue %} <span class="badge badge--warning">Overdue</span>{% endif %}</td><td>{% if s.failed %}<span class="badge badge--danger">{{ s.status_label }}</span>{% elif s.status == 'running' %}<span class="badge badge--info">Running</span>{% else %}{{ s.status_label }}{% endif %}</td><td>{{ s.duration }}</td>{% endrow %}{% endfor %}
+      {% enddata_table %}</div>
+    </section>
+    <section class="stack">
+      <h2 class="title-3">AI cost this month</h2>
+      <div class="panel stack stack--tight small">
+        <p><strong>${{ cost.spent|floatformat:2 }}</strong> spent by day {{ cost.day }} of {{ cost.days }}, ${{ cost.in_jobs|floatformat:2 }} of it in background jobs. A straight line puts the month at <strong>${{ cost.projected|floatformat:2 }}</strong>{% if cost.alert %}; the platform alert is ${{ cost.alert|floatformat:0 }}{% if cost.percent is not None %} ({{ cost.percent }}% used){% endif %}{% endif %}.</p>
+        {% if cost.by_kind %}{% item_list class="list list--inset" %}{% for k in cost.by_kind %}{% item class="cluster" %}<span class="grow">{{ k.kind }}</span><span class="muted">${{ k.cost|floatformat:2 }}</span>{% enditem %}{% endfor %}{% enditem_list %}{% endif %}
+        <p class="muted">Limits and the alert: <a href="{% url 'platform:home' %}?tab=ai">AI spend</a>.</p>
+      </div>
+      <h2 class="title-3">Database connections</h2>
+      <div class="panel stack stack--tight small">
+        {% if db %}<p><strong>{{ db.total }}</strong> of {{ db.limit }} (max_connections{% if db.percent is not None %}, {{ db.percent }}%{% endif %}){% if db.pool_max %} · each process pools up to {{ db.pool_max }}{% endif %}.</p>
+        {% item_list class="list list--inset" %}{% for s in db.states %}{% item class="cluster" %}<span class="grow mono">{{ s.state }}</span><span class="muted">{{ s.count }}</span>{% enditem %}{% endfor %}{% enditem_list %}
+        {% else %}<p class="muted">The database didn't say (pg_stat_activity).</p>{% endif %}
+      </div>
+    </section>
+  </div>
+</div>
+{% endblock %}

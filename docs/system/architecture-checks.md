@@ -127,7 +127,8 @@ needs the running app (attnd-web: a function in `attnd/arch_rules.py` taking `(r
 ## App rules
 
 The app repos run the same engine with plain `python3 scripts/arch/check.py` (no Django): every rule is a generic
-matcher. All start at `warn`; `--list` in each repo lists them.
+matcher. Since 2026-12-02 every app rule is `error` (each started at `warn` and was flipped at zero; the exceptions
+are allow-list entries with their reasons); `--list` in each repo lists them.
 
 **attnd-ios** (`Attnd/`, `AttndWidgets/`, `AttndAppClip/`):
 
@@ -139,13 +140,13 @@ matcher. All start at `warn`; `--list` in each repo lists them.
 | `app-clip-sources` | components | every `Attnd/**/*.swift` is in both `Attnd/compile-sources` and `AttndAppClip/compile-sources` |
 | `no-app-clip-conditions` | components | no `APP_CLIP` anywhere (Swift, xcconfig, project) |
 | `pure-logic-imports` | layering | the Linux harness's Foundation-only files (listed in the rule) import no SwiftUI, UIKit, ActivityKit… |
-| `network-in-api-client` | layering | `URLSession(` / `URLSession.shared` only in `APIClient.swift` |
-| `storage-through-stores` | layering | `UserDefaults` / Keychain (`SecItem…`, `kSec…`) only in `AppState`, `PlanStore`, `KeychainHelper` |
+| `network-in-api-client` | layering | `URLSession(` / `URLSession.shared` only in `APIClient.swift` (allow-listed: `ImageStore.swift`, public images; `AttestationManager.swift`, App Attest's own calls) |
+| `storage-through-stores` | layering | `UserDefaults` / Keychain (`SecItem…`, `kSec…`) only in `AppState`, `PlanStore`, `Preferences`, `KeychainHelper` (and `AppHandover`'s clip → app copy); reading launch arguments isn't storage |
 | `no-print` | conventions | no `print` / `debugPrint` / `NSLog` |
 | `no-silent-catch` | conventions | every `catch` logs, throws, is a named outcome or says `// Not logged: <why>` (was `LogCatalogueTests.testNoSilentCatches`) |
-| `event-time-zone` | conventions | no `TimeZone.current` / `Calendar.current` |
-| `lenient-decoding` | api | no `try c.decode(T.self, forKey:)` in the API model files |
-| `one-renderer` | components | no view other than `ScreenComponentView` / `AssistantBlockView` switches over section or block types |
+| `event-time-zone` | conventions | no `TimeZone.current` / `Calendar.current` (allow-listed: an old saved Live Activity's fallback) |
+| `lenient-decoding` | api | no `try c.decode(T.self, forKey:)` in the API model files, except `id` and `event` (required on purpose) |
+| `one-renderer` | components | no view other than `ScreenComponentView` / `AssistantBlockView` switches over section or block types (the detail screens, the event's info page and Options' rows hand their sections to `ScreenComponentView` with `Component.screen`) |
 | `docs-check` | conventions | `scripts/docs/check.py` (was a hard step in ios.yml) |
 
 **attnd-android** (`app/src/main/java/com/arcu/attnd/`):
@@ -156,14 +157,14 @@ matcher. All start at `warn`; `--list` in each repo lists them.
 | `no-inline-dependencies` | packages | no `"group:name:version"` dependency strings in build scripts |
 | `domain-is-pure-kotlin` | layering | `domain/` imports no `android.*` / `androidx.*` |
 | `ui-not-api` | layering | `ui/` doesn't import `data.api` |
-| `http-in-api-layer` | layering | `HttpURLConnection` / `openConnection` only in `data/api` and `data/net` |
+| `http-in-api-layer` | layering | `HttpURLConnection` / `openConnection` only in `data/api` and `data/net` (allow-listed: `ImageDiskCache`, `PhotoAttributionLoader`; never in `ui/`) |
 | `no-silent-catch` | conventions | every `catch` logs, rethrows, catches `CancellationException`, says `Logged by / below / in …` or `// Not logged: <why>` (was `LogLintTest.noSilentCatchBlocks`) |
 | `log-through-applog` | conventions | no `Log.d` & co, `println`, `printStackTrace()` outside `AndroidLogSink` |
-| `event-time-zone` | conventions | no `ZoneId.systemDefault()` / `TimeZone.getDefault()` |
+| `event-time-zone` | conventions | no `ZoneId.systemDefault()` / `TimeZone.getDefault()` (allow-listed with reasons: device-side times such as the last refresh and the log viewer, the zone fallback, the "Times shown in" comparison) |
 | `no-size-qualifiers` | conventions | no `-sw600dp`, `-w…dp`, `-land`, `-large`… resource folders |
-| `dto-fields-defaulted` | api | every `val` in a `@Serializable` file of `data/api` is nullable or defaulted |
+| `dto-fields-defaulted` | api | every `val` in a `@Serializable` response file of `data/api` is nullable or defaulted (request bodies, `ApiRequests.kt`, are written, never decoded) |
 | `json-ignores-unknown-keys` | api | every `Json { }` sets `ignoreUnknownKeys = true` |
-| `one-renderer` | components | no composable other than `ComponentView` / `AssistantBlockView` dispatches on section or block types |
+| `one-renderer` | components | no composable other than `ComponentView` / `AssistantBlockView` dispatches on section or block types (detail screens pass `Component.screen` + `DetailHost`) |
 | `docs-check` | conventions | `scripts/docs/check.py` (was a hard step in android.yml) |
 
 What stays a hard failure in the apps: every unit / behaviour test (including the log catalogue tests that need the
@@ -174,7 +175,9 @@ compiled catalogue: iOS `testGeneratedCatalogueMatchesJSON` / `testCallSitesGive
 clones both apps' `develop` before the check, and skips them with a notice when it can't):
 `shared-block-types` (docs/shared/assistant.md §3 = iOS `BlockJSON.decode` = Android `BlockJSON.decode`),
 `shared-section-types` (docs/shared/screens.md's catalogue table = iOS `ComponentCatalogue.specs` types with screens
-= Android `ComponentCatalogue.SPECS`), `app-log-catalogues-current` (`scripts/logging/gen.py --check` for both apps).
+= Android `ComponentCatalogue.SPECS`), both `error`; `app-log-catalogues-current` (`scripts/logging/gen.py --check`
+for both apps) stays `warn`; `graph-annotations` (warn): the apps' `// graph: reads <key path>` comments point at a
+contract key path, a column or a node of the shipped graph ([platform-graph](platform-graph.md)).
 
 **CI**: iOS has its own Linux workflow **`arch.yml`** (every push to develop / main, pull requests, by hand), so a
 change to `docs/arch.toml` runs the check without starting a Mac archive (ios.yml ignores `docs/**` and archives every

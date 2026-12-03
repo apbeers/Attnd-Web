@@ -199,8 +199,10 @@ class TaskHandle:
 @contextmanager
 def task_run(name, key='', *, trigger='', event_id=None, user_id=None, attempt=None, reraise=True):
     """One background task / scheduler step / AI job / Studio or Ask Attnd run: its context (task = key or name),
-    its database time, a TaskRun and a task.run record. An exception marks it failed, is logged as server.exception
-    and re-raised (unless reraise=False)."""
+    its database time, a TaskRun and a task.run record, plus the job's row for Platform → Jobs (background.runs: written
+    at the start and at the end; recording never breaks the job). An exception marks it failed, is logged as
+    server.exception and re-raised (unless reraise=False)."""
+    from background import runs
     from diagnostics import db_watch, errors
     handle = TaskHandle()
     handle.event_id, handle.user_id = event_id, user_id
@@ -208,7 +210,9 @@ def task_run(name, key='', *, trigger='', event_id=None, user_id=None, attempt=N
     started = time.monotonic()
     ts = datetime.now(dt_timezone.utc)
     err = None
-    with context.scope(task=(key or name)[:80], task_uid=uid, event_id=event_id, user_id=user_id) as ctx, \
+    job = runs.start(name, key, trigger=trigger, event_id=event_id, user_id=user_id, ts=ts)
+    jobs = [*(context.current().get('jobs') or ()), job] if job else None
+    with context.scope(task=(key or name)[:80], task_uid=uid, event_id=event_id, user_id=user_id, jobs=jobs) as ctx, \
             db_watch.watching(ctx):
         try:
             yield handle
@@ -245,4 +249,7 @@ def task_run(name, key='', *, trigger='', event_id=None, user_id=None, attempt=N
                     'user_id': ctx.get('user_id'), 'detail': handle.detail, 'db_ms': round(ctx['db']['ms']),
                     'db_queries': ctx['db']['queries'], 'fingerprint': fingerprint, 'release': context.release()})
             except Exception:  # Not logged: logging must never break the caller (and can't log itself)
-                pass
+                fingerprint = None
+            runs.finish(job, outcome=handle.outcome, ms=round((time.monotonic() - started) * 1000),
+                        detail=handle.detail, event_id=handle.event_id or ctx.get('event_id'),
+                        user_id=handle.user_id or ctx.get('user_id'), fingerprint=fingerprint or '')

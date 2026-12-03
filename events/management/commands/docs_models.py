@@ -59,10 +59,18 @@ def render():
             fields = [_field(f) for f in m._meta.get_fields() if f.concrete or f.many_to_many and not f.auto_created]
             lines.append('  ' + ' · '.join(fields))
             idx = [i.name or ','.join(i.fields) for i in m._meta.indexes]
-            uniq = [c.name for c in m._meta.constraints]
-            if idx or uniq:
-                lines.append('  ' + ('indexes: ' + ', '.join(idx) if idx else '') + ('; ' if idx and uniq else '')
-                             + ('constraints: ' + ', '.join(uniq) if uniq else ''))
+            uniq, typed = [], {}
+            for c in m._meta.constraints:  # json_is checks (attnd/db.py) shortened to "JSON object: a, b"
+                prefix = f'{m._meta.app_label}_{m._meta.model_name}_'
+                head, _, kind = c.name.rpartition('_is_')
+                if c.name.startswith(prefix) and kind in ('object', 'array'):
+                    typed.setdefault(kind, []).append(head[len(prefix):])
+                else:
+                    uniq.append(c.name)
+            parts = (['indexes: ' + ', '.join(idx)] if idx else []) + (['constraints: ' + ', '.join(uniq)] if uniq else [])
+            parts += [f'JSON {kind}: ' + ', '.join(names) for kind, names in typed.items()]
+            if parts:
+                lines.append('  ' + '; '.join(parts))
         lines.append('')
     return '\n'.join(lines).rstrip() + '\n'
 

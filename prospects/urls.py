@@ -12,6 +12,7 @@ urlpatterns = [
     path('<int:pk>/contacts/', views.prospect_contact, name='contact'),
     path('<int:pk>/delete/', views.prospect_delete, name='delete'),
     path('<int:pk>/pitch/', views.pitch, name='pitch'),
+    path('<int:pk>/pitch-page/', views.pitch_link, name='pitch_link'),
     path('home-page/', views.feature_on_home, name='feature_on_home'),
     path('home-page/cities/', views.set_home_card_cities, name='set_home_card_cities'),
     path('pitches/<int:pitch_id>/status/', views.pitch_status, name='pitch_status'),
