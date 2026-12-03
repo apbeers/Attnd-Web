@@ -176,7 +176,8 @@ clones both apps' `develop` before the check, and skips them with a notice when 
 `shared-block-types` (docs/shared/assistant.md §3 = iOS `BlockJSON.decode` = Android `BlockJSON.decode`),
 `shared-section-types` (docs/shared/screens.md's catalogue table = iOS `ComponentCatalogue.specs` types with screens
 = Android `ComponentCatalogue.SPECS`), both `error`; `app-log-catalogues-current` (`scripts/logging/gen.py --check`
-for both apps) stays `warn`.
+for both apps) stays `warn`; `graph-annotations` (warn): the apps' `// graph: reads <key path>` comments point at a
+contract key path, a column or a node of the shipped graph ([platform-graph](platform-graph.md)).
 
 **CI**: iOS has its own Linux workflow **`arch.yml`** (every push to develop / main, pull requests, by hand), so a
 change to `docs/arch.toml` runs the check without starting a Mac archive (ios.yml ignores `docs/**` and archives every

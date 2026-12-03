@@ -1,6 +1,6 @@
 from django.urls import path
 
-from platform_admin import views, views_arch, views_email, views_gallery, views_mcp, views_styles
+from platform_admin import views, views_arch, views_email, views_gallery, views_graph, views_mcp, views_styles
 
 app_name = 'platform'
 urlpatterns = [
@@ -15,6 +15,10 @@ urlpatterns = [
     path('customers/<int:user_id>/', views.customer, name='customer'),
     path('customers.csv', views.customers_csv, name='customers_csv'),
     path('architecture/', views_arch.architecture, name='architecture'),
+    path('architecture/trace/', views_graph.trace, name='architecture_trace'),
+    path('architecture/trace.json', views_graph.trace_json, name='architecture_trace_json'),
+    path('architecture/ios/', views_graph.ios, name='architecture_ios'),
+    path('architecture/android/', views_graph.android, name='architecture_android'),
     path('app-options/', views_arch.app_options, name='app_options'),
     path('brand/', views_arch.brand, name='brand'),
     path('emails/', views_email.emails, name='emails'),

@@ -15,6 +15,8 @@ change still goes through the registered console actions (and their confirmation
 * `task_status(task_id)`: a background task (AI import, Studio build) by the id an action returned.
 * `deprecation_check(platform, min_version, route?, days?)`: before dropping old app behaviour, the active devices
   below a version, their events and the requests below it to a route (events/versions.py; site admins).
+* `trace(node or search, depth?, kinds?)`: a node's upstream and downstream paths in the platform connection graph
+  (platform_admin/graph.py, docs/system/platform-graph.md; superusers).
 * The logs (mcp_server/logs_tools.py): search_logs, get_request, list_error_groups, get_error_group, slow_endpoints,
   event_timeline, log_stats.
 """
@@ -233,6 +235,16 @@ TOOLS = [
           ['platform', 'min_version']),
      lambda u, a: __import__('events.versions', fromlist=['x']).deprecation_check(
          a.get('platform'), a.get('min_version'), a.get('route') or '', a.get('days') or 30)),
+    ('trace', 'platform_admin.view_architecture', 'The platform connection graph (superusers): give `node` (an id '
+     'such as api:field:locations[].context.hours, db:column:events_location.name, web:view:console:location_edit, '
+     'ios:screen:…) or `search` (words) and get its upstream (where its data comes from) and downstream (where it '
+     'goes) paths as levels of nodes with typed edges (reads, writes, maps_to, calls, renders, triggers, pushes_to, '
+     'contains) and code links. Built in CI from the server traced on the DEMO event and the apps scanned.',
+     _obj({'node': {'type': 'string', 'description': 'A node id (exact)'},
+           'search': {'type': 'string', 'description': 'Words to find nodes by id or label'},
+           'depth': {'type': 'integer', 'description': 'Levels each way, 1-6 (default 3)'},
+           'kinds': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Only these edge kinds'}}),
+     lambda u, a: __import__('platform_admin.graph', fromlist=['x']).tool(a)),
     ('task_status', 'signed_in', 'A background task (AI import, colours, details, Studio site build) by the id an '
      'action returned (Studio builds: "studio-<n>"): status, steps and the result link.',
      _obj({'task_id': STR}, ['task_id']), lambda u, a: task_status(u, a.get('task_id'))),

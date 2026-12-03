@@ -14,6 +14,17 @@ if [ -z "${HEALTH_URL:-}" ]; then
 fi
 
 echo "Deploying $(git rev-parse --short HEAD) to $HEROKU_APP"
+# The platform graph CI built for this commit (docs/system/platform-graph.md) is generated, not source: it goes into
+# the deployed tree through a throwaway commit on top of HEAD that exists only in this checkout and on Heroku, never in
+# the GitHub repository (.gitignore lists the file).
+if [ -f platform-graph.json ]; then
+  git add -f platform-graph.json
+  git -c user.name="Attnd CI" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+    commit -q -m "Deploy $(git rev-parse --short HEAD) with its platform graph (not in git history)"
+  echo "Platform graph: $(wc -c < platform-graph.json) bytes added to the deployed tree"
+else
+  echo "Platform graph: none for this run (Platform → Architecture → Trace says so)"
+fi
 # The release phase (Procfile) runs migrations; a failed release fails this push.
 git push --force "https://heroku:${HEROKU_API_KEY}@git.heroku.com/${HEROKU_APP}.git" HEAD:refs/heads/main
 

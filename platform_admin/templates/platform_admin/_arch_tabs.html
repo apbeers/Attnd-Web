@@ -1,0 +1,8 @@
+<nav class="tabs grow" aria-label="Architecture views">
+  <a class="tabs__tab" href="{% url 'platform:architecture' %}?tab=diagram"{% if tab == 'diagram' %} aria-current="page"{% endif %}>Diagram</a>
+  <a class="tabs__tab" href="{% url 'platform:architecture' %}?tab=flows"{% if tab == 'flows' %} aria-current="page"{% endif %}>Flows</a>
+  <a class="tabs__tab" href="{% url 'platform:architecture' %}?tab=data"{% if tab == 'data' %} aria-current="page"{% endif %}>Data</a>
+  <a class="tabs__tab" href="{% url 'platform:architecture_trace' %}"{% if tab == 'trace' %} aria-current="page"{% endif %}>Trace</a>
+  <a class="tabs__tab" href="{% url 'platform:architecture_ios' %}"{% if tab == 'ios' %} aria-current="page"{% endif %}>iOS</a>
+  <a class="tabs__tab" href="{% url 'platform:architecture_android' %}"{% if tab == 'android' %} aria-current="page"{% endif %}>Android</a>
+</nav>

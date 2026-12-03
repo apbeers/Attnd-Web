@@ -242,6 +242,7 @@ message = "{name} outside the allowed client modules"
 "scrape/service.py" = "the AI import crawler"
 "scrape/watch.py" = "website watching"
 "attnd/fetch.py" = "the SSRF-guarded fetcher"
+"platform_admin/graph_recorder.py" = "never connects: the graph builder refuses (and records) every outgoing connection while it traces"
 
 [[rule]]
 id = "architecture-toml-drift"
@@ -744,6 +745,17 @@ label = "Android ComponentCatalogue.SPECS (types with screens)"
 start = 'val SPECS'
 end = '^    \)'
 pattern = '"([a-z_]+)" to ComponentSpec\(\s*(?:mapOf|listOf)'
+
+[[rule]]
+id = "graph-annotations"
+area = "api"
+severity = "warn"
+matcher = "django:graph_annotations"
+description = "The apps' `// graph: <kind> <target>` annotations (platform connection graph) point at something that exists: an API key path of the contract snapshot, a table column, or a node of the shipped graph."
+doc = "docs/system/platform-graph.md"
+hint = "Fix the key path (as in contract/v2.json, e.g. locations[].context.hours) or the node id, or remove the annotation."
+requires = ["../Attnd-iOS", "../Attnd-Android"]
+trigger = ["contract/v2.json", "platform_admin/graph*.py"]
 
 [[rule]]
 id = "app-log-catalogues-current"

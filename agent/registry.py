@@ -66,6 +66,8 @@ EXCLUDED = {
     'console:event_poster': 'A printable poster; the overview has the same join link and code.',
     'studio:version_preview': 'Redirects to a signed preview link on the sites host (outside the console).',
     'platform:customers_csv': 'CSV download of the customers list; the Customers tab shows the same.',
+    'platform:architecture_trace_json': "JSON of one node's paths in the connection graph for the diagrams; "
+                                        'platform_graph_trace reads the same page and MCP has the trace tool.',
     'credit:export': 'CSV download of the month\'s AI calls; the AI spend page shows the same numbers.',
     'console:event_preview_qr': 'An image (the preview QR code), no content.',
     'console:event_phones': 'JSON for the QR card\'s live phone line; the card shows the same.',

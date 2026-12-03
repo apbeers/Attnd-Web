@@ -32,3 +32,36 @@
 .arch-steps li.is-current { font-weight: 700; color: var(--color-brand-text); }
 @media (max-width: 600px) { .arch-canvas { display: none; } .arch-panel { position: static; width: auto; } .arch-summary dl { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { .arch-node, .arch-edges path { transition: none; } }
+
+/* The connection graph (Trace, iOS, Android; platform_admin/graph_draw.py): server-drawn SVG at its real size in a
+   scrolling canvas, boxes coloured by layer, edges styled by kind. */
+.graph-source a { margin-inline: var(--space-1); }
+.graph-kinds { border: 0; padding: 0; margin: 0; }
+.graph-canvas { overflow: auto; max-height: 70dvh; border-radius: var(--radius-lg); background: var(--color-surface); box-shadow: var(--shadow-sm); overscroll-behavior: contain; }
+.graph-canvas--short { max-height: none; }
+.graph-svg { display: block; max-width: none; color: var(--color-muted); }
+.graph-head { font: 700 12px system-ui, sans-serif; fill: var(--color-muted); text-transform: uppercase; letter-spacing: .05em; }
+.graph-box rect { fill: var(--color-surface-2); stroke: var(--color-border); stroke-width: 1.2; }
+.graph-box text { font: 600 12.5px system-ui, sans-serif; fill: var(--color-text); }
+.graph-box .graph-box__sub { font-weight: 400; fill: var(--color-muted); }
+.graph-box--app rect { fill: var(--color-brand-soft); }
+.graph-box--api rect { fill: var(--color-info-soft); stroke: var(--color-info-line); }
+.graph-box--data rect { fill: var(--color-success-soft); stroke: var(--color-success-line); }
+.graph-box--external rect { fill: var(--color-warning-soft); stroke: var(--color-warning-line); }
+.graph-box--docs rect { fill: var(--color-bg-tint); }
+a.graph-box:hover rect, a.graph-box:focus-visible rect { stroke: var(--color-brand); stroke-width: 2.2; }
+.graph-box.is-picked rect { stroke: var(--color-brand); stroke-width: 3; }
+.graph-edge { fill: none; stroke: var(--color-border); stroke-width: 1.4; }
+.graph-edge--reads { stroke: var(--color-info); }
+.graph-edge--writes { stroke: var(--color-danger); stroke-width: 1.8; }
+.graph-edge--maps_to { stroke: var(--color-success); stroke-dasharray: 5 3; }
+.graph-edge--calls { stroke: var(--color-brand-mid); }
+.graph-edge--renders { stroke: var(--color-tertiary); stroke-dasharray: 2 3; }
+.graph-edge--triggers, .graph-edge--pushes_to { stroke: var(--color-warning); stroke-dasharray: 6 3; }
+.graph-edge--contains { stroke: var(--color-border); }
+.graph-legend__item { display: inline-flex; align-items: center; gap: var(--space-1); }
+.graph-layer-edge { fill: none; stroke: var(--color-brand-mid); opacity: .75; }
+.graph-layer-edge.is-up { stroke: var(--color-tertiary); }
+.graph-matrix, .graph-two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); align-items: start; }
+.graph-files summary { cursor: pointer; font-weight: 600; }
+.graph-edge-counts { gap: var(--space-1) var(--space-3); }

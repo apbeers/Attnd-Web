@@ -97,6 +97,25 @@ jobs:
           path: arch-report.json
           retention-days: 14
           if-no-files-found: warn
+      - name: Platform graph
+        # docs/system/platform-graph.md: the server traced on the DEMO fixture (a throwaway database) + both apps scanned
+        # → platform-graph.json, validated (no dangling edges) with a summary in the log. The deploy job ships it with
+        # the release (scripts/ci/heroku_deploy.sh); it is never committed. A failure never blocks a deploy (that
+        # release has no graph and Platform → Architecture → Trace says so).
+        if: ${{ !cancelled() }}
+        continue-on-error: true
+        run: |
+          uv run python manage.py build_graph --apps ../Attnd-iOS ../Attnd-Android --out platform-graph.json \
+            | tee graph-summary.txt
+          { echo '### Platform graph'; echo '```'; cat graph-summary.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: Upload the platform graph
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: platform-graph
+          path: platform-graph.json
+          retention-days: 14
+          if-no-files-found: warn
       - name: Deprecation check (Django / Python deprecations are errors)
         run: uv run python -W error::DeprecationWarning -W error::PendingDeprecationWarning manage.py check
       - name: Dependency freshness (informational)
@@ -115,6 +134,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: The platform graph of this run
+        # Built by the test job (docs/system/platform-graph.md); heroku_deploy.sh adds it to the deployed tree only.
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: platform-graph
       - name: Push to Heroku
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
@@ -135,6 +160,12 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+      - name: The platform graph of this run
+        # Built by the test job (docs/system/platform-graph.md); heroku_deploy.sh adds it to the deployed tree only.
+        continue-on-error: true
+        uses: actions/download-artifact@v7
+        with:
+          name: platform-graph
       - name: Push to Heroku
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}

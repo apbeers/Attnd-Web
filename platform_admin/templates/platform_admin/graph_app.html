@@ -1,0 +1,83 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags design %}
+{% block title %}{% if app %}{{ app.label }}{% else %}App{% endif %} · Architecture{% endblock %}
+{% block head %}{% stylesheets "architecture" %}{% endblock %}
+{% block content %}
+<div class="stack stack--loose arch graph">
+  {% platform_nav "architecture" %}
+  <div class="cluster">{% include 'platform_admin/_arch_tabs.html' %}</div>
+  {% include 'platform_admin/_graph_source.html' %}
+  {% if graph and not app %}<p class="notice">This graph was built without the {{ tab }} app (it wasn't checked out next to attnd-web).</p>{% endif %}
+  {% if app %}
+  <section class="stack stack--tight" aria-label="Summary">
+    <h2 class="title-3">{{ app.label }} app <a class="small mono" href="{{ app.repo_url }}">{{ app.sha|slice:":10" }}</a></h2>
+    <p class="small muted">{{ app.counts.file }} files, {{ app.counts.screen }} screens ({{ app.screens_reading }} read API fields), {{ app.counts.field }} model fields mapped to the API, {{ app.counts.storage }} stored keys, {{ app.calls|length }} API calls.</p>
+  </section>
+
+  <section class="stack stack--tight" aria-label="Layers">
+    <h2 class="title-4">Layers</h2>
+    <p class="small muted">{% if app.repo == 'ios' %}Files by layer; an arrow = files of one layer naming types declared in another (above: left to right, below: right to left; thicker = more).{% else %}Packages; an arrow = imports from one package into another (above: left to right, below: right to left; thicker = more).{% endif %}</p>
+    <div class="graph-canvas graph-canvas--short" tabindex="0" aria-label="Layers diagram (scrolls)">
+      <svg class="graph-svg" viewBox="0 0 {{ app.diagram.width }} {{ app.diagram.height }}" width="{{ app.diagram.width }}" height="{{ app.diagram.height }}" role="img" aria-label="{{ app.label }} layers" xmlns="http://www.w3.org/2000/svg">
+        <defs><marker id="layer-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="currentColor"/></marker></defs>
+        <g>{% for p in app.diagram.paths %}<path class="graph-layer-edge{% if p.up %} is-up{% endif %}" d="{{ p.d }}" stroke-width="{{ p.width }}" marker-end="url(#layer-arrow)"><title>{{ p.title }}</title></path>{% endfor %}</g>
+        {% for b in app.diagram.boxes %}<g class="graph-box graph-box--app"><rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="8"/><text x="{{ b.tx }}" y="{{ b.ty }}">{{ b.name }}</text><text class="graph-box__sub" x="{{ b.tx }}" y="{{ b.ty2 }}">{{ b.files }} file{{ b.files|pluralize }}</text></g>{% endfor %}
+      </svg>
+    </div>
+    {% data_table "From" "To" "References:num" compact=True %}{% for e in app.layer_edges %}{% row %}<td>{{ e.from }}</td><td>{{ e.to }}</td><td class="num">{{ e.count }}</td>{% endrow %}{% endfor %}{% enddata_table %}
+  </section>
+
+  <section class="stack stack--tight" aria-label="Architecture rules">
+    <h2 class="title-4">Architecture rules</h2>
+    {% if app.arch_error %}<p class="notice notice--warning">The app's architecture check didn't run: {{ app.arch_error }}</p>{% endif %}
+    {% data_table "Rule" "Area" "Severity" "Findings:num" compact=True empty="No rules reported." %}{% for r in app.rules %}{% row %}<td><span class="mono">{{ r.id }}</span>{% if r.description %}<div class="small muted">{{ r.description }}</div>{% endif %}</td><td>{{ r.area }}</td><td>{{ r.severity }}</td><td class="num">{% if r.count %}<span class="badge badge--{% if r.severity == 'error' %}danger{% else %}warning{% endif %}">{{ r.count }}</span>{% else %}0{% endif %}</td>{% endrow %}{% endfor %}{% enddata_table %}
+  </section>
+
+  <section class="stack stack--tight" aria-label="Screens">
+    <h2 class="title-4">Screens and the API fields they read</h2>
+    <p class="small muted">From the source: a screen reads a model property when its code uses it and its file names the model (annotations <span class="mono">// graph: reads &lt;key path&gt;</span> add what a scan can't see). Trace a screen to follow its fields to the columns and the console pages that write them.</p>
+    {% data_table "Screen" "File" "API fields" "Sections:num" compact=True %}{% for s in app.screens %}{% if s.fields or s.renders %}{% row %}<td><a href="{% url 'platform:architecture_trace' %}{{ s.trace }}">{{ s.label }}</a></td><td>{% if s.code %}<a class="small mono" href="{{ s.code }}">{{ s.path|cut:"app/src/main/java/com/arcu/attnd/" }}</a>{% endif %}</td><td class="small">{{ s.fields|join:", "|truncatechars:240 }}</td><td class="num">{{ s.renders|default:"" }}</td>{% endrow %}{% endif %}{% endfor %}{% enddata_table %}
+  </section>
+
+  <section class="stack stack--tight" aria-label="Components matrix">
+    <h2 class="title-4">Section and block types</h2>
+    <p class="small muted">The server's layout catalogue and the assistant's blocks (docs/shared/screens.md, assistant.md) against each app's renderer.</p>
+    <div class="grid graph-matrix">
+      {% data_table "Section type" "Server" "iOS" "Android" compact=True %}{% for r in app.matrix.sections %}{% row %}<td class="mono">{{ r.type }}</td><td>{% if r.server %}✓{% else %}—{% endif %}</td><td>{% if r.ios %}✓{% else %}—{% endif %}</td><td>{% if r.android %}✓{% else %}—{% endif %}</td>{% endrow %}{% endfor %}{% enddata_table %}
+      {% data_table "Block type" "Server" "iOS" "Android" compact=True %}{% for r in app.matrix.blocks %}{% row %}<td class="mono">{{ r.type }}</td><td>{% if r.server %}✓{% else %}—{% endif %}</td><td>{% if r.ios %}✓{% else %}—{% endif %}</td><td>{% if r.android %}✓{% else %}—{% endif %}</td>{% endrow %}{% endfor %}{% enddata_table %}
+    </div>
+  </section>
+
+  <section class="stack stack--tight" aria-label="Data flow">
+    <h2 class="title-4">Data flow: app → API → tables</h2>
+    {% data_table "Endpoint" "Called from" "Tables read" "Tables written" compact=True %}{% for c in app.calls %}{% row %}<td><a href="{% url 'platform:architecture_trace' %}{{ c.endpoint.trace }}">{{ c.endpoint.label }}</a></td><td class="small mono">{{ c.method }}</td><td class="small">{{ c.tables|join:", "|truncatechars:200 }}</td><td class="small">{{ c.writes|join:", " }}</td>{% endrow %}{% endfor %}{% enddata_table %}
+    {% data_table "Table" "Bundle fields the app decodes" "Columns" compact=True %}{% for f in app.flow %}{% row %}<td><a class="mono" href="{% url 'platform:architecture_trace' %}?node=db:table:{{ f.table }}">{{ f.table }}</a></td><td class="small">{{ f.fields|join:", "|truncatechars:240 }}</td><td class="small mono">{{ f.columns|join:", " }}</td>{% endrow %}{% endfor %}{% enddata_table %}
+  </section>
+
+  <div class="grid graph-two">
+    <section class="stack stack--tight" aria-label="Stored keys">
+      <h2 class="title-4">Stored keys</h2>
+      {% data_table "Key" "File" compact=True %}{% for k in app.storage %}{% row %}<td class="mono small">{{ k.key }}</td><td class="small mono">{{ k.file|cut:"app/src/main/java/com/arcu/attnd/" }}:{{ k.line }}</td>{% endrow %}{% endfor %}{% enddata_table %}
+    </section>
+    <section class="stack stack--tight" aria-label="Dependencies">
+      <h2 class="title-4">{% if app.repo == 'ios' %}Frameworks{% else %}Libraries{% endif %}</h2>
+      {% data_table "Name" "Detail" compact=True %}{% for d in app.dependencies %}{% row %}<td class="mono small">{{ d.name }}</td><td class="small">{{ d.detail }}</td>{% endrow %}{% endfor %}{% enddata_table %}
+    </section>
+  </div>
+
+  <section class="stack stack--tight" aria-label="Files by layer">
+    <h2 class="title-4">Files by layer</h2>
+    {% for layer in app.layers %}<details class="graph-files"><summary>{{ layer.name }} · {{ layer.files|length }} file{{ layer.files|length|pluralize }}</summary>
+      {% data_table "File" "What it does (docs/files.md)" compact=True %}{% for f in layer.files %}{% row %}<td class="mono small"><a href="{{ app.repo_url }}{{ f.path }}">{{ f.path|cut:"app/src/main/java/com/arcu/attnd/" }}</a></td><td class="small">{{ f.about|truncatechars:260 }}</td>{% endrow %}{% endfor %}{% enddata_table %}
+    </details>{% endfor %}
+  </section>
+
+  {% if app.unmatched or app.annotations %}
+  <section class="stack stack--tight" aria-label="Coverage">
+    <h2 class="title-4">Not matched</h2>
+    {% data_table "Type" "Keys" "Why" compact=True %}{% for u in app.unmatched %}{% row %}<td class="mono small">{{ u.type }}</td><td class="small">{{ u.keys|join:", "|truncatechars:120 }}</td><td class="small muted">{{ u.reason }}</td>{% endrow %}{% endfor %}{% for a in app.annotations %}{% row %}<td class="mono small">{{ a.file }}:{{ a.line }}</td><td class="small">{{ a.target }}</td><td class="small muted">{{ a.message }}</td>{% endrow %}{% endfor %}{% enddata_table %}
+  </section>
+  {% endif %}
+  {% endif %}
+</div>
+{% endblock %}
