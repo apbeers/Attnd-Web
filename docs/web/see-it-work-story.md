@@ -82,22 +82,24 @@ and "now" reads the clock in the event's time zone; updates not yet sent at that
 | `ask` | Ask Attnd over Home answering "tacos near the main stage" (rule-based router, never the on-device model) |
 | `clip` | iOS only, skipped: the simulator can't show an App Clip card (it needs an App Clip Code / NFC / Safari banner on a device) |
 
-Each capture also writes its **element boxes**: `<image>.elements.json` beside the PNG, a list of
+Each capture also writes its **element boxes**: <image>.elements.json beside the PNG, a list of
 `{"id": "home.countdown", "x": 4.1, "y": 18.0, "w": 91.8, "h": 15.6}` (percent of the screenshot, origin top
-left). iOS: the views tagged with `storyElement(_:)` report their frames from the app (`Documents/attnd-story-elements.json`);
+left). iOS: the views tagged with `storyElement(_:)` report their frames from the app (Documents/attnd-story-elements.json);
 Android: `uiautomator dump` of the `testTag`s (exposed as resource ids in screenshot mode). The platform graph's later
 phase reads the same format.
 
 ## Console captures (`scripts/story/console_capture.cjs`)
 
 Playwright (Chromium, 1440×900 at 2x, light) against a local dev server started by `scripts/story/console_server.py`:
-a fresh DEMO (`load_demo_event`) owned by a story account, and **recorded AI responses** (`scripts/story/recorded_ai.json`,
-served by a fake Claude in that process: no AI call, no credit spent; the crawler reads recorded pages). Captures
-(`page` ids): `paste` (the composer with the website pasted), `import` (the import job's steps), `review` (the review
-page), `chat` (the chat's working card adding "Taco Loco"), `publish` (Publish done), `phones` (the before / after
+its own database and a story account, and **recorded AI responses** (`scripts/story/recorded_ai.json`, hand-written
+from the DEMO festival: the crawler "reads" the recorded pages, the extraction returns the recorded festival, Ask
+Attnd's model is a scripted provider that calls the real `add_location` tool, and every other Claude call raises: no AI
+call, no credit spent). Captures (`page` ids): `paste` (the new-event form with the website), `import` (the import
+job's progress), `review` (the new event's overview), `chat` (Ask Attnd's run adding "Taco Loco"), `publish` (the
+unpublished-changes bar with Publish), `phones` (the before / after
 pair: the attendees' bundle from the API before and after Publish, drawn as the app's Places list by the script). Before
 the chat the script publishes the event, so the chat's change is a draft until the Publish step. Each PNG gets its
-`.elements.json` from the selectors in `ELEMENTS`. No screen video: Chromium's recorder stalls screenshots once the chat
+.elements.json from the selectors in `ELEMENTS`. No screen video: Chromium's recorder stalls screenshots once the chat
 has run, so the organizer clip is made from the stills.
 
 ## Videos (`scripts/story/stitch.py`, ffmpeg)
@@ -106,7 +108,7 @@ From the stills (a frame per step drawn with Pillow: the brand gradient, the cap
 caption and the story clock; a slow zoom and 0.4 s cross-fades; the apps' short `.mov` / `.mp4` screen recordings stay
 in the artifacts for hand editing): `hero` (both tracks, 1920×1080, ≤ 30 s, steps shortened to fit), `attendee`
 (1080×1920, the iPhone and the Android phone side by side) and `organizer` (1920×1080), each as **MP4** (H.264 High
-4.0, yuv420p, CRF 23, faststart, no audio) and **WebM** (VP9) plus a poster JPEG; `videos.json` and `segments.json`
+4.0, yuv420p, CRF 23, faststart, no audio) and **WebM** (VP9) plus a poster JPEG; videos.json and segments.json
 (each step's start / end in its clip) for the manifest. **Store preview files** (artifacts only, never uploaded):
 `videos/store/app-store-preview-886x1920.mp4` (Apple's app preview spec, checked Dec 2026: 886×1920 portrait for the
 6.9", 6.3" and 6.5" iPhones, 15–30 s, ≤ 30 fps, H.264 High ≤ 4.0 at 10–12 Mbps, stereo AAC 256 kbps 48 kHz: a silent
@@ -114,7 +116,7 @@ track) and `videos/store/play-preview-1080x1920.mp4` (Play takes a YouTube link,
 hand; Google's current spec page couldn't be read from the build session). `stitch.py --check` validates sizes,
 lengths, codec, frame rate and the App Store audio track.
 
-## The manifest (`story.json`)
+## The manifest (story.json)
 
 `home/story_manifest.py` builds it from an artifact directory; `publish_story` uploads it with the files.
 
