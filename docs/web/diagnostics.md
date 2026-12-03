@@ -45,7 +45,8 @@ organizer-facing.
   (`diagnostics.capture`), so the purge and the writer can't log about themselves into the tables.
 - **Tasks** (`TaskRun.name` · context `task`): `scheduler:<step>` (every step of `run_scheduled_tasks`), `ingest` ·
   `ingest:<job>`, `agent:run` / `agent:resume` · `agent:<run>`, `studio:run` · `studio:<run>`, `task:<function>` ·
-  `task:<id>` (django.tasks queue).
+  `task:<id>` (django.tasks queue), `prospects:discover` · `prospects:<run>`. `task_run` also writes the job's
+  `background.JobRun` at its start and end (Platform → Jobs; [background-work](background-work.md) → Job runs).
 - **Spans** (`Span.kind`): `anthropic` (`attnd/claude.py` `traced`: every Claude call incl. Ask Attnd and Studio,
   tokens, cost, request id), `openai` (Studio's Responses API and images), `stripe`, `google`, `apns` / `fcm` (one span
   per send with delivered / failed counts), `mailgun` (SMTP send), `sql` (slow queries), `http`. Cloudinary is not
@@ -122,7 +123,8 @@ Runs inside `run_scheduled_tasks` (Heroku Scheduler, every 10 minutes), and by h
 
 - Retention as in the table, in bounded batches: at most 5,000 rows per table per kind per run
   (`DIAGNOSTICS_PURGE_BATCH`), oldest first; `DIAGNOSTICS_LEVEL_DAYS` and `DIAGNOSTICS_RETENTION_DAYS` (`dev` 7,
-  `debug_mode` 14) set the log record days. Debug sessions with nothing left go too.
+  `debug_mode` 14) set the log record days. Debug sessions with nothing left go too. Job runs
+  (`background.JobRun`, Platform → Jobs) go 90 days after they started (`JOB_RUN_DAYS`).
 - Over the cap: the oldest rows of the lowest tier go first until the estimate (measured size ÷ rows) is under 80 %
   of the cap, at most 100,000 rows a run. Tiers: debug / info lines → sampled and debug-session requests → spans →
   ok tasks → warnings → slow requests → errors → error requests → failed tasks → crash reports. Then `VACUUM FULL`

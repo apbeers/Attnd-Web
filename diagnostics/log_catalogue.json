@@ -2773,6 +2773,99 @@
    "sources": [
     "server"
    ]
+  },
+  "task.job.record_failed": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "where",
+    "name"
+   ],
+   "optional": [
+    "type"
+   ],
+   "fields_doc": "",
+   "when": "the job-run row of a background job (Platform → Jobs, background/runs.py) could not be written at its start or end (`where` start / finish); the job itself runs on",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.job.lost": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "name",
+    "key",
+    "why"
+   ],
+   "optional": [],
+   "fields_doc": "",
+   "when": "the scheduler's jobs step closed a job run that still said running but whose worker is gone (a newer run of the same job started, its own row has ended, or nothing heard for 6 h)",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.job.stuck": {
+   "category": "task",
+   "level": "error",
+   "required": [
+    "name",
+    "key",
+    "minutes",
+    "threshold"
+   ],
+   "optional": [],
+   "fields_doc": "",
+   "when": "a background job has been running longer than its kind's limit (`threshold` minutes; scheduler steps 15, AI imports 20, Studio and Ask Attnd runs their own cap + 5, others 30-45): once per run, an error group per kind, so the alert email goes out",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.job.failing": {
+   "category": "task",
+   "level": "error",
+   "required": [
+    "name",
+    "failures",
+    "hours"
+   ],
+   "optional": [],
+   "fields_doc": "",
+   "when": "one kind of background job failed `failures` times in a row within `hours` (Platform → Jobs): once per streak, an error group per kind, so the alert email goes out",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.job.action": {
+   "category": "task",
+   "level": "info",
+   "required": [
+    "action",
+    "name",
+    "key",
+    "ok"
+   ],
+   "optional": [],
+   "fields_doc": "",
+   "when": "a staff member stopped or retried a background job from Platform → Jobs (`action` stop / retry; Ask Attnd `stop_job` / `retry_job`, always ask)",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.job.cost_forecast": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "spent_usd",
+    "projected_usd",
+    "alert_usd"
+   ],
+   "optional": [],
+   "fields_doc": "",
+   "when": "this month's AI spend, projected in a straight line to the month's end, passes the platform alert before the spend itself does (once a month; Platform → Jobs shows the forecast)",
+   "sources": [
+    "server"
+   ]
   }
  }
 }

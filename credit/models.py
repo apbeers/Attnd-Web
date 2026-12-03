@@ -37,9 +37,12 @@ class AiSpend(models.Model):
     counted = models.BooleanField(default=True)  # against the person's monthly limit
     background = models.BooleanField(default=False)  # started by Attnd for the event (photos, suggestions, watching…)
     created_at = models.DateTimeField(default=timezone.now, db_index=True)
+    # The background job it was made in (background.JobRun id, no FK: job runs are purged after 90 days; Platform → Jobs)
+    job_run = models.BigIntegerField(null=True, blank=True)
 
     class Meta:
-        indexes = [models.Index(fields=['user', 'created_at']), models.Index(fields=['event', 'created_at'])]
+        indexes = [models.Index(fields=['user', 'created_at']), models.Index(fields=['event', 'created_at']),
+                   models.Index(fields=['job_run'], name='aispend_job_run', condition=models.Q(job_run__isnull=False))]
         permissions = [('receive_spend_alerts', 'Get the monthly AI spend alert')]
 
     def __str__(self):

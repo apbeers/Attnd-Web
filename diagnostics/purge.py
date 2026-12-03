@@ -5,7 +5,8 @@ and by hand with `manage.py logs purge [--dry-run]` (or the older `purge_diagnos
    - log records: error and fault 90 days, warning 30 days, below warning by their debug session's reason (dev 7 days,
      production debug mode and everything else 14 days; settings.DIAGNOSTICS_RETENTION_DAYS);
    - kept requests: errors 90 days, slow 30, sampled and debug-session ones 7; spans 30 days;
-   - task runs: failed 90 days, the rest 14; error groups 90 days after they were last seen;
+   - task runs: failed 90 days, the rest 14; job runs (background.JobRun, Platform → Jobs) 90 days; error groups 90
+     days after they were last seen;
    - crash reports and endpoint timings 30 days; all but the newest DIAGNOSTICS_MAX_SYMBOL_FILES mappings; debug
      sessions with nothing left.
 2. **The cap** (settings.DIAGNOSTICS_MAX_BYTES, 300 MB, measured with pg_total_relation_size): while over it, the
@@ -37,6 +38,7 @@ CAP_MAX_ROWS = 100_000  # per run, all tiers together
 REQUEST_DAYS = {'error': 90, 'slow': 30, 'sampled': 7, 'diag': 7}
 TASK_DAYS = {'failed': 90}
 TASK_DEFAULT_DAYS = 14
+JOB_RUN_DAYS = 90
 
 
 def trim_symbol_files(dry_run=False):
@@ -90,8 +92,8 @@ def _log_retention(now, batch, dry_run):
 def purge(now=None, dry_run=False):
     now = now or timezone.now()
     batch = getattr(settings, 'DIAGNOSTICS_PURGE_BATCH', 5000)
-    result = {'entries': 0, 'sessions': 0, 'requests': 0, 'spans': 0, 'tasks': 0, 'groups': 0, 'reports': 0,
-              'timings': 0, 'symbols': 0, 'capped_rows': 0, 'vacuumed': False}
+    result = {'entries': 0, 'sessions': 0, 'requests': 0, 'spans': 0, 'tasks': 0, 'job_runs': 0, 'groups': 0,
+              'reports': 0, 'timings': 0, 'symbols': 0, 'capped_rows': 0, 'vacuumed': False}
     result['entries'] = _log_retention(now, batch, dry_run)
     for keep, days in REQUEST_DAYS.items():
         result['requests'] += _batch(RequestLog.objects.filter(keep=keep, ts__lt=now - timedelta(days=days)), 'ts',
@@ -101,6 +103,9 @@ def purge(now=None, dry_run=False):
                              batch, dry_run)
     result['tasks'] += _batch(TaskRun.objects.exclude(outcome=TaskRun.FAILED).filter(
         ts__lt=now - timedelta(days=TASK_DEFAULT_DAYS)), 'ts', batch, dry_run)
+    from background.models import JobRun
+    result['job_runs'] = _batch(JobRun.objects.filter(started_at__lt=now - timedelta(days=JOB_RUN_DAYS)), 'started_at',
+                                batch, dry_run)
     result['groups'] = _batch(ErrorGroup.objects.filter(last_seen__lt=now - timedelta(days=GROUP_DAYS)), 'last_seen',
                               batch, dry_run)
     result['reports'] = _batch(DiagnosticReport.objects.filter(received_at__lt=now - timedelta(days=REPORT_DAYS)),

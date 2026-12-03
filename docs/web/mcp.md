@@ -127,7 +127,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `prospect_funnel` (the funnel; card: `show_component` `prospect_funnel`), all in `docs/web/prospects.md`,
   `list_organizers` (accounts + events, unassigned events), `list_support_messages` ("Talk to a person" messages,
   now stored as `agent.SupportMessage` as well as emailed), `list_ai_reviews` (pending change sets with change ids),
-  `list_do_not_contact` (the one list to check before any send, or `email` → blocked?), `deprecation_check`, `trace` (a node's paths in the platform connection graph, superusers; [platform-graph](../system/platform-graph.md))
+  `list_do_not_contact` (the one list to check before any send, or `email` → blocked?), `deprecation_check`, `trace` (a node's paths in the platform connection graph, superusers; [platform-graph](../system/platform-graph.md)), `jobs` (background jobs: running and recent, totals per kind, scheduler health, the month's AI cost forecast, database connections, or one job's timeline, changes, AI calls, log lines and error group; superusers, `background.view_jobrun`; [platform-and-billing](platform-and-billing.md) → Jobs)
   (site admins, `events.view_all_usage`: `platform`, `min_version`, optional `route` and `days`; the active devices
   below that version, their events and the requests below it to the route, `events/versions.py`,
   [`platform-and-billing.md`](platform-and-billing.md) → App usage), `task_status` (an AI job or

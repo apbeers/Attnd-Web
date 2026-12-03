@@ -89,7 +89,8 @@ shared:
   timeline (who, when, how, field old → new, **Undo** while possible) above the `EventRevision` snapshots (rollback,
   unchanged); location and schedule item pages and their details on the full-screen canvas show the item's own
   history. Not recorded: `QuerySet.update()` writes (drag-to-reorder) and background jobs outside a request (website
-  watching). Tests: `console/tests_history.py`.
+  watching). Entries written inside a background job (an Ask Attnd run's internal requests) are also listed on its
+  job run (`background.runs.note_changes`; Platform → Jobs shows them with Undo). Tests: `console/tests_history.py`.
 - **Undo for every change** (`console/undo.py`): per change, never a whole-event rollback.
   `UndoMiddleware` (after MessageMiddleware) wraps every console POST (also Ask Attnd's internal requests and the
   chat's component forms; not `/console/undo/` or `/console/agent/`) in a `Recorder` (context variable) that the

@@ -33,7 +33,7 @@ organizer contacts their own pages publish, and make testing-only copies of them
   (`STUDIO_PRICES`) + `PROSPECT_WEB_SEARCH_CALL_USD` per `web_search_call`. A run stops at `PROSPECT_RUN_MAX_MINUTES`,
   at its cap of new events, or at `PROSPECT_DAILY_SPEND_CAP_USD` (all runs, UTC day). `claim` locks the settings row,
   so runs never overlap (a running one older than the time cap + 10 min counts as interrupted).
-- **Running it**: "Run now" (a daemon thread in the web dyno, like AI imports), `python manage.py find_prospects
+- **Running it** (each run a task run `prospects:discover` and a job run on Platform → Jobs): "Run now" (a daemon thread in the web dyno, like AI imports), `python manage.py find_prospects
   [--max N]` (inline), or the schedule: `run_scheduled_tasks` calls `prospects.schedule.maybe_run()` (inline, only
   when enabled and `interval_days` have passed since the last run started; off by default; a scheduled run stops
   after 8 minutes so it ends before the next scheduler dyno).

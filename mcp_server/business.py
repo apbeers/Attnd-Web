@@ -17,6 +17,9 @@ change still goes through the registered console actions (and their confirmation
   below a version, their events and the requests below it to a route (events/versions.py; site admins).
 * `trace(node or search, depth?, kinds?)`: a node's upstream and downstream paths in the platform connection graph
   (platform_admin/graph.py, docs/system/platform-graph.md; superusers).
+* `jobs(job_id?, kind?, status?, event?)`: background jobs (Platform → Jobs, platform_admin/jobs.py; superusers):
+  running and recent, totals per kind, scheduler health, this month's AI cost forecast and the database connections,
+  or one job's timeline, changes, AI calls, log lines and error group.
 * The logs (mcp_server/logs_tools.py): search_logs, get_request, list_error_groups, get_error_group, slow_endpoints,
   event_timeline, log_stats.
 """
@@ -245,6 +248,21 @@ TOOLS = [
            'depth': {'type': 'integer', 'description': 'Levels each way, 1-6 (default 3)'},
            'kinds': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Only these edge kinds'}}),
      lambda u, a: __import__('platform_admin.graph', fromlist=['x']).tool(a)),
+    ('jobs', 'background.view_jobrun', 'Background jobs (superusers, read-only; Platform → Jobs): without '
+     '`job_id`, the running and recent jobs (AI imports, Studio and Ask Attnd runs, scheduler steps, queued tasks, '
+     'prospect discovery: who or what each ran for, start, duration, status, peak memory, AI cost and tokens, '
+     'changes), totals per kind over 24 h and 7 days (failure rate, time, AI cost), scheduler health (last run, '
+     'overdue and failed steps), this month\'s AI cost with a straight-line forecast against the platform alert, and '
+     'the database connections vs the limit. With `job_id`, one job: its timeline, History changes, AI calls, log '
+     'lines, error group and whether Stop / Retry apply (stop_job / retry_job always ask).',
+     _obj({'job_id': {'type': 'integer', 'description': 'One job (its id from the list)'},
+           'kind': {'type': 'string', 'description': 'A job name: ingest, studio:run, agent:run, '
+                                                     'prospects:discover, scheduler:<step>, task:<function>'},
+           'status': {'type': 'string', 'enum': ['running', 'ok', 'failed', 'skipped', 'lost']},
+           'event': {'type': 'integer', 'description': 'Only jobs for this event id'},
+           'include_scheduler': {'type': 'boolean', 'description': 'Also list scheduler steps that went fine'},
+           'limit': {'type': 'integer', 'description': 'Recent jobs to list (default 30, up to 100)'}}),
+     lambda u, a: __import__('platform_admin.jobs', fromlist=['x']).tool(u, a)),
     ('task_status', 'signed_in', 'A background task (AI import, colours, details, Studio site build) by the id an '
      'action returned (Studio builds: "studio-<n>"): status, steps and the result link.',
      _obj({'task_id': STR}, ['task_id']), lambda u, a: task_status(u, a.get('task_id'))),

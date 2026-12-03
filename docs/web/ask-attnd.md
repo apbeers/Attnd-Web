@@ -87,6 +87,8 @@ on Save does; there is no second copy of any business logic.
     `remove_ai_limit_override`, `invite_team_member`, `cancel_team_invite`, `remove_team_member`, `change_team_role`,
     `transfer_event_ownership`, `assign_event_owner`, `leave_event`.
   - Security: `revoke_connected_app`, `reset_studio_preview_links`.
+  - Someone else's background work (Platform → Jobs): `stop_job` (a customer's running import or Ask Attnd run),
+    `retry_job` (reruns a job and spends AI credit).
   - Permanent: `delete_event`, `delete_prospect`, `remove_prospect_contact`, `discard_ai_changes` (the suggestions
     are gone; re-running the import is the only way back), `delete_studio_asset`, `delete_studio_form_entry`,
     `delete_diagnostics_session`, `delete_diagnostics_report`, `delete_symbol_mapping`; and Undo all itself.

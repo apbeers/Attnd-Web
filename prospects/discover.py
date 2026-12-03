@@ -625,10 +625,20 @@ def _daily_cap():
 
 
 def execute(run_id, max_new=None, max_minutes=None):
-    """(AI credit: staff-only Prospects is exempt from personal limits; its own daily cap applies.)"""
+    """One discovery run (a task run `prospects:discover`, task context prospects:<id>; docs/shared/logging.md).
+    (AI credit: staff-only Prospects is exempt from personal limits; its own daily cap applies.)"""
     from credit import ledger
-    with ledger.spend_context(feature='prospects', exempt=True):
-        return _execute(run_id, max_new, max_minutes)
+    from diagnostics import log
+    with log.task_run('prospects:discover', f'prospects:{run_id}') as task, \
+            ledger.spend_context(feature='prospects', exempt=True):
+        run = _execute(run_id, max_new, max_minutes)
+        task.user_id = run.started_by_id
+        task.detail = f'{run.trigger} · {run.found} found, {run.new} new'
+        if run.status == ProspectRun.SKIPPED:
+            task.skip(run.error[:300] or 'skipped')
+        elif run.status == ProspectRun.FAILED:
+            task.fail(run.error[:300])
+        return run
 
 
 def _execute(run_id, max_new=None, max_minutes=None):

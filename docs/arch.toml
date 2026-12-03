@@ -343,6 +343,9 @@ leave_event = "your own access"
 # Security-sensitive.
 revoke_connected_app = "OAuth grants"
 reset_studio_preview_links = "links people hold stop working"
+# Platform → Jobs: acting on someone else's background work (a customer's import, a run's AI spend).
+stop_job = "stops a customer's running job"
+retry_job = "reruns someone's job and spends AI credit"
 # Permanent: Undo can't bring it back.
 delete_event = "permanent"
 delete_prospect = "permanent"
