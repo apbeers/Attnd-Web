@@ -43,8 +43,10 @@ owns:
   timings: green / amber / red). A server-drawn layered SVG (Clients → Edge → Django apps → Data → External) with pan /
   zoom, search, layer toggles, a side panel (code links on GitHub develop), Flows (QR → join, AI import, watching,
   urgent, preview phone, Studio publish, AI credit; step by step, Reduce Motion: a list), Data tab, export SVG / PNG /
-  Markdown. Three more tabs draw the platform connection graph CI ships with the deploy: **Trace** (any node's
-  upstream and downstream paths), **iOS** and **Android** ([`platform-graph.md`](../system/platform-graph.md)). **Adding an integration = add it to docs/system/architecture.toml**: the `architecture-toml-drift` architecture rule reports a
+  Markdown. More tabs draw the platform connection graph CI ships with the deploy: **Trace** (any node's
+  upstream and downstream paths, and for an API field or endpoint who still reads it), **iOS**, **Android**,
+  **Screens**, **Roots 3D** (`roots.js`, WebGL, no libraries) and **Changes** (between two deploys' stored graphs,
+  `GraphSnapshot`) ([`platform-graph.md`](../system/platform-graph.md)). **Adding an integration = add it to docs/system/architecture.toml**: the `architecture-toml-drift` architecture rule reports a
   Django app, an https host our code names, a settings env var or a push type is missing there. **App options**
   (`platform:app_options`): every server-driven option (display config and preset defaults, the layout catalogue
   per screen with since / needs / parts, conditions, theme roles and defaults, Live Activity settings). **Brand**

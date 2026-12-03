@@ -304,28 +304,68 @@ def trace(g, node_id, depth=3, kinds=None, per_level=40):
     return out
 
 
+SCREENS_URL = '/console/platform/architecture/screens/'
+
+
+def screen_boxes(g):
+    """{node id: [{app, screen, title, element, box, url}]}: where an app or console node is boxed on a captured
+    screenshot (the screens export, docs/system/platform-graph.md → Screens). Made once per loaded graph."""
+    cached = getattr(g, '_screen_boxes', None)
+    if cached is not None:
+        return cached
+    out = defaultdict(list)
+    for app, export in (g.data.get('screens') or {}).items():
+        for s in export.get('screens') or []:
+            base = f"{SCREENS_URL}?app={app}&screen={s['id']}"
+            if s.get('node'):
+                out[s['node']].append({'app': app, 'screen': s['id'], 'title': s.get('title', ''), 'element': '',
+                                       'box': None, 'url': base})
+            for el in s.get('elements') or []:
+                if el.get('node'):
+                    anchor = 'hs-' + re.sub(r'[^\w-]', '-', el['id'])
+                    out[el['node']].append({'app': app, 'screen': s['id'], 'title': s.get('title', ''),
+                                            'element': el['id'],
+                                            'box': {k: el.get(k) for k in ('x', 'y', 'w', 'h')},
+                                            'url': f'{base}#{anchor}'})
+    g._screen_boxes = dict(out)
+    return g._screen_boxes
+
+
 def trace_paths(g, node_id, depth=3, kinds=None):
     """The MCP tool's answer: the node, then its upstream and downstream levels as data (ids, kinds, labels, links)
-    and the typed edges."""
+    and the typed edges; nodes boxed on a captured screenshot carry `screen` (app, screen, element, box in percent,
+    the Screens page URL), and `screens` lists them all."""
     t = trace(g, node_id, depth, kinds)
+    boxes = screen_boxes(g)
+    shown = {}
 
     def brief(i):
         n = g.nodes[i]
-        return {'id': i, 'kind': n['kind'], 'label': n.get('label', ''), 'code': link(n), 'doc': n.get('doc', '')}
-    return {'node': brief(node_id), 'upstream': [[brief(i) for i in lv] for lv in t['up']],
-            'downstream': [[brief(i) for i in lv] for lv in t['down']], 'more': t['more'],
-            'edges': [{'from': e['from'], 'to': e['to'], 'kind': e['kind'], **({'via': e['via']} if e.get('via') else {})}
-                      for e in t['edges']],
-            'graph': {'generated': g.data.get('generated', ''),
-                      'repos': {k: v.get('sha', '') for k, v in g.repos.items()}}}
+        out = {'id': i, 'kind': n['kind'], 'label': n.get('label', ''), 'code': link(n), 'doc': n.get('doc', '')}
+        if boxes.get(i):
+            out['screen'] = boxes[i][0]
+            shown[i] = boxes[i]
+        return out
+    answer = {'node': brief(node_id), 'upstream': [[brief(i) for i in lv] for lv in t['up']],
+              'downstream': [[brief(i) for i in lv] for lv in t['down']], 'more': t['more'],
+              'edges': [{'from': e['from'], 'to': e['to'], 'kind': e['kind'],
+                         **({'via': e['via']} if e.get('via') else {})} for e in t['edges']],
+              'graph': {'generated': g.data.get('generated', ''),
+                        'repos': {k: v.get('sha', '') for k, v in g.repos.items()}}}
+    answer['screens'] = [{'node': i, **b} for i, items in shown.items() for b in items][:40]
+    return answer
 
 
 def tool(args):
-    """MCP `trace(node or search, depth?, kinds?)`: the paths of a node, or the nodes a search finds."""
+    """MCP `trace(node or search, depth?, kinds?, mode?, from?, to?)`: the paths of a node, or the nodes a search
+    finds; `mode: diff` = what changed for the node (or, without one, in the whole graph) between two deploys
+    (graph_history)."""
     g = load()
     if g is None:
         return {'error': 'No platform graph on this server yet (CI builds it with each deploy).'}
     query = str(args.get('node') or args.get('search') or '').strip()[:300]
+    if args.get('mode') == 'diff':
+        return _diff_tool(g, query, str(args.get('from') or ''), str(args.get('to') or ''))
     if not query:
         return {'error': 'Give node (an id such as api:field:locations[].hours) or search (words).',
                 'kinds': sorted(g.by_kind), 'example_ids': [n['id'] for n in search(g, 'locations hours', 5)]}
@@ -338,6 +378,30 @@ def tool(args):
         return trace_paths(g, hits[0]['id'], depth, kinds)
     return {'matches': [{'id': n['id'], 'kind': n['kind'], 'label': n.get('label', '')} for n in hits],
             'hint': 'Call again with node set to one of these ids.' if hits else 'Nothing matches; try other words.'}
+
+
+def _diff_tool(g, query, ref_from, ref_to):
+    from platform_admin import graph_history as H
+    releases = [{'id': s.pk, 'label': H.describe(s)} for s in H.snapshots()[:15]]
+    if query and query not in g.nodes:
+        hits = search(g, query, 20)
+        if len(hits) == 1:
+            query = hits[0]['id']
+        elif ':' not in query:
+            return {'matches': [{'id': n['id'], 'kind': n['kind'], 'label': n.get('label', '')} for n in hits],
+                    'hint': 'Call again with node set to one of these ids (mode diff).'}
+    if query:
+        return {**H.node_diff(query, ref_from, ref_to), 'releases': releases}
+    old, new, error = H.resolve(ref_from, ref_to)
+    if error:
+        return {'error': error, 'releases': releases}
+    d = H.diff(old, new)
+    d.pop('_sets')
+    for group in d['nodes_added'] + d['nodes_removed']:
+        group['ids'] = group['ids'][:25]
+    for group in d['edges_added'] + d['edges_removed']:
+        group['edges'] = group['edges'][:25]
+    return {**d, 'releases': releases}
 
 
 SAFE_ID = re.compile(r'^[\w:./\[\]{}<>@#\- ]{1,300}$')

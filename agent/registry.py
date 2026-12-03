@@ -72,6 +72,12 @@ EXCLUDED = {
                                           'lists the same screen with its elements.',
     'platform:architecture_elements_json': 'JSON export of the captured screens and their element boxes for tools; '
                                            'platform_graph_screens reads the same data.',
+    'platform:architecture_roots_json': "JSON of every graph node's 3D position and the edges for the Roots view's "
+                                        'canvas; platform_graph_roots reads the same page and MCP has the trace tool.',
+    'platform:architecture_changes_json': "JSON of the Roots view's diff overlay; platform_graph_changes reads the "
+                                          'same changes and MCP trace has mode diff.',
+    'platform:architecture_usage_json': "JSON of an API node's readers and usage for the Roots side panel; the Trace "
+                                        'page shows the same and MCP deprecation_check takes the node.',
     'credit:export': 'CSV download of the month\'s AI calls; the AI spend page shows the same numbers.',
     'console:event_preview_qr': 'An image (the preview QR code), no content.',
     'console:event_phones': 'JSON for the QR card\'s live phone line; the card shows the same.',

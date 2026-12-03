@@ -18,7 +18,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
 from platform_admin import graph as G
-from platform_admin import graph_screens
+from platform_admin import graph_roots, graph_screens
 
 ROOT = Path(settings.BASE_DIR)
 GRAPH_EMAIL = 'platform-graph@example.com'
@@ -138,9 +138,12 @@ class Command(BaseCommand):
         repos = {'web': {'sha': graph_apps.git_sha(ROOT)}}
         for repo, info in app_data.items():
             repos[repo] = {'sha': info.pop('sha')}
-        return g.to_dict({'generated': dt.datetime.now(dt.UTC).isoformat(timespec='seconds'), 'repos': repos,
+            info['version'] = graph_apps.app_version(repo, apps[repo])
+        data = g.to_dict({'generated': dt.datetime.now(dt.UTC).isoformat(timespec='seconds'), 'repos': repos,
                           'apps': app_data, 'matrix': matrix, 'coverage': coverage, 'stats': stats,
-                          'screens': shots})
+                          'screens': shots, 'production_commits': graph_apps.main_commits(ROOT)})
+        data['roots'] = graph_roots.layout(data)  # the 3D layout, computed here so the browser never runs one
+        return data
 
     def screens(self, g, scans, plan, folder, out_dir, coverage):
         """The captures joined to the graph (graph_screens.attach): {app: export}; the screenshots go to out_dir."""

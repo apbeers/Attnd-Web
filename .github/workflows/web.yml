@@ -173,12 +173,15 @@ jobs:
         # + the newest screen captures joined (screens_artifacts.sh) → platform-graph.json and platform-screens/,
         # validated (no dangling edges) with a summary in the log. The deploy job ships them with the release
         # (scripts/ci/heroku_deploy.sh); they are never committed. A failure never blocks a deploy (that release has no
-        # graph and Platform → Architecture → Trace says so).
+        # graph and Platform → Architecture → Trace says so). origin/main's recent commits mark which releases were
+        # production (the Changes view's default); the 3D layout is computed here too. The release phase stores the
+        # shipped graph as a snapshot (manage.py store_graph, never failing the release).
         if: ${{ !cancelled() }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          git fetch --quiet --depth=500 origin main:refs/remotes/origin/main || echo "origin/main not fetched: no production marks"
           bash scripts/ci/screens_artifacts.sh captures
           uv run python manage.py build_graph --apps ../Attnd-iOS ../Attnd-Android --out platform-graph.json \
             --screens captures | tee graph-summary.txt

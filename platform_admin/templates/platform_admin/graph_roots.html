@@ -1,0 +1,64 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags design static %}
+{% block title %}Roots 3D · Architecture{% endblock %}
+{% block head %}{% stylesheets "architecture" %}{% endblock %}
+{% block content %}
+<div class="stack stack--loose arch graph">
+  {% platform_nav "architecture" %}
+  <div class="cluster">{% include 'platform_admin/_arch_tabs.html' %}</div>
+  {% include 'platform_admin/_graph_source.html' %}
+  {% if graph %}
+  <div class="roots stack stack--tight" data-roots data-src="{% url 'platform:architecture_roots_json' %}" data-changes="{% url 'platform:architecture_changes_json' %}" data-trace="{% url 'platform:architecture_trace' %}" data-screens="{% url 'platform:architecture_screens' %}"{% if perms.events.view_all_usage %} data-usage="{% url 'platform:architecture_usage_json' %}"{% endif %}>
+    <div class="roots__bar cluster cluster--bottom">
+      <div class="roots-search grow" role="search" data-roots-search>
+        <label class="field"><span class="field__label">Find a node</span>
+          <input type="search" autocomplete="off" placeholder="e.g. locations hours, events_location.name, location_edit" aria-describedby="roots-hint" aria-controls="roots-results"></label>
+        <div class="roots-results" id="roots-results" data-roots-results hidden></div>
+      </div>
+      <details class="roots-filters">
+        <summary class="button button--small">Filters</summary>
+        <div class="roots-filters__body stack stack--tight panel">
+          <fieldset class="graph-kinds"><legend class="field__label">Nodes</legend>
+            <div class="cluster">{% for id, label, tone in filters %}<label class="chip"><input type="checkbox" data-roots-filter="{{ id }}" checked> <span class="roots-swatch roots-swatch--{{ id }}" aria-hidden="true"></span> {{ label }}</label>{% endfor %}</div></fieldset>
+          <fieldset class="graph-kinds"><legend class="field__label">Edges (paths and connections)</legend>
+            <div class="cluster">{% for k in edge_kinds %}<label class="chip"><input type="checkbox" data-roots-edge="{{ k }}" checked> {{ k }}</label>{% endfor %}</div></fieldset>
+          <label class="chip"><input type="checkbox" data-roots-links checked> Draw every connection (faint)</label>
+        </div>
+      </details>
+      <div class="cluster roots-diff">
+        <label class="chip"><input type="checkbox" data-roots-diff> Changes since</label>
+        <label class="visually-hidden" for="roots-diff-from">Release to compare with</label>
+        <select id="roots-diff-from" data-roots-diff-from><option value="">the previous production release</option></select>
+      </div>
+      <button type="button" class="button button--small roots-replay" data-roots-replay>Grow again</button>
+    </div>
+    <p class="small muted roots-diff-note" data-roots-diff-note hidden role="status"></p>
+    <div class="roots__stage" data-roots-stage>
+      <canvas class="roots__canvas" data-roots-canvas tabindex="0" aria-label="The connection graph in 3D. Drag to orbit, right-drag or Shift-drag to pan, scroll or pinch to zoom; on the canvas the arrow keys orbit (Shift: pan), + and − zoom, 0 resets, F flies to the picked node, Escape clears it." aria-describedby="roots-hint"></canvas>
+      <div class="roots__labels" data-roots-labels aria-hidden="true"></div>
+      <span class="roots__tip" data-roots-tip aria-hidden="true" hidden></span>
+      <div class="roots__zoom">
+        <button type="button" class="button button--small" data-roots-zoom="in" aria-label="Zoom in">+</button>
+        <button type="button" class="button button--small" data-roots-zoom="out" aria-label="Zoom out">−</button>
+        <button type="button" class="button button--small" data-roots-zoom="home">Reset</button>
+      </div>
+      <aside class="roots__panel panel stack stack--tight" data-roots-panel hidden aria-label="Picked node" aria-live="polite">
+        <button type="button" class="button button--small roots__close" data-roots-close aria-label="Close">×</button>
+        <div class="stack stack--tight" data-roots-panel-body></div>
+      </aside>
+    </div>
+    <div class="roots__legend cluster small muted" aria-hidden="true">
+      <span>Canopy: the apps</span><span>Trunk: the API</span><span>Roots: views, actions, jobs</span><span>Root tips: tables and columns</span><span>Sides: outside services, docs</span>
+      <span class="roots-swatch roots-swatch--up"></span> upstream <span class="roots-swatch roots-swatch--down"></span> downstream
+    </div>
+    <p class="small muted" id="roots-hint" data-roots-status role="status">The 3D view needs JavaScript and WebGL.</p>
+    <div class="notice stack stack--tight" data-roots-fallback hidden>
+      <p>This browser can't draw the 3D view (no WebGL). The same graph is in the <a href="{% url 'platform:architecture_trace' %}">2D Trace</a>:</p>
+      <div class="cluster">{% for e in examples %}<a class="chip" href="{% url 'platform:architecture_trace' %}{{ e.trace }}">{{ e.label }}</a>{% endfor %}</div>
+    </div>
+  </div>
+  <noscript><p class="notice">The 3D view needs JavaScript. Use the <a href="{% url 'platform:architecture_trace' %}">2D Trace</a> instead.</p></noscript>
+  {% endif %}
+</div>
+{% endblock %}
+{% block scripts %}{% if graph %}<script src="{% static 'platform_admin/roots.js' %}" defer></script>{% endif %}{% endblock %}

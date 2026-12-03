@@ -52,7 +52,11 @@ def trace(request):
                          for lv, ids in enumerate(levels) for i in ids],
                    edge_summary_text=[f"{s['kind']}: {s['incoming']} in · {s['outgoing']} out"
                                       for s in D.edge_summary(g, node_id)],
-                   docs=[D.node_view(g, e['to']) for e in g.out.get(node_id, []) if e['kind'] == 'described_by'])
+                   docs=[D.node_view(g, e['to']) for e in g.out.get(node_id, []) if e['kind'] == 'described_by'],
+                   screens=G.screen_boxes(g).get(node_id, []))
+        if g.nodes[node_id]['kind'] in ('api:field', 'api:endpoint', 'api:push') and _can_see_usage(request.user):
+            from platform_admin import graph_usage
+            ctx['usage'] = graph_usage.usage(g, node_id)
     return render(request, 'platform_admin/graph_trace.html', ctx)
 
 
@@ -136,3 +140,114 @@ def elements_json(request):
     if g is None:
         raise Http404('No platform graph on this server')
     return JsonResponse({'generated': g.data.get('generated', ''), 'screens': g.data.get('screens') or {}})
+
+
+# ---------------------------------------------------------------------------
+# Phase 3 and 4: the 3D roots, the changes between releases, the deprecation link
+# ---------------------------------------------------------------------------
+
+def _can_see_usage(user):
+    return user.has_perm('events.view_all_usage')
+
+
+@agent_action('platform_graph_roots', "The platform connection graph in 3D as a root system (superusers): the apps' "
+              'screens are the canopy, the API the trunk, the server views, actions and jobs the main roots, the '
+              'tables and columns the deep root tips, outside services and docs to the sides. Search flies to a node; '
+              'picking one lights its upstream and downstream paths and shows its code, doc, trace and screenshot; '
+              'filters by kind and edge kind; a toggle highlights what changed since the previous production release. '
+              '#node=<id> links to a node.', kind='read')
+@requires('platform_admin.view_architecture')
+def roots(request):
+    from platform_admin import graph_roots
+    g = G.load()
+    ctx = _base(g, 'roots')
+    ctx['filters'] = graph_roots.FILTERS
+    ctx['edge_kinds'] = list(G.EDGE_KINDS)
+    ctx['examples'] = [D.node_view(g, i) for i in D.EXAMPLES if g is not None and i in g.nodes]
+    return render(request, 'platform_admin/graph_roots.html', ctx)
+
+
+@requires('platform_admin.view_architecture')
+def roots_json(request):
+    """The Roots tab's data: every node with its precomputed 3D position, the edges as index triples (gzipped once
+    per loaded graph; graph_roots.payload)."""
+    from django.http import HttpResponse
+    from django.utils.cache import patch_vary_headers
+
+    from platform_admin import graph_roots
+    g = G.load()
+    if g is None:
+        raise Http404('No platform graph on this server')
+    body, gz = graph_roots.payload_bytes(g)
+    if 'gzip' in request.headers.get('Accept-Encoding', ''):
+        response = HttpResponse(gz, content_type='application/json')
+        response['Content-Encoding'] = 'gzip'
+    else:
+        response = HttpResponse(body, content_type='application/json')
+    patch_vary_headers(response, ('Accept-Encoding',))
+    response['Cache-Control'] = 'private, max-age=300'
+    return response
+
+
+def _snapshot_choices():
+    from platform_admin import graph_history as H
+    return [{'id': str(s.pk), 'label': H.describe(s), 'production': s.production} for s in H.snapshots()]
+
+
+@agent_action('platform_graph_changes', "What changed in the platform connection graph between two deploys "
+              '(superusers): nodes and edges added and removed by kind, and in red API fields or endpoints removed '
+              'or renamed and app screens that lost a field they read. Default: the current graph against the '
+              'previous production release; ?from=<release id>&to=<release id or current>.', kind='read')
+@requires('platform_admin.view_architecture')
+def changes(request):
+    from platform_admin import graph_history as H
+    from platform_admin.models import GraphSnapshot
+    g = G.load()
+    ctx = _base(g, 'changes')
+    ref_from = (request.GET.get('from') or '')[:12]
+    ref_to = (request.GET.get('to') or '')[:12]
+    old, new, error = H.resolve(ref_from, ref_to)
+    ctx.update(releases=_snapshot_choices(), ref_from=ref_from or (old.ref if old else ''),
+               ref_to=ref_to or (new.ref if new else 'current'), error=error, diff=None,
+               keep=GraphSnapshot.KEEP)
+    if old is not None and new is not None:
+        d = H.diff(old, new)
+
+        def view(i, side):
+            n = side.nodes.get(i) or {}
+            return {'id': i, 'label': n.get('label') or i, 'trace': D.node_view(g, i)['trace'] if g and i in g.nodes
+                    else ''}
+        for grp in d['nodes_added']:
+            grp['rows'] = [view(i, new) for i in grp['ids']]
+        for grp in d['nodes_removed']:
+            grp['rows'] = [view(i, old) for i in grp['ids']]
+        for f in d['flags']:
+            f['trace'] = D.node_view(g, f['node'])['trace'] if g and f['node'] in g.nodes else ''
+        ctx['diff'] = d
+    return render(request, 'platform_admin/graph_changes.html', ctx)
+
+
+@requires('platform_admin.view_architecture')
+def changes_json(request):
+    """The Roots tab's diff overlay: what changed from a release (default the previous production release) to the
+    current graph (graph_history.overlay)."""
+    from platform_admin import graph_history as H
+    old, new, error = H.resolve((request.GET.get('from') or '')[:12], 'current')
+    if error:
+        return JsonResponse({'error': error, 'releases': _snapshot_choices()})
+    out = H.overlay(old, new, H.diff(old, new))
+    out['releases'] = _snapshot_choices()
+    return JsonResponse(out)
+
+
+@requires('platform_admin.view_architecture')
+def usage_json(request):
+    """An API field's or endpoint's readers, app versions, devices and requests (graph_usage.usage) for the Roots side
+    panel; needs the app usage permission too."""
+    from platform_admin import graph_usage
+    if not _can_see_usage(request.user):
+        raise Http404('No usage for you')
+    g = G.load()
+    if g is None:
+        raise Http404('No platform graph on this server')
+    return JsonResponse(graph_usage.usage(g, (request.GET.get('node') or '')[:300]))

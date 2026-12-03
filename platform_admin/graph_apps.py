@@ -80,6 +80,37 @@ def git_sha(root):
         return ''
 
 
+def main_commits(root, limit=500):
+    """The newest commits on origin/main (what production runs), newest first; [] when that ref isn't fetched. The
+    Changes view takes the previous production release from these (graph_history.default_from)."""
+    try:
+        out = subprocess.run(['git', '-C', str(root), 'rev-list', f'--max-count={limit}', 'origin/main'],
+                             capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):  # Not logged: a copy without git; no release marks
+        return []
+    return out.stdout.split() if out.returncode == 0 else []
+
+
+_MARKETING = re.compile(r'"MARKETING_VERSION"\s*[:=]\s*"?([0-9][0-9.]*)')
+_CODE = re.compile(r'^VERSION_CODE\s*=\s*(\d+)', re.M)
+
+
+def app_version(repo, root):
+    """The app version the scanned code builds as (best effort): iOS the most common MARKETING_VERSION of the
+    project; Android `1.0.<VERSION_CODE>` from version.properties (CI may pass another code; app/build.gradle)."""
+    root = Path(root)
+    try:
+        if repo == 'ios':
+            found = []
+            for proj in (p for p in root.glob('*.xcodeproj/project.*') if p.is_file()):
+                found += _MARKETING.findall(proj.read_text(errors='replace'))
+            return max(set(found), key=found.count) if found else ''
+        match = _CODE.search((root / 'version.properties').read_text())
+        return f'1.0.{match[1]}' if match else ''
+    except OSError:  # Not logged: no project file in this checkout; the graph has no version for the app
+        return ''
+
+
 def object_keys(graph):
     """{object path: set of keys} of the contract's response objects, from the api:field nodes
     (`locations[]` → {name, hours, …}; '' = the bundle's top level; `nearby:results[]`…)."""

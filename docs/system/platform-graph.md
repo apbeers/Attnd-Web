@@ -1,7 +1,7 @@
 ---
 kind: reference
-summary: The platform connection graph: one graph of the server, the API and both apps (traced on the DEMO fixture + the apps scanned), how CI builds and ships it, node ids, annotations, screen elements and the captured screenshots, the Trace / iOS / Android / Screens views and the MCP trace tool.
-read-when: changing the graph builder, its scanners or views, annotating an app screen or element, capturing the screens, or reading a trace
+summary: The platform connection graph: one graph of the server, the API and both apps (traced on the DEMO fixture + the apps scanned), how CI builds and ships it, node ids, annotations, screen elements and the captured screenshots, the Trace / iOS / Android / Screens / Roots 3D / Changes views, the stored releases and their diff, the deprecation link and the MCP trace tool.
+read-when: changing the graph builder, its scanners, layout or views, annotating an app screen or element, capturing the screens, comparing releases, checking whether an API field can go, or reading a trace
 owns:
   - "platform_admin/graph*.py"
   - "platform_admin/views_graph.py"
@@ -10,6 +10,8 @@ owns:
   - "scripts/story/console_screens.*"
   - "scripts/ci/screens_artifacts.sh"
   - "platform_admin/management/commands/build_graph.py"
+  - "platform_admin/management/commands/store_graph.py"
+  - "platform_admin/static/platform_admin/roots.js"
   - "platform_admin/templates/platform_admin/graph_*.html"
   - "platform_admin/templates/platform_admin/_graph_source.html"
   - "platform_admin/templates/platform_admin/_arch_tabs.html"
@@ -19,9 +21,10 @@ owns:
 One graph of how the platform connects: an app screen → the model property it reads → the API field → the column it
 comes from → the console view, page, Ask Attnd action and MCP tool that write that column, and everything in between
 (endpoints, components, jobs, scheduler steps, outside services, docs). **One source, two views**: CI builds the graph
-(`platform-graph.json`, with the captured screenshots in `platform-screens/`), the Platform pages draw it (Trace, iOS,
-Android, and Screens: real screenshots whose elements show what feeds them; a 3D explorer can later read the same file
-through the per-node slices and the elements export).
+(`platform-graph.json`, with the captured screenshots in `platform-screens/` and its 3D layout), the Platform pages draw
+it (Trace, iOS, Android, Screens: real screenshots whose elements show what feeds them, Roots 3D: the whole graph as a
+root system, Changes: what changed between two deploys), and each deploy's graph is kept for the diffs and the
+deprecation link.
 
 ## What is in it
 
@@ -56,7 +59,10 @@ the page it opens; not followed by a trace: a tap, not data). An edge may carry 
 `scan`, `annotation`, `registry`) and `detail` (`filters` / `orders` for a column that filters or orders a list).
 
 The file also holds `repos` (the three commit shas), `generated`, `schema` (1), `counts` per kind, `apps` (each app's
-layers, layer edges, architecture rule results, stored keys, dependencies, files with their files.md text), `matrix`
+layers, layer edges, architecture rule results, stored keys, dependencies, files with their files.md text, `version`:
+iOS the project's most common `MARKETING_VERSION`, Android `1.0.<VERSION_CODE>` from version.properties, best effort
+since CI may pass another code), `production_commits` (`git rev-list origin/main`, newest 500), `roots` (the 3D layout,
+[below](#roots-3d)), `matrix`
 (section and block types × server / iOS / Android), `coverage` (what was skipped and why, app types not matched,
 elements with no box, boxes with no element) and `screens` (the export below).
 
@@ -197,7 +203,101 @@ the repo root (`--out`, `--keepdb` to reuse the fixture). `PLATFORM_GRAPH_FILE` 
 - **Slices**: `platform:architecture_trace_json` (`?node=&depth=&kinds=`) returns one node's paths as JSON (in
   `agent/registry.py` EXCLUDED: the page and the MCP tool give the same); `platform:architecture_elements_json` the
   screens export (EXCLUDED: the Screens page reads the same).
-- **MCP** `trace(node or search, depth?, kinds?)` (read-only, `platform_admin.view_architecture`,
-  [`mcp.md`](../web/mcp.md)): the same paths as data, or the matching nodes for a search.
+- **MCP** `trace(node or search, depth?, kinds?, mode?, from?, to?)` (read-only, `platform_admin.view_architecture`,
+  [`mcp.md`](../web/mcp.md)): the same paths as data, or the matching nodes for a search; a node boxed on a captured
+  screenshot carries `screen` (app, screen, element, box in percent, the Screens URL) and the answer lists them under
+  `screens`. `mode: diff`: for a node, its status (added, removed, changed, unchanged), the edges touching it added and
+  removed, its flags and, for an app node, the API fields it read before and after; without a node, the whole diff's
+  counts, flags and the first 25 of each group; `from` / `to` are release ids (listed in `releases`), the default as
+  on the Changes page.
+
+- **Roots 3D** and **Changes**, below.
 
 The file is read once per process and kept in memory until it changes (`graph.load`).
+
+## Roots 3D
+
+`platform:architecture_roots` (read action `platform_graph_roots`; `#node=<id>` links to a node, `#diff=` turns the
+changes on): the whole graph as a root system, WebGL 1 in `static/platform_admin/roots.js` with no libraries. The apps'
+screens, pages and elements are the canopy, the API the trunk (the vertical axis), views, Ask Attnd actions, MCP
+tools, jobs and scheduler steps the main roots, tables and columns the deep root tips; outside services stand in a
+ring to one side, the docs in a ball to the other.
+
+- **Layout at build time** (`graph_roots.layout`, ≈ 0.1 s, deterministic, standard library): API nodes evenly round
+  the axis (one resource's fields together); every other node hangs from a parent placed before it (`GROUPS`: an app
+  model field from the API field it maps to, a screen from the model field it reads, a page from the view it calls, a
+  component from its page, an MCP tool from its action, a table from the code that writes most of its columns, a
+  column from its table…), its children fanned round the parent's angle; its kind's band (`BANDS`) gives the height
+  and distance from the trunk, `birth` (0-100) when it grows in. A node with no parent takes the mean angle of the
+  API nodes within two steps. Stored as `roots` in the graph file (`xyz` ints, `birth`, `parent` index, node order);
+  a graph without it is laid out on first load.
+- **Data**: `platform:architecture_roots_json` (EXCLUDED: the page and the MCP tool give the same): nodes as parallel
+  arrays (id, label, kind, repo, path, line, doc, summary, xyz, birth, parent), edges as a flat `[from, to, kind, …]`
+  index list, the kind / filter / edge kind tables, FLOW and CONTROL (the Trace's walk) and where each node has a
+  screenshot box. ≈ 770 KB, 145 KB gzipped once per loaded graph and sent gzipped.
+- **Drawing**: parent → child strands as curves (7 segments each) and every edge as a faint line (docs edges fainter),
+  in three big buffers rebuilt only when a filter, the theme, the diff or the picked node changes; points sized by
+  kind. The still picture is drawn into a texture and reused while only the sap moves. The roots grow in on load
+  (2.6 s; "Grow again"). Picking a node (click, tap, search, the side panel's neighbours, the hash) walks its upstream
+  and downstream like the 2D Trace (4 levels, the same FLOW and CONTROL rules, the edge filters) and draws those edges
+  as arcs whose brightness flows the way the data does; hover shows a tooltip. Picking is by colour id (an offscreen
+  framebuffer, one pixel read).
+- **Controls**: drag to orbit, right-drag / Shift-drag / two fingers to pan, wheel / pinch to zoom; on the focused
+  canvas the arrow keys orbit (Shift: pan), + and − zoom, 0 resets, F flies to the picked node, Escape clears; search
+  (every word in the id or label) flies to the node; filters by kind group (server, API, database, iOS, Android, docs,
+  outside services) and by edge kind; the side panel: the node's kind, id, summary, links to its Trace, its code on
+  GitHub, its doc and its screenshot hotspot (Screens `#hs-<element>`), its first neighbours each way, and for an API
+  field, endpoint or push type who still reads it (below; `platform:architecture_usage_json`, EXCLUDED, people with
+  `events.view_all_usage` only).
+- **Colours** come from the theme tokens (`--roots-*` in architecture.css map to `--color-*`); the script reads them
+  and redraws when the colour scheme or `data-theme` changes.
+- **Reduced motion**: no growth, no sap, no camera flights, no frames unless something changes. **No WebGL** (or the
+  data fails to load): a notice with the 2D Trace and example nodes; **no JavaScript**: a `<noscript>` link to the
+  Trace. **Phones**: a shorter canvas, the side panel below it, the filters as a sheet.
+- **Changes overlay** ("Changes since" + a release): `platform:architecture_changes_json` (EXCLUDED) against the
+  current graph; added nodes and edges in the success colour, flagged nodes and removed edges in the danger colour,
+  removed nodes as ghosts beside a surviving neighbour, the rest dimmed.
+
+Measured on the real graph (3,149 nodes, 25,767 edges; Dec 3, 2026, local, headless Chromium with SwiftShader, i.e. no
+GPU): the data arrives in ≈ 240 ms and the view is ready ≈ 290 ms after the script starts; 13-14 frames a second at
+1440 × 1400 while growing or with the sap flowing in software rendering (a real GPU draws this at the display's rate).
+
+## Releases: the stored graphs and the Changes view
+
+- **Stored at deploy time**: the release phase runs `manage.py store_graph` (Procfile; [release-and-ci.md](release-and-ci.md))
+  on the graph the deploy ships: one `platform_admin.GraphSnapshot` per server (`site` = SITE_URL's host) and web +
+  iOS + Android commits (a redeploy of the same commits refreshes its row), with `data` = the nodes (id, kind, label,
+  repo, path) and edges as gzipped JSON (≈ 160 KB), `counts`, the app `versions`, `reads` (per app the API field,
+  endpoint and push ids its code reads, maps to or calls) and `production` (the web commit was in the graph's
+  `production_commits`). The last 30 (`KEEP`) per server are kept. It never fails a release; a deploy without a graph
+  stores nothing. Dev and production each keep their own (separate databases).
+- **The diff** (`graph_history.diff`): nodes and edges added and removed, by kind, and the **red flags**: an API field,
+  endpoint or push type removed, or renamed (a new field that maps to exactly the same columns), and an app screen,
+  page, element or file that still exists but no longer reads an API field it read (directly, through its model fields,
+  or through the elements it contains).
+- **Changes** (`platform:architecture_changes`, read action `platform_graph_changes`, `?from=<id>&to=<id|current>`):
+  the default compares the current graph with the **previous production release**: the newest stored snapshot of
+  another web commit that was production (or whose commit is in the current graph's `production_commits`), else the
+  previous snapshot. The flags first, then the added and removed nodes and edges by kind (the first 400 of each).
+
+## Deprecation: who still reads an API field
+
+`graph_usage.usage(g, node)` for an `api:field`, `api:endpoint` or `api:push` node, over the last 30 days, per app:
+
+- **Readers now**: the app nodes whose code reads, maps to or calls the node or a field inside it (the graph).
+- **Versions**: an app that reads it now: every version in use (since at least the oldest stored release that read
+  it). One that no longer does: the versions below the first stored release whose code stopped (`stopped` →
+  `min_version`). Never read in the stored history: none, but devices older than the oldest stored release are
+  "unknown".
+- **Usage**: those versions' active devices (`Device.last_seen`, CI devices left out) and their requests to the node's
+  endpoint (`ApiRequestDay` by route and method; a field's endpoint comes from its `endpoint` attribute or the
+  `contains` edges).
+- **Verdict**: not safe while any app's current code reads it or a device on a reading version was active or called
+  its endpoint; unknown when only devices older than the history remain; else safe for the apps. Every answer adds
+  that API v2's contract still forbids removing it (`events/tests_contract.py`: a new `/api/v3/`).
+
+Shown on the Trace page (a node's panel "Who still reads it") and in the Roots side panel, both for people with
+`events.view_all_usage`; the MCP `deprecation_check(node=…)` returns the same (and the version check too when
+`platform` and `min_version` are given). The app version of a stored release is the version its scanned code builds
+as, which may be ahead of what was in the stores at the time.
+

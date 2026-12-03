@@ -37,7 +37,17 @@
       {% if node.doc_url %}<a href="{{ node.doc_url }}">{% icon "link" %} {{ node.doc }}</a>{% endif %}
       {% for d in docs %}{% if d.doc_url and d.path != node.doc %}<a href="{{ d.doc_url }}">{{ d.path }}</a>{% endif %}{% endfor %}</div>
     {% text_list edge_summary_text class="small muted graph-edge-counts" %}
+    <div class="cluster small"><a href="{% url 'platform:architecture_roots' %}#node={{ node.id|urlencode:'' }}">See it in Roots 3D</a>
+      {% for s in screens %}<a href="{{ s.url }}">Screenshot: {{ s.title }}{% if s.element %} ({{ s.element }}){% endif %}</a>{% endfor %}</div>
   </section>
+  {% if usage and not usage.error %}
+  <section class="panel stack stack--tight" aria-label="Who still reads it">
+    <h2 class="title-4">Who still reads it (last {{ usage.days }} days)</h2>
+    <p class="notice notice--compact small {% if usage.safe %}notice--success{% elif usage.safe is False %}notice--error{% else %}notice--warning{% endif %}">{{ usage.verdict }}</p>
+    {% if usage.route %}<p class="small muted">Requests counted on <span class="mono">{{ usage.method }} {{ usage.route }}</span>.</p>{% endif %}
+    {% data_table "App" "Versions that read it" "Devices" "Requests" "Readers in the code" compact=True %}{% for app in usage.apps.values %}{% row %}<td>{{ app.label }}{% if app.current_version %} <span class="small muted">(code at {{ app.current_version }})</span>{% endif %}</td><td>{{ app.versions }}</td><td>{{ app.devices }}</td><td>{{ app.requests }}</td><td class="small mono">{% for r in app.readers|slice:":6" %}<a href="?node={{ r|urlencode:'' }}">{{ r }}</a>{% if not forloop.last %}, {% endif %}{% empty %}none{% endfor %}</td>{% endrow %}{% endfor %}{% enddata_table %}
+  </section>
+  {% endif %}
   <div class="graph-legend cluster small" aria-hidden="true">{% for k in edge_kinds %}<span class="graph-legend__item"><svg viewBox="0 0 28 8" width="28" height="8"><path class="graph-edge graph-edge--{{ k }}" d="M0,4 L28,4"/></svg> {{ k }}</span>{% endfor %}</div>
   <div class="graph-canvas" tabindex="0" aria-label="Trace diagram (scrolls)">
     <svg class="graph-svg" viewBox="0 0 {{ diagram.width }} {{ diagram.height }}" width="{{ diagram.width }}" height="{{ diagram.height }}" role="img" aria-label="Upstream and downstream of {{ node.label }}" xmlns="http://www.w3.org/2000/svg">
