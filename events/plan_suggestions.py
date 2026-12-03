@@ -246,8 +246,12 @@ def ask_ai(f, client=None):
 
 def generate(event, client=None, force=False):
     """(AI credit: background work for the event, counted against its owner; skipped while they are over their
-    monthly limit: the fallback examples are used.)"""
+    monthly limit: the fallback examples are used.) Never for See it work's remote-control copies of DEMO
+    (home/sandbox.py: no AI calls; the bundle uses the fallback examples)."""
     from credit import ledger
+    from events.models import Event
+    if Event.objects.filter(pk=event.pk, sandbox__isnull=False).exists():
+        return None
     if not ledger.owner_allowed(event):
         return None
     with ledger.spend_context(event=event, feature='plan_suggestions', background=True):
@@ -332,7 +336,7 @@ def refresh_due(limit=20):
     if not settings.ANTHROPIC_API_KEY:
         return 0
     cutoff = timezone.now() - timedelta(days=1)
-    qs = (Event.objects.exclude(status=Event.STATUS_DRAFT)
+    qs = (Event.objects.exclude(status=Event.STATUS_DRAFT).filter(sandbox__isnull=True)
           .filter(models.Q(end_time__gte=cutoff) | models.Q(end_time__isnull=True, start_time__gte=cutoff - timedelta(days=1))))
     done = 0
     for event in qs.order_by('-content_updated_at')[:200]:

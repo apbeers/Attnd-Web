@@ -18,6 +18,9 @@ PUBLIC = {
     # onboarding (Nov 21, 2026): the composer, the page's anonymous counts, the approximate "near you" cards; Claim it asks for a sign-in itself
     # (login_required)
     'start', 'metric', 'near', 'claim',
+    # See it work (Dec 2, 2026): the page, the remote-control demo (a signed cookie, no account), the visitor's own
+    # import (story_build answers only its signed-in owner), the embed widget organizers put on their sites
+    'see_it_work', 'sandbox_start', 'sandbox_action', 'sandbox_state', 'sandbox_qr', 'story_build', 'embed',
     # signing in, signing up, passwords (the passkey registration endpoints answer their own JSON 403)
     'login', 'signup', 'passkey_auth_options', 'passkey_auth', 'passkey_register_options', 'passkey_register', 'password_reset', 'password_reset_done',
     'password_reset_confirm', 'password_reset_complete',

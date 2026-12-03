@@ -1,6 +1,6 @@
 from django.urls import path
 
-from home import views
+from home import views, views_story
 
 app_name = 'home'
 urlpatterns = [
@@ -14,4 +14,12 @@ urlpatterns = [
     path('home/m/', views.metric, name='metric'),
     path('home/near/', views.near, name='near'),
     path('claim/<str:event_code>/', views.claim, name='claim'),
+    # See it work (Dec 2, 2026): the story, the remote-control demo (home/sandbox.py), the embed widget
+    path('see-it-work/', views_story.see_it_work, name='see_it_work'),
+    path('see-it-work/sandbox/', views_story.sandbox_start, name='sandbox_start'),
+    path('see-it-work/sandbox/do/', views_story.sandbox_action, name='sandbox_action'),
+    path('see-it-work/sandbox/state/', views_story.sandbox_state, name='sandbox_state'),
+    path('see-it-work/sandbox/qr.svg', views_story.sandbox_qr, name='sandbox_qr'),
+    path('see-it-work/build/<uuid:job_id>/', views_story.story_build, name='story_build'),
+    path('embed/<str:event_code>/', views_story.embed, name='embed'),
 ]

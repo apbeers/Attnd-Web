@@ -1,6 +1,6 @@
 ---
 kind: reference
-summary: The public home page, the composer, showcase events, the gallery, claims, covers.
+summary: The public home page, the composer, showcase events, the gallery, claims, covers; See it work (the story manifest, the remote-control sandbox, the embed widget).
 read-when: changing the public site, sign-up onboarding, showcase events or gallery covers
 owns:
   - "home/**"
@@ -88,6 +88,66 @@ owns:
   `EVENT_COVERS_DAILY_CAP_USD` (2) caps every look per UTC day (`Event.cover_cost_usd`). Not in the API, no
   `content_version` bump. **Event website ↗** (`target=_blank rel="noopener nofollow"`): the published Studio site, else
   `source_urls[0]`, https only; none for showcase events.
+## See it work (`/see-it-work/`, Dec 2, 2026)
+
+Linked as **See it work** from the home page's nav (the home page itself is unchanged; the owner decides later how to
+merge them). `home/views_story.py`, `home/templates/home/see_it_work.html` (+ `_story_screen.html` phone mocks,
+`_story_console.html` console mocks), `home/static/home/story.css` (the `story` extra), `story.js`, `home/story_page.py`,
+`home/sandbox.py`. Public, SEO (title, description, canonical, Open Graph with `og.png`), in the sitemap, the legal line.
+
+- **Two tracks** behind a switch, **Going to an event** | **Running an event** (`#going` / `#running`; phones start on
+  Going, wider screens on Running, by `attndScreen`). Going opens with **A day at the festival in 20 seconds**: one
+  phone through five frames (10:00 Home, 11:30 lock screen, 13:00 walking, 15:00 "Gates moved", 21:00 "That's a
+  wrap") with a clock in its corner, played while on screen (4 s a frame; Pause; the frame labels pick one). Both
+  tracks are **scroll steps**: a sticky stage (Going: a phone; Running: the console beside a phone, with a moving
+  dot from Save to the phone on the step marked `connect`), a progress rail, the step in the middle of the screen
+  drives a cross-fade, and a soft **highlight ring** (plus a tap ripple on `tap` steps) sits at the step's `focus`.
+  iPhone frames for iPhones, Android frames for Android (`navigator.userAgent`, allow-listed in `user-agent-checks`),
+  everyone else an iPhone with **Also on Android**. Without JavaScript, or with reduced motion, the same steps are a
+  plain numbered list, each with its own screen (nothing moves by itself); screenshots load lazily, in the image sizes the manifest gives.
+- **The story** comes from the capture pipeline's manifest (docs/web/see-it-work-story.md: `story.json`, schema 1,
+  the current `home.StorySet` through `home.story_manifest.current()`); `home/story_page.py` `load()` maps it to the
+  page: `attendee` → Going, `organizer` → Running, each step's caption (or an added `title` / `text`), `time` (the
+  time-lapse = the attendee steps with a time, 20 s shared between them), the ios / android images in the phone frames
+  (`image` + `image_2x` as srcset), the `web` image in the console, the `highlight` box as the ring (its centre,
+  half its larger side), `videos.attendee` instead of the time-lapse's frames. Until a set is published the page reads
+  the placeholder `home/static/home/story/story.json` in the same schema (`"placeholder": true`): HTML mock screens
+  (the added `screen` key) with hand-set `focus` rings and the home page's map screenshot. Lenient: a bad step is
+  skipped, a missing image draws its mock, image URLs are our https storage URLs or our static files only.
+- **Watch us build yours** (`#build`): the home composer (`_composer.html` with `next=story`) posting to `home:start`
+  with the same rules (sign up or sign in first, `pending_import_ip`, the new-account cap, the AI limits in
+  `consume`); `onboarding.after_consume_url` then sends the visitor back to `/see-it-work/?build=<job>#build` instead
+  of the job page, where the import's steps and what it found ("Found 18 places · 51 sets · 17 on your map") are polled
+  every 2 s from `home:story_build` (the signed-in owner of that job only; 404 otherwise), ending with their event's
+  QR, Open in Attnd and a link to the console.
+- **The remote-control demo** (`#remote`, `home/sandbox.py`): **Give me the remote control** makes the visitor's own
+  copy of DEMO (`home.Sandbox`: places, schedule and sent updates with `bulk_create`, so no photo / music lookups;
+  published; `testing_only`, unlisted, unpaid, website watching off; owned by the `attnd-sandbox` account with no
+  password) and remembers it in a signed, HttpOnly cookie for an hour (no account, no session row). Its QR (and, on a
+  phone, Open in Attnd) is the **preview** join link (API-026), so the visitor's phone joins as a preview phone and
+  gets each change through the `changes/` long-poll within a second or two. Four fixed buttons, toggles except the
+  update: **Add a food truck**, **Move the Main Stage set to 4 pm** (its next set, 16:00 in the event's zone; Put the
+  set back restores it), **Send an urgent update** ("Gates moved", to the copy's own devices only; two per sandbox) and
+  **Switch to the night theme**; each change is one version bump and a Publish. The page polls
+  `home:sandbox_state` (has a phone joined, does it have the latest version: "Your phone has the latest change ✓").
+  Limits: one sandbox per visitor, **deleted after an hour** (`purge`: the scheduler and before each new one; the
+  phones leave the event first, their device rows stay), **at most 50 live** (`SANDBOX_MAX_LIVE`), `sandbox_ip`
+  4 / hour, `sandbox_action_ip` 60 / 10 min, 40 presses per sandbox, no text from the visitor anywhere, no AI (plan
+  suggestions skip sandboxes), never in nearby search, the gallery, the sitemap or IndexNow, `noindex` on its
+  endpoints. Refused (cap, rate limit, no DEMO, an error) → DEMO's own join QR. Logged: `server.sandbox.created`,
+  `server.sandbox.expired`, `server.sandbox.refused`. Works without JavaScript (plain forms).
+- **Embed widget** `/embed/<code>/` (`home/embed.html`): a card for organizers' own websites: the event's name and
+  dates, three steps (Scan, You're in, Map / schedule / updates), its join QR, Open in Attnd (new tab) and the legal
+  line. Only published, listed (`public`), non-test, non-showcase events with dates; 404 otherwise. The only page
+  that may be framed (`frame-ancestors *`, docs/web/security.md). The snippet, shown in the console's **Sharing kit**
+  under "Add this to your website" (`story.embed_snippet`; otherwise why not yet):
+  `<iframe src="https://attnd.app/embed/<CODE>/" title="<name> in the Attnd app" width="360" height="620" style="border:0;max-width:100%" loading="lazy"></iframe>`.
+- **Counts** (`HomeMetric`, no identifiers): `story_view` (server), `story_track` (going / running), `story_step`
+  (`<track>-<step>`, once per visit), `story_qr` (sandbox / demo / build), `story_open` (sandbox / demo / build /
+  embed), `sandbox_created`, `sandbox_action` (the button), `embed_view` (the event code), `submit` with detail
+  `story`. Tests: `home/tests_see_it_work.py`.
+
+## Older
 - The old home page's anonymous trial import (`POST /scrape/`, `scrape:job_status`, sign-up `?claim=` for `trialuser`
   events, `TRIAL_IMPORT_OPEN`) is gone; `expire_trial_events` still clears leftover trial events.
   Tests: `home/tests_onboarding.py` (incl. `GalleryFeedbackTests`, `EventCoverTests`), `events/tests_free_limit.py`.

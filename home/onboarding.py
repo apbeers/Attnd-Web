@@ -24,6 +24,10 @@ from prospects.gallery import (GALLERY_CACHE_KEY, GALLERY_CACHE_SECONDS, NEAR_MI
 
 logger = logging.getLogger(__name__)
 SESSION_KEY = 'pending_import'
+# See it work's composer ("Watch us build yours", Dec 2, 2026): after consume the visitor goes back there to watch
+# their import as the story instead of the console's job page.
+NEXT_KEY = 'pending_import_next'
+NEXT_STORY = 'story'
 PENDING_HOURS = 24
 MAX_TEXT = 8000
 MAX_FILE_MB = 15
@@ -334,6 +338,14 @@ def consume(request):
     request.session.pop(SESSION_KEY, None)
     jobs.enqueue(job)
     return job, ''
+
+
+def after_consume_url(request, job):
+    """Where the visitor goes once their import started: the job page, or See it work's "Watch us build yours" when
+    that's where they typed it."""
+    if request.session.pop(NEXT_KEY, '') == NEXT_STORY:
+        return reverse('home:see_it_work') + f'?build={job.pk}#build'
+    return reverse('console:job', args=[job.pk])
 
 
 def purge_pending():

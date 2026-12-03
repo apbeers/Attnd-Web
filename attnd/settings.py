@@ -281,6 +281,8 @@ RATE_LIMITS = {
     'place_photo_ip': _rate('place_photo_ip', '300/600'),  # live Google place photos per IP, 10 minutes (API-031)  # the home page's approximate "near you" lookups per IP, 10 minutes
     'pending_import_ip': _rate('pending_import_ip', '10/3600'),  # home composer submissions per IP, an hour
     'claim_user': _rate('claim_user', '5/86400'),  # "Claim this event" requests per person, a day
+    'sandbox_ip': _rate('sandbox_ip', '4/3600'),  # See it work's remote-control demos made per IP, an hour
+    'sandbox_action_ip': _rate('sandbox_action_ip', '60/600'),  # its buttons pressed per IP, 10 minutes
     'mcp_token_ip': _rate('mcp_token_ip', '60/600'),  # OAuth token requests per IP, 10 minutes
     'mcp_calls_user': _rate('mcp_calls_user', '600/600'),  # MCP tool calls per person, 10 minutes
     'browser_log_user': _rate('browser_log_user', '60/600'),  # console log batches (POST /console/log/) per person

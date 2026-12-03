@@ -120,6 +120,8 @@ class Command(BaseCommand):
         step('showcase', showcase.refresh, guarded=False)  # the home page's showcase events stay happening now (dev only for now)
         from home.onboarding import purge_pending
         purge_pending()  # home page composer submissions nobody signed up for, after a day  # signed-in sessions that have ended (Account → Signed in on other devices)
+        from home import sandbox
+        step('sandboxes', sandbox.purge)  # See it work's remote-control copies of DEMO, an hour after they were made
         # Privacy policy: device records unused for 12 months are deleted
         from datetime import timedelta
         from django.utils import timezone

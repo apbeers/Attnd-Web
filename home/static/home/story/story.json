@@ -1,0 +1,52 @@
+{
+  "schema": 1,
+  "set": "placeholder",
+  "placeholder": true,
+  "about": "What /see-it-work/ shows until the capture pipeline publishes a set (docs/web/see-it-work-story.md, the same schema). Steps without images are drawn as HTML mocks (screen); focus is a hand-set ring in % (x, y of the screen; r of its width). home/story_page.py reads it.",
+  "videos": {},
+  "tracks": [
+    {"id": "attendee", "title": "A day at the festival in 20 seconds", "order": 1,
+     "summary": "One phone, one day at the DEMO festival: from the gate in the morning to the last set at night.",
+     "steps": [
+       {"id": "scan", "title": "Scan the code", "caption": "On the poster at the gate, the flyer or the website. Any phone camera works.", "time": null,
+        "screen": "scan", "platforms": {}, "focus": {"x": 50, "y": 45, "r": 30}},
+       {"id": "appclip", "title": "The App Clip opens", "caption": "On iPhone a card slides up: no download, no account. Android opens Google Play once, then Attnd opens on the event.", "time": null,
+        "screen": "appclip", "platforms": {}, "focus": {"x": 50, "y": 86, "r": 20}, "tap": true},
+       {"id": "home", "title": "You’re in", "caption": "Before the gates open: the countdown, what’s on and your plan.", "time": "10:00",
+        "screen": "home", "platforms": {}, "focus": {"x": 50, "y": 28, "r": 24}},
+       {"id": "map", "title": "Find anything", "caption": "Every stage, food stand and restroom on one map, with walking times.", "time": null,
+        "screen": "map", "platforms": {"ios": {"image": "../img/demo-map.webp", "width": 768, "height": 1670,
+          "highlight": {"id": "map.pins", "x": 30, "y": 32, "w": 34, "h": 16}}}, "tap": true},
+       {"id": "lock-screen", "title": "On the lock screen", "caption": "Your next set follows you on the Lock Screen, no app open.", "time": "11:30",
+        "screen": "lock", "platforms": {}, "focus": {"x": 50, "y": 80, "r": 24}},
+       {"id": "walk", "title": "Walk over", "caption": "Walking over: the route and how many minutes it takes.", "time": "13:00",
+        "screen": "walk", "platforms": {}, "focus": {"x": 50, "y": 82, "r": 22}},
+       {"id": "heart", "title": "♥ it to My schedule", "caption": "Tap the heart and it’s in My schedule, with a reminder.", "time": "14:10",
+        "screen": "heart", "platforms": {}, "focus": {"x": 84, "y": 40, "r": 10}, "tap": true},
+       {"id": "urgent", "title": "Urgent updates break through", "caption": "When plans change, everyone knows at once: the gates moved.", "time": "15:00",
+        "screen": "urgent", "platforms": {}, "focus": {"x": 50, "y": 22, "r": 26}},
+       {"id": "ask", "title": "Ask Attnd", "caption": "Where’s the closest vegetarian food? Answered on the phone, from the event’s own details.", "time": "17:45",
+        "screen": "ask", "platforms": {}, "focus": {"x": 50, "y": 40, "r": 26}, "tap": true},
+       {"id": "wrap", "title": "That’s a wrap", "caption": "The day’s sets, done. See you next year.", "time": "21:00",
+        "screen": "wrap", "platforms": {}, "focus": {"x": 50, "y": 50, "r": 30}}
+     ]},
+    {"id": "organizer", "title": "From your website to every phone", "order": 2,
+     "summary": "What an organizer does in the console, and what attendees see a second later.",
+     "steps": [
+       {"id": "paste", "title": "Paste your website or drop a flyer", "caption": "Whatever you already have: a link, a PDF, a photo of the poster, a spreadsheet.",
+        "screen": "home", "platforms": {}, "focus": {"on": "console", "x": 50, "y": 50, "r": 14}, "tap": true},
+       {"id": "import", "title": "Attnd reads it", "caption": "It reads every page, finds the stages, vendors and set times, and picks colours from your brand.",
+        "screen": "home", "platforms": {}, "focus": {"on": "console", "x": 40, "y": 50, "r": 16}},
+       {"id": "review", "title": "Check what it found", "caption": "Places on the map, the schedule by day, the details for the assistant. Nothing goes out before you look.",
+        "screen": "map", "platforms": {}, "focus": {"on": "console", "x": 50, "y": 45, "r": 18}},
+       {"id": "chat", "title": "Tweak it by chatting", "caption": "“Move the headliner to 8:30 and tell everyone.” Ask Attnd shows the change before it makes it.",
+        "screen": "home", "platforms": {}, "focus": {"on": "console", "x": 55, "y": 62, "r": 15}, "tap": true},
+       {"id": "publish", "title": "Publish", "caption": "Your changes wait as a draft until you publish; your own preview phone sees them first.",
+        "screen": "home", "platforms": {}, "focus": {"on": "console", "x": 90, "y": 5, "r": 8}, "tap": true},
+       {"id": "phones", "title": "It shows up on phones", "caption": "Save in the console and every phone at the event updates in seconds, no refresh.",
+        "screen": "changed", "platforms": {}, "focus": {"on": "phone", "x": 50, "y": 17, "r": 20}, "connect": true},
+       {"id": "poster", "title": "Print the poster", "caption": "One QR code for the gate, the tables and the flyer. Scan and you’re in.",
+        "screen": "scan", "platforms": {}, "focus": {"on": "console", "x": 50, "y": 48, "r": 15}}
+     ]}
+  ]
+}

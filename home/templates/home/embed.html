@@ -1,0 +1,32 @@
+{% load static design %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>{{ event.name }} · Attnd</title>
+  {% include 'home/_icons.html' %}
+  {% stylesheets "site" "onboarding" "story" %}
+</head>
+{% comment %} The embed widget (/embed/<code>/, docs/web/home-and-onboarding.md → Embed): what an organizer's own site
+shows in an iframe. Only this route may be framed (frame-ancestors *). Links open a new tab, never inside the frame.
+{% endcomment %}<body class="site embed">
+<main class="embed__card stack">
+  <div class="embed__head">
+    <div><p class="eyebrow">Get the app for</p><h1 class="embed__name">{{ event.name }}</h1>{% if dates %}<p class="small muted">{{ dates }}</p>{% endif %}</div>
+  </div>
+  <ol class="embed__steps">
+    <li><span class="story-step__num" aria-hidden="true">1</span><span><strong>Scan the code</strong><small>with your phone’s camera</small></span></li>
+    <li><span class="story-step__num" aria-hidden="true">2</span><span><strong>You’re in</strong><small>iPhone: no download. Android: from Google Play.</small></span></li>
+    <li><span class="story-step__num" aria-hidden="true">3</span><span><strong>Map, schedule, updates</strong><small>live, even when the plan changes</small></span></li>
+  </ol>
+  <div class="embed__join">
+    <img class="story-qr" src="{{ qr }}" alt="QR code to open {{ event.name }} in the Attnd app" width="168" height="168" loading="lazy">
+    <a class="button button--primary" href="{{ open.fallback }}" data-open-ios="{{ open.ios }}" data-open-android="{{ open.android }}" target="_blank" rel="noopener" data-metric="story_open" data-detail="embed">Open in Attnd</a>
+    <span class="small muted">or go to <a href="{{ join }}" target="_blank" rel="noopener">{{ join|cut:'https://' }}</a></span>
+  </div>
+  <p class="embed__legal small muted"><a href="{{ site_url }}/see-it-work/" target="_blank" rel="noopener">Made with Attnd</a> · {% include "legal/_line.html" %}</p>
+</main>
+<script src="{% static 'home/home.js' %}" defer></script>
+</body>
+</html>

@@ -7,7 +7,7 @@ class StaticSitemap(Sitemap):
     priority = 0.8
 
     def items(self):
-        return ['home:homepage', 'home:privacy']
+        return ['home:homepage', 'home:see_it_work', 'home:privacy']  # never the embeds or the sandbox endpoints
 
     def location(self, item):
         return reverse(item)

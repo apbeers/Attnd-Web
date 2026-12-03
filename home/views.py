@@ -67,7 +67,10 @@ def start(request):
     it becomes their AI import (home.onboarding.consume)."""
     from attnd.ratelimit import RateLimit, client_ip
     from home.models import HomeMetric
+    story = request.POST.get('next') == onboarding.NEXT_STORY  # See it work's "Watch us build yours"
     back = reverse('console:dashboard') if request.user.is_authenticated else reverse('home:home_page') + '#try'
+    if story:
+        back = reverse('home:see_it_work') + '#build'
     limit = RateLimit('pending_import_ip')
     if limit.exceeded(client_ip(request)):
         messages.error(request, 'That’s a lot of events in an hour. Try again a little later.')
@@ -78,7 +81,9 @@ def start(request):
         messages.error(request, error)
         return redirect(back)
     limit.hit(client_ip(request))
-    HomeMetric.add('submit')
+    HomeMetric.add('submit', 'story' if story else '')
+    if story:
+        request.session[onboarding.NEXT_KEY] = onboarding.NEXT_STORY  # after consume: back to See it work
     if request.user.is_authenticated:
         return redirect('console:dashboard')
     return redirect(reverse('console:signup') + '?building=1')

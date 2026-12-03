@@ -279,13 +279,20 @@ def event_flyer(user, event_id=None, event=None):
 # ---------------------------------------------------------------------------
 
 @component('sharing_kit', 'Sharing kit', 'Everything to share the event: the join link and code (copy), the QR code '
-           '(PNG / SVG download), a printable poster and table tent (A4 or Letter).',
+           '(PNG / SVG download), a printable poster and table tent (A4 or Letter), and "Add this to your website": '
+           'the embed snippet (an iframe with the join QR) for live, listed events.',
            page=lambda ids: reverse('console:event_poster', args=[ids['event_id']]))
 def sharing_kit(user, event_id=None, event=None):
+    from django.conf import settings
+
     from attnd.links import join_url
+    from home import story_page as story
     event = editable_event(user, event_id, event)
     poster = reverse('console:event_poster', args=[event.pk])
-    return {'event_id': event.pk, 'name': f'Sharing kit · {event.name}', 'code': event.event_code,
+    site_url = getattr(settings, 'SITE_URL', 'https://attnd.app')
+    embed = ({'snippet': story.embed_snippet(event, site_url), 'url': reverse('home:embed', args=[event.event_code])}
+             if story.embeddable(event) else {'why_not': story.why_not_embeddable(event)})
+    return {'event_id': event.pk, 'name': f'Sharing kit · {event.name}', 'code': event.event_code, 'embed': embed,
             'join_url': join_url(event), 'qr_url': reverse('console:event_qr', args=[event.pk]),
             'qr_png': reverse('console:event_qr', args=[event.pk]) + '?download=1',
             'qr_svg': reverse('join:join_qr', args=[event.event_code]) + '?download=1',

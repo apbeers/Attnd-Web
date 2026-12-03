@@ -144,6 +144,9 @@ YouTube link, not a file). `stitch.py --check` validates durations and sizes.
   `time` is null on the organizer track; `video` is null when the step isn't in a clip.
 - A step whose capture is missing for a platform omits that platform; a step with no platform left is dropped (the
   page shows what exists). Unknown keys may be added later: readers ignore them.
+- **The page** (`home/story_page.py`, docs/web/home-and-onboarding.md → See it work) maps it to its two tracks and,
+  until a set is published, reads a placeholder in this schema (`home/static/home/story/story.json`, `"placeholder": true`,
+  plus the page-only keys `title`, `text`, `screen`, `focus`, `tap`, `connect`).
 - **Where it lives**: `home.StorySet` (one row per published set: `set`, `manifest`, `created_at`, `current`); the
   page calls `home.story_manifest.current()` (the current row's manifest or None, cached 5 min). Files are under
   `story/<set>/` in the media storage (images: default storage; videos: Cloudinary video storage; nothing is

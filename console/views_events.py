@@ -181,7 +181,7 @@ def dashboard(request):
     from home import onboarding
     job, error = onboarding.consume(request)
     if job is not None:
-        return redirect('console:job', job_id=job.pk)
+        return redirect(onboarding.after_consume_url(request, job))  # the job page, or See it work's story
     if error:
         messages.error(request, error)
     from console.components.catalog import PAST_SHOWN, SECTION_LABELS, annotated_events, sectioned

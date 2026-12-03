@@ -2250,6 +2250,52 @@
     "server"
    ]
   },
+  "server.sandbox.created": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "sandbox_ref",
+    "live"
+   ],
+   "optional": [
+    "event_code"
+   ],
+   "fields_doc": "**`sandbox_ref`** (first 8 hex of the sandbox id), **`live`** (sandboxes live now, this one included), `event_code` (the copy's code)",
+   "when": "See it work's remote-control demo made a visitor's copy of DEMO (home/sandbox.py; no visitor identifier is logged)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.sandbox.expired": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "sandboxes"
+   ],
+   "optional": [
+    "actions"
+   ],
+   "fields_doc": "**`sandboxes`** (how many were deleted), `actions` (buttons pressed in them, together)",
+   "when": "remote-control copies of DEMO past their hour were deleted (run_scheduled_tasks, or before a new one is made)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.sandbox.refused": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "reason"
+   ],
+   "optional": [
+    "live"
+   ],
+   "fields_doc": "**`reason`** (`rate_limited`: too many from one address / `full`: the cap of live sandboxes / `no_demo`: no DEMO event / `error`: making the copy failed), `live`",
+   "when": "See it work couldn't make a remote-control demo; the page shows DEMO's own join QR instead (level warning for `full` and `no_demo`, error for `error`)",
+   "sources": [
+    "server"
+   ]
+  },
   "server.request": {
    "category": "server",
    "level": "info",

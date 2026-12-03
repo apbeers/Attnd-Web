@@ -1,0 +1,212 @@
+{% load static design %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  {% include 'home/_icons.html' %}
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>See it work · Attnd</title>
+  <meta name="description" content="See Attnd from both sides: a day at a festival on an attendee's phone, and an organizer turning a website into a live event app. Then change a demo event and watch your own phone update.">
+  <link rel="canonical" href="{{ site_url }}/see-it-work/">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Attnd">
+  <meta property="og:title" content="See Attnd work · from a flyer to every phone at the gate">
+  <meta property="og:description" content="A day at the festival in 20 seconds, an event built from its website, and a remote control for a demo event on your own phone.">
+  <meta property="og:url" content="{{ site_url }}/see-it-work/">
+  <meta property="og:image" content="{{ site_url }}{% static 'home/img/og.png' %}">
+  <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#431f86">
+  <script nonce="{{ csp_nonce }}">document.documentElement.classList.add('js');</script>
+  <script src="{% static 'console/screen.js' %}"></script>
+  {% stylesheets "site" "onboarding" "story" %}
+</head>
+<body class="site story-page" data-reading>
+
+<a class="visually-hidden" href="#main">Skip to the story</a>
+<nav class="site-nav">
+  <div class="gutter site-nav__bar">
+    <a class="brand" href="{% url 'home:home_page' %}">attnd<span>.</span></a>
+    <div class="site-nav__links">
+      <a href="{% url 'home:home_page' %}#see-it-live">See it live</a>
+      <a href="{% url 'home:see_it_work' %}" aria-current="page">See it work</a>
+      <a href="{% url 'home:home_page' %}#download">Get the app</a>
+      {% if user.is_authenticated %}<a href="{% url 'console:dashboard' %}">Console</a>{% else %}<a href="{% url 'login' %}">Sign in</a>{% endif %}
+      <a class="button button--primary button--small" href="#build">Try it on your event</a>
+    </div>
+    <details class="site-nav__menu">
+      <summary>Menu</summary>
+      <div class="site-nav__links">
+        <a href="{% url 'home:home_page' %}#see-it-live">See it live</a>
+        <a href="{% url 'home:see_it_work' %}" aria-current="page">See it work</a>
+        <a href="{% url 'home:home_page' %}#download">Get the app</a>
+        {% if user.is_authenticated %}<a href="{% url 'console:dashboard' %}">Console</a>{% else %}<a href="{% url 'login' %}">Sign in</a>{% endif %}
+        <a href="#build">Try it on your event</a>
+      </div>
+    </details>
+  </div>
+</nav>
+
+<main id="main" class="story" data-story data-track="both" data-platform="ios" data-metric-url="{% url 'home:metric' %}">
+<header class="story-hero">
+  <div class="gutter stack">
+    <p class="eyebrow">See it work</p>
+    <h1>From a flyer to every phone at the gate</h1>
+    <p class="lead muted measure">Attnd has two sides: the app in every attendee’s pocket, and the console where an organizer
+      builds it from what they already have. Pick yours, scroll, then take the remote control of a demo event on your own phone.</p>
+    <div class="cluster story-switch">
+      <nav class="segmented" aria-label="Which side of Attnd">
+        <a class="segmented__option" href="#going" data-track-switch="going">Going to an event</a>
+        <a class="segmented__option" href="#running" data-track-switch="running">Running an event</a>
+      </nav>
+      <button type="button" class="button button--outline button--small" data-platform-switch hidden>Also on Android</button>
+    </div>
+  </div>
+</header>
+
+{% with going=story.tracks.going running=story.tracks.running %}
+<section class="story-track" id="going" data-track-panel="going" aria-labelledby="going-title">
+  <div class="gutter">
+    <div class="band__head"><p class="eyebrow">Going to an event</p><h2 id="going-title">{{ going.title|default:'A day at the festival in 20 seconds' }}</h2>
+      {% if going.intro %}<p class="muted">{{ going.intro }}</p>{% endif %}</div>
+
+    {% if going.video %}<div class="story-day story-day--video">
+      <video class="story-video" controls muted playsinline preload="none" width="{{ going.video.w }}" height="{{ going.video.h }}"{% if going.video.poster %} poster="{{ going.video.poster }}"{% endif %}>
+        {% if going.video.webm %}<source src="{{ going.video.webm }}" type="video/webm">{% endif %}{% if going.video.mp4 %}<source src="{{ going.video.mp4 }}" type="video/mp4">{% endif %}
+      </video>
+      <ol class="story-day__frames">{% for f in going.timelapse %}<li><span class="story-day__time">{{ f.clock }}</span> {{ f.label }}</li>{% endfor %}</ol>
+    </div>
+    {% elif going.timelapse %}<div class="story-day" data-day data-frame-ms="{{ going.frame_ms }}">
+      <div class="story-day__stage" aria-hidden="true">
+        <div class="story-phone"><div class="story-phone__screen">{% for f in going.timelapse %}
+          <div class="story-frame{% if forloop.first %} is-active{% endif %}" data-frame="{{ forloop.counter0 }}" data-clock="{{ f.clock }}">{% include 'home/_story_screen.html' with s=f ring=False %}</div>{% endfor %}
+        </div></div>
+        <span class="story-clock" data-day-clock>{{ going.timelapse.0.clock }}</span>
+      </div>
+      <div class="story-day__side stack">
+        <ol class="story-day__frames">{% for f in going.timelapse %}<li data-frame-label="{{ forloop.counter0 }}"{% if forloop.first %} class="is-active"{% endif %}><span class="story-day__time">{{ f.clock }}</span> {{ f.label }}</li>{% endfor %}</ol>
+        <button type="button" class="button button--outline button--small" data-day-play hidden aria-pressed="false">Play the day</button>
+      </div>
+    </div>{% endif %}
+
+    <div class="story-steps" data-steps="going">
+      <div class="story-stage" aria-hidden="true">
+        <div class="story-phone"><div class="story-phone__screen">{% for s in going.steps %}
+          <div class="story-screen{% if forloop.first %} is-active{% endif %}" data-screen="{{ forloop.counter0 }}">{% include 'home/_story_screen.html' with s=s ring=True %}</div>{% endfor %}
+        </div></div>
+      </div>
+      <div class="story-rail" aria-hidden="true"><span></span></div>
+      <ol class="story-list">{% for s in going.steps %}
+        <li class="story-step" data-step="{{ forloop.counter0 }}" data-id="{{ s.id }}">
+          <div class="story-step__text"><span class="story-step__num" aria-hidden="true">{{ s.number }}</span><h3>{{ s.title }}</h3><p class="muted">{{ s.text }}</p></div>
+          <div class="story-step__shot" aria-hidden="true"><div class="story-phone story-phone--small"><div class="story-phone__screen">{% include 'home/_story_screen.html' with s=s ring=False %}</div></div></div>
+        </li>{% endfor %}
+      </ol>
+    </div>
+    <p class="center"><a class="button button--primary" href="#remote">Try it on your phone</a></p>
+  </div>
+</section>
+
+<section class="story-track story-track--running band--tint" id="running" data-track-panel="running" aria-labelledby="running-title">
+  <div class="gutter">
+    <div class="band__head"><p class="eyebrow">Running an event</p><h2 id="running-title">{{ running.title|default:'From your website to every phone' }}</h2>
+      {% if running.intro %}<p class="muted">{{ running.intro }}</p>{% endif %}</div>
+    <div class="story-steps story-steps--duo" data-steps="running">
+      <div class="story-stage story-stage--duo" aria-hidden="true">
+        <div class="story-console">{% for s in running.steps %}
+          <div class="story-screen{% if forloop.first %} is-active{% endif %}" data-screen="{{ forloop.counter0 }}">{% include 'home/_story_console.html' with s=s %}</div>{% endfor %}
+        </div>
+        <span class="story-connect"><i></i></span>
+        <div class="story-phone story-phone--side"><div class="story-phone__screen">{% for s in running.steps %}
+          <div class="story-screen{% if forloop.first %} is-active{% endif %}" data-screen="{{ forloop.counter0 }}"{% if s.connect %} data-connect{% endif %}>{% include 'home/_story_screen.html' with s=s ring=True %}</div>{% endfor %}
+        </div></div>
+      </div>
+      <div class="story-rail" aria-hidden="true"><span></span></div>
+      <ol class="story-list">{% for s in running.steps %}
+        <li class="story-step" data-step="{{ forloop.counter0 }}" data-id="{{ s.id }}"{% if s.connect %} data-connect{% endif %}>
+          <div class="story-step__text"><span class="story-step__num" aria-hidden="true">{{ s.number }}</span><h3>{{ s.title }}</h3><p class="muted">{{ s.text }}</p></div>
+          <div class="story-step__shot story-step__shot--duo" aria-hidden="true"><div class="story-console">{% include 'home/_story_console.html' with s=s %}</div>{% if s.connect %}<div class="story-phone story-phone--small"><div class="story-phone__screen">{% include 'home/_story_screen.html' with s=s ring=False %}</div></div>{% endif %}</div>
+        </li>{% endfor %}
+      </ol>
+    </div>
+    <p class="center"><a class="button button--primary" href="#build">Try it on your event</a></p>
+  </div>
+</section>
+{% endwith %}
+
+<section class="band story-build" id="build" aria-labelledby="build-title">
+  <div class="gutter">
+    <div class="band__head"><p class="eyebrow">Running an event?</p><h2 id="build-title">Watch us build yours</h2>
+      <p class="muted">Paste your event’s website or drop its flyer. You make a free account first (it keeps your event and
+        lets you change it); then watch Attnd build it here, step by step, and open it on your phone.</p></div>
+    {% if build %}
+    <div class="story-build__live" data-build data-build-url="{{ build.url }}">
+      <div class="panel stack">
+        <p class="eyebrow" data-build-head>{% if build.status.done %}Done{% elif build.status.failed %}It stopped{% else %}Building your event…{% endif %}</p>
+        <ol class="story-build__steps" data-build-steps>{% for st in build.status.steps %}<li class="is-{{ st.state }}">{{ st.text }}</li>{% endfor %}</ol>
+        <p class="story-build__found" data-build-found>{% if build.status.found %}Found {{ build.status.found.places }} places · {{ build.status.found.sets }} sets · {{ build.status.found.pins }} on the map{% endif %}</p>
+        <p class="notice notice--error small" data-build-error{% if not build.status.error %} hidden{% endif %}>{{ build.status.error }}</p>
+      </div>
+      <div class="story-build__end stack center" data-build-end{% if not build.status.event %} hidden{% endif %}>
+        <p class="eyebrow">Your event is live on phones</p>
+        <h3 data-build-name>{{ build.status.event.name }}</h3>
+        <img class="story-qr" src="{{ build.status.event.qr }}" alt="QR code to open your event in the Attnd app" width="208" height="208" loading="lazy" data-build-qr data-metric-view="story_qr" data-detail="build">
+        <a class="button button--primary" href="{{ build.status.event.open.fallback }}" data-open-ios="{{ build.status.event.open.ios }}" data-open-android="{{ build.status.event.open.android }}" data-build-open data-metric="story_open" data-detail="build">Open in Attnd</a>
+        <a class="small" href="{{ build.status.event.console }}" data-build-console>Change it in the console</a>
+      </div>
+    </div>
+    {% else %}
+    <div class="story-build__composer">
+      {% for m in messages %}<p class="notice notice--{% if m.tags == 'error' %}error{% else %}info{% endif %} small" role="alert">{{ m }}</p>{% endfor %}
+      {% include 'home/_composer.html' with cid='story' next='story' %}
+      <p class="small muted center">Free to try with up to {{ free_limit }} phones. New accounts build up to three events a day.</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<section class="band band--dark story-remote" id="remote" aria-labelledby="remote-title" data-remote
+  data-start-url="{% url 'home:sandbox_start' %}" data-action-url="{% url 'home:sandbox_action' %}" data-state-url="{% url 'home:sandbox_state' %}">
+  <div class="gutter">
+    <div class="band__head"><p class="eyebrow">The remote control</p><h2 id="remote-title">Change an event. Watch your phone.</h2>
+      <p class="muted">We make you your own copy of our demo festival for an hour. Scan it with your phone, then press a
+        button here: your phone shows the change a second later, like an organizer’s preview phone.</p></div>
+    {% csrf_token %}
+    <div class="story-remote__grid" data-remote-live{% if not sandbox %} hidden{% endif %}>
+      <div class="story-remote__phone stack center">
+        <div class="story-qr story-qr--inline not-phone" data-remote-qr data-metric-view="story_qr" data-detail="sandbox" role="img" aria-label="QR code to open your demo in the Attnd app">{{ sandbox.qr_svg }}</div>
+        <p class="small not-phone">Scan with your phone’s camera.</p>
+        <a class="button button--primary only-phone" href="{{ sandbox.open.fallback }}" data-open-ios="{{ sandbox.open.ios }}" data-open-android="{{ sandbox.open.android }}" data-remote-open data-metric="story_open" data-detail="sandbox">Open in Attnd</a>
+        <p class="small story-remote__status" data-remote-status aria-live="polite">{% if sandbox.status.phones %}{% if sandbox.status.up_to_date %}Your phone has the latest change.{% else %}Your phone is updating…{% endif %}{% else %}Waiting for your phone to join…{% endif %}</p>
+      </div>
+      <div class="story-remote__buttons stack">
+        <p class="small">Your demo: <strong data-remote-name>{{ sandbox.name }}</strong> · <span data-remote-left>{{ sandbox.status.minutes_left }}</span> min left</p>
+        <div class="story-remote__actions" data-remote-actions>{% for b in buttons %}
+          <form method="post" action="{% url 'home:sandbox_action' %}">{% csrf_token %}<input type="hidden" name="action" value="{{ b.key }}"><button class="button {% if b.pressed %}button--light{% else %}button--outline{% endif %}" type="submit" data-remote-action="{{ b.key }}" aria-pressed="{{ b.pressed|yesno:'true,false' }}"{% if b.disabled %} disabled{% endif %}>{{ b.label }}</button></form>{% endfor %}
+        </div>
+        <p class="small" data-remote-error role="alert" hidden></p>
+        <p class="small muted">Everything here is a copy: it’s deleted after an hour, and only your phone gets its updates.</p>
+      </div>
+    </div>
+    <div class="story-remote__start stack center" data-remote-start{% if sandbox %} hidden{% endif %}>
+      {% if refused %}<p class="notice notice--info small">{% if refused == 'rate_limited' %}You’ve made a few demos already. Here’s our demo festival instead.{% else %}The remote control is busy right now. Here’s our demo festival instead.{% endif %}</p>{% endif %}
+      <form method="post" action="{% url 'home:sandbox_start' %}" data-remote-form{% if refused %} hidden{% endif %}>{% csrf_token %}<button class="button button--light" type="submit">Give me the remote control</button></form>
+      <div class="story-remote__fallback stack center" data-remote-fallback{% if not refused %} hidden{% endif %}>
+        {% if demo %}<img class="story-qr" src="{{ demo.qr }}" alt="QR code to open the demo festival in the Attnd app" width="208" height="208" loading="lazy" data-metric-view="story_qr" data-detail="demo">
+        <a class="button button--light" href="{{ demo.open.fallback }}" data-open-ios="{{ demo.open.ios }}" data-open-android="{{ demo.open.android }}" data-metric="story_open" data-detail="demo">Open the demo in Attnd</a>{% endif %}
+      </div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="site-footer">
+  <div class="gutter site-footer__bar">
+    <span>{% include "legal/_line.html" %}</span>
+    <span><a href="{% url 'home:home_page' %}">Home</a> · <a href="{% url 'home:privacy' %}">Privacy</a></span>
+  </div>
+</footer>
+
+<script src="{% static 'home/home.js' %}" defer></script>
+<script src="{% static 'home/story.js' %}" defer></script>
+</body>
+</html>

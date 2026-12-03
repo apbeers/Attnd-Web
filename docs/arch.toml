@@ -490,6 +490,7 @@ once_per_file = true
 [rule.allow]
 "console/static/console/console.js" = "Open in Attnd: a www Universal Link on iPhone, intent:// on Android"
 "home/static/home/home.js" = "the home page's App Store / Google Play buttons"
+"home/static/home/story.js" = "See it work: the phone frame (iPhone or Android) of the visitor's own phone"
 "console/static/console/passkeys.js" = "which passkey manager to name on Apple devices"
 "console/passkeys.py" = "passkey names"
 "console/webauthn.py" = "passkey names"
