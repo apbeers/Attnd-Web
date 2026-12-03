@@ -119,7 +119,7 @@ on Save does; there is no second copy of any business logic.
   history sheet asks. The view is in [`ask-attnd-chat.md`](ask-attnd-chat.md).
 - **Full screen** (`/console/assistant/`, `console:assistant` → `agent.views.assistant_page`, template
   `agent/assistant.html`; in `registry.EXCLUDED` and `OFF_LIMITS_PREFIXES`, so the floating panel isn't drawn there):
-  the panel header's **Full screen** button (≥ 1024px only, `data-agent-full`) opens it with `?event=` (checked with
+  the panel header's **Full screen** button (from 601px, `data-agent-full`) opens it with `?event=` (checked with
   `can_edit`) and `?from=` (a console path, not off-limits; the requests are about that page); **Exit** goes back (wide screens:
   and reopens the floating panel). Phones reach it from every opener (see One chat in [`ask-attnd-chat.md`](ask-attnd-chat.md)). Same conversation (sessionStorage chat ids, scroll). Layout (Layla's chat + canvas):
   the chat column on the left (~36%), the **canvas** on the right (`data-canvas`): what the chat `show`s appears there
@@ -131,7 +131,7 @@ on Save does; there is no second copy of any business logic.
   focus moves to the overlay, Tab is trapped inside and focus returns to the opener. Cards there are the chat's
   interactive components (forms save in place through the views, always-ask buttons still confirm). A pick is
   recorded in the run (`components/pick`) when there is one, else the detail is fetched directly (`detail_ids` on
-  each rendered card). Narrower than 1024px the page works like the panel (cards in the chat, no canvas).
+  each rendered card). Phones (≤ 600px) and the chat alone work like the panel (cards in the chat, no canvas); from 601px the canvas is docked beside the chat (Docked in [`ask-attnd-chat.md`](ask-attnd-chat.md)).
   Each tab holds **sections**, one per component (`data-section`): with `?event=` the canvas preloads Overview,
   Locations, Schedule and **Updates** (the `notification_form` compose card, then "Sent and scheduled": every
   `notification_row`; sending and scheduling still go through the confirm), empty lists say so. A list section keeps
@@ -291,7 +291,8 @@ on Save does; there is no second copy of any business logic.
     current event) in one request, "Earlier · n" loads older requests.
   - **Live ops / notification drafting**: `propose_changes` takes `notify_title` / `notify_body` / `notify_urgent`;
     after Apply the chat shows `notification_form` prefilled (sending still asks to confirm). The notification form
-    has a lock-screen preview and length counters (`lock_preview` block, console.js `enhanceLockPreview`).
+    has a lock-screen preview and length counters (`lock_preview` block, console.js `enhanceLockPreview`; its "now" keeps
+    its place on one line, `white-space: nowrap`).
   - **Voice input**: a mic button (Web Speech API; hidden where unsupported); `Permissions-Policy` allows the
     microphone for our own origin.
   - **Ask the numbers**: `usage_answer` (interactions per hour on the latest day with data as inline SVG bars, the

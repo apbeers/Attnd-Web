@@ -50,6 +50,24 @@ The agent, its tools, confirms, the full-screen canvas and components in the cha
   thread over. Tests: `agent/tests_phone_chat.py` (and, with `ATTND_BROWSER_CHECKS=1`, `scripts/ci/chat_check.cjs` on an
   emulated iPhone 15 Pro and 1440 × 900: open, send, keyboard, history, close and reopen; `ATTND_CHAT_SHOTS=<dir>`
   saves screenshots).
+- **Docked** (Dec 3, 2026; the owner on an unfolded iPhone Duo saw the chat fill the screen with the page behind
+  it): the full-screen page shows the chat and the canvas (the page: Events, Overview, Locations, Schedule,
+  Notifications…) as **two columns from the medium breakpoint** (`(min-width: 601px)`; agent.css "Docked"), each
+  scrolling on its own with the composer pinned at the bottom of the chat column. The chat stays on the left, as on
+  desktop. Chosen by width, never the device: Safari 27.1 on iPhone Duo is 382 px wide folded (portrait; ~594 in
+  landscape) and 385 per window in a split inner display, all phones (≤ 600, one column as before), and 669 (portrait)
+  / 951 (landscape) unfolded, both docked: two equal columns up to 1023px, the chat at ~36% from 1024px. **The fold**:
+  where Safari reports two side-by-side viewport segments (`@media (horizontal-viewport-segments: 2)`, the Viewport
+  Segments API, a feature-flagged preview in Safari 27.1 and only while the Duo is partly folded), the chat fills the
+  leading segment and the canvas starts past the hinge (`env(viewport-segment-*)`); flat, the split is plain columns.
+  The split isn't resizable. **The expand button** (`data-agent-dock`, from 601px; `aria-pressed`) switches between
+  docked and the chat alone (`.assistant.is-chat-only`, localStorage `attnd.agent.layout` = `chat`, applied by a
+  nonce'd line in `assistant.html` before the first paint; storage errors mean docked); Exit (the collapse arrows)
+  still goes back to the page, and the floating panel's Full screen button now shows from 601px. What goes to the
+  canvas follows the canvas being on screen (`onCanvas()` asks the canvas, not a width); a "Showing … →" line tapped
+  once the canvas is gone (folded, the chat alone) draws its cards in the chat, and the canvas loads when it first
+  appears (`preloadCanvas` once, on the toggle and on a breakpoint change). The section chips above the composer show
+  only while the canvas is not docked. One template and code path for every width as before.
 - **Ask Attnd | Claude (MCP)** (Dec 2, 2026; `_panel.html` `data-agent-recent-tabs`, agent.js "A Claude (MCP)
   session"): the history sheet has a segmented control **Ask Attnd | Claude (MCP)**, shown only when `agent:runs`
   says `mcp` (an active MCP connection or sessions from before; hidden for everyone else, who see the list as

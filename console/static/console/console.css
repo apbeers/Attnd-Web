@@ -496,7 +496,7 @@ body:has(.agent__launcher):not(:has(.agent--full)) { --fab-x: 10.5rem; --fab-bar
   font-weight: 700; color: var(--color-on-brand); background: var(--color-brand); }
 .lock-preview__text { display: flex; flex-direction: column; min-width: 0; font-size: var(--text-sm); overflow-wrap: anywhere; }
 .lock-preview__app { display: flex; justify-content: space-between; gap: var(--space-2); font-size: var(--text-xs); color: var(--color-muted); text-transform: uppercase; letter-spacing: .02em; }
-.lock-preview__now { text-transform: none; }
+.lock-preview__now { flex: none; text-transform: none; white-space: nowrap; overflow-wrap: normal; }  /* "now" keeps its place on one line */
 
 /* usage_answer bars (stage I9) */
 .usage-bars { margin: 0; }

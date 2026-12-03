@@ -29,9 +29,11 @@
   const full = root.dataset.mode === 'full';
   const canvas = full ? document.querySelector('[data-canvas]') : null;
   const fromPage = root.dataset.from || '';
-  // Where cards and details go is decided in one place: `placement()` below (the canvas on the wide full-screen page,
-  // inline in the chat everywhere else; the cards themselves are drawn the same way, makeCard).
-  const onCanvas = () => full && !!canvas && window.attndScreen.is('wide');
+  // Where cards and details go is decided in one place: `placement()` below (the canvas while the full-screen page
+  // shows it, inline in the chat everywhere else; the cards themselves are drawn the same way, makeCard). Whether the
+  // canvas is on screen is CSS's call (agent.css: docked from the medium breakpoint, unless the person chose the chat
+  // alone), so JavaScript asks the canvas itself instead of checking a width.
+  const onCanvas = () => full && !!canvas && canvas.getClientRects().length > 0;
   const csrf = form.querySelector('input[name=csrfmiddlewaretoken]').value;
   const runUrl = (id, tail) => root.dataset.runUrl.replace(/\/0\/$/, `/${id}/`) + (tail || '');
   const eventId = root.dataset.eventId ? parseInt(root.dataset.eventId, 10) : null;
@@ -87,6 +89,28 @@
     store.set('sessionStorage', 'attnd.agent.open', '1');
     saveScroll();
   });
+
+  // ---- Docked or the chat alone (Dec 3, 2026): from the medium breakpoint the full-screen page docks the canvas
+  // (the page) beside the chat; the expand button switches to the chat alone and back. The choice is a per-viewer
+  // convenience (localStorage `attnd.agent.layout` = `chat`; assistant.html applies it before the first paint).
+  const shell = full ? document.querySelector('.assistant') : null;
+  const dockButton = $('[data-agent-dock]');
+  function showDocked() {
+    const alone = shell.classList.contains('is-chat-only');
+    dockButton.setAttribute('aria-pressed', String(!alone));
+    dockButton.title = alone ? 'Show the page beside the chat' : 'Chat full width';
+    dockButton.querySelector('.visually-hidden').textContent = dockButton.title;
+  }
+  if (shell && dockButton) {
+    showDocked();
+    dockButton.addEventListener('click', () => {
+      const alone = shell.classList.toggle('is-chat-only');
+      store.set('localStorage', 'attnd.agent.layout', alone ? 'chat' : 'docked');
+      showDocked();
+      preloadCanvas();  // first time on screen (folded, or the chat alone, until now)
+    });
+    window.attndScreen.on(() => preloadCanvas());  // unfolded or rotated into room for both columns
+  }
 
   // ---- Background / Watch (the floating panel, wide screens only: phones use the full-screen page) ----------
   watchBox.checked = store.get('localStorage', 'attnd.agent.watch') === '1';
@@ -911,7 +935,7 @@
   // Stage I15: on a phone, the full-screen chat shows the event's sections as chips above the composer; each shows
   // its cards in the chat, and the pages stay one tap away.
   (function phoneTabs() {
-    if (!full || !eventId || window.attndScreen.is('wide')) return;
+    if (!full || !eventId) return;  // agent.css hides the chips while the canvas is docked beside the chat
     const row = document.createElement('div');
     row.className = 'agent__tabs-chips';
     row.setAttribute('role', 'group');
@@ -1213,7 +1237,8 @@
     line.type = 'button';
     line.className = 'agent__shown link-button small';
     line.textContent = `Showing ${what} →`;
-    line.addEventListener('click', () => showOnCanvas(step, line));
+    // Folded, rotated or switched to the chat alone since: the cards come into the chat instead.
+    line.addEventListener('click', () => (onCanvas() ? showOnCanvas(step, line) : PLACES.chat.step(step)));
     return line;
   }
   async function showOnCanvas(step, opener, items) {
@@ -2264,8 +2289,10 @@
     return true;
   }
 
+  let canvasLoaded = false;
   async function preloadCanvas() {
-    if (!onCanvas()) return;
+    if (!onCanvas() || canvasLoaded) return;
+    canvasLoaded = true;
     if (adoptCanvas()) {
       const kept = rememberedTab();
       const active = [...tabs.values()].find((t) => !t.pane.hidden);

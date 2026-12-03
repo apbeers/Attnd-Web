@@ -151,9 +151,9 @@
 .agent__footer { padding: var(--space-2) var(--space-3) var(--space-3); }
 .agent__suggest { display: flex; flex-wrap: wrap; gap: var(--space-1); }
 .agent__suggest .agent__chip { font-size: var(--text-xs); padding: .3rem .75rem; }
-/* Floating panel → full screen (desktop only) */
+/* Floating panel → full screen (from the medium breakpoint, where the full-screen page docks the page beside the chat) */
 .agent__full-link { display: none; }
-@media (min-width: 1024px) { .agent__full-link { display: inline-flex; } }
+@media (min-width: 601px) { .agent__full-link { display: inline-flex; } }
 
 /* The thinking line: a small gradient ring and the current stage; each new stage fades out and in on the same line. */
 .agent__thinking { display: flex; align-items: center; gap: var(--space-2); align-self: flex-start; padding: var(--space-1) 0;
@@ -275,7 +275,36 @@ body:has(.assistant) > .page > .assistant { flex: 1 1 auto; height: auto; min-he
 .canvas__heading { margin: 0 0 var(--space-2); }
 .canvas__none { padding: var(--space-5) 0; text-align: center; }
 .canvas [data-sortable] > .agent__card.dragging { opacity: .4; }
-@media (max-width: 1023px) {
+/* Docked (Dec 3, 2026; owner on an unfolded iPhone Duo): from the medium breakpoint the chat and the canvas (the page)
+   are two columns, each scrolling on its own, the composer pinned at the bottom of the chat's. Chosen by width, never
+   the device: 601px is the first width past every folded or split-view phone (Duo's outer display 382 / ~594, a
+   split inner display 385) and below Duo's inner display (669 portrait, 951 landscape). Medium is two equal columns;
+   wide keeps the chat at ~36%. The expand button (agent.js) switches to the chat alone (.is-chat-only) and back. */
+.agent__dock-to-split { display: none; }
+.assistant.is-chat-only .agent__dock-to-split { display: inline; }
+.assistant.is-chat-only .agent__dock-to-chat { display: none; }
+@media (min-width: 601px) and (max-width: 1023px) {
+  .assistant { gap: var(--space-3); grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .canvas { padding: var(--space-3) var(--space-3) 0; }
+  .canvas__overlay-head { padding: var(--space-3) var(--space-3) var(--space-2); }
+  .canvas__overlay-body { padding: var(--space-3); }
+}
+@media (min-width: 601px) {
+  .assistant:not(.is-chat-only) .agent__tabs-chips { display: none; }  /* the canvas has the sections as tabs */
+}
+/* The fold: where Safari reports two side-by-side viewport segments (iPhone Duo partly folded like a book; the
+   Viewport Segments API), the chat fills the leading segment and the canvas starts past the hinge, nothing under it. */
+@media (horizontal-viewport-segments: 2) {
+  .page:has(.assistant) { padding-inline: var(--space-2); }
+  .assistant { --hinge: calc(env(viewport-segment-left 1 0, 50vw) - env(viewport-segment-right 0 0, 50vw));
+    grid-template-columns: calc(env(viewport-segment-right 0 0, 50vw) - var(--space-2) * 2) minmax(0, 1fr);
+    column-gap: calc(var(--hinge) + var(--space-2) * 2); }
+}
+/* The chat alone: folded, a phone, a split view, or the person's choice on any width. */
+@media (max-width: 600px) { .agent__dock { display: none; } }
+.assistant.is-chat-only { grid-template-columns: minmax(0, 1fr); }
+.assistant.is-chat-only > .canvas { display: none; }
+@media (max-width: 600px) {
   .assistant { grid-template-columns: minmax(0, 1fr); }  /* never wider than the screen, whatever a card holds */
   .canvas { display: none; }
   .assistant > .canvas { grid-column: auto; }

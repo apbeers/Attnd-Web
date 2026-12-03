@@ -4,6 +4,8 @@
 {% block head %}{% stylesheets "agent" %}{% endblock %}
 {% block content %}
 <div class="assistant">
+  {# Before the first paint: the person chose the chat alone (the expand button, agent.js "Docked or the chat alone"). #}
+  <script nonce="{{ csp_nonce }}">try { if (localStorage.getItem('attnd.agent.layout') === 'chat') document.currentScript.parentElement.classList.add('is-chat-only'); } catch (e) { /* storage blocked: docked */ }</script>
   <section class="canvas" data-canvas data-routes="{{ canvas_routes }}" aria-label="What Ask Attnd shows">
     {# The canvas drawn on the server (agent/canvas.py, A21): agent.js adopts these tabs and cards. #}
     <div class="tabs canvas__tabs" role="tablist" aria-label="Canvas" data-canvas-tabs{% if not canvas_tabs %} hidden{% else %} data-ssr{% endif %}>
