@@ -12,6 +12,8 @@ Jobs are rows in IngestJob. They are picked up either by
 
 import collections
 import logging
+import os
+import re
 import threading
 from datetime import datetime, timedelta
 
@@ -377,16 +379,36 @@ def _run_job_traced(job_id, already_claimed, task):
     exempt = job.trigger == IngestJob.TRIGGER_PROSPECT  # staff prospect test copies
     with ledger.spend_context(user=job.created_by, event=job.event, feature=feature, background=background,
                               exempt=exempt):
-        job = _run_job(job)
+        job = _run_job(job, task)
     task.detail = f'{job.kind} · {job.trigger}'
     if job.status == IngestJob.FAILED and (job.result or {}).get('no_content'):
         task.skip(f'{job.kind}: the sources gave no text')  # an expected outcome (_no_content), not an error
     elif job.status == IngestJob.FAILED:
-        task.fail(f'{job.kind}: {(job.error or "")[:200]}')
+        failure = (job.result or {}).get('failure') or {}
+        task.fail(f'{job.kind}: {(job.error or "")[:200]}', code=failure.get('code') or job.kind)
     return job
 
 
-def _run_job(job):
+def failure_code(exc):
+    """A stable code for a failure the job caught: its type and the start of its message without numbers or quoted
+    text ('ValueError: The AI couldn't read those sources'), so each kind of failure gets its own error group."""
+    text = re.sub(r"\(.*|\s[\"“'‘«].*|\d+", '', str(exc).split('\n')[0])[:60].strip(' .:')
+    return f'{type(exc).__name__}: {text}' if text else type(exc).__name__
+
+
+def failure_result(exc):
+    """What a failed job keeps of its exception (job.result['failure'], shown by jobs(job_id)): type, message, our own
+    frames (where it was raised) and the code its error group is keyed on, plus the fetch block when the crawl ran."""
+    import traceback
+    frames = [f for f in traceback.extract_tb(exc.__traceback__) if '/site-packages/' not in f.filename]
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    where = [f'{os.path.relpath(f.filename, root)}:{f.lineno} {f.name}' for f in frames[-6:]]
+    return {'failure': {'type': type(exc).__name__, 'message': str(exc)[:1000], 'where': where,
+                        'code': failure_code(exc)},
+            **fetch_result(getattr(exc, 'fetch', None) or {})}
+
+
+def _run_job(job, task=None):
     try:
         if job.kind == IngestJob.KIND_CREATE:
             _run_create(job)
@@ -404,10 +426,14 @@ def _run_job(job):
         _no_content(job, exc)
     except ValueError as exc:
         logger.warning('Ingest job %s failed: %s', job.pk, exc)
+        job.result = {**(job.result or {}), **failure_result(exc)}
         _fail(job, str(exc))
     except Exception as exc:
         logger.exception('Ingest job %s crashed', job.pk)
+        job.result = {**(job.result or {}), **failure_result(exc)}
         _fail(job, f'Something went wrong while reading your event: {exc}')
+        if task is not None:
+            task.fail(exc=exc)  # a crash groups by where it was raised (its stack), not with every failed import
     return IngestJob.objects.get(pk=job.pk)
 
 
@@ -453,6 +479,7 @@ def fetch_result(report):
         return {}
     return {'fetch': {'pages': report.get('fetch_log') or [], 'summary': report.get('summary') or {},
                       **({'followed': report['followed']} if report.get('followed') else {}),
+                      **({'alternate': report['alternate']} if report.get('alternate') else {}),
                       **({'tried_fallbacks': True} if report.get('fell_back') else {})}}
 
 
@@ -492,8 +519,13 @@ def _run_create(job):
     # Every row the import writes would bump the version and schedule a push (35-100 "joins the follow-up" lines):
     # one bump and one push when the event is made (events.content.deferred_bumps).
     from events.content import deferred_bumps
-    with deferred_bumps():
-        _create_from(job, steps, data, used_fallback, fetched, why_fallback)
+    try:
+        with deferred_bumps():
+            _create_from(job, steps, data, used_fallback, fetched, why_fallback)
+    except Exception as exc:  # Not logged here: re-raised; _run_job logs it and keeps the fetch block with it
+        if not getattr(exc, 'fetch', None):
+            exc.fetch = fetched
+        raise
 
 
 def _create_from(job, steps, data, used_fallback, fetched, why_fallback):
@@ -547,6 +579,7 @@ def _create_from(job, steps, data, used_fallback, fetched, why_fallback):
         **({'fallback_reason': why_fallback} if why_fallback else {}),
         **fetch_result(fetched),
         **({'dates_note': dates_note} if dates_note else {}),
+        **({'schedule_retry': data['schedule_retry']} if data.get('schedule_retry') else {}),
         **({'dates_unknown': True} if event.dates_unknown else {}),
         **{k: v for k, v in (job.result or {}).items() if k in ('replaces_event_id', 'hints')},
     }

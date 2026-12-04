@@ -188,12 +188,20 @@ class TaskHandle:
         self.detail = ''
         self.event_id = None
         self.user_id = None
+        self.code = ''
+        self.error = None
 
     def skip(self, detail=''):
         self.outcome, self.detail = 'skipped', detail or self.detail
 
-    def fail(self, detail=''):
+    def fail(self, detail='', code='', exc=None):
+        """Mark the run failed. `code` keeps failures of different kinds in different error groups (the group of a
+        failed run without a stack is its task name + code); `exc`, an exception the task caught itself, is recorded
+        with its stack, so it groups by where it was raised."""
         self.outcome, self.detail = 'failed', detail or self.detail
+        self.code = code or self.code
+        if exc is not None:
+            self.error = exc
 
 
 @contextmanager
@@ -230,6 +238,8 @@ def task_run(name, key='', *, trigger='', event_id=None, user_id=None, attempt=N
                 ctx['event_id'] = handle.event_id or ctx.get('event_id')
                 ctx['user_id'] = handle.user_id or ctx.get('user_id')
                 failed = handle.outcome == 'failed'
+                if failed and err is None and handle.error is not None:
+                    err = errors.from_exception(handle.error, name)
                 record = build('task.run', f'{name} {handle.outcome} in {ms} ms', level='error' if failed else 'info',
                                error=err, fields={'name': name, 'outcome': handle.outcome, 'ms': ms,
                                                   **({'trigger': trigger} if trigger else {}),
@@ -239,7 +249,8 @@ def task_run(name, key='', *, trigger='', event_id=None, user_id=None, attempt=N
                 fingerprint = None
                 if failed:
                     record['error'] = record.get('error') or {'type': 'TaskFailed', 'domain': name,
-                                                              'message': handle.detail}
+                                                              'message': handle.detail,
+                                                              **({'code': handle.code} if handle.code else {})}
                     fingerprint = errors.fingerprint('server', 'task.run', record['error'], record['f'])
                 capture.store_record(record)
                 capture.release_buffer(ctx, records=failed)

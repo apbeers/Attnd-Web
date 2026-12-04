@@ -37,12 +37,12 @@ class Command(BaseCommand):
         if options['json']:
             self.stdout.write(json.dumps(report, indent=1))
             return
-        self.stdout.write(f'{"fixture":<15}{"path":<18}  D  A  P  S  total   cost')
+        self.stdout.write(f'{"fixture":<18}{"path":<18}  D  A  P  S  total  X  fetches   cost')
         for r in report['rows']:
-            self.stdout.write(f'{r["key"]:<15}{r["path"]:<18}  {r["D"]}  {r["A"]}  {r["P"]}  {r["S"]}  '
-                              f'{r["total"]:>5}  ${r["cost"]:.4f}')
+            self.stdout.write(f'{r["key"]:<18}{r["path"]:<18}  {r["D"]}  {r["A"]}  {r["P"]}  {r["S"]}  '
+                              f'{r["total"]:>5}  {r["X"]}  {r["requests"]:>7}  ${r["cost"]:.4f}')
             for note in r['notes']:
                 self.stdout.write(f'    {note}')
         t = report['total']
-        self.stdout.write(f'{"total":<33}  {t["D"]}  {t["A"]}  {t["P"]}  {t["S"]}  {t["total"]:>2}/{t["max"]}  '
-                          f'${t["cost"]:.4f}')
+        self.stdout.write(f'{"total":<36}  {t["D"]:>2} {t["A"]:>2} {t["P"]:>2} {t["S"]:>2}  {t["total"]:>2}/{t["max"]}  '
+                          f'{t["X"]}  {t["requests"]:>7}  ${t["cost"]:.4f}')

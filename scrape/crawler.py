@@ -75,7 +75,22 @@ LOW_WORDS = {'blog', 'blogs', 'news', 'press', 'media', 'sponsor', 'sponsors', '
              'apply', 'application', 'applications', 'entry', 'entries', 'premium', 'premiums', 'results', 'archive',
              'archives', 'past', 'photos', 'videos', 'podcast', 'podcasts', 'store', 'shop', 'merch', 'newsletter',
              'subscribe', 'contact', 'staff', 'board', 'rfp', 'bids', 'minutes', 'council', 'salary', 'salaries',
-             'recap', 'recaps', 'story', 'stories', 'article', 'articles', 'category', 'agendacenter'}
+             'recap', 'recaps', 'story', 'stories', 'article', 'articles', 'category', 'agendacenter',
+             'thank', 'thanks', 'gallery', 'galleries', 'sitemap', 'search', 'reset', 'rsvp',
+             'component', 'components', 'login', 'register', 'registration', 'grant', 'grants'}
+MAX_LOW_PAGES = 3  # low-value pages read at most (round 2: Denton's budget went to blogs and donation pages)
+REFUSED = (401, 403)
+BLOCK_AFTER = 2  # refusals from one host before the rest of its pages are left alone (it asked us not to read)
+# Schedules kept on another service the crawler doesn't read (a ticketing or schedule widget): said in the job.
+SCHEDULE_HOSTS = ('eventive.org', 'sched.com', 'eventbrite.', 'prekindle.com', 'etix.com', 'ticketleap.com',
+                  'showclix.com', 'universe.com', 'bandsintown.com', 'axs.com', 'seetickets.', 'dice.fm',
+                  'ticketmaster.', 'tixr.com', 'eventeny.com', 'whova.com', 'sessionize.com')
+PDF_SKIP = re.compile(r'(applica|grant|guideline|form|forms|permit|w-?9|contract|sponsor|rfp|bid|minutes|'
+                      r'agreement|waiver|registration|invoice|budget|report)', re.I)
+IMAGE_GOOD = re.compile(r'(map|schedule|line-?up|stage|program|timetable|agenda|site-?plan|layout|grid|glance|'
+                        r'parking|music|band|perform|entertain)', re.I)
+IMAGE_BAD = re.compile(r'(logo|wordmark|sponsor|present(ed|ing)|partner|banner|icon|badge|avatar|headshot|portrait|'
+                       r'thank|donat|ticket-?button|social|facebook|instagram|award|hero|header|footer)', re.I)
 OTHER_HOST_PAGES = 8  # pages for each source URL on another site (a city news page, a venue's calendar)
 DETAIL_WORDS = ('artist', 'artists', 'performer', 'performers', 'speaker', 'speakers', 'vendor', 'vendors',
                 'session', 'sessions', 'band', 'bands', 'exhibitor', 'exhibitors', 'menu', 'menus', 'lineup',
@@ -124,6 +139,32 @@ def _root(url):
     return f'{parts.scheme}://{parts.netloc}/'
 
 
+def _key(url):
+    """A page's identity for 'never read twice': no scheme, no www, no trailing slash, no fragment (round 2:
+    /maps and /maps/, http and https, www and bare hosts were read as different pages)."""
+    parts = urlparse(url)
+    path = parts.path.rstrip('/') or '/'
+    return f"{_host(url)}{path}{'?' + parts.query if parts.query else ''}".lower()
+
+
+def file_name(url, default='file'):
+    """The last non-empty segment of a URL's path ('festival-at-a-glance' for /events/festival-at-a-glance/)."""
+    parts = [p for p in urlparse(url).path.split('/') if p]
+    return (parts[-1] if parts else default)[:80]
+
+
+def image_score(src, alt='', on_schedule_page=False):
+    """How likely an image is a schedule, lineup or map, from its file name and alt text (a logo, a sponsor's banner
+    or a past year's photo scores below 1 and is never sent: ArtsGoggle's PNC banner beat its block map in round 2)."""
+    words = f'{file_name(src)} {alt}'
+    score = (2 if IMAGE_GOOD.search(words) else 0) + (1 if on_schedule_page else 0)
+    if IMAGE_BAD.search(words):
+        score -= 3
+    if _past_year(src) or any(int(y) < date.today().year for y in YEAR.findall(alt or '')):
+        score -= 2
+    return score
+
+
 def _path_words(url):
     return [w for w in re.split(r'[/_.?=&]+', urlparse(url).path.lower()) if w]
 
@@ -148,7 +189,8 @@ def page_priority(url, anchor=''):
         return None
     path = urlparse(lower).path + ('?' + urlparse(lower).query if urlparse(lower).query else '')
     words = f'{path} {anchor.lower()}'
-    if _past_year(url) or LOW_WORDS & set(re.split(r'[^a-z0-9]+', urlparse(lower).path)):
+    if _past_year(url) or LOW_WORDS & set(re.split(r'[^a-z0-9]+', urlparse(lower).path)) or \
+            re.search(r'/page/\d+', path):
         return PRI_LOW
     if any(w in words for w in VISITOR_WORDS):
         return PRI_VISITOR
@@ -199,11 +241,17 @@ def _links(html, base_url):
         url = _clean(urljoin(base_url, href))
         if urlparse(url).scheme in ('http', 'https'):
             links.append((url, ' '.join(a.get_text(' ').split())[:120]))
-    images = []
+    images = []  # (url, alt text, the enclosing link's text)
     for img in soup.find_all('img'):
         src = img.get('src') or img.get('data-src') or ''
         if src and not src.startswith('data:'):
-            images.append(_clean(urljoin(base_url, src)))
+            parent = img.find_parent('a')
+            images.append((_clean(urljoin(base_url, src)), ' '.join((img.get('alt') or '').split())[:160],
+                           ' '.join(parent.get_text(' ').split())[:120] if parent else ''))
+    for a in soup.find_all('a', href=True):  # a linked image file (a schedule grid behind "View the map")
+        href = _clean(urljoin(base_url, a['href'].strip()))
+        if urlparse(href).path.lower().endswith(('.jpg', '.jpeg', '.png', '.webp')):
+            images.append((href, '', ' '.join(a.get_text(' ').split())[:120]))
     return links, images
 
 
@@ -419,14 +467,18 @@ class Crawl:
         self._queue, self._order = [], 0
         self.budget, self.used, self.primary = {}, {}, ''
         self.log, self.followed, self.tried_fallbacks = [], '', False
+        self.refusals, self.blocked, self.widgets = Counter(), set(), {}
+        self._keys, self._hashes, self._low, self._prefetched = set(), set(), 0, []
         self._robots, self._prefixes, self._variants, self._sections = {}, Counter(), Counter(), {}
 
     # -- logging every request ------------------------------------------------------------------------------------
 
-    def _note(self, url, status, ms, size, used, why=''):
+    def _note(self, url, status, ms, size, used, why='', **extra):
+        """One row of the fetch log. `note=True` marks a row that isn't a request (a site followed, a schedule host
+        not read): it counts as neither read nor failed."""
         if len(self.log) < MAX_LOG:
             self.log.append({'url': url[:300], 'status': status, 'ms': ms, 'bytes': size, 'used': used,
-                             **({'why': why[:160]} if why else {})})
+                             **({'why': why[:160]} if why else {}), **extra})
 
     def _get(self, url, limit, kind='page'):
         """(body, ctype, final) or None; every outcome is in `log`."""
@@ -437,6 +489,12 @@ class Crawl:
             ms = round((time.monotonic() - started) * 1000)
             status = getattr(exc, 'status', None)
             logger.info('Crawl: %s (%s)', url, exc)
+            if status in REFUSED:
+                host = _host(url)
+                self.refusals[host] += 1
+                if self.refusals[host] >= BLOCK_AFTER and host not in self.blocked:
+                    self.blocked.add(host)
+                    logger.info('Crawl: %s refuses AttndBot (HTTP %s): its other pages are left alone', host, status)
             self._note(url, status, ms, 0, False, (f'{kind}: ' if kind != 'page' else '')
                        + (f'HTTP {status}' if status else str(exc).replace(url, '').strip(' :')[:140] or 'failed'))
             return None
@@ -471,7 +529,7 @@ class Crawl:
 
     def _push(self, url, depth, priority=None, anchor=''):
         url = _clean(url)
-        if url in self.visited:
+        if url in self.visited or _key(url) in self._keys or _host(url) in self.blocked:
             return
         pri = page_priority(url, anchor) if priority is None else priority
         if pri is None:
@@ -522,7 +580,7 @@ class Crawl:
         if crawl:
             for root in dict.fromkeys(_root(u) for u in urls):
                 _, robots_text = self._robots_for(root)
-                for detail in _sitemap_urls(root, self.fetch, self.deadline, robots_text)[:self.max_pages]:
+                for detail in self._sitemap_details(_sitemap_urls(root, self.fetch, self.deadline, robots_text)):
                     self._push(detail, max_depth, PRI_DETAIL)
         budget = self.max_pages if crawl else len(urls)
         self._loop(budget, crawl, max_depth)
@@ -546,7 +604,9 @@ class Crawl:
                       if parts.path not in ('', '/')]
             tries.append(f'http://{bare}/')
         tries += self.fallbacks
-        tries = [t for t in dict.fromkeys(t for t in tries if t) if _clean(t) not in self.visited]
+        # A host that refused us (401 / 403) asked not to be read: its variants aren't tried either.
+        tries = [t for t in dict.fromkeys(t for t in tries if t) if _clean(t) not in self.visited
+                 and _host(t) not in self.blocked]
         for host in dict.fromkeys(_host(t) for t in tries):
             self.budget.setdefault(host, OTHER_HOST_PAGES)
         self._vet = {_clean(t) for t in tries[:12] if urlparse(t).path in ('', '/') and t not in self.fallbacks}
@@ -558,7 +618,11 @@ class Crawl:
         while self._queue and len(self.visited) < budget and time.monotonic() < self.deadline:
             pri, _, url, depth = heapq.heappop(self._queue)
             host = _host(url)
-            if url in self.visited:
+            if url in self.visited or _key(url) in self._keys:
+                continue
+            if host in self.blocked:
+                continue  # it refused AttndBot: respect that for the rest of the run
+            if crawl and pri == PRI_LOW and self._low >= MAX_LOW_PAGES:
                 continue
             if crawl and pri != PRI_START and self.used.get(host, 0) >= self.budget.get(host, 0):
                 continue
@@ -570,12 +634,19 @@ class Crawl:
                 continue
             self.visited.add(url)
             self.used[host] = self.used.get(host, 0) + 1
+            self._low += pri == PRI_LOW
             self._count(url)
             got = self._get(url, PAGE_LIMIT)
             if got is None:
+                if url == self.followed and _root(url) != url and _host(url) not in self.blocked:
+                    self._push(_root(url), 0, PRI_START)  # Mayfest: a dead guide page; the site's home has the facts
                 continue
             body, ctype, final = got
             ms, status, size = self._last
+            if 'pdf' in (ctype or '') or body[:5] == b'%PDF-':
+                # A page URL that serves a PDF (Denton's /events/festival-at-a-glance/): read as a document.
+                self._prefetched.append((url, body, (ms, status, size)))
+                continue
             if not looks_html(body, ctype):
                 self._note(url, status, ms, size, False, f'not a web page ({ctype or "no type"})')
                 continue
@@ -584,11 +655,19 @@ class Crawl:
                 from attnd.colors import html_colors
                 html_colors(html, self.colors)
             text = page_text(html)
+            self._find_widgets(html, url)
+            digest = hash(text)
+            if text and digest in self._hashes:
+                self._note(url, status, ms, size, False, 'the same text as a page already read')
+                continue
             if url in self._vet and not mentions(text, self.name, self.city):
                 # West Main's organizer's home page advertises another festival: not this event's page.
                 self._note(url, status, ms, size, False, "site root: doesn't mention the event")
                 continue
             if text:
+                self._hashes.add(digest)
+                self._keys.add(_key(url))
+                self._keys.add(_key(final))
                 self.pages.append((pri, url, text))
                 self._note(url, status, ms, size, True)
                 if self.on_page:
@@ -614,7 +693,9 @@ class Crawl:
                         self.feeds.append(link)
                     continue
                 if path.endswith('.pdf'):
-                    if host == self.primary and any(w in lower or w in anchor.lower() for w in PDF_WORDS):
+                    if host == self.primary and any(w in lower or w in anchor.lower() for w in PDF_WORDS) \
+                            and not PDF_SKIP.search(f'{file_name(link)} {anchor}') and not _past_year(link,
+                                                                                                    date.today().year - 1):
                         self.pdfs.append(link)
                     continue
                 if _host(link) != page_host:
@@ -624,9 +705,12 @@ class Crawl:
                     base = page_priority(link, anchor)
                     self._push(link, depth + 1, PRI_DETAIL if detail and base is not None and base > PRI_LISTING
                                else None, anchor)
-            if host == self.primary and pri <= PRI_LISTING and any(w in url.lower() for w in IMAGE_PAGE_WORDS):
-                self.images += [i for i in images if not re.search(r'logo|wordmark|sponsor|icon|badge|avatar',
-                                                                    i.rsplit('/', 1)[-1], re.I)][:8]
+            if host == self.primary and pri <= PRI_LISTING:
+                schedule_page = any(w in url.lower() for w in IMAGE_PAGE_WORDS)
+                for src, alt, around in images:
+                    score = image_score(src, f'{alt} {around}', schedule_page)
+                    if score >= 1 and len(self.images) < 16:
+                        self.images.append((score, src))
 
     def _follow(self, url, from_host):
         """The seed is a city / tourism / listing page that links to the event's own site: crawl that as the main
@@ -638,26 +722,64 @@ class Crawl:
         self.budget[host] = self.budget.get(host, 0) + max(left - keep, OTHER_HOST_PAGES)
         self.budget[from_host] = self.used.get(from_host, 0) + keep
         self.primary = host
-        self._note(url, None, 0, 0, True, f'followed from {from_host}: the event\'s own site')
+        self._note(url, None, 0, 0, False, f'followed from {from_host}: the event\'s own site', note=True)
         self._push(url, 0, PRI_START)
         _, robots_text = self._robots_for(url)
-        for detail in _sitemap_urls(_root(url), self.fetch, self.deadline, robots_text)[:self.max_pages]:
+        for detail in self._sitemap_details(_sitemap_urls(_root(url), self.fetch, self.deadline, robots_text)):
             self._push(detail, 2, PRI_DETAIL)
+
+    def _sitemap_details(self, urls):
+        """The sitemap's detail pages worth reading: on a city or venue site /event/ and /events/ pages are other
+        events, so only those whose slug names this event are kept, first (Grapevine's sitemap sent the crawl to
+        other festivals)."""
+        keys = [k for k in name_keys(self.name, self.city) if len(k) >= 4] if self.name else []
+        named, rest = [], []
+        for url in urls:
+            parts = [p for p in urlparse(url).path.lower().split('/') if p]
+            slug = _compact(' '.join(parts[1:]))
+            event_page = bool(parts) and any(p in ('event', 'events') for p in parts[:-1])
+            if keys and any(k in slug for k in keys):
+                named.append(url)
+            elif not event_page or not keys:
+                rest.append(url)
+        return (named + rest)[:self.max_pages]
+
+    def followed_read(self):
+        """A page of the followed site came back (the job says it read the event's own site only then)."""
+        host = _host(self.followed) if self.followed else ''
+        return bool(host) and any(r['used'] and _host(r['url']) == host for r in self.log)
+
+    def _find_widgets(self, html, url):
+        """Schedule and ticketing services the page embeds or links (Eventive, Sched, Eventbrite…): not read, but
+        said in the job, so a thin schedule has a reason."""
+        lower = html.lower()
+        for host in SCHEDULE_HOSTS:
+            if host in lower and host not in self.widgets:
+                found = re.search(r'https?://[^\s"\'<>]*' + re.escape(host) + r'[^\s"\'<>]*', html, re.I)
+                self.widgets[host] = found.group(0)[:300] if found else url
+                self._note(self.widgets[host], None, 0, 0, False,
+                           f'a schedule or tickets on {host.strip(".")}: not read (another service)', note=True)
 
     def _extras(self):
         pages_left = MAX_PDF_PAGES
-        for url in list(dict.fromkeys(self.pdfs))[:MAX_PDFS + 2]:
+        pdfs = [(url, None) for url in dict.fromkeys(self.pdfs) if _key(url) not in self._keys]
+        for url, body, last in self._prefetched:  # page URLs that served a PDF, already fetched
+            pdfs.insert(0, (url, (body, last)))
+        for url, fetched in pdfs[:MAX_PDFS + 2]:
             if time.monotonic() > self.deadline or pages_left <= 0 or \
                     sum(1 for a in self.attachments if a['mime'] == 'application/pdf') >= MAX_PDFS:
                 break
-            if not self.allowed(url):
-                self._note(url, None, 0, 0, False, 'pdf: robots.txt asks bots not to read it')
-                continue
-            got = self._get(url, PDF_LIMIT, 'pdf')
-            if got is None:
-                continue
-            data = got[0]
-            ms, status, size = self._last
+            if fetched is not None:
+                data, (ms, status, size) = fetched
+            else:
+                if not self.allowed(url) or _host(url) in self.blocked:
+                    self._note(url, None, 0, 0, False, 'pdf: robots.txt asks bots not to read it')
+                    continue
+                got = self._get(url, PDF_LIMIT, 'pdf')
+                if got is None:
+                    continue
+                data = got[0]
+                ms, status, size = self._last
             if data[:5] != b'%PDF-':
                 self._note(url, status, ms, size, False, 'pdf: not a PDF')
                 continue
@@ -666,11 +788,15 @@ class Crawl:
                 self._note(url, status, ms, size, False, f'pdf: {n} pages, over the {MAX_PDF_PAGES}-page cap')
                 continue
             pages_left -= n
-            self.attachments.append({'name': url.rsplit('/', 1)[-1][:80] or 'schedule.pdf',
-                                     'mime': 'application/pdf', 'data': data, 'pages': n})
-            self._note(url, status, ms, size, True, f'pdf: {n} page{"s" if n != 1 else ""}')
+            self._keys.add(_key(url))
+            self.attachments.append({'name': file_name(url, 'schedule.pdf'), 'mime': 'application/pdf', 'data': data,
+                                     'pages': n})
+            self._note(url, status, ms, size, True, f'pdf: {n} page{"s" if n != 1 else ""}', pages=n)
+        best = {}
+        for score, url in self.images:
+            best[url] = max(score, best.get(url, score))
         sized = []
-        for url in list(dict.fromkeys(self.images))[:10]:
+        for url, score in sorted(best.items(), key=lambda kv: -kv[1])[:10]:
             if time.monotonic() > self.deadline:
                 break
             got = self._get(url, IMAGE_LIMIT, 'image')
@@ -681,10 +807,11 @@ class Crawl:
                 continue
             w, h = _image_size(data)
             if max(w, h) >= MIN_IMAGE_PX:
-                sized.append((w * h, url, ctype, data, self._last))
-        for _, url, ctype, data, (ms, status, size) in sorted(sized, key=lambda s: -s[0])[:MAX_SCHEDULE_IMAGES]:
-            self.attachments.append({'name': url.rsplit('/', 1)[-1][:80], 'mime': ctype, 'data': data})
-            self._note(url, status, ms, size, True, 'image: a schedule / lineup / map image')
+                sized.append((score, w * h, url, ctype, data, self._last, f'{w}x{h}'))
+        for score, _, url, ctype, data, (ms, status, size), px in sorted(sized, key=lambda s: (-s[0], -s[1])
+                                                                       )[:MAX_SCHEDULE_IMAGES]:
+            self.attachments.append({'name': file_name(url, 'image'), 'mime': ctype, 'data': data})
+            self._note(url, status, ms, size, True, 'image: a schedule / lineup / map image', px=px)
         self._read_feeds()
 
     def _read_feeds(self):
@@ -732,6 +859,9 @@ class Crawl:
         used = sum(1 for r in self.log if r['used'])
         statuses = Counter(r['status'] for r in self.log if not r['used'] and (r['status'] or 0) >= 400)
         skipped = sum(1 for r in self.log if not r['used'] and r['status'] and r['status'] < 400)
-        errors = sum(1 for r in self.log if not r['used'] and not r['status'] and 'robots' not in r.get('why', ''))
+        errors = sum(1 for r in self.log if not r['used'] and not r['status'] and 'robots' not in r.get('why', '')
+                     and not r.get('note'))
         robots = sum(1 for r in self.log if 'robots' in r.get('why', ''))
-        return {'used': used, 'refused': dict(statuses), 'skipped': skipped, 'errors': errors, 'robots': robots}
+        return {'used': used, 'refused': dict(statuses), 'skipped': skipped, 'errors': errors, 'robots': robots,
+                **({'blocked': sorted(self.blocked)} if self.blocked else {}),
+                **({'not_read': sorted(h.strip('.') for h in self.widgets)} if self.widgets else {})}

@@ -60,12 +60,20 @@
     {% enditem %}{% endfor %}{% enditem_list %}</div>
   </section>
 
+  {% if source.failure %}<section class="stack">
+    <h2 class="title-3">Failure</h2>
+    <p class="small"><span class="mono">{{ source.failure.type }}</span>: {{ source.failure.message }}</p>
+    {% if source.failure.where %}<pre class="small mono">{% for w in source.failure.where %}{{ w }}
+{% endfor %}</pre>{% endif %}
+  </section>{% endif %}
+
   {% if source.fetch %}<section class="stack">
     <h2 class="title-3">Pages read</h2>
     {% if source.fetch.fell_back_to_prospect %}<p class="small muted">Nothing could be read: the import used the prospect's details{% if source.fetch.why %} ({{ source.fetch.why }}){% endif %}.</p>{% endif %}
+    {% if source.fetch.alternate %}<p class="small muted">The event's own site refused AttndBot: read another public page about this edition instead, <span class="mono">{{ source.fetch.alternate }}</span></p>{% endif %}
     {% if source.fetch.followed %}<p class="small muted">Followed to the event's own site: <span class="mono">{{ source.fetch.followed }}</span></p>{% endif %}
     <div class="panel panel--flush">{% data_table "Page" "Status:num" "ms:num" "Bytes:num" "Used" compact=True class="small" empty="No pages asked for." %}
-    {% for p in source.fetch.pages %}{% row %}<td class="mono">{{ p.url|truncatechars:90 }}</td><td>{{ p.status|default:"–" }}</td><td>{{ p.ms }}</td><td>{{ p.bytes|intcomma }}</td><td>{% if p.used %}Used{% else %}Skipped{% endif %}{% if p.why %} · {{ p.why }}{% endif %}</td>{% endrow %}{% endfor %}
+    {% for p in source.fetch.pages %}{% row %}<td class="mono">{{ p.url|truncatechars:90 }}</td><td>{{ p.status|default:"–" }}</td><td>{{ p.ms }}</td><td>{{ p.bytes|intcomma }}</td><td>{% if p.used %}Used{% else %}Skipped{% endif %}{% if p.why %} · {{ p.why }}{% endif %}{% if p.px %} · {{ p.px }} px{% endif %}{% if p.pages %} · {{ p.pages }} pages{% endif %}</td>{% endrow %}{% endfor %}
     {% enddata_table %}</div>
   </section>{% endif %}
 

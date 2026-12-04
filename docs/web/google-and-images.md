@@ -16,7 +16,7 @@ owns:
 
 - **One helper for every server-side Google call**: `google.text_search(query, near, radius, limit, website)` (Places
   API (New) Text Search, field mask `places.id,displayName,formattedAddress,location` + `websiteUri` when asked),
-  `google.place_website(place_id)` (Place Details, `websiteUri` only), `google.geocode(address)` (Geocoding API). Server
+  `google.place_website(place_id)` (Place Details, `websiteUri` only), `google.geocode(address)` (Geocoding API; each answer carries a `precision` from its types and location type, `google.precision_of`: venue, corner, street or city, cached with it). Server
   key `GOOGLE_PLACES_API_KEY`, 8 s timeout, one log line per call, no retries. Users: `scrape.service._geocode` /
   `_places_text_search` (imports, refreshes, paste imports, new locations from website changes), `console.places.search`
   (the location form's Find), `console.views_events._geocode_event` (an event's new address without

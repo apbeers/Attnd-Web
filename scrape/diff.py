@@ -99,9 +99,11 @@ def daily_hours(data, tz):
         except ValueError:  # Not logged: a malformed day from the model is skipped
             continue
         opens, closes = _clock(row.get('opens')), _clock(row.get('closes'))
+        if not opens and not closes:
+            continue  # a day the model listed without times (MAIN ST's Saturday) says nothing
         at = lambda hm: day.replace(hour=hm[0], minute=hm[1], tzinfo=tz) if hm else None  # noqa: E731
         out.append((at(opens), at(closes)))
-    return sorted(out, key=lambda r: (r[0] or r[1]))
+    return sorted(out, key=lambda r: r[0] or r[1])
 
 
 def item_start(item, tz, hours=()):
@@ -614,6 +616,17 @@ def _apply_one(event, owner, ch, fields, ref_ids):
 # Create a brand-new event from an extraction
 # ---------------------------------------------------------------------------
 
+def _date_only_end(end, start, hours=()):
+    """A 00:00 end is a date-only end (the sources gave the last day, not a time): it means the end of that day, at
+    the day's closing hour when the site lists one, else 23:59 (West Main's "May 3" ended the event at the start of
+    May 3)."""
+    if end is None or (end.hour, end.minute, end.second) != (0, 0, 0) or (start is not None and end <= start
+                                                                         and end.date() < start.date()):
+        return end
+    closing = next((c for o, c in hours if c is not None and c.date() == end.date()), None)
+    return closing or end.replace(hour=23, minute=59)
+
+
 def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UTC', source_urls=(),
                                  source_text=''):
     from events.models import generate_event_code
@@ -632,6 +645,7 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
             start = first_open
         if last_close and (end is None or end.date() == last_close.date() and (end.hour, end.minute) in ((0, 0), (23, 59))):
             end = last_close if last_close > (start or last_close) else end
+    end = _date_only_end(end, start, hours)
     notes = []
     dates_unknown = False
     if start is None:

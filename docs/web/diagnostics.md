@@ -47,6 +47,9 @@ organizer-facing.
   `ingest:<job>`, `agent:run` / `agent:resume` · `agent:<run>`, `studio:run` · `studio:<run>`, `task:<function>` ·
   `task:<id>` (django.tasks queue), `prospects:discover` · `prospects:<run>`. `task_run` also writes the job's
   `background.JobRun` at its start and end (Platform → Jobs; [background-work](background-work.md) → Job runs).
+  A task that catches its own failure calls `handle.fail(detail, code=…, exc=…)`: with `exc` the run's error carries
+  that exception's stack (grouped by where it was raised), else `code` goes into the `TaskFailed` error, whose group
+  is the task name + code (an AI import's failures: `scrape.jobs.failure_code`, one group per kind of failure).
 - **Spans** (`Span.kind`): `anthropic` (`attnd/claude.py` `traced`: every Claude call incl. Ask Attnd and Studio,
   tokens, cost, request id), `openai` (Studio's Responses API and images), `stripe`, `google`, `apns` / `fcm` (one span
   per send with delivered / failed counts), `mailgun` (SMTP send), `sql` (slow queries), `http`. Cloudinary is not

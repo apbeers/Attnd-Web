@@ -333,7 +333,7 @@ def import_eval_fixture(key):
 class ScorecardTests(TestCase):
     def test_the_offline_scorecard(self):
         owner = User.objects.create_user('eval', 'e@example.com', 'pw-long-enough-1')
-        report = import_eval.evaluate(owner)
+        report = import_eval.evaluate(owner, keys=['food-wine', 'grapefest', 'gallery-night', 'arts-jazz'])
         rows = {r['key']: r for r in report['rows']}
         # food-wine: read with browser headers (was 403 → prospect details), the site's 2027 dates win.
         self.assertEqual(rows['food-wine']['path'], 'website')

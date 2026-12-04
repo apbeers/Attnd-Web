@@ -383,7 +383,11 @@ def _source_view(kind, obj):
             out['fetch'] = {'pages': fetched.get('pages') or [], 'summary': fetched.get('summary') or {},
                             'followed': fetched.get('followed') or '',
                             'fell_back_to_prospect': result.get('source') == 'prospect_details',
+                            'alternate': fetched.get('alternate') or '',
                             'why': result.get('fallback_reason') or ''}
+        if result.get('failure'):
+            # A failed job's exception: type, message and where it was raised (scrape.jobs.failure_result).
+            out['failure'] = result['failure']
         changeset = getattr(obj, 'changeset', None) if hasattr(obj, 'changeset') else None
         if changeset is not None and not (card['url'] or '').endswith(f'/changes/{changeset.pk}/'):
             out['links'].append({'label': f'Change set ({changeset.get_status_display()})',
@@ -579,6 +583,7 @@ def tool(user, args):
                 'error_group': ({'id': d['group'].pk, 'title': d['group'].title, 'count': d['group'].count,
                                  'status': d['group'].status} if d['group'] else None),
                 **({'fetch': d['source']['fetch']} if d['source'].get('fetch') else {}),
+                **({'failure': d['source']['failure']} if d['source'].get('failure') else {}),
                 'can_stop': d['can_stop'], 'can_retry': d['can_retry'],
                 'url': reverse('platform:job', args=[run.pk])}
     params = {k: str(args.get(k) or '') for k in ('kind', 'status', 'event')}

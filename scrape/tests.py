@@ -156,7 +156,8 @@ class ServiceTests(TestCase):
             scrape_event(attachments=[{"name": "a.png", "mime": "image/png", "data": b"x"},
                                       {"name": "b.pdf", "mime": "application/pdf", "data": b"y"}])
         types = [p["type"] for p in claude.last["messages"][0]["content"]]
-        self.assertEqual(types, ["image", "document"])
+        self.assertEqual(types, ["text", "image", "document"])  # the image's file name goes before it
+        self.assertEqual(claude.last["messages"][0]["content"][0]["text"], "[image: a.png]")
 
     @patch("scrape.service.gather_sources", return_value="")
     def test_empty_crawl_raises_value_error(self, _crawl):

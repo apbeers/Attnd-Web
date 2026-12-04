@@ -516,6 +516,16 @@ content_updated = "silent: refetch bundle/ (jitter_ms, preview phones 0)"
 "fwada.com" = "a saved-page fixture of the offline import scorecard, never fetched"
 "drive.google.com" = "a link inside a saved-page fixture of the offline import scorecard, never fetched"
 "dentonjazzfest.com" = "a saved-page fixture of the offline import scorecard, never fetched"
+"www.mainstreetartsfest.org" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"artsgoggle.org" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.grapevinetexas.gov" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"createarlington.com" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.fwssr.com" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.fortworthtexas.gov" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.mayfest.org" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.dentonjazzfest.com" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.redsteagallcowboygathering.com" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.artinthesquare.com" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
 
 # Flows: drawn step by step on the diagram (Reduce Motion: a numbered list).
 [[flow]]

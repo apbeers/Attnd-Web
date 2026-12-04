@@ -18,13 +18,22 @@ extraction, geocoding, dates, the event) on fixtures made from the evaluation's 
   entry with `far` models a lookup without the city landing in another state.
 
 Scores follow handoff/event-creator/rubric.md for D (dates), A (address and pin), P (places) and S (schedule), 0-2
-each; T (details) needs a person and is left out. `cost` estimates the extraction call's tokens and dollars
-(claude-haiku-5-5 prices) from what was sent: text at ~4 characters a token, a PDF page ~2,000 tokens, an image ~1,600.
+each; T (details) needs a person and is left out. `cost` estimates the AI calls' tokens and dollars (claude-haiku-5-5
+prices) from what was sent: text at ~4 characters a token, a PDF page ~2,000 tokens, an image ~1,600 (a downscaled one:
+its pixels / 750).
+
+Round 2 (Dec 4, 2026) adds what the second scorecard found: the API's 8,000 px image limit (`AI` raises the API's
+error for a bigger image, as job 5477 got), a first answer that drops most of the schedule (`ai.site_first`: Stock
+Show's 0 items, Denton's 36 of 119; the schedule-only retry gets `ai.site`'s), other answers chosen by what the model
+read (`ai.alt`), Google's precision (`geo` entries with `precision`: street / city) and websites, a previous import
+(`previous_items`) and the prospect's notes. `checks` lists what must not reach attendees (`leak`: internal notes;
+`stale`: the past edition's dates in text) and stacked pins; they are reported apart from the 0-8 score (`X` = how many
+failed).
 """
 
 import json
 from contextlib import ExitStack
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from unittest import mock
 
 from django.test import override_settings
@@ -91,6 +100,7 @@ class Web:
         if status >= 400:
             raise HTTPError(url, status, 'Error', {}, None)
         body = page.get('body', '')
+        body = body() if callable(body) else body  # images are drawn when asked for
         body = body.encode() if isinstance(body, str) else body
         return _Response(url, status, page.get('type', 'text/html'), body)
 
@@ -109,29 +119,60 @@ def _keep(value, seen):
     return value
 
 
+MAX_IMAGE_PX = 8000  # the API refuses an image with a longer side (job 5477)
+
+
 class AI:
     """The recorded extraction. Counts what each call was sent, for the cost estimate."""
 
     def __init__(self, fx):
         self.fx, self.calls = fx, []
 
+    def _pick(self, seen, first):
+        ai = self.fx.get('ai') or {}
+        marker = ai.get('site_marker', '').lower()
+        if marker and marker in seen:
+            return 'site_first' if first and 'site_first' in ai else 'site'
+        for i, alt in enumerate(ai.get('alt') or []):
+            if alt['marker'].lower() in seen:
+                return i
+        return 'fallback'
+
     def structured(self, *, system, content, schema, **kwargs):
         from decimal import Decimal
-        if 'locations' not in (schema.get('properties') or {}):  # tags and other small calls: nothing to add
+
+        from attnd.claude import ClaudeError
+        props = schema.get('properties') or {}
+        if 'schedule' not in props:  # tags and other small calls: nothing to add
             return {'tag_vocabulary': [], 'tagged': []}, Decimal(0)
         parts = content if isinstance(content, list) else [{'type': 'text', 'text': content}]
+        for i, p in enumerate(parts):
+            if p.get('type') == 'image' and max(p.get('_px') or (0, 0)) > MAX_IMAGE_PX:
+                self.calls.append({'which': 'refused', 'chars': 0, 'pdf_pages': 0, 'images': 0, 'tokens_in': 0,
+                                   'tokens_out': 0})
+                raise ClaudeError(f'Claude: BadRequestError: messages.0.content.{i}.image.source.base64.data: At '
+                                  f'least one of the image dimensions exceed max allowed size: {MAX_IMAGE_PX} pixels')
         text = '\n'.join(p.get('text', '') for p in parts if p.get('type') == 'text')
         pdf_pages = sum(p.get('_pages', 1) for p in parts if p.get('type') == 'document')
-        images = sum(1 for p in parts if p.get('type') == 'image')
+        images = [p for p in parts if p.get('type') == 'image']
         seen = text.lower() + ''.join(f"\npdf:{p.get('name', '')}".lower() for p in parts
                                       if p.get('type') == 'document')
-        marker = (self.fx.get('ai') or {}).get('site_marker', '').lower()
-        which = 'site' if marker and marker in seen else 'fallback'
-        answer = _keep(json.loads(json.dumps(self.fx['ai'][which])), seen)
-        tokens_in = (len(system) + len(json.dumps(schema)) + len(text)) / 4 + pdf_pages * 2000 + images * 1600
+        seen += ''.join(f"\nimage:{p.get('name', '')}".lower() for p in images)
+        recovery = 'locations' not in props  # the schedule-only second look
+        which = self._pick(seen, first=not recovery and not any(c['which'] != 'refused' for c in self.calls))
+        if isinstance(which, int):
+            answer, which = self.fx['ai']['alt'][which]['answer'], f'alt{which}'
+        else:
+            answer = self.fx['ai'][which]
+        answer = _keep(json.loads(json.dumps(answer)), seen)
+        if recovery:
+            answer = {k: answer.get(k, []) for k in props}
+        image_tokens = sum(min(1600, (p['_px'][0] * p['_px'][1]) / 750) if p.get('_px') else 1600 for p in images)
+        tokens_in = (len(system) + len(json.dumps(schema)) + len(text)) / 4 + pdf_pages * 2000 + image_tokens
         tokens_out = len(json.dumps(answer)) / 3.5
-        self.calls.append({'which': which, 'chars': len(text), 'pdf_pages': pdf_pages, 'images': images,
-                           'tokens_in': round(tokens_in), 'tokens_out': round(tokens_out)})
+        self.calls.append({'which': ('recovery:' if recovery else '') + str(which), 'chars': len(text),
+                           'pdf_pages': pdf_pages, 'images': len(images), 'tokens_in': round(tokens_in),
+                           'tokens_out': round(tokens_out)})
         return answer, Decimal(str(round(tokens_in * PRICE_IN + tokens_out * PRICE_OUT, 6)))
 
 
@@ -142,7 +183,8 @@ def _document_block(data, media_type='application/pdf', name=''):
 
 
 def _image_block(data, media_type):
-    return {'type': 'image'}
+    from scrape.crawler import _image_size
+    return {'type': 'image', '_px': _image_size(data)}
 
 
 # --- Google ------------------------------------------------------------------------------------------------------
@@ -166,12 +208,14 @@ class Geo:
 
     def geocode(self, address):
         e = self._find(address, 'geocode')
-        return {'place_id': '', 'lat': e['pin'][0], 'lng': e['pin'][1], 'address': e.get('address', '')} if e else None
+        return {'place_id': '', 'lat': e['pin'][0], 'lng': e['pin'][1], 'address': e.get('address', ''),
+                'precision': e.get('precision', 'venue')} if e else None
 
     def text_search(self, query, near=None, radius=50000, limit=1, website=False):
         e = self._find(query, 'places')
         return [{'place_id': '', 'lat': e['pin'][0], 'lng': e['pin'][1], 'label': e.get('label', ''),
-                 'address': e.get('address', '')}] if e else []
+                 'address': e.get('address', ''), **({'website': e.get('website', '')} if website else {})}] \
+            if e else []
 
 
 # --- Running and scoring -----------------------------------------------------------------------------------------
@@ -189,7 +233,10 @@ def run(fx, owner):
     p = fx['prospect']
     prospect = Prospect.objects.create(name=p['name'], city=p.get('city', ''), venue=p.get('venue', ''),
                                        start_date=_day(p.get('start')), end_date=_day(p.get('end')),
-                                       urls=p.get('urls', []), summary=p.get('summary', ''))
+                                       urls=p.get('urls', []), summary=p.get('summary', ''),
+                                       notes=p.get('notes', ''), fit_reasons=p.get('fit_reasons', []))
+    if fx.get('previous_items'):
+        _previous_import(prospect, owner, fx['previous_items'])
     web, ai, geo = Web(fx), AI(fx), Geo(fx)
     with ExitStack() as stack:
         stack.enter_context(override_settings(INGEST_RUN_INLINE=False, GOOGLE_PLACES_API_KEY='eval',
@@ -207,11 +254,26 @@ def run(fx, owner):
                 ('scrape.jobs._pick_theme', lambda *a, **k: None),
                 ('scrape.detail_fill.targets', lambda data: [])):
             stack.enter_context(mock.patch(target, value))
-        job = testing.create_test_event(prospect, owner, timezone_name='America/Chicago')
+        job = testing.create_test_event(prospect, owner, timezone_name='America/Chicago',
+                                        replace=bool(prospect.event_id))
         jobs.run_job(job.pk)
     del fetch
     job.refresh_from_db()
     return {'job': job, 'event': job.event, 'web': web, 'ai': ai, 'geo': geo}
+
+
+def _previous_import(prospect, owner, n):
+    """The prospect's earlier test event with `n` schedule items (round 1's Denton had 119)."""
+    from django.utils import timezone
+
+    from events.models import Event, ScheduledItem, generate_event_code
+    start = timezone.now()
+    event = Event.objects.create(name=prospect.name, event_code=generate_event_code(), user=owner, start_time=start,
+                                 testing_only=True, timezone='America/Chicago')
+    ScheduledItem.objects.bulk_create([ScheduledItem(event=event, name=f'Set {i}', start_time=start)
+                                       for i in range(n)])
+    prospect.event = event
+    prospect.save(update_fields=['event'])
 
 
 def _km(a, b):
@@ -229,10 +291,12 @@ def score(fx, result):
     from attnd.zones import tz_or_utc
     truth, event, notes = fx['truth'], result['event'], []
     if event is None:
-        return {'D': 0, 'A': 0, 'P': 0, 'S': 0, 'total': 0, 'notes': ['no event']}
+        return {'D': 0, 'A': 0, 'P': 0, 'S': 0, 'total': 0, 'X': 0, 'notes': ['no event: ' + (result['job'].error or '')[:160]]}
     tz = tz_or_utc(event.timezone)
     start = event.start_time.astimezone(tz)
     end = event.end_time.astimezone(tz) if event.end_time else None
+    if end is not None and (end.hour, end.minute) == (0, 0) and end.date() > start.date():
+        end = end - timedelta(minutes=1)  # an end at 00:00 ends the event as its last day begins (Thin Line, West Main)
     # D
     if event.dates_unknown or start.date() != _day(truth['start']):
         d = 0
@@ -290,14 +354,54 @@ def score(fx, result):
             notes.append(f'S: {hit}/{len(truth["items"])} items')
     else:
         s = 2
-    return {'D': d, 'A': a, 'P': p, 'S': s, 'total': d + a + p + s, 'notes': notes}
+    return {'D': d, 'A': a, 'P': p, 'S': s, 'total': d + a + p + s, 'notes': notes,
+            'X': checks(fx, event, places, items, notes)}
+
+
+def attendee_text(event, places=None, items=None):
+    """Everything the apps show or answer from: the event, its places and items (names, texts, context)."""
+    places = places if places is not None else list(event.location_set.all())
+    items = items if items is not None else list(event.scheduleditem_set.all())
+    parts = [event.name, event.description, event.address, json.dumps(event.context, ensure_ascii=False)]
+    for loc in places:
+        parts += [loc.name, loc.snippet, loc.description, loc.address, json.dumps(loc.context, ensure_ascii=False)]
+    for it in items:
+        parts += [it.name, it.description, json.dumps(it.context, ensure_ascii=False)]
+    return '\n'.join(str(p or '') for p in parts)
+
+
+def checks(fx, event, places, items, notes):
+    """Failed checks outside the 0-8 score: internal notes or the past edition's dates in attendee text, and places
+    stacked on one pin. Returns how many failed (each is in `notes`)."""
+    truth, failed = fx['truth'], 0
+    text = attendee_text(event, places, items).lower()
+    for phrase in truth.get('leak', []):
+        if phrase.lower() in text:
+            failed += 1
+            notes.append(f'X: internal text reached attendees: "{phrase}"')
+    for phrase in truth.get('stale', []):
+        hay = event.name.lower() if phrase.startswith('name:') else text
+        needle = phrase.removeprefix('name:').lower()
+        if needle in hay:
+            failed += 1
+            notes.append(f'X: past-edition text: "{phrase}"')
+    pins = {}
+    for loc in places:
+        if loc.latitude is not None:
+            pins.setdefault((round(float(loc.latitude), 5), round(float(loc.longitude), 5)), []).append(loc.name)
+    stacked = [names for names in pins.values() if len(names) >= truth.get('stack_max', 3)]
+    if stacked:
+        failed += 1
+        notes.append(f'X: {sum(len(n) for n in stacked)} places stacked on {len(stacked)} pin(s)')
+    return failed
 
 
 def evaluate(owner, fixtures=None, keys=None):
     """Every fixture (or `keys`): rows of scores, cost and the import path, and the totals."""
     from prospects.eval_fixtures import FIXTURES
+    from prospects.eval_fixtures_round2 import FIXTURES as ROUND2
     rows = []
-    for fx in fixtures or FIXTURES:
+    for fx in fixtures or FIXTURES + ROUND2:
         if keys and fx['key'] not in keys:
             continue
         result = run(fx, owner)
@@ -306,12 +410,13 @@ def evaluate(owner, fixtures=None, keys=None):
         row['path'] = 'prospect details' if (job.result or {}).get('source') == 'prospect_details' else \
             'failed' if job.status != 'done' else 'website'
         extraction = [c for c in result['ai'].calls]
+        row['ai_calls'] = len([c for c in extraction if c['which'] != 'refused'])
         row['tokens_in'] = sum(c['tokens_in'] for c in extraction)
         row['tokens_out'] = sum(c['tokens_out'] for c in extraction)
         row['cost'] = round(row['tokens_in'] * PRICE_IN + row['tokens_out'] * PRICE_OUT, 5)
         row['requests'] = len(result['web'].requests)
         rows.append(row)
-    total = {k: sum(r[k] for r in rows) for k in ('D', 'A', 'P', 'S', 'total')}
+    total = {k: sum(r[k] for r in rows) for k in ('D', 'A', 'P', 'S', 'total', 'X', 'requests')}
     total['max'] = 8 * len(rows)
     total['cost'] = round(sum(r['cost'] for r in rows), 5)
     return {'rows': rows, 'total': total, 'when': datetime.now().isoformat(timespec='seconds')}

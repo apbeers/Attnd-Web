@@ -228,18 +228,37 @@ def photo_credit(attributions):
     return f'Photo: {names} · Google Maps' if names else 'Photo: Google Maps'
 
 
+def precision_of(result):
+    """How exact a Geocoding result is: 'venue' (a building, a premise or a point of interest, or a rooftop / house
+    number match), 'corner' (an intersection), 'street' (a route: the middle of a street that can be kilometres
+    long) or 'city' (a locality, a postcode or anything larger)."""
+    types = set(result.get('types') or [])
+    location_type = ((result.get('geometry') or {}).get('location_type') or '').upper()
+    if types & {'street_address', 'premise', 'subpremise', 'point_of_interest', 'establishment', 'park',
+                'airport', 'natural_feature', 'tourist_attraction', 'stadium'} or location_type == 'ROOFTOP':
+        return 'venue'
+    if 'intersection' in types:
+        return 'corner'
+    if 'route' in types or location_type in ('GEOMETRIC_CENTER', 'RANGE_INTERPOLATED') \
+            and not types & {'locality', 'postal_code', 'administrative_area_level_1', 'administrative_area_level_2',
+                             'sublocality', 'neighborhood', 'political'}:
+        return 'street'
+    return 'city'
+
+
 def geocode(address):
-    """{place_id, lat, lng, address} or None. Coordinates and place id 30 days, the formatted address a day."""
+    """{place_id, lat, lng, address, precision} or None (precision: precision_of). Coordinates, place id and precision
+    30 days, the formatted address a day."""
     address = ' '.join((address or '').split())[:300]
     if not address or not key_configured():
         return None
-    base = _hash('geo', _norm(address))
+    base = _hash('geo2', _norm(address))  # geo2: the cached coordinates carry their precision
     coords = cache.get(f'google:gg:{base}', _MISS)
     if coords is not _MISS:
         _count('geocode', 'hits')
         if not coords:
             return None
-        return {**coords, 'address': cache.get(f'google:gc:{base}') or ''}
+        return {'precision': 'venue', **coords, 'address': cache.get(f'google:gc:{base}') or ''}
     data = _request('geocode', 'GET', GEOCODE_URL, params={'address': address, 'key': settings.GOOGLE_PLACES_API_KEY})
     if data is None:
         return None
@@ -252,7 +271,8 @@ def geocode(address):
         return None
     first = results[0]
     loc = first['geometry']['location']
-    coords = {'place_id': first.get('place_id', ''), 'lat': loc['lat'], 'lng': loc['lng']}
+    coords = {'place_id': first.get('place_id', ''), 'lat': loc['lat'], 'lng': loc['lng'],
+              'precision': precision_of(first)}
     cache.set(f'google:gg:{base}', coords, COORDS_TTL)
     cache.set(f'google:gc:{base}', first.get('formatted_address', ''), CONTENT_TTL)
     return {**coords, 'address': first.get('formatted_address', '')}
