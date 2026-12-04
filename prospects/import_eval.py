@@ -29,6 +29,18 @@ read (`ai.alt`), Google's precision (`geo` entries with `precision`: street / ci
 (`previous_items`) and the prospect's notes. `checks` lists what must not reach attendees (`leak`: internal notes;
 `stale`: the past edition's dates in text) and stacked pins; they are reported apart from the 0-8 score (`X` = how many
 failed).
+
+Round 3 (Dec 4, 2026) adds the third scorecard's cases (prospects/eval_fixtures_round3.py): a host that closes the
+connection (`refuse: closed`, Food + Wine's "Remote end closed connection"), the schedule-only retry's own answer
+(`ai.recovery`; else the site answer's items), and checks reported with X: `truth.name` (the event keeps its name: no
+other site's event built in its place), `truth.unread` (the job says up front which site it couldn't read),
+`truth.pinned` (places that must have a pin), `truth.unpinned` (places that must not: several spots, a city's
+middle), `truth.times` (item name → local HH:MM it must start at), `truth.linked` (item → its place), `truth.no_items`
+(a stale source's items must not be built) and `truth.text_has` (phrases the attendee text must keep, e.g. a past
+edition's facts with their own year); `truth.open_end` scores a season without an announced end (open, or weeks
+long, not one day). Places stacked on the venue's own point (within
+scrape.service.VENUE_KM of the event pin) are its grounds (round 3: misses take the venue's pin; Will Rogers
+Coliseum and Denton's 11 places unpinned were the failure), not a fallback answer: the stacked check leaves them out.
 """
 
 import json
@@ -77,6 +89,9 @@ class Web:
 
     def _refused(self, host, headers):
         rule = self.refuse.get(host)
+        if rule == 'closed':
+            # What http.client raises (RemoteDisconnected is a ConnectionResetError), without a raw HTTP import here.
+            raise ConnectionResetError('Remote end closed connection without response')
         if rule == 'all':
             return True
         if rule == 'old-headers':
@@ -159,7 +174,9 @@ class AI:
                                       if p.get('type') == 'document')
         seen += ''.join(f"\nimage:{p.get('name', '')}".lower() for p in images)
         recovery = 'locations' not in props  # the schedule-only second look
-        which = self._pick(seen, first=not recovery and not any(c['which'] != 'refused' for c in self.calls))
+        which = self._pick(seen, first=not recovery and not any(c['which'] != 'refused' for c in self.calls)) \
+            if not (recovery and 'recovery' in (self.fx.get('ai') or {})) else 'recovery'
+
         if isinstance(which, int):
             answer, which = self.fx['ai']['alt'][which]['answer'], f'alt{which}'
         else:
@@ -301,7 +318,10 @@ def score(fx, result):
     if event.dates_unknown or start.date() != _day(truth['start']):
         d = 0
         notes.append(f'D: start {start.date()} (truth {truth["start"]})')
-    elif end is None or end.date() != _day(truth['end']):
+    elif truth.get('open_end') and end is not None and (end.date() - start.date()).days < 7:
+        d = 1  # a season with no announced end: open, or at least its weeks (Christmas: not one day)
+        notes.append(f'D: a season squashed to {end.date()}')
+    elif not truth.get('open_end') and (end is None or end.date() != _day(truth['end'])):
         d = 1
         notes.append(f'D: end {end.date() if end else None} (truth {truth["end"]})')
     elif truth.get('open') and start.strftime('%H:%M') != truth['open']:
@@ -385,11 +405,54 @@ def checks(fx, event, places, items, notes):
         if needle in hay:
             failed += 1
             notes.append(f'X: past-edition text: "{phrase}"')
+    if truth.get('name') and truth['name'].lower() not in event.name.lower():
+        failed += 1
+        notes.append(f'X: the event is "{event.name}", not {truth["name"]}')
+    unread = (fx.get('_job_result') or {}).get('unread') or ''
+    if truth.get('unread') and truth['unread'].lower() not in unread.lower():
+        failed += 1
+        notes.append(f'X: the job doesn\'t say up front that it couldn\'t read {truth["unread"]} ({unread[:80]!r})')
+    for alias in truth.get('pinned', []):
+        hit = [loc for loc in places if alias.lower() in loc.name.lower()]
+        if not hit or any(loc.latitude is None for loc in hit):
+            failed += 1
+            notes.append(f'X: "{alias}" has no pin' if hit else f'X: no place "{alias}"')
+    for alias in truth.get('unpinned', []):
+        if any(alias.lower() in loc.name.lower() and loc.latitude is not None for loc in places):
+            failed += 1
+            notes.append(f'X: "{alias}" got a pin it shouldn\'t have')
+    from attnd.zones import tz_or_utc
+    tz = tz_or_utc(event.timezone)
+    for alias, hhmm in (truth.get('times') or {}).items():
+        hit = [it for it in items if alias.lower() in it.name.lower()]
+        if not hit or any(it.start_time.astimezone(tz).strftime('%H:%M') != hhmm for it in hit):
+            failed += 1
+            notes.append(f'X: "{alias}" starts at '
+                         f'{[it.start_time.astimezone(tz).strftime("%H:%M") for it in hit]} (truth {hhmm})')
+    for item_alias, place_alias in (truth.get('linked') or {}).items():
+        hit = [it for it in items if item_alias.lower() in it.name.lower()]
+        if not hit or any(not it.location_id or place_alias.lower() not in it.location.name.lower() for it in hit):
+            failed += 1
+            notes.append(f'X: "{item_alias}" isn\'t at {place_alias}')
+    if truth.get('no_items') and items:
+        failed += 1
+        notes.append(f'X: {len(items)} items from a stale source (truth: none)')
+    for phrase in truth.get('text_has', []):
+        if phrase.lower() not in text:
+            failed += 1
+            notes.append(f'X: attendee text lost "{phrase}"')
+    from scrape import service
+    venue_km = getattr(service, 'VENUE_KM', 0.15)
+    event_pin = [float(event.latitude), float(event.longitude)] if event.latitude is not None else None
     pins = {}
     for loc in places:
         if loc.latitude is not None:
-            pins.setdefault((round(float(loc.latitude), 5), round(float(loc.longitude), 5)), []).append(loc.name)
-    stacked = [names for names in pins.values() if len(names) >= truth.get('stack_max', 3)]
+            at = (round(float(loc.latitude), 5), round(float(loc.longitude), 5))
+            if event_pin is None or _km(list(at), event_pin) > venue_km:
+                pins.setdefault(at, []).append(loc)
+    # A group is a stack unless its places are described against one of them ("adjacent to Ariat Arena").
+    stacked = [[p.name for p in group] for group in pins.values() if len(group) >= truth.get('stack_max', 3)
+               and not any(a.name.lower() in (b.address or '').lower() for a in group for b in group if a is not b)]
     if stacked:
         failed += 1
         notes.append(f'X: {sum(len(n) for n in stacked)} places stacked on {len(stacked)} pin(s)')
@@ -400,11 +463,13 @@ def evaluate(owner, fixtures=None, keys=None):
     """Every fixture (or `keys`): rows of scores, cost and the import path, and the totals."""
     from prospects.eval_fixtures import FIXTURES
     from prospects.eval_fixtures_round2 import FIXTURES as ROUND2
+    from prospects.eval_fixtures_round3 import FIXTURES as ROUND3
     rows = []
-    for fx in fixtures or FIXTURES + ROUND2:
+    for fx in fixtures or FIXTURES + ROUND2 + ROUND3:
         if keys and fx['key'] not in keys:
             continue
         result = run(fx, owner)
+        fx = {**fx, '_job_result': result['job'].result or {}}
         row = {'key': fx['key'], **score(fx, result)}
         job = result['job']
         row['path'] = 'prospect details' if (job.result or {}).get('source') == 'prospect_details' else \

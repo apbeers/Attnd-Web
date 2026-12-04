@@ -32,6 +32,7 @@ URLs of the same site crawled the same pages three times. This crawler:
 
 Every request goes through the SSRF-guarded fetcher (attnd/fetch.py) (public hosts, ports 80/443, guarded redirects,
 the honest AttndBot user agent)."""
+import hashlib
 import heapq
 import io
 import json
@@ -40,7 +41,7 @@ import re
 import time
 from collections import Counter
 from datetime import date
-from urllib.parse import urljoin, urlparse
+from urllib.parse import unquote, urljoin, urlparse
 from urllib.robotparser import RobotFileParser
 
 from bs4 import BeautifulSoup
@@ -59,6 +60,7 @@ MAX_SCHEDULE_IMAGES = 3
 MAX_FEEDS = 2
 MIN_IMAGE_PX = 600
 THIN_TEXT = 1500
+SCRIPT_PAGE_CHARS = 120  # a visitor page with less text of its own than this is a script's empty shell
 EMBEDDED_LIMIT = 40_000
 PER_PREFIX = 6  # pages per path prefix (the first path segment, or the page itself with any query string)
 PER_QUERY_VARIANTS = 2  # ?artistid=1, ?artistid=2…: the same page with another query string
@@ -77,7 +79,10 @@ LOW_WORDS = {'blog', 'blogs', 'news', 'press', 'media', 'sponsor', 'sponsors', '
              'subscribe', 'contact', 'staff', 'board', 'rfp', 'bids', 'minutes', 'council', 'salary', 'salaries',
              'recap', 'recaps', 'story', 'stories', 'article', 'articles', 'category', 'agendacenter',
              'thank', 'thanks', 'gallery', 'galleries', 'sitemap', 'search', 'reset', 'rsvp',
-             'component', 'components', 'login', 'register', 'registration', 'grant', 'grants'}
+             'component', 'components', 'login', 'register', 'registration', 'grant', 'grants',
+             # Round 3: Lone Star's honorees, winners, camps and supporters; Cowtown's training and sustainability
+             'honorees', 'honoree', 'winners', 'award', 'awards', 'camp', 'camps', 'training', 'sustainability',
+             'beneficiary', 'beneficiaries', 'supporters', 'donors', 'hotel', 'scroll'}
 MAX_LOW_PAGES = 3  # low-value pages read at most (round 2: Denton's budget went to blogs and donation pages)
 REFUSED = (401, 403)
 BLOCK_AFTER = 2  # refusals from one host before the rest of its pages are left alone (it asked us not to read)
@@ -87,7 +92,7 @@ SCHEDULE_HOSTS = ('eventive.org', 'sched.com', 'eventbrite.', 'prekindle.com', '
                   'ticketmaster.', 'tixr.com', 'eventeny.com', 'whova.com', 'sessionize.com')
 PDF_SKIP = re.compile(r'(applica|grant|guideline|form|forms|permit|w-?9|contract|sponsor|rfp|bid|minutes|'
                       r'agreement|waiver|registration|invoice|budget|report)', re.I)
-IMAGE_GOOD = re.compile(r'(map|schedule|line-?up|stage|program|timetable|agenda|site-?plan|layout|grid|glance|'
+IMAGE_GOOD = re.compile(r'(map|schedule|line-?up|program|timetable|agenda|site-?plan|layout|grid|glance|'
                         r'parking|music|band|perform|entertain)', re.I)
 IMAGE_BAD = re.compile(r'(logo|wordmark|sponsor|present(ed|ing)|partner|banner|icon|badge|avatar|headshot|portrait|'
                        r'thank|donat|ticket-?button|social|facebook|instagram|award|hero|header|footer)', re.I)
@@ -153,6 +158,15 @@ def file_name(url, default='file'):
     return (parts[-1] if parts else default)[:80]
 
 
+CAMERA_NAME = re.compile(r'(^|[^a-z])(img|dsc|dscn|dcim|pxl|photo|flat)([_-]?\d|[^a-z]|$)', re.I)
+THUMB_SUFFIX = re.compile(r'(-\d{2,4}x\d{2,4}|-scaled|-thumb(nail)?|-small|-medium|-large|@\dx)(?=\.\w+$)', re.I)
+
+
+def image_stem(url):
+    """The image's name without a size suffix ('map-1024x590.png' and 'map.png' are one map)."""
+    return THUMB_SUFFIX.sub('', file_name(url).lower())
+
+
 def image_score(src, alt='', on_schedule_page=False):
     """How likely an image is a schedule, lineup or map, from its file name and alt text (a logo, a sponsor's banner
     or a past year's photo scores below 1 and is never sent: ArtsGoggle's PNC banner beat its block map in round 2)."""
@@ -160,6 +174,8 @@ def image_score(src, alt='', on_schedule_page=False):
     score = (2 if IMAGE_GOOD.search(words) else 0) + (1 if on_schedule_page else 0)
     if IMAGE_BAD.search(words):
         score -= 3
+    if CAMERA_NAME.search(file_name(src)) and not IMAGE_GOOD.search(alt or ''):
+        score -= 1  # IMG_4989.jpeg, a 2019 artwork photo: a picture, not a schedule (round 3)
     if _past_year(src) or any(int(y) < date.today().year for y in YEAR.findall(alt or '')):
         score -= 2
     return score
@@ -173,6 +189,21 @@ def is_detail_url(url):
     """A page about one performer / vendor / session: a detail word followed by a slug (/artists/jane-doe/)."""
     parts = [p for p in urlparse(url).path.lower().split('/') if p]
     return any(p in DETAIL_WORDS and i + 1 < len(parts) for i, p in enumerate(parts))
+
+
+SHORT_YEAR = re.compile(r'(?<=[a-uw-z])(\d\d)(?=[_\-. ]|$)', re.I)
+
+
+def file_year(url):
+    """The edition year a file's address names: a 4-digit year, or a 2-digit one glued to its name ('TLF24_Schedule'
+    is 2024) within the last ten years; None without one."""
+    path = unquote(urlparse(url).path)
+    years = [int(y) for y in YEAR.findall(path)]
+    if not years:
+        this = date.today().year
+        years = [2000 + int(y) for y in SHORT_YEAR.findall(path.rsplit('/', 1)[-1])
+                 if this - 10 <= 2000 + int(y) <= this + 1]
+    return max(years) if years else None
 
 
 def _past_year(url, this_year=None):
@@ -297,6 +328,92 @@ def mentions(text, name, city=''):
     words = _compact(text or '')
     keys = [k for k in name_keys(name, city) if len(k) >= 5]
     return any(k in words for k in keys) if keys else True
+
+
+NAME_DROP = {'the', 'annual', 'a', 'an'}
+GENERIC_TAIL = {'festival', 'fest', 'fair', 'show', 'celebration', 'event', 'events', 'weekend', 'season'}
+NEAR_CHARS = 600  # how close to the event's name the edition's year or date must be
+
+
+def _name_variants(name, city=''):
+    """The event's name as word lists a page about it would use: the whole name, without the city in front ("Gallery
+    Night" for "Fort Worth Gallery Night"), cut before "of" / "at" ("Harvest Moon Festival" for "Harvest Moon
+    Festival of the Arts"), and without a generic last word when two others remain. Each variant has two words or
+    more, or one distinctive word of 6+ letters (Mayfest, ArtsGoggle): a single common word ("gallery") is not the
+    event's name."""
+    words = [w for w in re.findall(r'[a-z0-9]+', (name or '').lower().replace('+', ' and ').replace('&', ' and '))
+             if not YEAR.fullmatch(w) and w not in NAME_DROP and not re.fullmatch(r'\d+(st|nd|rd|th)', w)]
+    city_words = re.findall(r'[a-z0-9]+', (city or '').lower())
+    variants = [words]
+    if city_words and words[:len(city_words)] == city_words:
+        variants.append(words[len(city_words):])
+    for v in variants:  # grows while it is read: a cut name can lose its generic last word too
+        for stop in ('of', 'at', 'in', 'on'):
+            if stop in v[1:] and v[:v.index(stop, 1)] not in variants:
+                variants.append(v[:v.index(stop, 1)])
+        if len(v) >= 3 and v[-1] in GENERIC_TAIL and v[:-1] not in variants:
+            variants.append(v[:-1])
+    out = []
+    for v in variants:
+        v = [w for w in v if w != 'and']
+        if (len(v) >= 2 or (len(v) == 1 and len(v[0]) >= 6 and v[0] not in NAME_STOPWORDS)) and v not in out:
+            out.append(v)
+    return out
+
+
+def _name_pattern(words):
+    """The words in order with at most a few non-letters (spaces, "&", "+", "and") between them; a last word may be
+    plural or not (wine trail / wine trails)."""
+    last = re.escape(words[-1].rstrip('s')) + 's?'
+    parts = [re.escape(w) for w in words[:-1]] + [last]
+    return re.compile(r'(?<![a-z0-9])' + r'(?:[^a-z0-9]{1,3}(?:and[^a-z0-9]{1,3})?)'.join(parts) + r'(?![a-z0-9])')
+
+
+def names_edition(text, name, city='', years=(), days=()):
+    """The page is about this event and its edition (event-creator round 3: Google Places' listed websites for
+    "Fort Worth Gallery Night" gave one gallery's exhibition, for Harvest Moon another club's December sale, for the
+    spring wine trail a winery's HalloWine Trail): it names the event (`_name_variants`, not just one word of it) and,
+    near that name, the edition (`edition_marks`: its dates, else its year). Returns '' when it does, else why not."""
+    if not name:
+        return ''
+    lower = ' '.join((text or '').lower().split())
+    spots = []
+    for words in _name_variants(name, city):
+        spots += [m.start() for m in _name_pattern(words).finditer(lower)]
+    if not spots:
+        return f"doesn't name {name}"
+    marks = edition_marks(years, days)
+    if not marks:
+        return ''
+    for at in spots:
+        window = lower[max(0, at - NEAR_CHARS):at + NEAR_CHARS]
+        if any(re.search(r'(?<![0-9a-z])' + re.escape(m) + r'(?![0-9])', window) for m in marks):
+            return ''
+    return f"names {name} but not this edition's year or dates"
+
+
+def edition_marks(years=(), days=()):
+    """What names the edition near the event's name: with the next edition's days, a date within 3 days of them or of
+    the same days a year (52 weeks) earlier ("April 10", "Apr 11", "4/10", "April 2027"); without days, one of
+    `years`. A winery's "HalloWine Trail, October 31, 2026" isn't the spring trail of April 10."""
+    from datetime import timedelta
+    days = sorted(d for d in days or () if d)
+    if not days:
+        return [str(y) for y in years if y]
+    marks = [f'{days[0].year}']  # the next edition's own year ("Harvest Moon 2027")
+    for back in (0, 364):
+        first, last = days[0] - timedelta(days=back + 3), days[-1] - timedelta(days=back - 3)
+        d = first
+        while d <= last:
+            month = MONTH_NAMES[d.month - 1]
+            marks += [f'{month} {d.day}', f'{month[:3]} {d.day}', f'{month[:3]}. {d.day}', f'{d.month}/{d.day}']
+            d += timedelta(days=1)
+        marks += [f'{MONTH_NAMES[days[0].month - 1]} {(days[0] - timedelta(days=back)).year}']
+    return list(dict.fromkeys(marks))
+
+
+MONTH_NAMES = ['january', 'february', 'march', 'april', 'may', 'june', 'july', 'august', 'september', 'october',
+               'november', 'december']
 
 
 def _own_site_link(links, page_host, name, city=''):
@@ -455,8 +572,10 @@ class Crawl:
     `followed` = the event's own site found from a listing page (or '')."""
 
     def __init__(self, fetch=None, max_pages=MAX_PAGES, max_seconds=MAX_SECONDS, on_page=None, colors=None,
-                 name='', city='', fallbacks=None):
+                 name='', city='', fallbacks=None, follow=True, edition_year=None):
         self.fetch = fetch or default_fetch
+        self.edition_year = edition_year  # the next edition's year: files older than the one before it are old
+        self.follow = follow  # False: another site's page (an alternate) never sends the crawl to a third site
         self.max_pages, self.on_page, self.colors = max_pages, on_page, colors
         self.name, self.city = name or '', city or ''
         self.fallbacks = [u for u in (fallbacks or []) if isinstance(u, str) and u.startswith(('http://', 'https://'))]
@@ -468,6 +587,7 @@ class Crawl:
         self.budget, self.used, self.primary = {}, {}, ''
         self.log, self.followed, self.tried_fallbacks = [], '', False
         self.refusals, self.blocked, self.widgets = Counter(), set(), {}
+        self._image_bodies, self._anchors, self._old_seen = {}, {}, set()
         self._keys, self._hashes, self._low, self._prefetched = set(), set(), 0, []
         self._robots, self._prefixes, self._variants, self._sections = {}, Counter(), Counter(), {}
 
@@ -534,6 +654,8 @@ class Crawl:
         pri = page_priority(url, anchor) if priority is None else priority
         if pri is None:
             return
+        if anchor:
+            self._anchors.setdefault(url, anchor)
         section = self._sections.get(_host(url))
         if section and pri > PRI_START and not urlparse(url).path.lower().startswith(section) \
                 and not any(w in url.lower() for w in VISITOR_WORDS[:9]):
@@ -648,6 +770,13 @@ class Crawl:
                 self._prefetched.append((url, body, (ms, status, size)))
                 continue
             if not looks_html(body, ctype):
+                if (ctype or '').startswith('image/') and host == self.primary:
+                    # Mayfest's map is a JPEG behind a page link (/mayfestmap2025/): read as an image, not skipped.
+                    self._image_bodies[url] = (body, ctype, final)
+                    self.images.append((max(image_score(url, self._anchors.get(url, '')), 1), url))
+                    self._note(url, status, ms, size, False, 'an image behind a page link: considered as an image',
+                               note=True)
+                    continue
                 self._note(url, status, ms, size, False, f'not a web page ({ctype or "no type"})')
                 continue
             html = body.decode('utf-8', 'replace')
@@ -656,6 +785,7 @@ class Crawl:
                 html_colors(html, self.colors)
             text = page_text(html)
             self._find_widgets(html, url)
+            self._find_script_page(html, url, pri)
             digest = hash(text)
             if text and digest in self._hashes:
                 self._note(url, status, ms, size, False, 'the same text as a page already read')
@@ -680,7 +810,7 @@ class Crawl:
                 continue
             links, images = _links(html, final)
             page_host = _host(final)
-            if pri == PRI_START and not self.followed and self.name and \
+            if pri == PRI_START and self.follow and not self.followed and self.name and \
                     not matches_name(page_host, self.name, self.city):
                 own = _own_site_link(links, page_host, self.name, self.city)
                 if own:
@@ -694,9 +824,15 @@ class Crawl:
                     continue
                 if path.endswith('.pdf'):
                     if host == self.primary and any(w in lower or w in anchor.lower() for w in PDF_WORDS) \
-                            and not PDF_SKIP.search(f'{file_name(link)} {anchor}') and not _past_year(link,
-                                                                                                    date.today().year - 1):
-                        self.pdfs.append(link)
+                            and not PDF_SKIP.search(f'{file_name(link)} {anchor}'):
+                        if self._old_file(link):
+                            if link in self._old_seen:
+                                continue
+                            self._old_seen.add(link)
+                            self._note(link, None, 0, 0, False, f'pdf: the {file_year(link)} edition\'s, too old',
+                                       note=True)
+                        else:
+                            self.pdfs.append(link)
                     continue
                 if _host(link) != page_host:
                     continue  # other sites only as start pages (and the one hop to the event's own site)
@@ -760,11 +896,38 @@ class Crawl:
                 self._note(self.widgets[host], None, 0, 0, False,
                            f'a schedule or tickets on {host.strip(".")}: not read (another service)', note=True)
 
+    def _old_file(self, url):
+        """A file named for an edition before the last one (Mayfest's and Thin Line's 2024 schedules under a 2027
+        event, Cowtown's 2024 weather advisory; round 3)."""
+        year = file_year(url)
+        newest = (self.edition_year or date.today().year) - 1
+        return bool(year) and year < newest
+
+    def _find_script_page(self, html, url, pri):
+        """A visitor page whose content a script loads (MAIN ST's /entertainers/, Stock Show's /events): its own
+        text, without links, menus and footers, is next to nothing. Named in `not_read` (round 3)."""
+        if pri not in (PRI_VISITOR, PRI_LISTING, PRI_OTHER) or '<script' not in html.lower():
+            return
+        body = re.sub(r'(?is)<(script|style|nav|header|footer|a|noscript|template|svg)\b.*?</\1>', ' ', html)
+        own = ' '.join(re.sub(r'(?s)<[^>]+>', ' ', body).split())
+        if len(own) < SCRIPT_PAGE_CHARS:
+            key = 'a script on ' + (urlparse(url).path or '/')
+            if key not in self.widgets:
+                self.widgets[key] = url
+                self._note(url, None, 0, 0, False, 'its content is loaded by a script: not read', note=True)
+
     def _extras(self):
         pages_left = MAX_PDF_PAGES
         pdfs = [(url, None) for url in dict.fromkeys(self.pdfs) if _key(url) not in self._keys]
         for url, body, last in self._prefetched:  # page URLs that served a PDF, already fetched
             pdfs.insert(0, (url, (body, last)))
+        newest = max((y for y in (file_year(u) for u, _ in pdfs) if y), default=None)
+        for url, fetched in list(pdfs):
+            year = file_year(url)
+            if newest and year and year < newest:
+                # Thin Line: the 2025 guide over the page cap, and the 2024 grid read instead (round 3).
+                pdfs.remove((url, fetched))
+                self._note(url, None, 0, 0, False, f'pdf: the {year} edition\'s file; a {newest} one is linked')
         for url, fetched in pdfs[:MAX_PDFS + 2]:
             if time.monotonic() > self.deadline or pages_left <= 0 or \
                     sum(1 for a in self.attachments if a['mime'] == 'application/pdf') >= MAX_PDFS:
@@ -799,7 +962,7 @@ class Crawl:
         for url, score in sorted(best.items(), key=lambda kv: -kv[1])[:10]:
             if time.monotonic() > self.deadline:
                 break
-            got = self._get(url, IMAGE_LIMIT, 'image')
+            got = self._image_bodies.get(url) or self._get(url, IMAGE_LIMIT, 'image')
             if got is None:
                 continue
             data, ctype, _ = got
@@ -808,8 +971,20 @@ class Crawl:
             w, h = _image_size(data)
             if max(w, h) >= MIN_IMAGE_PX:
                 sized.append((score, w * h, url, ctype, data, self._last, f'{w}x{h}'))
-        for score, _, url, ctype, data, (ms, status, size), px in sorted(sized, key=lambda s: (-s[0], -s[1])
-                                                                       )[:MAX_SCHEDULE_IMAGES]:
+        # One image once: the same bytes, or the same name in another size (Day of the Dead's map and its thumbnail;
+        # ArtsGoggle's lineup sent twice), keep the largest (round 3).
+        seen_bytes, seen_stems = set(), set()
+        picked = []
+        for row in sorted(sized, key=lambda s: (-s[0], -s[1])):
+            digest, stem = hashlib.sha1(row[4]).hexdigest(), image_stem(row[2])
+            if digest in seen_bytes or stem in seen_stems:
+                ms, status, size = row[5]
+                self._note(row[2], status, ms, size, False, 'image: the same image as one already picked')
+                continue
+            seen_bytes.add(digest)
+            seen_stems.add(stem)
+            picked.append(row)
+        for score, _, url, ctype, data, (ms, status, size), px in picked[:MAX_SCHEDULE_IMAGES]:
             self.attachments.append({'name': file_name(url, 'image'), 'mime': ctype, 'data': data})
             self._note(url, status, ms, size, True, 'image: a schedule / lineup / map image', px=px)
         self._read_feeds()

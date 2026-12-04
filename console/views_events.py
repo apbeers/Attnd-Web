@@ -262,6 +262,8 @@ def job_detail(request, job_id):
                                 else reverse('console:event', args=[job.event_id]))
         return JsonResponse(data)
     if job.status == IngestJob.DONE and job.event_id and job.kind == IngestJob.KIND_CREATE:
+        if job.result.get('unread'):  # the website couldn't be read: said first, apart from the other notes
+            messages.warning(request, job.result['unread'])
         if job.result.get('notes'):
             messages.info(request, f"AI notes: {job.result['notes']}")
         return redirect('console:event', event_id=job.event_id)
@@ -441,9 +443,20 @@ def event_overview(request, event):
         source_pages=list(event.source_pages.all()), can_manage=event.can_manage_team(request.user),
         refresh_form=RefreshForm(),
         recent_jobs=event.ingest_jobs.all()[:5],
+        import_unread=_import_unread(event),
         changesets=event.changesets.exclude(status=ChangeSet.EMPTY)[:5],
         display=resolve_display(event, stats),
     ))
+
+
+def _import_unread(event):
+    """The import that made the event couldn't read its website ("Couldn't read <host>: <reason>; built from …"):
+    said at the top of the overview, where the event is reviewed (event-creator round 3). Only prospects' test
+    imports read another site or fall back, so other events cost no query. '' otherwise."""
+    if not event.testing_only:
+        return ''
+    job = event.ingest_jobs.filter(kind=IngestJob.KIND_CREATE, status=IngestJob.DONE).order_by('-created_at').first()
+    return ((job.result or {}).get('unread') or '') if job else ''
 
 
 def _studio_import_run(event, user):

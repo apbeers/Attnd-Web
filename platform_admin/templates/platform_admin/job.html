@@ -15,6 +15,7 @@
   </section>
 
   {% if row.stuck %}<div class="notice notice--error"><p>Running for {{ row.duration }}, past this kind's limit of {{ stuck_after }} minutes.{% if can_stop %} Stop it, or wait: the scheduler closes it once its worker is gone.{% endif %}</p></div>{% endif %}
+  {% if source.unread %}<div class="notice notice--warning"><p>{{ source.unread }}</p></div>{% endif %}
   {% if source.error %}<div class="notice notice--error"><p class="mono small">{{ source.error|truncatechars:1500 }}</p></div>{% endif %}
 
   <div class="grid grid--2">

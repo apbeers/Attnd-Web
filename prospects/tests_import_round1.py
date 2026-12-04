@@ -216,8 +216,9 @@ class GeocodingTests(TestCase):
         loc = data['locations'][0]
         self.assertIn(('geocode', '410 W Dallas Rd, Grapevine, TX'), asked)
         search = [a for a in asked if a[0] == 'places'][0]
-        self.assertEqual((search[1], search[2], search[3]), ('F1 lot, Grapevine, TX', (32.939, -97.078),
-                                                             service.SEARCH_RADIUS_M))
+        # Round 3: the search is biased to the event's footprint (its places' reach), not a fixed radius.
+        self.assertEqual((search[1], search[2]), ('F1 lot, Grapevine, TX', (32.939, -97.078)))
+        self.assertLessEqual(search[3], service.SEARCH_RADIUS_M)
         self.assertEqual((loc['latitude'], loc['longitude']), (32.937, -97.081))
 
     def test_a_pin_far_from_the_event_is_left_unpinned_with_a_note(self):

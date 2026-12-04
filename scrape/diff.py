@@ -106,18 +106,77 @@ def daily_hours(data, tz):
     return sorted(out, key=lambda r: r[0] or r[1])
 
 
+DAY_FORMATS = ('%Y-%m-%d', '%B %d, %Y', '%b %d, %Y', '%b. %d, %Y', '%A, %B %d, %Y', '%a, %b %d, %Y', '%m/%d/%Y')
+
+
+def parse_day(raw):
+    """A day the model wrote as ISO or in words ("December 2, 2027", "Dec 7, 2027", "Thursday, December 2, 2027"):
+    a date, else None (Christmas Capital's items were dropped at save, Dec 4, 2026)."""
+    text = ' '.join(str(raw or '').replace('Sept.', 'Sep.').replace('Sept ', 'Sep ').split())
+    if not text:
+        return None
+    text = re.sub(r'(\d)(?:st|nd|rd|th)\b', r'\1', text)
+    for fmt in DAY_FORMATS:
+        try:
+            return datetime.strptime(text[:10] if fmt == '%Y-%m-%d' else text, fmt).date()
+        except ValueError:  # Not logged: the next format is tried, and an unreadable day is no day
+            continue
+    return None
+
+
+def _on_day(raw, day, tz):
+    """A time-only value ('10:00', '6:00 AM', '7 PM') on `day`, else None."""
+    clock = _clock(raw)
+    if clock is None or day is None:
+        return None
+    return datetime(day.year, day.month, day.day, clock[0], clock[1], tzinfo=tz)
+
+
 def item_start(item, tz, hours=()):
-    """(start, time_tbc) of an extracted item: its start_time, else its day (a race on Sunday with no time) at that
-    day's opening hour (else midnight), flagged as time to be confirmed; (None, False) without either."""
+    """(start, time_tbc) of an extracted item: its start_time (a full date-time, or a time with the item's `day`:
+    Cowtown's expo came as day + '10:00' and was saved as 'time to be confirmed'), else its day (a race on Sunday
+    with no time) at that day's opening hour (else midnight), flagged as time to be confirmed; (None, False)
+    without either. The day may be written in words."""
     start = parse_local(item.get('start_time'), tz)
     if start is not None:
         return start, False
-    day = parse_local(item.get('day'), tz) if item.get('day') else None
+    day = parse_day(item.get('day'))
     if day is None:
         return None, False
-    day = day.replace(hour=0, minute=0, second=0, microsecond=0)
-    opening = next((o for o, _ in hours if o is not None and o.date() == day.date()), None)
-    return (opening or day), True
+    timed = _on_day(item.get('start_time'), day, tz)
+    if timed is not None:
+        return timed, False
+    opening = next((o for o, _ in hours if o is not None and o.date() == day), None)
+    return (opening or datetime(day.year, day.month, day.day, tzinfo=tz)), True
+
+
+def item_end(item, tz, start):
+    """The item's end: a full date-time, or a time on its start's day (the next day when it is earlier: a set to
+    1 AM)."""
+    end = parse_local(item.get('end_time'), tz)
+    if end is not None or start is None:
+        return end
+    end = _on_day(item.get('end_time'), start.astimezone(tz).date(), tz)
+    if end is not None and end <= start:
+        from datetime import timedelta
+        end += timedelta(days=1)
+    return end
+
+
+def am_pm_fix(start, end, hours):
+    """(start, end) moved 12 hours when the start is a morning time before its day's opening and 12 hours later is
+    inside the day's hours: Art in the Square's DJ read as 06:00 on a day that opens at 16:00 ("6:00-8:00" on an
+    evening stage). None when the times stand."""
+    from datetime import timedelta
+    if start is None or start.hour >= 12:
+        return None
+    opens, closes = next(((o, c) for o, c in hours if o is not None and o.date() == start.date()), (None, None))
+    if opens is None or start >= opens:
+        return None
+    later = start + timedelta(hours=12)
+    if later < opens or (closes is not None and closes > opens and later >= closes):
+        return None
+    return later, (end + timedelta(hours=12) if end is not None and end < opens else end)
 
 
 def tbc_description(description):
@@ -369,14 +428,14 @@ def compute_changes(event, data):
         loc_target = resolve_location(item.get('location_name'))
         target = match_item(item, start)
         tbc = False
-        if start is None and target is None:  # a new item with a day but no time: kept, time to be confirmed
+        if start is None and target is None:  # a new item with a day (and maybe a time-only start): kept
             start, tbc = item_start(item, tz, daily_hours(data, tz))
         proposed = {
             'name': _clip('name', item.get('name')),
             'description': _clip('description', tbc_description(item.get('description')) if tbc
                                  else item.get('description')),
             'start_time': start,
-            'end_time': parse_local(item.get('end_time'), tz),
+            'end_time': None if tbc else item_end(item, tz, start),
             'tags': normalize_tags(item.get('tags')),
         }
         if target is not None:
@@ -696,23 +755,38 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
                 context=ctx.normalize(ctx.LOCATION, loc.get('context')),
             )
             name_to_loc[norm(obj.name)] = obj
+        dropped = []
         for item in data.get('schedule', []):
             start_i, tbc = item_start(item, tz, hours)
             if not item.get('name') or start_i is None:
+                if item.get('name'):
+                    dropped.append(str(item['name'])[:80])
                 continue
             loc = name_to_loc.get(norm(item.get('location_name')))
             if loc is None and item.get('location_name'):
                 loc = next((l for k, l in name_to_loc.items() if similar(k, item['location_name']) >= 0.9), None)
+            end_i = None if tbc else item_end(item, tz, start_i)
+            fixed = None if tbc else am_pm_fix(start_i, end_i, hours)
+            if fixed:
+                notes.append(f'Read “{str(item["name"])[:60]}” at {fixed[0]:%H:%M}, not {start_i:%H:%M}: the day '
+                             f'opens later. Check it.')
+                start_i, end_i = fixed
             ScheduledItem.objects.create(
                 event=event, user=owner, location=loc,
                 name=_clip('name', item['name']),
                 description=_clip('description', tbc_description(item.get('description')) if tbc
                                   else item.get('description') or ''),
                 start_time=start_i,
-                end_time=None if tbc else parse_local(item.get('end_time'), tz),
+                end_time=end_i,
                 tags=normalize_tags(item.get('tags')),
                 context=ctx.normalize(ctx.ITEM, item.get('context')),
             )
+        if dropped:
+            from diagnostics import log
+            log.info('task.ingest.items_dropped', f'{len(dropped)} schedule items without a readable day',
+                     dropped=len(dropped), names=dropped[:10], event_id=event.pk)
+            notes.append(f'Left out {len(dropped)} schedule item{"s" if len(dropped) != 1 else ""} with no readable '
+                         f'day: {", ".join(dropped[:5])}{"…" if len(dropped) > 5 else ""}.')
         # API-018: the event's context last, so its amenities can point at the new locations (no version bump).
         event_context = ctx.resolve_named(ctx.EVENT, ctx.normalize_named(ctx.EVENT, data.get('context')),
                                           find_location(event))

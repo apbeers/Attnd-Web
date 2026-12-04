@@ -135,6 +135,13 @@ class PinTests(TestCase):
         data = {'name': 'Stock Show', 'address': '3401 W Lancaster Ave, Fort Worth, TX',
                 'locations': [{'name': n, 'address': wrmc} for n in ('Info Booth', 'Cattle Barn', 'First Aid')]}
         self.enrich(data, {'3401 w lancaster': (32.7450, -97.3671), 'will rogers': (32.7460, -97.3680)})
+        # Round 3: on the venue's own grounds (within VENUE_KM of the event's pin) they are pinned there.
+        self.assertEqual([loc['latitude'] for loc in data['locations']], [32.7460, 32.7460, 32.7460])
+        # Away from the venue, three places on one looked-up point got a fallback answer: left unpinned.
+        data = {'name': 'Stock Show', 'address': '3401 W Lancaster Ave, Fort Worth, TX',
+                'locations': [{'name': n, 'address': 'Cultural District, Fort Worth, TX'}
+                              for n in ('Info Booth', 'Cattle Barn', 'First Aid')]}
+        self.enrich(data, {'3401 w lancaster': (32.7450, -97.3671), 'cultural district': (32.7500, -97.3640)})
         self.assertEqual([loc['latitude'] for loc in data['locations']], [None, None, None])
         self.assertIn('shared one map point', ' '.join(data['geo_notes']))
 

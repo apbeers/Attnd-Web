@@ -50,16 +50,22 @@ owns:
    dates (and updates the prospect), the end goes on the last day when the model gave none, and a past edition's
    lineup moved onto the next one is marked "From the 2026 schedule; the 2027 lineup isn't out yet." The schedule
    moves by whole weeks (`testing.week_shift`: 364 days for a year, so Friday's set stays on a Friday) and an item that
-   lands outside the new days is marked to check; a source end is kept (a season without an end stays open, or ends
-   on the last item's day); dates and the old year in the name, description, FAQ and place details move too
-   (`scrape/dates.py`, `testing.rewrite_text`). A prospect without dates takes the site's when they are current, and a
-   past lineup under an event already dated to the next edition is moved onto it and marked (`carry_items_over`).
+   lands outside the new days is marked to check; when the event's start was an item's that moved to another day, it
+   opens with the earliest item on its new first day; a source end is kept unless the schedule runs past it (a season
+   without an end ends on its last item's day). Only the event's own dates move in its text (`scrape/dates.py`,
+   `testing.rewrite_text`): dates (also "10/24") in the name, description, FAQ and place details, except in a
+   past-tense sentence about the source edition ("ran Saturday, July 11, 2026", "the offer ended …"); the old year
+   changes only in the name and right after it ("Mayfest 2026"), so "2026 gala honorees" and "New for 2026" stay. A
+   site saying the next edition is paused or cancelled leaves the event on the edition it shows (nothing is moved or
+   rewritten; the note says so). A past lineup still under an event already dated to the next edition (a retried
+   schedule, a stage PDF) is moved onto it and marked on its items, not in the description (`carry_items_over`); one
+   two or more editions old with no times (Thin Line's 2024 film list) is left out and said.
    **Places** (`scrape.service._enrich_with_places`): every attendee destination is a location (stages, gates,
    parking, shuttle stops, rest stations). Every Google query carries the city and state (`hints.city`, else the
    address's); an address that looks like an office (suite, P.O. box, visitors bureau) is never the event's place; the
    event pin tries the address, the prospect's venue, a Places search for the name in the city, then the city itself
    (said in the notes). A place's address answer more than 3 km from the event retries a Places search for its name
-   biased within 5 km of the event; pins more than 3 km from the event stay empty (the apps use the event's pin), and when
+   biased to the event's footprint (below); pins more than 3 km from the event stay empty (the apps use the event's pin), and when
    most places agree and the event pin is off, it moves to their median. Notes go to the job (`geo_notes`).
    **One push per import**: the import runs inside `events.content.deferred_bumps()`, so its 35-100 row writes bump
    the content version (and send the silent push) once.
@@ -68,7 +74,10 @@ owns:
    database with no network and no AI, and scores D / A / P / S (handoff rubric, 0-2 each) with an estimated cost;
    round 1 went from 17/32 to 30/32; round 2 added nine fixtures from its real jobs (`prospects/eval_fixtures_round2.py`,
    with `X`: internal notes or past-edition text that reach attendees) and went from 72/104 (2 crashes, X 10) to
-   102/104 (X 0). Tests: `prospects/tests_import_round1.py`, `prospects/tests_import_round2.py`.
+   102/104 (X 0); round 3 added sixteen (`prospects/eval_fixtures_round3.py`, checks for the event's name, the unread
+   site, pins, times, links and stale items) and went from 105/128 (X 35) to 128/128 (X 0), rounds 1-2 unchanged, at
+   about the same estimated cost ($0.0248 → $0.0252 for all 29). Tests: `prospects/tests_import_round1.py`,
+   `prospects/tests_import_round2.py`, `prospects/tests_import_round3.py`.
    **Since round 2**:
    - *Failures*: a day the model lists without hours is skipped (`diff.daily_hours`; MAIN ST crashed on it); a 00:00
      end is a date-only end, the end of that day (its closing hour, else 23:59). Every image goes to Claude at most
@@ -82,30 +91,58 @@ owns:
      places' consensus (parking, shuttles and rideshare don't count), else its one place; places are gated against
      that reconciled pin (a pin still weak gates at 5 km for a street, 15 km for a city); a promoted or venue place
      keeps its pin. Event coordinates the sources don't state are dropped (the model made Main Street Fest's up).
-     A street-only address (`service.street_only`) or a street / city answer is never a place's pin; places sharing
-     one address (or the event's) are searched by name first, and 3+ places on one identical point are left unpinned.
+     A street-only address (`service.street_only`) or a street / city answer is never a place's pin. Since round 3
+     `_enrich_with_places` works in two passes: places with a house number or a crossing (`intersection_query`: "Lot at
+     Bridge & N Waco", "Gendy St. south of Lancaster", "Industrial & Mulberry") are geocoded first (an answer more than
+     3 km off is searched by name near the event instead), the event pin is reconciled against them (`_is_venue`
+     ignores a place whose address is only the town, so "Aloft Fort Worth Downtown" is never the venue), and the
+     event's footprint is set (`_footprint`: 1.25 × its farthest own-address place, 0.8-3 km, else by the pin's
+     precision). The rest are looked up near the event within that footprint (`_nearby_pin`): the landmark they are
+     described against ("near Lululemon", "adjacent to Ariat Arena": `landmark_of`), their name unless it is generic
+     (`generic_place`), their named address; one that misses and shares the event's own venue address (not just the
+     city: `city_only`) takes the venue's pin; a several-spot amenity ("Porta-Johns at five spots", `MULTI_SPOT`) gets
+     none. 3+ places on one identical point are left unpinned and logged ("Left … unpinned"), except within
+     `VENUE_KM` of the event's pin (its grounds) and on a point that is a place's own address or a landmark.
      Parking, shuttles, first aid, information, entrances and restrooms named only in the amenities become places
-     (`service.places_from_amenities`).
+     (`service.places_from_amenities`); an accessible "entrance" needs an entrance word or an address ("Accessible
+     fairgrounds" isn't a place).
    - *Schedule*: when the extraction has no items although a schedule page gives clock times (or a schedule file is
-     attached), or fewer than half of the last import's (`hints.previous_items` ≥ 8), the schedule sources alone are
-     read again with a schedule-only answer (`service.retry_schedule`, Claude Haiku) and the better result kept
-     (`task.ingest.schedule_retry`, `result.schedule_retry`, a step).
+     attached), fewer than half of the last import's (`hints.previous_items` ≥ 8), fewer than the last import's while
+     a schedule file was sent, or under 40% of the clock times on the schedule pages, the schedule sources alone are
+     read again with a schedule-only answer (`service.retry_schedule`, Claude Haiku, given the event's place names to
+     link to) and the better result kept (`task.ingest.schedule_retry`, `result.schedule_retry`, a step); its items go
+     through the same pins and dates as the first answer's. An item's time-only start ("10:00", "6 PM") is read on
+     its `day`, and a day in words ("December 2, 2027") is a day (`diff.item_start`, `diff.parse_day`); an item with
+     no readable day is left out and said (`task.ingest.items_dropped`, the job's notes). A morning start before its
+     day's opening that fits 12 hours later is moved and said (`diff.am_pm_fix`: a DJ at 06:00 on a day opening at
+     16:00).
    - *Internal text*: staff notes and sales reasons are never import content (`prospects.testing.facts`); they go as
      `hints.internal` to a guard (`scrape/internal.py`) that drops any sentence in attendee fields that names Attnd's
      records or staff notes or repeats five words of them, and any item made from them.
    - *Refusing sites*: two 401 / 403 answers from a host leave the rest of it alone (no variants, no caches or
      archives); when nothing could be read, the websites Google Places lists for the event's name and its venue in its
-     city are tried (`service.find_alternates`, never the refusing host or a social / ticketing site; used only when
-     the page names the event), and the job says which (`fetch.alternate`). A followed hop that fails tries that
+     city are tried (`service.find_alternates`, never the refusing host or a social / ticketing site), also when the
+     site closed the connection. One is used only when it names the event and, within 600 characters of the name,
+     this edition's dates (± 3 days, or the same days a year earlier) or its year (`crawler.names_edition`); it never
+     renames the event and none of its links is followed (`Crawl(follow=False)`); a page turned down is a note row
+     and `fetch.alternates_rejected`. The job says which (`fetch.alternate`). Whenever the event's own site gave
+     nothing, the job says so first: "Couldn’t read <host>: <reason>; built from the prospect’s details only" (or
+     "built from <alternate>, which names this edition"; `service.unread_note`), as its first step, `result.unread`
+     (first in the notes), the console's job and event overview pages, MCP `jobs(job_id)` and the replies that start
+     an import for the same prospect (`testing.unread_before`); logged as `task.ingest.unread`. A followed hop that fails tries that
      site's root; "Read the event's own site" only when a page of it came back. Sitemap `/event(s)/` pages are read
      only when their slug names the event.
    - *Files and waste*: a page URL that answers with a PDF (by type or `%PDF-`) is read as a document, named after its
-     path; PDFs of past years (before last year) and applications, grants, forms or sponsor kits are skipped; images
-     are scored by file name, alt and link text (map / schedule / lineup / stage up; logo / sponsor / presenting /
-     banner / headshot and past years down) and need a positive score. Pages are not read twice under another spelling
-     (scheme, www, trailing slash) or with identical text; at most 3 low-value pages (blog, gallery, donate, thank-you,
-     /page/N…); schedule or ticket widgets the crawl doesn't read (Eventive, Sched, Eventbrite…) are named in the fetch
-     log and `summary.not_read`.
+     path; PDFs named for an edition before the last one (`crawler.file_year`: "2024", or "TLF24"; measured against the
+     prospect's next edition, else this year), an older edition's file when a newer one is linked, and applications,
+     grants, forms or sponsor kits are skipped; images are scored by file name, alt and link text (map / schedule /
+     lineup up; logo / sponsor / presenting / banner / headshot, camera names like IMG_4989 and past years down) and
+     need a positive score; the same image twice (same bytes, or the same name in another size) is sent once, and an
+     image a page link serves (Mayfest's `/mayfestmap2025/`) is considered as an image. Pages are not read twice under
+     another spelling (scheme, www, trailing slash) or with identical text; at most 3 low-value pages (blog, gallery,
+     donate, thank-you, honorees, winners, camps, training, /page/N…); schedule or ticket widgets the crawl doesn't
+     read (Eventive, Sched, Eventbrite…) and visitor pages whose content a script loads ("a script on /entertainers/")
+     are named in the fetch log and `summary.not_read`.
 2. **Manual management** — the organizer console (`/console/`) edits everything. Any field a person edits is added to that row's `locked_fields`. An event has an owner plus a team (`EventMember`: admins manage the team and settings, contributors edit content); invites by email work before the person has an account (`EventInvite`, claimed on sign-up/sign-in).
 3. **Website watching + AI refresh** — `scrape/watch.py` fingerprints the event's pages (conditional GET + hash of visible text/JSON-LD; every 10 min during the event, hourly the week before, 6-hourly earlier) and runs the AI only on pages that changed, with a minimum gap and daily cap (`WATCH_MIN_AI_GAP_MINUTES`, `WATCH_MAX_AI_RUNS_PER_DAY`). A page that keeps failing backs off (`watch.backoff`: 30 min, 1 h, 2 h… at most a day between checks): a fetch error (403, timeout) or a watched refresh that got no text from the changed page (`watch.read_failed`: the change stays pending, `last_status` "gave no text" on the Website watching card) adds a failure; an unchanged page or a change the AI read (`mark_read`) resets it. `update_mode` review/minor/auto decides what applies itself (removals and locked fields always wait). Manual "Check for updates now" re-crawls everything. The AI re-reads the sources *with the current data* and returns its view; `scrape/diff.py` turns that into a `ChangeSet` of field-level `Change`s. Locked fields become conflicts (unticked), empty AI values never blank data, removals need cited evidence.
 4. **Review** — the organizer accepts per change / per field; `apply_changeset` applies atomically, snapshots an `EventRevision` first (rollback from History), and bumps `content_version` once.

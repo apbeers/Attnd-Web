@@ -2579,6 +2579,40 @@
     "server"
    ]
   },
+  "task.ingest.unread": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "hosts"
+   ],
+   "optional": [
+    "job_id",
+    "reasons",
+    "alternate",
+    "rejected"
+   ],
+   "fields_doc": "hosts: the sites that gave nothing (their host names); reasons: why, one per host (refused with HTTP 403, closed the connection, not there...); alternate: the other page used instead, when one named the edition; rejected: alternate pages turned down because they did not name the event and its edition",
+   "when": "a prospect's AI import couldn't read the event's own website: the event was built from another page that names this edition, or from the prospect's details only, and the job says so up front",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.ingest.items_dropped": {
+   "category": "task",
+   "level": "info",
+   "required": [
+    "dropped"
+   ],
+   "optional": [
+    "event_id",
+    "names"
+   ],
+   "fields_doc": "dropped: schedule items the extraction gave that had no day or time to save; names: the first few item names",
+   "when": "an AI import created an event and left out schedule items that had neither a day nor a time (the job says which)",
+   "sources": [
+    "server"
+   ]
+  },
   "task.scheduler.db_wait": {
    "category": "task",
    "level": "warning",

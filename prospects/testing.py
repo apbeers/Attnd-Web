@@ -116,12 +116,15 @@ def inputs(prospect, source_url='', source_text='', from_prospect_fields=False):
 
 def hints(prospect, urls=()):
     """What the import knows about the event before reading anything (scrape.service.scrape_event `hints`): its name
-    and city (to recognise its own site from a city or tourism page, and with every geocoding query), its venue, the
+    and city (to recognise its own site from a city or tourism page, and with every geocoding query), the next
+    edition's `start` / `end` (another site's page must name them; files of older editions are skipped), its venue, the
     prospect's other links to try when the given ones give nothing, the staff's internal text (`internal`: kept
     out of attendee fields by scrape.internal) and how many items its last import found (`previous_items`)."""
     others = [u for u in prospect.urls if isinstance(u, str) and u.startswith(('http://', 'https://'))
               and u not in urls][:5]
     return {k: v for k, v in (('name', prospect.name), ('city', (prospect.city or '').strip()),
+                               ('start', prospect.start_date.isoformat() if prospect.start_date else ''),
+                               ('end', prospect.end_date.isoformat() if prospect.end_date else ''),
                                ('venue', (prospect.venue or '').strip()), ('fallback_urls', others),
                                ('internal', internal_text(prospect)), ('previous_items', previous_items(prospect)))
             if v}
@@ -174,6 +177,21 @@ def create_test_event(prospect, user, timezone_name='America/Chicago', *, source
     return job
 
 
+def unread_before(prospect, job):
+    """Said when an import starts (the console's and MCP's answer): the prospect's last import couldn't read the same
+    website, so this one may be built from the prospect's details only. '' otherwise."""
+    from scrape.crawler import _host
+    hosts = {_host(u) for u in job.urls or []}
+    last = IngestJob.objects.filter(kind=IngestJob.KIND_CREATE, trigger=IngestJob.TRIGGER_PROSPECT,
+                                    status=IngestJob.DONE, result__hints__name=prospect.name).exclude(pk=job.pk) \
+        .order_by('-created_at').first()
+    unread = ((last.result or {}).get('unread') or '') if last else ''
+    if not unread or not hosts or not any(h and h in unread for h in hosts):
+        return ''
+    return (f'Its last import said: “{unread}” If the website still gives nothing, this one is built the same way '
+            'and its job says so first.')
+
+
 def restart(job, user, *, source_url='', source_text='', from_prospect_fields=False):
     """restart_import for a prospect's import: the same prospect, new sources when given (else the job's own)."""
     prospect = Prospect.objects.filter(ingest_job=job).first()
@@ -214,9 +232,9 @@ def _end_on(start, end, tz, start_date, end_date, last_item=None):
         if last is None:
             return current
     if last is None:
-        if current is not None:
-            return None
-        if last_item is None or last_item <= start_date:
+        # No end day from the prospect: the source's end stands unless the schedule runs past it (a season whose
+        # end nobody gives, Christmas Capital: items to Dec 7 under a one-day end).
+        if last_item is None or last_item <= max(start_date, current.date() if current is not None else start_date):
             return None
         last = last_item
     if current is not None and current.date() == last:
@@ -250,6 +268,13 @@ def align_dates(event, start_date, end_date=None):
     item_days = week_shift(days)
     start, end = _shift(event.start_time, tz, days), _shift(event.end_time, tz, days)
     items = list(event.scheduleditem_set.all())
+    if days != item_days and any(i.start_time == event.start_time for i in items):
+        # The start was the first item's (Day of the Dead: a Thursday preview at 19:00), and that item moved by whole
+        # weeks onto another day: the event opens with the earliest item on its new first day.
+        first_day = sorted(t for t in (_shift(i.start_time, tz, item_days) for i in items if i.start_time)
+                           if t.date() == start_date)
+        if first_day and (end is None or first_day[0] < end):
+            start = first_day[0]
     if event.dates_unknown:
         last = end_date if end_date and end_date >= start_date else start_date
         end = datetime(last.year, last.month, last.day, 23, 59, tzinfo=tz)
@@ -287,27 +312,37 @@ OUTSIDE = 'Moved from a past edition onto a day outside the next edition’s dat
 
 def carry_items_over(event, today=None):
     """Schedule items of a past edition under an event dated to the next one (Art in the Square: the site shows
-    April 2027, its stage PDF the 2026 sets): moved by whole weeks onto the event's edition and returned as (count,
-    their year), for mark_carried_over. Items within ~4 months of the event are its own and stay."""
+    April 2027, its stage PDF the 2026 sets; Mayfest's schedule-only retry kept 2026's dates): moved by whole weeks
+    onto the event's edition and returned as (items, their year), for mark_carried_over. Items within ~4 months of
+    the event are its own and stay. A schedule two or more editions old that gives no times (Thin Line's 2024 grid)
+    says nothing about the next edition: it is deleted and returned as ([], year) with `event.dropped_old` set."""
     from attnd.zones import tz_or_utc
     from django.utils import timezone
+    from scrape.diff import TIME_TBC
     tz = tz_or_utc(event.timezone)
+    event.dropped_old = 0
     begins = event.start_time.astimezone(tz).date()
     if event.dates_unknown or begins < (today or timezone.localdate()):
-        return 0, None
+        return [], None
     old = [i for i in event.scheduleditem_set.all()
            if i.start_time and (begins - i.start_time.astimezone(tz).date()).days > 120]
     if not old:
-        return 0, None
+        return [], None
     earliest = min(i.start_time.astimezone(tz).date() for i in old)
-    shift = week_shift((begins - earliest).days)
     from events.content import batch_changes
+    if begins.year - earliest.year >= 2 and all(TIME_TBC in (i.description or '') for i in old):
+        with transaction.atomic(), batch_changes(event):
+            for item in old:
+                item.delete()
+        event.dropped_old = len(old)
+        return [], earliest.year
+    shift = week_shift((begins - earliest).days)
     with transaction.atomic(), batch_changes(event):
         for item in old:
             item.start_time = _shift(item.start_time, tz, shift)
             item.end_time = _shift(item.end_time, tz, shift)
             item.save(update_fields=['start_time', 'end_time'])
-    return len(old), earliest.year
+    return old, earliest.year
 
 
 def moved_text(days, start_date):
@@ -371,16 +406,19 @@ def _use_site_dates(prospect, job, start, end):
 
 
 def rewrite_text(event, first, last, shift, old_year, new_year):
-    """The past edition's dates and year in the event's attendee text, moved with it (scrape.dates): the name, the
-    description and context (the opening-hours FAQ), places' and items' text. Returns how many rows changed."""
+    """The past edition's dates in the event's attendee text, moved with it (scrape.dates): the name (its year too),
+    the description and context (the opening-hours FAQ), places' and items' text. Only the event's own dates move:
+    a past-tense sentence about the source edition keeps its date, and elsewhere a year changes only right after the
+    event's name ("2026 gala honorees" stays, round 3). Returns how many rows changed."""
     from events.content import batch_changes
     from scrape.dates import rewrite
     year = (old_year, new_year) if old_year and new_year and old_year < new_year else (None, None)
     changed = 0
+    name = event.name
     with transaction.atomic(), batch_changes(event):
         fields = []
         for f in ('name', 'description', 'context'):
-            new = rewrite(getattr(event, f), first, last, shift, *year)
+            new = rewrite(getattr(event, f), first, last, shift, *year, name=True if f == 'name' else name)
             if new != getattr(event, f):
                 setattr(event, f, new)
                 fields.append(f)
@@ -394,7 +432,7 @@ def rewrite_text(event, first, last, shift, old_year, new_year):
             for f in names:
                 # Item text keeps its year (it is the carried-over schedule's), its dates move with it.
                 new = rewrite(getattr(row, f), first, last, shift, *(year if row.__class__.__name__ == 'Location'
-                                                                    else (None, None)))
+                                                                    else (None, None)), name=name)
                 if new != getattr(row, f):
                     setattr(row, f, new)
                     fields.append(f)
@@ -422,12 +460,13 @@ def _dates_from_event(prospect, job, event):
     return f'The prospect had no dates: set them from the website ({span}).'
 
 
-def mark_carried_over(event, year_shown, year_next):
-    """A past edition's schedule moved onto the next edition's days: each item and the description say so ("From
-    the 2026 schedule; the 2027 lineup isn't out yet")."""
+def mark_carried_over(event, year_shown, year_next, items=None):
+    """A past edition's schedule moved onto the next edition's days: each item (or just `items`) says so ("From the
+    2026 schedule; the 2027 lineup isn't out yet"). The event's description stays as written: the job's note says it
+    (round 3: the label was pasted into the description)."""
     from events.content import batch_changes
     label = f'From the {year_shown} schedule; the {year_next} lineup isn\'t out yet.'
-    items = list(event.scheduleditem_set.all())
+    items = list(event.scheduleditem_set.all()) if items is None else items
     if not items:
         return 0
     with transaction.atomic(), batch_changes(event):
@@ -435,9 +474,6 @@ def mark_carried_over(event, year_shown, year_next):
             if label not in item.description:
                 item.description = f'{label} {item.description}'.strip()[:1024]
                 item.save(update_fields=['description'])
-        if label not in event.description:
-            event.description = f'{event.description.strip()} ({label})'.strip()[:2048]
-            event.save(update_fields=['description'])
     return len(items)
 
 
@@ -454,17 +490,16 @@ def align_job_dates(job, event, data=None):
     notes = []
     status, site_start, site_end = site_edition(data)
     if status in ('paused', 'cancelled'):
-        notes.append(f'The website says the next edition is {status}: check before pitching.')
-    elif status == 'announced' and (site_start != prospect.start_date or
-                                    (site_end and site_end != (prospect.end_date or prospect.start_date))):
+        # Never dated to an edition that isn't happening (ArtsGoggle 2027 is paused): the event keeps the edition the
+        # website shows, and nothing is rolled forward.
+        shown = event.start_time.astimezone(tz_or_utc(event.timezone)).year
+        return (f'The website says the next edition is {status}: the event keeps the {shown} edition\'s dates '
+                '(not moved to the prospect\'s). Check before pitching.')
+    if status == 'announced' and (site_start != prospect.start_date or
+                                  (site_end and site_end != (prospect.end_date or prospect.start_date))):
         notes.append(_use_site_dates(prospect, job, site_start, site_end))
     if not prospect.start_date:
-        carried, year = carry_items_over(event)
-        if carried:
-            begins = event.start_time.astimezone(tz_or_utc(event.timezone)).date()
-            mark_carried_over(event, year, begins.year)
-            notes.append(f'{carried} schedule item{"s" if carried != 1 else ""} from the {year} edition moved onto '
-                         'this edition\'s days and marked as carried over.')
+        notes.append(_carry_note(event))
         set_note = _dates_from_event(prospect, job, event)
         return ' '.join(filter(None, notes + [set_note or dates_warning(event)]))
     unknown = event.dates_unknown
@@ -480,7 +515,8 @@ def align_job_dates(job, event, data=None):
     if days and not unknown:
         if rewrite_text(event, old_first, max(old_last, old_first), week_shift(days), before_year,
                         prospect.start_date.year):
-            notes.append('Dates in the name, description, FAQ and place details moved with it.')
+            notes.append('The event\'s own dates in its name, description, FAQ and place details moved with it '
+                         '(past-tense facts about the source edition keep theirs).')
     if getattr(event, 'outside', 0):
         notes.append(f'{event.outside} schedule item{"s" if event.outside != 1 else ""} landed outside the next '
                      'edition\'s days and are marked to check.')
@@ -491,7 +527,25 @@ def align_job_dates(job, event, data=None):
         if mark_carried_over(event, past, prospect.start_date.year):
             notes.append(f'The schedule is the {past} edition\'s, moved onto the next edition\'s days and marked '
                          'as carried over.')
-    return ' '.join(notes)
+    elif not unknown:
+        notes.append(_carry_note(event))  # a schedule-only retry or a stage PDF still on a past edition's days
+    return ' '.join(filter(None, notes))
+
+
+def _carry_note(event):
+    """carry_items_over + mark_carried_over, said as a note ('' when no item was a past edition's)."""
+    from attnd.zones import tz_or_utc
+    carried, year = carry_items_over(event)
+    if getattr(event, 'dropped_old', 0):
+        n = event.dropped_old
+        return (f'Left out {n} schedule item{"s" if n != 1 else ""} from the {year} edition: two editions old and '
+                'without times, they say nothing about the next one.')
+    if not carried:
+        return ''
+    begins = event.start_time.astimezone(tz_or_utc(event.timezone)).date()
+    mark_carried_over(event, year, begins.year, carried)
+    return (f'{len(carried)} schedule item{"s" if len(carried) != 1 else ""} from the {year} edition moved onto '
+            'this edition\'s days and marked as carried over.')
 
 
 def align_test_event(prospect, user):
@@ -559,10 +613,11 @@ def job_finished(job):
         if prospect.status in (Prospect.NEW, Prospect.REVIEWING):
             prospect.status = Prospect.TEST_EVENT
         prospect.save(update_fields=['event', 'status', 'updated_at'])
+        unread = (job.result or {}).get('unread') or ''
         via = ' from the prospect\'s details (the website couldn\'t be read)' \
             if (job.result or {}).get('source') == 'prospect_details' else ''
         note = (job.result or {}).get('dates_note') or ''
-        text = (f'Test event created{via}: {job.event.name} ({job.event.event_code})'
+        text = ((f'{unread} ' if unread else '') + f'Test event created{via}: {job.event.name} ({job.event.event_code})'
                 + (', replacing the previous one' if replaces else '') + (f'. {note}' if note else ''))
         # The activity line holds 512 characters: a long dates note failed it after the link was saved (round 2:
         # "Could not link test event 124 to its prospect", although it was linked).

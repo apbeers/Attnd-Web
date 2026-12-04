@@ -5,7 +5,12 @@ A prospect's test event made from last year's website is moved onto the next edi
 .align_dates), but its name, description, opening-hours FAQ and place details still said "Friday, September 11,
 2026". `rewrite_dates` moves every date the text gives inside the old edition's window by the same whole-week shift
 as the schedule (so a weekday stays right), keeps the way it was written (weekday or not, full or short month, year or
-not, ranges), and `rewrite_year` turns the old edition's year into the new one. Pure: no database.
+not, ranges, "10/24"), and `rewrite_year` turns the old edition's year into the new one.
+
+Round 3 (Dec 4, 2026): only the event's own dates move. A sentence about the source edition in the past tense ("The
+41st festival ran Saturday, July 11, 2026", "the offer ended October 15, 2026") keeps its date, and a bare year is
+rewritten only in the event's name and where the text names the event with it ("2026 gala honorees" and "New for
+2026" stay). Pure: no database.
 """
 
 import re
@@ -24,6 +29,12 @@ DATE = re.compile(
     rf'\b(?:(?P<wd>{_WEEKDAY})\.?,?\s+)?(?P<mon>{_MONTH})\.?\s+(?P<d1>\d{{1,2}})(?:st|nd|rd|th)?\b'
     rf'(?:\s*(?P<sep>-|–|—|to|through|thru)\s*(?:(?P<wd2>{_WEEKDAY})\.?,?\s+)?(?:(?P<mon2>{_MONTH})\.?\s+)?'
     rf'(?P<d2>\d{{1,2}})(?:st|nd|rd|th)?\b)?(?:,?\s+(?P<year>20\d\d)\b)?', re.I)
+NUMERIC = re.compile(
+    rf'(?<![\w/.-])(?:(?P<wd>{_WEEKDAY})\.?,?\s+)?(?P<m>1[0-2]|0?[1-9])/(?P<d>3[01]|[12]\d|0?[1-9])'
+    rf'(?:/(?P<y>(?:20)?\d\d))?(?![\w/-])', re.I)
+PAST = re.compile(r"\b(?:ran|was|were|ended|took place|held|closed|sold out|drew|attracted|welcomed|hosted|raised|"
+                  r"featured|celebrated|honou?red|had|last year|previous|expired)\b", re.I)
+SENTENCE = re.compile(r'(?<=[.!?])\s+(?=[A-Z0-9"“(])')
 WINDOW = 45  # days around the old edition that count as its dates
 
 
@@ -84,7 +95,37 @@ def rewrite_dates(text, first, last, shift):
             n_last = n2 if d2 is not None else n1
             out += (',' if re.search(r',\s+20\d\d$', m.group(0)) else '') + f' {n_last.year}'
         return out
-    return DATE.sub(move, text)
+    out = DATE.sub(move, text)
+
+    def move_numeric(m):
+        year = m.group('y')
+        full = int(year) + (2000 if len(year) == 2 else 0) if year else first.year
+        try:
+            d = date(full, int(m.group('m')), int(m.group('d')))
+        except ValueError:  # Not logged: "2/30" isn't a date; the text stays as it is
+            return m.group(0)
+        if not lo <= d <= hi:
+            return m.group(0)
+        n = d + timedelta(days=shift)
+        wd = m.group('wd')
+        lead = m.group(0)[:m.start('m') - m.start(0)]
+        if wd:
+            lead = lead.replace(wd, _weekday_name(n, wd), 1)
+        month = f'{n.month:02d}' if len(m.group('m')) == 2 and n.month < 10 else str(n.month)
+        day = f'{n.day:02d}' if len(m.group('d')) == 2 and n.day < 10 else str(n.day)
+        tail = f'/{n.year % 100:02d}' if year and len(year) == 2 else f'/{n.year}' if year else ''
+        return f'{lead}{month}/{day}{tail}'
+    return NUMERIC.sub(move_numeric, out)
+
+
+def _present(text, fn):
+    """`fn` on each sentence of `text` that isn't about the source edition in the past tense."""
+    parts = SENTENCE.split(text)
+    if len(parts) == 1:
+        return text if PAST.search(text) else fn(text)
+    seps = SENTENCE.findall(text)
+    out = [p if PAST.search(p) else fn(p) for p in parts]
+    return ''.join(o + (seps[i] if i < len(seps) else '') for i, o in enumerate(out))
 
 
 def rewrite_year(text, old_year, new_year):
@@ -94,13 +135,21 @@ def rewrite_year(text, old_year, new_year):
     return re.sub(rf'(?<![\d/.-]){old_year}(?![\d/-])', str(new_year), text)
 
 
-def rewrite(value, first, last, shift, old_year=None, new_year=None):
-    """rewrite_dates (and rewrite_year when given) on a string, or on every string of a list / dict."""
+def rewrite(value, first, last, shift, old_year=None, new_year=None, name=''):
+    """rewrite_dates on a string (or every string of a list / dict), outside past-tense sentences. The year: in the
+    event's name when `name` is True, else only right after the event's `name` ("Mayfest 2026")."""
     if isinstance(value, str):
-        out = rewrite_dates(value, first, last, shift)
-        return rewrite_year(out, old_year, new_year) if old_year and new_year else out
+        if name is True:
+            out = rewrite_dates(value, first, last, shift)
+            return rewrite_year(out, old_year, new_year) if old_year and new_year else out
+        out = _present(value, lambda t: rewrite_dates(t, first, last, shift))
+        if old_year and new_year and name and old_year != new_year:
+            base = re.sub(rf'\s*\b{old_year}\b\s*', ' ', name).strip()
+            if len(base) >= 4:
+                out = re.sub(rf'({re.escape(base)}\s+){old_year}(?![\d/-])', rf'\g<1>{new_year}', out, flags=re.I)
+        return out
     if isinstance(value, list):
-        return [rewrite(v, first, last, shift, old_year, new_year) for v in value]
+        return [rewrite(v, first, last, shift, old_year, new_year, name) for v in value]
     if isinstance(value, dict):
-        return {k: rewrite(v, first, last, shift, old_year, new_year) for k, v in value.items()}
+        return {k: rewrite(v, first, last, shift, old_year, new_year, name) for k, v in value.items()}
     return value

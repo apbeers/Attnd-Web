@@ -480,6 +480,8 @@ def fetch_result(report):
     return {'fetch': {'pages': report.get('fetch_log') or [], 'summary': report.get('summary') or {},
                       **({'followed': report['followed']} if report.get('followed') else {}),
                       **({'alternate': report['alternate']} if report.get('alternate') else {}),
+                      **({'alternates_rejected': report['alternates_rejected']}
+                         if report.get('alternates_rejected') else {}),
                       **({'tried_fallbacks': True} if report.get('fell_back') else {})}}
 
 
@@ -509,12 +511,16 @@ def _run_create(job):
         if not fallback or str(exc).startswith("The AI couldn't read"):
             raise
         fetched, why_fallback = getattr(exc, 'fetch', None) or {}, str(exc)[:300]
+        from scrape.service import unread_note
+        fetched['unread'] = unread_note(fetched, job.urls) or (
+            f'Couldn’t read {", ".join(job.urls[:2])}: it gave nothing to read; built from the prospect’s details only.')
         logger.warning('Ingest job %s: the website gave nothing (%s); importing from the prospect\'s details', job.pk, exc)
-        steps('Couldn’t read the website: using the prospect’s details instead…',
-              done='Couldn’t read the website: used the prospect’s details instead')
+        steps(fetched['unread'], done=fetched['unread'])
         data = scrape_event(text='\n\n'.join(filter(None, [job.text, fallback])), instructions=job.instructions,
                             google_api_key=key, progress=steps, hints=hints)
         used_fallback = True
+    if fetched.get('unread'):
+        _log_unread(job, fetched)
     _still_ours(job)  # stopped or restarted meanwhile: don't create a second event
     # Every row the import writes would bump the version and schedule a push (35-100 "joins the follow-up" lines):
     # one bump and one push when the event is made (events.content.deferred_bumps).
@@ -526,6 +532,18 @@ def _run_create(job):
         if not getattr(exc, 'fetch', None):
             exc.fetch = fetched
         raise
+
+
+def _log_unread(job, fetched):
+    """task.ingest.unread: the event's own site gave nothing (said up front in the job; event-creator round 3)."""
+    from diagnostics import log
+    from scrape.service import unread_hosts
+    hosts = unread_hosts(fetched, job.urls)
+    log.warning('task.ingest.unread', fetched['unread'][:500], hosts=[h for h, _ in hosts][:5],
+                reasons=[r for _, r in hosts][:5], job_id=job.pk,
+                **({'alternate': fetched['alternate'][:200]} if fetched.get('alternate') else {}),
+                **({'rejected': [r['url'] for r in fetched['alternates_rejected']][:3]}
+                   if fetched.get('alternates_rejected') else {}))
 
 
 def _create_from(job, steps, data, used_fallback, fetched, why_fallback):
@@ -574,7 +592,9 @@ def _create_from(job, steps, data, used_fallback, fetched, why_fallback):
         'event_name': event.name,
         'location_count': event.location_set.count(),
         'item_count': event.scheduleditem_set.count(),
-        'notes': ' '.join(filter(None, [data.get('notes', '')] + notes + (data.get('geo_notes') or []))),
+        'notes': ' '.join(filter(None, [fetched.get('unread', ''), data.get('notes', '')] + notes
+                                 + (data.get('geo_notes') or []))),
+        **({'unread': fetched['unread']} if fetched.get('unread') else {}),
         **({'source': 'prospect_details'} if used_fallback else {}),
         **({'fallback_reason': why_fallback} if why_fallback else {}),
         **fetch_result(fetched),

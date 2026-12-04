@@ -51,8 +51,9 @@ organizer contacts their own pages publish, and make testing-only copies of them
   **Dates**: the prospect's `start_date` / `end_date` are the next edition: the import's instructions say so, and when
   the event is created it is moved by whole days so it starts on `start_date` and every schedule item by whole weeks
   (`week_shift`: a Friday set stays on a Friday; an item landing outside the new days is marked to check), times of
-  day kept, in the event's time zone (`align_dates`), with a note; dates and the old year in the name, description,
-  FAQ and place details move with it (`rewrite_text`). `align_test_event_dates` (`prospects:detail`
+  day kept, in the event's time zone (`align_dates`), with a note; the event's own dates in the name, description,
+  FAQ and place details move with it, and the old year only in the name (`rewrite_text`; past-tense facts about the
+  source edition keep theirs: `docs/web/content-pipeline.md`). `align_test_event_dates` (`prospects:detail`
   `action=align_dates`) does it for an existing test event (row by row: History / Undo; republished at once). Every
   import path (create_test_event(s), `replace`, `restart_import`, the task card's Retry, the website fallback) builds
   its instructions from the prospect's current dates and ends in `align_job_dates` (`scrape.hooks.test_import_dates`,
@@ -62,10 +63,14 @@ organizer contacts their own pages publish, and make testing-only copies of them
   `previous_items`, its current test event's item count: an import finding under half of them reads the schedule
   again). **The website's next edition wins**: when the extraction's
   `edition` announces future dates with a quote and they differ from the prospect's, the prospect takes them (with an
-  activity) and the event moves there; a site saying the next edition is paused or cancelled is noted. The end goes
+  activity) and the event moves there; a site saying the next edition is paused or cancelled keeps the event on the
+  edition it shows (never dated to one that isn't happening) and says so. The end goes
   on `end_date` (the source's closing time, else 23:59) when the model gave none or ended on another day, and a past
   edition's lineup moved onto the next one is marked "From the 2026 schedule; the 2027 lineup isn't out yet." on each
-  item and the description. A prospect **without dates** takes the website's when they are current (with an
+  item (the job's note says it; the description stays as written), also when the prospect has dates. **Unread
+  site**: when the website gave nothing, the job, its result (`unread`), the activity, the console and MCP say
+  "Couldn’t read <host>: <reason>; built from …" first, and starting another import for the prospect repeats the last
+  one's (`testing.unread_before`). A prospect **without dates** takes the website's when they are current (with an
   activity), and a past lineup under an event already on the next edition is moved onto it and marked. The activity
   line is clipped to its 512 characters (a long note failed it: "Could not link test event"). **Without prospect
   dates nothing is invented**: the dates the source states are kept even when past, and a past edition is said in the result

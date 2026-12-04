@@ -378,6 +378,8 @@ def _source_view(kind, obj):
             out['links'].append({'label': card.get('result_label') or 'Open the result', 'url': card['url']})
         result = obj.result or {}
         fetched = result.get('fetch') or {}
+        if result.get('unread'):
+            out['unread'] = result['unread']  # "Couldn't read <host>: <reason>; built from …": at the top
         if fetched or result.get('source') == 'prospect_details' or result.get('no_content'):
             # Every page the crawl asked for: URL, HTTP status, ms, bytes, used or why not (scrape.crawler).
             out['fetch'] = {'pages': fetched.get('pages') or [], 'summary': fetched.get('summary') or {},
@@ -573,7 +575,8 @@ def tool(user, args):
         if run is None:
             return {'error': 'No such job.'}
         d = detail(run, user)
-        return {'job': _row_json(d['row']), 'what': {k: d['source'].get(k) for k in ('title', 'summary', 'error')
+        return {**({'unread': d['source']['unread']} if d['source'].get('unread') else {}),
+                'job': _row_json(d['row']), 'what': {k: d['source'].get(k) for k in ('title', 'summary', 'error')
                                                      if d['source'].get(k)},
                 'timeline': d['timeline'][:100], 'changes': [{'title': h['title'], 'when': h['when'], 'who': h['who']}
                                                              for h in d['history']],

@@ -159,8 +159,10 @@ ARTSGOGGLE = {
         {'q': ['hemphill st', 'magnolia'], 'pin': [32.7302, -97.3301]},
         {'q': ['fort worth'], 'pin': [32.7555, -97.3308], 'precision': 'city'},
     ],
+    # Round 3 (Dec 4, 2026): the 2027 edition is paused, so the event keeps the 2026 edition's day instead of being
+    # dated to an edition that isn't happening (round 2's truth was the prospect's 2027-10-23).
     'truth': {
-        'start': '2027-10-23', 'end': '2027-10-23', 'open': '12:00', 'pin': [32.7303, -97.3290],
+        'start': '2026-10-24', 'end': '2026-10-24', 'open': '12:00', 'pin': [32.7303, -97.3290],
         'places': [{'name': n, 'aliases': a} for n, a in (
             ('P1', ['p1', 'ut southwestern']), ('P2', ['p2', 't&p']), ('P6', ['p6', 'garage']),
             ('Rideshare', ['rideshare']), ('West Stage', ['west stage']), ('College Stage', ['college']),

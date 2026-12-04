@@ -56,6 +56,7 @@ it, and link back here.
 | Doc | What it covers | Read when |
 |---|---|---|
 | [`db-review.md`](archive/db-review.md) | The database review of Nov 22, 2026: indexes, constraints, measurements. (snapshot) | checking why an index or constraint exists |
+| [`decisions-2026-11.md`](archive/decisions-2026-11.md) | The dated owner decisions of November 2026, moved out of decisions.md to keep it under the doc budget. (decision) | you wonder why something decided in November 2026 is the way it is |
 | [`handoff.md`](archive/handoff.md) | Where work stopped on Nov 22, 2026. (snapshot) | only for history |
 | [`logging-spec.md`](archive/logging-spec.md) | The first logging spec (Nov 15, 2026), replaced by docs/shared/logging.md. (snapshot) | only for history |
 | [`permissions-review.md`](archive/permissions-review.md) | The permissions review of Nov 22, 2026 (deny by default). (snapshot) | checking why a permission rule exists |

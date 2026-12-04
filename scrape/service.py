@@ -435,20 +435,30 @@ def schedule_sources(content: str, attachments) -> tuple[str, list]:
     return "\n\n---\n\n".join(keep)[:RETRY_CHARS], files
 
 
+RETRY_SOURCE_SHARE = 0.4  # fewer items than this share of the schedule pages' clock times is a schedule half read
+
+
 def needs_schedule_retry(data: dict, content: str, attachments, previous: int = 0) -> bool:
-    """The extraction lost the schedule: no items although the sources give clock times or schedule files, or far
-    fewer than the last import of the same event."""
+    """The extraction lost the schedule: no items although the sources give clock times or schedule files; far
+    fewer than the last import of the same event; fewer than the last import while a schedule file was sent (round
+    3: Denton's answer kept the Jazz Stage page's sets and not its all-stage grid PDF, 36 → 20); or far fewer than the
+    clock times the schedule pages give (compared with the source, not only with the last import)."""
     items = len(data.get("schedule") or [])
     if previous >= RETRY_PREVIOUS and items < previous * RETRY_SHARE:
         return True
+    files = any(SCHEDULE_FILE.search(a.get("name") or "") for a in attachments or [])
+    if items and files and previous >= RETRY_PREVIOUS and items < previous:
+        return True
+    pages = re.split(r"\n\n---\n\n", content or "")
     if items:
-        return False
+        clocks = sum(len(CLOCK.findall(p)) for p in pages if any(w in p[:300].lower() for w in STRONG_WORDS))
+        return clocks >= 2 * RETRY_CLOCKS and items < clocks * RETRY_SOURCE_SHARE
     # No items at all: only when a page that is a schedule (by its address or title) gives clock times, or a file
     # is named as one; opening hours on a home page and a site map are not a schedule.
-    for page in re.split(r"\n\n---\n\n", content or ""):
+    for page in pages:
         if any(w in page[:300].lower() for w in STRONG_WORDS) and len(CLOCK.findall(page)) >= RETRY_CLOCKS:
             return True
-    return any(SCHEDULE_FILE.search(a.get("name") or "") for a in attachments or [])
+    return files
 
 
 def retry_schedule(data: dict, content: str, attachments, previous: int = 0, progress=None) -> dict | None:
@@ -463,7 +473,10 @@ def retry_schedule(data: dict, content: str, attachments, previous: int = 0, pro
     before = len(data.get("schedule") or [])
     schema = {"type": "object", "properties": {"schedule": EVENT_SCHEMA["properties"]["schedule"]},
               "required": ["schedule"], "additionalProperties": False}
-    parts = ([{"type": "text", "text": "SCHEDULE SOURCES:\n\n" + text}] if text.strip() else []) + \
+    places = [str(loc.get("name"))[:80] for loc in data.get("locations") or [] if loc.get("name")][:80]
+    head = ("THE EVENT'S PLACES (link each item to one of these by its exact name when the sources put it there):\n"
+            + "\n".join(f"- {n}" for n in places) + "\n\n") if places else ""
+    parts = ([{"type": "text", "text": head + "SCHEDULE SOURCES:\n\n" + text}] if text.strip() else []) + \
         attachment_parts(files)
     try:
         got, _cost = structured_dropping_images(system=RECOVERY_PROMPT, parts=parts, schema=schema,
@@ -496,6 +509,9 @@ STREET_ADDRESS = re.compile(r"\b\d{1,6}\s+(?:[NSEW]\.?\s+)?[A-Z0-9][\w.']*(?:\s+
                             r"Plaza|Ct|Court|Cir|Sq|Square|Trl|Trail|Fwy)\b\.?")
 
 
+ENTRANCE_WORDS = re.compile(r"\b(entrance|entry|gate|door|ramp|lift|elevator|drop[- ]?off|lot|garage|stop)s?\b", re.I)
+
+
 def places_from_amenities(data: dict) -> int:
     """Places named only in the event's amenities (Art in the Square's Granite Place garage and its first-aid tent)
     become locations: parking, shuttles, first aid, information, entrances and restrooms are where attendees go.
@@ -513,6 +529,8 @@ def places_from_amenities(data: dict) -> int:
             continue
         note = str(entry.get("note") or "")
         found = STREET_ADDRESS.search(note)
+        if entry["kind"] == "accessible_entrance" and not found and not ENTRANCE_WORDS.search(name):
+            continue  # "Accessible fairgrounds" says the grounds are accessible; it isn't a place (round 3)
         data.setdefault("locations", []).append({
             "name": name, "category": PLACE_AMENITIES[entry["kind"]], "snippet": note[:200],
             "description": note, "address": found.group(0) if found else "", "existing_id": None,
@@ -597,19 +615,21 @@ def _hours_faq(data: dict) -> None:
 
 def gather_sources(urls: list[str], crawl: bool = True, on_page=None, colors=None, extras=None, fetch=None,
                    report: dict | None = None, name: str = "", city: str = "", fallbacks=None,
-                   max_pages: int | None = None) -> str:
+                   max_pages: int | None = None, follow: bool = True, edition_year: int | None = None) -> str:
     """Read the URLs (scrape.crawler: one shared budget, sitemap and detail pages, feeds, boilerplate dropped, most
     useful pages first). With crawl=False only the pages themselves (the website watcher re-reads just the pages that
     changed). `on_page(url)` is called for every page read (the task tray's step); `extras` (a list) receives the PDFs
     and schedule images found, for the model to read as documents / images; `report` (a dict) receives the fetch log
     (`fetch_log`: every page asked for, with its status, time, bytes and whether it was used), its `summary` and the
     event's own site when one was `followed` from a listing page. `name` / `city` / `fallbacks`: the event's name and
-    city (to recognise its own site) and other URLs to try when the given ones give nothing."""
+    city (to recognise its own site) and other URLs to try when the given ones give nothing. `follow=False`: no hop
+    to another site (an alternate page's links are not the event's own site). `edition_year`: the next edition's
+    year (the prospect's), so a file two editions old isn't read."""
     from scrape.crawler import Crawl
     if not urls:
         return ""
-    run = Crawl(fetch=fetch, on_page=on_page, colors=colors, name=name, city=city, fallbacks=fallbacks,
-                **({"max_pages": max_pages} if max_pages else {})).run(list(dict.fromkeys(urls)), crawl=crawl)
+    run = Crawl(fetch=fetch, on_page=on_page, colors=colors, name=name, city=city, fallbacks=fallbacks, follow=follow,
+                edition_year=edition_year, **({"max_pages": max_pages} if max_pages else {})).run(list(dict.fromkeys(urls)), crawl=crawl)
     if extras is not None:
         extras.extend(run.attachments)
     if report is not None:
@@ -622,9 +642,10 @@ ALTERNATE_PAGES = 6  # pages read from another site about the same edition
 
 
 def find_alternates(name: str, city: str, venue: str, skip_hosts) -> list[str]:
-    """Other public pages about the event when its own site refuses AttndBot (round 2: grapevinetexasusa.com answered
+    """Other public pages about the event when its own site can't be read (round 2: grapevinetexasusa.com answered
     403 to everything): the websites Google Places lists for the event's name and for its venue, in its city. Never
-    the refusing site again (no caches, archives or mirrors of it), never a social or ticketing site."""
+    the unreadable site again (no caches, archives or mirrors of it), never a social or ticketing site. Candidates
+    only: `_read_alternate` uses one only when it names the event and its edition."""
     from attnd import google
     from scrape.crawler import NOT_EVENT_SITES, _host
     skip = {h.removeprefix("www.") for h in skip_hosts or ()}
@@ -640,27 +661,117 @@ def find_alternates(name: str, city: str, venue: str, skip_hosts) -> list[str]:
     return found[:3]
 
 
+def _edition_year(hints: dict) -> int | None:
+    """The next edition's year from the hints' start, else None."""
+    try:
+        return int(str(hints.get("start") or "")[:4]) or None
+    except ValueError:  # Not logged: no start in the hints (a prospect without dates)
+        return None
+
+
+def _edition_hints(hints: dict) -> tuple[list, list]:
+    """(years, days) an alternate page must name near the event's name: the next edition's year and the one before
+    (the source edition may be last year's), and the next edition's days when Attnd has them."""
+    from datetime import date as _date
+    from django.utils import timezone
+    days = []
+    for key in ("start", "end"):
+        try:
+            days.append(_date.fromisoformat(str(hints.get(key) or "")[:10]))
+        except ValueError:  # Not logged: no date in the hints (a prospect without dates)
+            continue
+    year = days[0].year if days else timezone.localdate().year + 1
+    return [year, year - 1], list(dict.fromkeys(days))
+
+
 def _read_alternate(hints, report, on_page, colors, extras) -> str:
-    """The first alternate page that names the event: its text (a small crawl of its site) and the fetch log merged
-    into `report` with `alternate` set; '' when none does."""
-    from scrape.crawler import mentions
+    """The first alternate page that names the event and its edition (scrape.crawler.names_edition): its text (a small
+    crawl of its site, with no hop to a third site) and the fetch log merged into `report` with `alternate` set; ''
+    when none does. Each one turned down is a row of the fetch log and in `report["alternates_rejected"]` (event-
+    creator round 3: a gallery's exhibition, another club's sale and a winery's HalloWine Trail were built as the
+    event). Only an alternate's PDFs go to the model, not its pictures (a gallery's artwork isn't a map)."""
     from scrape.crawler import _host as host_of
+    from scrape.crawler import names_edition
+    name, city = hints.get("name", ""), hints.get("city", "")
+    years, days = _edition_hints(hints)
     skip = set(report.get("summary", {}).get("blocked") or []) | {host_of(r.get("url", "")) for r in
-                                                                  report.get("fetch_log") or []
-                                                                  if r.get("status") in (401, 403)}
-    for url in find_alternates(hints.get("name", ""), hints.get("city", ""), hints.get("venue", ""), skip):
+                                                                  report.get("fetch_log") or []}
+    for url in find_alternates(name, city, hints.get("venue", ""), skip):
         sub, found = {}, []
-        text = gather_sources([url], on_page=on_page, colors=colors, extras=found, report=sub,
-                              name=hints.get("name", ""), city=hints.get("city", ""), max_pages=ALTERNATE_PAGES)
+        text = gather_sources([url], on_page=on_page, colors=colors, extras=found, report=sub, name=name, city=city,
+                              max_pages=ALTERNATE_PAGES, follow=False)
         log = list(report.get("fetch_log") or []) + list(sub.get("fetch_log") or [])
-        report["fetch_log"] = log
-        if text.strip() and mentions(text, hints.get("name", ""), hints.get("city", "")):
-            extras.extend(found)
+        why = names_edition(text, name, city, years, days) if text.strip() else "gave nothing to read"
+        if not why:
+            extras.extend(f for f in found if f.get("mime") == "application/pdf")
+            report["fetch_log"] = log
             report["alternate"] = url
-            report["summary"] = {**(report.get("summary") or {}),
-                                 "used": sum(1 for r in log if r.get("used"))}
+            report["summary"] = {**(report.get("summary") or {}), "used": sum(1 for r in log if r.get("used"))}
             return text
+        for row in log[len(report.get("fetch_log") or []):]:
+            row["used"] = False  # nothing of a page about something else reaches the model
+        log.append({"url": url[:300], "status": None, "ms": 0, "bytes": 0, "used": False, "note": True,
+                    "why": f"alternate not used: it {why}"[:160]})
+        report["fetch_log"] = log
+        report.setdefault("alternates_rejected", []).append({"url": url[:300], "why": why[:160]})
+        logger.info("Alternate page %s not used: it %s", url, why)
     return ""
+
+
+UNREAD_REASONS = (
+    (re.compile(r"closed connection|remote end closed|connection reset|reset by peer|connection aborted", re.I),
+     "it closed the connection without answering"),
+    (re.compile(r"timed out|timeout", re.I), "it didn't answer in time"),
+    (re.compile(r"name or service|getaddrinfo|nodename|not a public website|no address", re.I),
+     "its address doesn't resolve"),
+    (re.compile(r"ssl|certificate|tls", re.I), "its secure connection failed"),
+    (re.compile(r"robots", re.I), "its robots.txt asks bots not to read it"),
+    (re.compile(r"no text|script-only", re.I), "its pages show nothing without JavaScript"),
+)
+
+
+def _unread_reason(row: dict) -> str:
+    status = row.get("status")
+    if status in (401, 403):
+        return f"it refuses automated readers (HTTP {status})"
+    if status in (404, 410):
+        return f"the page isn't there (HTTP {status})"
+    if status and status >= 400:
+        return f"it answered HTTP {status}"
+    why = str(row.get("why") or "")
+    return next((text for pattern, text in UNREAD_REASONS if pattern.search(why)), "it gave nothing to read")
+
+
+def unread_hosts(report: dict, urls=()) -> list[tuple[str, str]]:
+    """[(host, reason)] for the sites the import asked for and couldn't read: every host of the given URLs (and the
+    fallbacks tried) with no page used, with the reason its first failed request gives."""
+    from scrape.crawler import _host
+    rows = [r for r in (report or {}).get("fetch_log") or [] if not r.get("note")]
+    used = {_host(r.get("url", "")) for r in rows if r.get("used")}
+    wanted = list(dict.fromkeys(_host(u) for u in urls or ())) or list(dict.fromkeys(_host(r.get("url", ""))
+                                                                                      for r in rows))
+    out = []
+    for host in wanted:
+        if not host or host in used:
+            continue
+        mine = [r for r in rows if _host(r.get("url", "")) == host]
+        out.append((host, _unread_reason(mine[0]) if mine else "it gave nothing to read"))
+    return out
+
+
+def unread_note(report: dict, urls=(), built_from: str = "the prospect’s details only") -> str:
+    """"Couldn't read fwfwf.org: it closed the connection without answering; built from the prospect's details
+    only." (event-creator round 3: said up front in the job, its result, the console and MCP), plus the alternates
+    that were turned down. '' when every host was read."""
+    hosts = unread_hosts(report, urls)
+    if not hosts:
+        return ""
+    text = "Couldn’t read " + "; ".join(f"{h}: {why}" for h, why in hosts[:3]) + f"; built from {built_from}."
+    rejected = (report or {}).get("alternates_rejected") or []
+    if rejected:
+        from scrape.crawler import _host
+        text += " Not used: " + "; ".join(f"{_host(r['url'])} (it {r['why']})" for r in rejected[:3]) + "."
+    return text
 
 
 def fetch_note(report: dict) -> str:
@@ -782,7 +893,8 @@ STREET_WORDS = re.compile(r"\b(st|street|ave|avenue|blvd|boulevard|rd|road|dr|dr
                           re.I)
 CROSSING = re.compile(r"(&|\band\b|\bat\b|/|\bx\b)", re.I)
 WEAK = ("street", "city")
-PERIPHERAL = re.compile(r"\b(parking|park (and|&) ride|lot|garage|shuttle|rideshare|ride share|drop-?off|pick-?up)\b",
+PERIPHERAL = re.compile(r"\b(parking|park (and|&) ride|lot|garage|shuttle|rideshare|ride share|drop-?off|pick-?up|"
+                        r"hotel|motel|lodging|inn)\b",
                         re.I)
 CITY_GATE_KM = 15.0   # places gated against a pin that is still only the city's
 STREET_GATE_KM = 5.0  # against a pin that is still the middle of a street
@@ -858,17 +970,99 @@ def _event_pin(data: dict, api_key: str, area: str, venue: str, notes: list) -> 
     return None, None, "", "", ""
 
 
-def _is_venue(loc: dict, venue: str, data: dict) -> bool:
-    """The place is the event's venue (Attnd's venue for the prospect, or the event's address names it)."""
+def _is_venue(loc: dict, venue: str, data: dict, area: str = "") -> bool:
+    """The place is the event's venue (Attnd's venue for the prospect, or the event's address names it). A city is
+    never the venue: "Aloft Fort Worth Downtown" isn't Lone Star's venue because its address was "Fort Worth, TX"
+    (round 3 moved the event's pin onto the hotel)."""
     from scrape.diff import norm
     name = norm(loc.get("name"))
     if not name or len(name) < 4:
         return False
+    towns = {norm(area.split(",")[0])} if area else set()
+    towns |= {norm(p) for p in (data.get("address") or "").split(",")[1:2]}
     for ref in (venue, (data.get("address") or "").split(",")[0]):
         ref = norm(ref)
-        if ref and len(ref) >= 4 and (ref in name or name in ref):
+        if ref and len(ref) >= 4 and ref not in towns and (ref in name or name in ref):
             return True
     return False
+
+
+# Place pins (event-creator round 3): where each kind of place address points.
+GENERIC_WORDS = {
+    "restroom", "restrooms", "toilet", "toilets", "porta", "potty", "potties", "john", "johns", "portajohns",
+    "bathroom", "bathrooms", "first", "aid", "ems", "medical", "station", "stations", "tent", "tents", "booth", "booths",
+    "info", "information", "desk", "center", "centre", "food", "court", "courts", "truck", "trucks", "stage", "stages",
+    "main", "start", "finish", "line", "entrance", "entrances", "gate", "gates", "exit", "exits", "atm", "atms",
+    "water", "lost", "found", "kids", "kid", "zone", "area", "areas", "volunteer", "volunteers", "help", "and", "the",
+    "one", "two", "three", "four", "five", "north", "south", "east", "west", "central", "upper", "lower", "vendor",
+    "vendors", "village", "corral", "corrals", "beer", "garden", "tent", "seating", "lawn", "check", "in", "pickup",
+    "packet", "will", "call", "box", "office", "tickets", "ticket", "headquarters", "hq", "children", "childrens",
+    "family", "accessible", "ada", "security", "police", "merch", "merchandise", "store", "shop", "festival",
+}
+MULTI_SPOT = re.compile(r"\b(stations|tents|booths|restrooms|toilets|porta[- ]?(johns|potties|lets)|bathrooms|"
+                        r"locations|spots|throughout|around the (grounds|festival|square)|marked on the map|"
+                        r"see (the )?map|several|various|multiple)\b", re.I)
+LANDMARK = re.compile(r"^(?:(?P<before>.*?),?\s+)?\b(?:near|next to|across( the street)? from|opposite|behind|beside|"
+                      r"by|in front of|adjacent to|outside|beneath|under)\s+(?:the\s+)?(?P<mark>[^,;()]+)", re.I)
+RELATIVE_STREET = re.compile(r"^(?P<a>[^,]+?)\s+(?:just\s+)?(?:north|south|east|west)\s+of\s+(?P<b>[^,]+)", re.I)
+LEADING_WORDS = re.compile(r"^(?:the\s+)?[\w' ]{0,30}?\b(?:at|on)\s+(?=[^,]*(?:&|\band\b|/))", re.I)
+VENUE_WORDS = re.compile(r"\b(hall|center|centre|park|building|room|tent|stage|booth|arts?|crafts?|food|music|"
+                         r"wine|beer|kids?|games?|rides?)\b", re.I)
+FOOTPRINT_MIN_KM = 0.8   # a venue's grounds: name-search answers farther than its footprint are someone else's place
+FOOTPRINT_DEFAULT = {"venue": 1.0, "corner": 1.0, "street": 1.5}
+VENUE_KM = 0.15          # a pin this close to the event's is the venue's own point
+MAX_FOOTPRINT_KM = PLACE_KM
+
+
+def generic_place(name: str) -> bool:
+    """A name that is the same at every event ("Restrooms", "First Aid and EMS stations", "Main Stage", "Stage
+    Two", "Info booths"): a Places search for it finds a business across town (Denton's park restroom, Peach's
+    EMS company), so it is never searched by name."""
+    words = re.findall(r"[a-z0-9]+", re.sub(r"[-']", "", (name or "").lower()))
+    return bool(words) and all(w in GENERIC_WORDS or w.isdigit() or re.fullmatch(r"\d+(st|nd|rd|th)|[a-z]", w)
+                               for w in words)
+
+
+def intersection_query(address: str) -> str:
+    """'Bridge St & N Waco Ave' from 'Lot at Bridge St & N Waco Ave', and 'Gendy St & Lancaster Ave' from 'Gendy
+    St. south of Lancaster Ave.': the two streets an address names, for a corner geocode; '' when it names none."""
+    first = (address or "").split(",")[0].strip().rstrip(".")
+    rel = RELATIVE_STREET.match(first)
+    if rel and STREET_WORDS.search(rel.group("a")) and STREET_WORDS.search(rel.group("b")):
+        return f"{rel.group('a').strip().rstrip('.')} & {rel.group('b').strip().rstrip('.')}"
+    first = LEADING_WORDS.sub("", first)
+    parts = [p.strip() for p in re.split(r"\s*(?:&|\band\b|/)\s*", first) if p.strip()]
+    if len(parts) != 2 or re.match(r"^\d+\s", parts[0]) or not all(len(p) >= 3 for p in parts):
+        return ""
+    bare = all(re.fullmatch(r"(?:[NSEW]\.?\s+)?[A-Z][\w.']+(?:\s+[A-Z][\w.']+)?", p) for p in parts) and \
+        not any(VENUE_WORDS.search(p) for p in parts)  # "Industrial & Mulberry": two street names
+    if STREET_WORDS.search(parts[0]) or STREET_WORDS.search(parts[1]) or bare:
+        return f"{parts[0]} & {parts[1]}"
+    return ""
+
+
+def landmark_of(address: str) -> str:
+    """'Lululemon' from 'near Lululemon', 'Ariat Arena' from 'Simmons Bank Plaza, adjacent to Ariat Arena': the
+    landmark a place is described against, searched near the venue (not the place's own name: Art in the Square's
+    "near Lululemon" landed on another branch 2.3 km away)."""
+    found = LANDMARK.match(" ".join((address or "").split()))
+    mark = found.group("mark").strip(" .") if found else ""
+    return mark if len(mark) >= 3 and not re.match(r"^(the )?(map|stage|entrance|gate)s?$", mark, re.I) else ""
+
+
+def city_only(address: str, area: str = "") -> bool:
+    """'Fort Worth, TX' (the city and state, or just the area): no venue in it."""
+    parts = [p.strip().lower() for p in (address or "").split(",") if p.strip()]
+    city = (area or "").split(",")[0].strip().lower()
+    return not parts or (bool(city) and parts[0] == city) or bool(re.fullmatch(r"[a-z .'-]+,?\s*[a-z]{2}( \d{5})?",
+                                                                                (address or "").strip().lower())
+                                                                   and len(parts) == 2 and len(parts[1]) <= 8)
+
+
+def specific_address(address: str) -> bool:
+    """A house number or a crossing of two streets: its geocode is the place."""
+    first = (address or "").split(",")[0].strip()
+    return bool(re.match(r"^\d+[a-z]?\s+\w", first, re.I)) or bool(intersection_query(address))
 
 
 def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "", source: str | None = None) -> dict:
@@ -876,8 +1070,14 @@ def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "
     Pins for the event and its places from Google (Geocoding / Places Text Search through attnd/google.py), only for
     those the sources gave none. `area` ('Fort Worth, TX') goes with every query; `venue` (Attnd's records) is tried
     after the address. `source` (the text the model read): event coordinates that aren't in it were made up and are
-    dropped. A weak event pin (a street's middle or the city) is reconciled with the venue's place or the places'
-    consensus before any place is gated against it. Notes for the organizer go to data["geo_notes"].
+    dropped. Notes for the organizer go to data["geo_notes"].
+
+    Round 3 (Dec 4, 2026), in this order: places with a house number or a crossing ("Bridge & N Waco", "Gendy St
+    south of Lancaster") are geocoded as such; the event pin is reconciled with them (a city's or a street's middle
+    moves to the venue or the places' consensus); the event's footprint is measured from them; then the rest are
+    looked up near the venue and kept only inside that footprint: a landmark ("near Lululemon") is searched as the
+    landmark, a distinctive name by name, a generic one ("Restrooms", "Main Stage") never; a place at the venue's
+    address that nothing better pins takes the venue's pin; one described as several spots stays unpinned.
     """
     from collections import Counter
 
@@ -895,126 +1095,222 @@ def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "
         if event_lat is not None:
             data["latitude"], data["longitude"] = event_lat, event_lng
     area = area or area_of(resolved) or area_of(data.get("address", ""))
-
-    # ---- Places: candidates anywhere in the city area first ----
     town = _geocode(area, api_key) if area else None  # a search that finds only the town found nothing
-    shared = Counter(norm(loc.get("address")) for loc in data.get("locations", []) if loc.get("address"))
+
+    todo = [loc for loc in data.get("locations", [])
+            if not (loc.get("existing_id") and not loc.get("_needs_geocode"))
+            and (loc.get("latitude") is None or loc.get("longitude") is None)]
     event_address = norm(data.get("address"))
-    candidates = []  # (loc, lat, lng, address, source)
-    for loc in data.get("locations", []):
-        if loc.get("existing_id") and not loc.get("_needs_geocode"):
-            continue  # matched to an existing location; keep its stored pin
-        if loc.get("latitude") is not None and loc.get("longitude") is not None:
-            continue
-        own = norm(loc.get("address"))
-        by_name = bool(own) and (shared[own] >= 2 or own == event_address) and not _is_venue(loc, venue, data)
-        found = _place_pin(loc, data, api_key, area, event_lat, event_lng, by_name=by_name, town=town)
+
+    # ---- Pass 1: addresses that are a place (a house number or a crossing) ----
+    candidates = []  # (loc, lat, lng, address, how): how = geocode / corner / places / landmark / named / venue
+    later = []
+    for loc in todo:
+        found = _address_pin(loc, area, event_lat, event_lng, town) if specific_address(loc.get("address")) else None
+        if found and event_lat is not None and precision not in WEAK and \
+                _km(found[0], found[1], event_lat, event_lng) > PLACE_KM:
+            # Its address answered far away (another city's "410 W Dallas Rd"): searched by name near the event.
+            logger.info("  %r: its address is %.1f km away: searched near the event", loc.get("name", "")[:60],
+                        _km(found[0], found[1], event_lat, event_lng))
+            loc["_far_address"] = True
+            found = None
         if found:
             candidates.append((loc, *found))
         else:
-            # Unknown pins stay null; the apps fall back to the event's pin rather than 0,0
-            logger.warning("  Could not geocode location %r", loc.get("name", ""))
+            later.append(loc)
 
     # ---- The event pin against its places: GrapeFest's event pin was 4.6 km off its own Main Street ----
-    promoted = None
-    weak = precision in WEAK
+    promoted, weak = None, precision in WEAK
     if event_lat is not None and how != "sources" and candidates:
-        # Parking, shuttles and rideshare ring an event: they don't say where it is.
-        near = [c for c in candidates if _km(c[1], c[2], event_lat, event_lng) <= CITY_KM
-                and not PERIPHERAL.search(f"{c[0].get('name', '')} {c[0].get('category') or ''}")]
-        named = next((c for c in near if _is_venue(c[0], venue, data)), None)
-        mid = (_median([c[1] for c in near]), _median([c[2] for c in near])) if near else None
-        agree = sum(1 for c in near if _km(c[1], c[2], *mid) <= PLACE_KM / 2) if mid else 0
-        target, why = None, ""
-        if weak and named:
-            target, why, promoted = (named[1], named[2]), f"the venue, {named[0].get('name', '')[:60]}", named[0]
-        elif weak and len(near) >= 2 and agree * 2 > len(near) and \
-                (precision == "city" or _km(event_lat, event_lng, *mid) > PLACE_KM / 2):
-            target, why = mid, "where its places are"
-        elif weak and len(near) == 1 and (precision == "city" or _km(event_lat, event_lng, near[0][1], near[0][2])
-                                          <= STREET_GATE_KM):
-            target, why, promoted = (near[0][1], near[0][2]), f"its place, {near[0][0].get('name', '')[:60]}", near[0][0]
-        elif not weak and len(near) >= 2 and agree * 2 > len(near) and _km(event_lat, event_lng, *mid) > PLACE_KM:
-            target, why = mid, "where its places are"
-        if target is not None and _km(event_lat, event_lng, *target) > 0.05:
-            what = {"city": "the city's", "street": "a street's middle"}.get(precision, "")
-            notes.append(f"The event's pin was {_km(event_lat, event_lng, *target):.1f} km from its places"
-                         + (f" ({what})" if what else "") + f": it is now at {why}.")
-            event_lat, event_lng = target
-            data["latitude"], data["longitude"] = event_lat, event_lng
-            weak = False
-        elif target is not None:
-            weak = False
+        event_lat, event_lng, promoted, weak = _reconcile(data, candidates, event_lat, event_lng, precision, venue,
+                                                          area, notes)
 
-    # Gate against the reconciled pin; a pin that is still weak gates only what is clearly in another town.
+    # ---- The footprint: how far the event's own places reach ----
+    footprint = _footprint(candidates, event_lat, event_lng, precision if not weak else "city")
+
+    # ---- Pass 2: the rest, near the venue ----
+    venue_address = bool(event_address) and not city_only(data.get("address"), area)
+    outside = []  # places whose only answers were outside the event's footprint (said with the far pins)
+    for loc in later:
+        own = norm(loc.get("address"))
+        found = _nearby_pin(loc, data, area, event_lat, event_lng, town, footprint, weak, outside)
+        if found:
+            candidates.append((loc, *found))
+        elif own and own == event_address and venue_address and event_lat is not None and not weak \
+                and not MULTI_SPOT.search(f"{loc.get('name', '')} {loc.get('description', '')}"):
+            candidates.append((loc, event_lat, event_lng, "", "venue"))  # on the grounds: the venue's pin
+        else:
+            # Unknown pins stay null; the apps fall back to the event's pin rather than 0,0
+            logger.warning("  Could not geocode location %r", loc.get("name", ""))
+    if event_lat is not None and how != "sources" and weak and len(candidates) > 0 and promoted is None:
+        event_lat, event_lng, promoted, weak = _reconcile(data, candidates, event_lat, event_lng, precision, venue,
+                                                          area, notes)
+        footprint = _footprint(candidates, event_lat, event_lng, precision if not weak else "city")
+
+    # ---- Gate: an address's pin within PLACE_KM (or a weak pin's wider limit), a looked-up one within the footprint
     limit = (CITY_GATE_KM if precision == "city" else STREET_GATE_KM) if weak else PLACE_KM
     kept, far = [], []
     for cand in candidates:
         loc, lat, lng, address, how_found = cand
-        if event_lat is not None and _far(lat, lng, event_lat, event_lng, limit):
-            far.append(cand)
+        gate = limit if how_found in ("geocode", "corner", "venue") or loc is promoted else min(limit, footprint)
+        if event_lat is not None and _far(lat, lng, event_lat, event_lng, gate):
+            far.append((cand, gate))
             continue
-        if event_lat is not None and loc is not promoted and not _is_venue(loc, venue, data) \
-                and _km(lat, lng, event_lat, event_lng) < STACKED_KM and how in ("places", "geocode", "sources"):
-            continue  # the event's own listing, not the place: the apps show it at the event's pin anyway
         kept.append(cand)
     if not kept and len(far) == 1 and len(candidates) == 1 and precision in WEAK and \
-            _km(far[0][1], far[0][2], event_lat, event_lng) <= CITY_GATE_KM:
-        kept, far = far, []  # never drop the only real place over a street's or a city's pin: that was the doubt
-    for loc, lat, lng, *_ in far:
-        logger.warning("  Ignoring geocode for %r: %.1f km from the event", loc.get("name", ""),
-                       _km(lat, lng, event_lat, event_lng))
-    # Places stacked on one identical point (3+) got a fallback answer (the shared venue's), not their own pins.
+            _km(far[0][0][1], far[0][0][2], event_lat, event_lng) <= CITY_GATE_KM:
+        kept, far = [far[0][0]], []  # never drop the only real place over a street's or a city's pin
+    for (loc, lat, lng, *_), gate in far:
+        logger.warning("  Ignoring geocode for %r: %.1f km from the event (over %.1f km)", loc.get("name", ""),
+                       _km(lat, lng, event_lat, event_lng), gate)
+    # Places stacked on one identical point (3+) away from the venue got a fallback answer, not their own pins; on
+    # the venue's own point they are its grounds, and on a point that is a place's own address or a landmark others
+    # are described against ('adjacent to Ariat Arena') they are next to it.
     groups = Counter((round(c[1], 5), round(c[2], 5)) for c in kept)
+    anchors = {(round(c[1], 5), round(c[2], 5)) for c in kept if c[4] in ("geocode", "corner", "venue", "landmark")}
     stacked = [c for c in kept if groups[(round(c[1], 5), round(c[2], 5))] >= STACK_GROUP
-               and not _is_venue(c[0], venue, data)]
+               and (round(c[1], 5), round(c[2], 5)) not in anchors
+               and not _is_venue(c[0], venue, data, area)
+               and not (event_lat is not None and _km(c[1], c[2], event_lat, event_lng) <= VENUE_KM)]
     for loc, lat, lng, address, how_found in kept:
         if any(loc is c[0] for c in stacked):
+            logger.warning("  Left %r unpinned: %d places share its point %.5f, %.5f", loc.get("name", ""),
+                           groups[(round(lat, 5), round(lng, 5))], lat, lng)
             continue
         loc["latitude"], loc["longitude"] = lat, lng
+        if how_found == "venue":
+            continue
         if address and not loc.get("address") and not looks_like_office(address):
             loc["address"] = address
-    if far:
-        notes.append(f"{_n(len(far), 'place pin')} landed more than {limit:g} km from the event and "
-                     f"{'were' if len(far) != 1 else 'was'} left unpinned (the apps show them at the event's pin).")
+    far_count = len(far) + len([loc for loc in outside if loc.get("latitude") is None])
+    if far_count:
+        notes.append(f"{_n(far_count, 'place pin')} landed outside the event's area and "
+                     f"{'were' if far_count != 1 else 'was'} left unpinned (the apps show them at the event's pin).")
     if stacked:
-        notes.append(f"{_n(len(stacked), 'place')} shared one map point (the venue's address): "
+        notes.append(f"{_n(len(stacked), 'place')} shared one map point away from the venue: "
                      f"{'they were' if len(stacked) != 1 else 'it was'} left unpinned rather than stacked.")
+    for loc in todo:
+        loc.pop("_far_address", None)
     return data
 
 
-def _place_pin(loc: dict, data: dict, api_key: str, area: str, event_lat, event_lng, by_name: bool = False,
-               town=None):
-    """(lat, lng, address, source) for one place, or None. Its own address (with the city) first, unless it is only a
-    street (its middle isn't the place) or shared with other places or the event (`by_name`: the name first); a far,
-    failed or street / city answer retries a Places search for its name in the city, near the event."""
+def _reconcile(data, candidates, event_lat, event_lng, precision, venue, area, notes):
+    """A weak event pin (a street's middle, the city) moves to the venue's place or to its places' consensus; a
+    firm one only when most places agree somewhere far from it. Returns (lat, lng, promoted place, still weak)."""
+    promoted, weak = None, precision in WEAK
+    # Parking, shuttles, rideshare and hotels ring an event: they don't say where it is.
+    near = [c for c in candidates if c[4] != "venue" and _km(c[1], c[2], event_lat, event_lng) <= CITY_KM
+            and not PERIPHERAL.search(f"{c[0].get('name', '')} {c[0].get('category') or ''}")]
+    named = next((c for c in near if _is_venue(c[0], venue, data, area)), None)
+    mid = (_median([c[1] for c in near]), _median([c[2] for c in near])) if near else None
+    agree = sum(1 for c in near if _km(c[1], c[2], *mid) <= PLACE_KM / 2) if mid else 0
+    target, why = None, ""
+    if weak and named:
+        target, why, promoted = (named[1], named[2]), f"the venue, {named[0].get('name', '')[:60]}", named[0]
+    elif weak and len(near) >= 2 and agree * 2 > len(near) and \
+            (precision == "city" or _km(event_lat, event_lng, *mid) > PLACE_KM / 2):
+        target, why = mid, "where its places are"
+    elif weak and len(near) == 1 and (precision == "city" or _km(event_lat, event_lng, near[0][1], near[0][2])
+                                      <= STREET_GATE_KM):
+        target, why, promoted = (near[0][1], near[0][2]), f"its place, {near[0][0].get('name', '')[:60]}", near[0][0]
+    elif not weak and len(near) >= 2 and agree * 2 > len(near) and _km(event_lat, event_lng, *mid) > PLACE_KM:
+        target, why = mid, "where its places are"
+    if promoted is not None and city_only(data.get("address"), area) and promoted.get("address"):
+        # Lone Star: "Fort Worth, TX" said nothing; the venue's own address does.
+        data["address"] = f"{promoted.get('name', '')}, {with_area(promoted['address'], area)}"[:255]
+    if target is not None and _km(event_lat, event_lng, *target) > 0.05:
+        what = {"city": "the city's", "street": "a street's middle"}.get(precision, "")
+        notes.append(f"The event's pin was {_km(event_lat, event_lng, *target):.1f} km from its places"
+                     + (f" ({what})" if what else "") + f": it is now at {why}.")
+        event_lat, event_lng = target
+        data["latitude"], data["longitude"] = event_lat, event_lng
+        weak = False
+    elif target is not None:
+        weak = False
+    return event_lat, event_lng, promoted, weak
+
+
+PERIPHERAL_KM = 5.0  # remote parking and shuttle lots can be this far and still be the event's
+
+
+def _footprint(candidates, event_lat, event_lng, precision):
+    """How far the event's own places reach from its pin (km): 1.25 × the farthest place pinned by its own address
+    (parking and shuttles left out), at least FOOTPRINT_MIN_KM, at most PLACE_KM; without such places, by the
+    pin's precision (a venue 1 km, a street 1.5 km). A city-level pin has no footprint (the wide gates apply)."""
+    if event_lat is None or precision == "city":
+        return CITY_GATE_KM
+    dists = [_km(c[1], c[2], event_lat, event_lng) for c in candidates if c[4] in ("geocode", "corner")
+             and not PERIPHERAL.search(f"{c[0].get('name', '')} {c[0].get('category') or ''}")
+             and _km(c[1], c[2], event_lat, event_lng) <= PLACE_KM]
+    if not dists:
+        return FOOTPRINT_DEFAULT.get(precision, 1.0)
+    return min(MAX_FOOTPRINT_KM, max(FOOTPRINT_MIN_KM, 1.25 * max(dists)))
+
+
+def _address_pin(loc: dict, area: str, event_lat, event_lng, town):
+    """(lat, lng, address, 'geocode' | 'corner') for a place whose address is a house number or a crossing, or
+    None. A crossing is geocoded as the two streets ('Lot at Bridge & N Waco' → 'Bridge & N Waco')."""
+    own = loc.get("address", "") or ""
+    corner = intersection_query(own)
+    query = with_area(corner or own, area)
+    found = _geocode(query, "")
+    if not found:
+        return None
+    lat, lng, address, precision = found
+    if town and _km(lat, lng, town[0], town[1]) < TOWN_KM:
+        precision = "city"
+    if precision in WEAK:
+        logger.info("  %r: geocode answer is a %s, not the place", (loc.get("name") or "")[:60], precision)
+        return None
+    if event_lat is not None and _km(lat, lng, event_lat, event_lng) > CITY_KM:
+        logger.info("  %r: geocode answer %.0f km away", (loc.get("name") or "")[:60],
+                    _km(lat, lng, event_lat, event_lng))
+        return None
+    return lat, lng, address, ("corner" if corner or precision == "corner" else "geocode")
+
+
+def _nearby_pin(loc: dict, data: dict, area: str, event_lat, event_lng, town, footprint, weak, outside=None):
+    """(lat, lng, address, how) for a place without a house number or crossing, looked up near the venue: a landmark
+    it is described against ('near Lululemon'), a street running past it ('Gendy St. south of Lancaster' was
+    handled as a crossing), its distinctive name, or its named address ('Will Rogers Memorial Center') — never a
+    generic name, never a street's or a city's middle, never an answer on the town's own pin. None when nothing near
+    answers."""
     name = loc.get("name", "") or ""
     own = loc.get("address", "") or ""
-    tries = []
-    if own and len(own) > 5 and own != data.get("address", "") and not street_only(own):
-        tries.append(("geocode", with_area(own, area)))
-    tries.insert(0 if by_name else len(tries), ("places", with_area(name, area)))
+    multi = MULTI_SPOT.search(f"{name} {loc.get('description') or ''}")
+    if multi and not landmark_of(own):
+        logger.info("  %r: several spots (%s): no single pin", name[:60], multi.group(0))
+        return None
     near = event_lat is not None
-    best = None
-    for how, query in tries:
-        found = (_geocode(query, api_key) if how == "geocode" else
-                 _places_text_search(query, api_key, event_lat, event_lng, SEARCH_RADIUS_M if near else 50_000))
+    radius = int(max(footprint, FOOTPRINT_MIN_KM) * 1000) if near and not weak else 50_000
+    tries = []
+    mark = landmark_of(own)
+    if mark:
+        tries.append(("landmark", with_area(mark, area)))
+    if not generic_place(name) or loc.get("_far_address"):
+        tries.append(("places", with_area(name, area)))
+    if own and own != data.get("address", "") and not street_only(own) and not mark and len(own) > 5 \
+            and not specific_address(own) and not city_only(own, area):
+        tries.append(("named", with_area(own, area)))
+    for kind, query in tries:
+        found = (_geocode(query, "") if kind == "named" else
+                 _places_text_search(query, "", event_lat, event_lng, radius if near else 50_000))
         if not found:
             continue
         lat, lng, address, precision = found
         if town and _km(lat, lng, town[0], town[1]) < TOWN_KM:
             precision = "city"  # the town's own pin: the place's name wasn't found
         if precision in WEAK:
-            logger.info("  %r: %s answer is a %s, not the place", name[:60], how, precision)
+            logger.info("  %r: %s answer is a %s, not the place", name[:60], kind, precision)
             continue
-        if near and _km(lat, lng, event_lat, event_lng) > CITY_KM:
-            logger.info("  %r: %s answer %.0f km away, retrying", name[:60], how, _km(lat, lng, event_lat, event_lng))
+        if near and _km(lat, lng, event_lat, event_lng) > (footprint if not weak else CITY_KM):
+            logger.info("  %r: %s answer %.1f km from the event, outside its %.1f km", name[:60], kind,
+                        _km(lat, lng, event_lat, event_lng), footprint if not weak else CITY_KM)
+            if outside is not None and loc not in outside:
+                outside.append(loc)
             continue
-        if near and _far(lat, lng, event_lat, event_lng) and best is None:
-            best = (lat, lng, address, how)  # kept for the event-pin check; the next try may be nearer
-            continue
-        return lat, lng, address, how
-    return best
+        return lat, lng, address, kind
+    return None
 
 
 def _n(n, word):
@@ -1061,17 +1357,21 @@ def scrape_event(url: str = "", google_api_key: str = "", *, urls: list | None =
     report = {}
     content = gather_sources(urls, crawl=crawl, on_page=on_page, colors=page_colors, extras=found, report=report,
                              name=hints.get("name", ""), city=hints.get("city", ""),
-                             fallbacks=hints.get("fallback_urls")) if urls else ""
+                             fallbacks=hints.get("fallback_urls"),
+                             edition_year=_edition_year(hints)) if urls else ""
     summary = report.get("summary") or {}
-    if urls and not content.strip() and hints.get("name") and google_api_key and crawl and \
-            (summary.get("blocked") or any(str(k) in ("401", "403") for k in summary.get("refused") or {})):
-        # The event's own site refused us: another public page about the same edition (a city or venue page).
-        say('The website refused AttndBot: looking for another public page about the event…',
-            done='The website refused AttndBot: looked for another public page about the event')
+    if urls and not content.strip() and hints.get("name") and google_api_key and crawl:
+        # The event's own site couldn't be read (refused, closed the connection, gone): another public page about the
+        # same edition (a city or venue page), used only when it names the event and the edition.
+        say('Couldn’t read the website: looking for another public page about this edition…',
+            done='Couldn’t read the website: looked for another public page about this edition')
         content = _read_alternate(hints, report, on_page, page_colors, found)
         if report.get("alternate"):
             update(f'Read another page about the event: {urlparse(report["alternate"]).netloc}',
-                   done=f'The website refused AttndBot: read {urlparse(report["alternate"]).netloc} instead')
+                   done=f'Couldn’t read the website: read {urlparse(report["alternate"]).netloc} instead (it names '
+                        'this edition)')
+            report["unread"] = unread_note(report, urls, f'{urlparse(report["alternate"]).netloc}, which names this '
+                                                         'edition')
     trouble = fetch_note(report)
     if urls and report.get("summary"):
         from diagnostics import log
@@ -1110,6 +1410,8 @@ def scrape_event(url: str = "", google_api_key: str = "", *, urls: list | None =
         done='Understood the event' if current is None else 'Read the latest information')
     try:
         data = _extract(content, current=current, attachments=attachments, instructions=instructions)
+        if report.get("alternate") and hints.get("name"):
+            data["name"] = hints["name"]  # another site's page never renames the event (round 3: "HalloWine Trail")
         places_from_amenities(data)
         if hints.get("internal"):
             # Staff notes are never sent as content; this keeps out anything that still names or copies them.
