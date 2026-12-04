@@ -2597,6 +2597,23 @@
     "server"
    ]
   },
+  "task.ingest.places_refused": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "refused"
+   ],
+   "optional": [
+    "job_id",
+    "unpinned",
+    "alternate_search"
+   ],
+   "fields_doc": "refused: Google place searches and geocodes answered \"nothing\" because a Google quota ran out (attnd/google.py); unpinned: the import's places left without a pin; alternate_search: true when the search for another public page about the edition was the one refused",
+   "when": "an AI import's Google lookups were refused for a quota (a per-day or per-minute limit): the pins or the other-page search it needed were not made, and the job says so instead of reporting the places as not found",
+   "sources": [
+    "server"
+   ]
+  },
   "task.ingest.items_dropped": {
    "category": "task",
    "level": "info",

@@ -8,7 +8,12 @@ in Google Cloud, SETUP.md).
 Each call: the server key (``GOOGLE_PLACES_API_KEY``), an 8 s timeout, one INFO log line, a per-day counter of calls,
 cache hits, errors and quota refusals per API (``usage()``; shown in the staff Diagnostics panel), and quota
 handling: a 429 / ``RESOURCE_EXHAUSTED`` / ``OVER_QUERY_LIMIT`` is logged once and that API answers "nothing" without
-calling Google until midnight Pacific (when Google's daily quotas reset); no retries.
+calling Google until midnight Pacific (when Google's daily quotas reset) when Google says a per-day quota ran out, else
+for QUOTA_PAUSE seconds (a per-minute limit or an unnamed one: event-creator round 4, one 429 at 10:53 Pacific blanked
+every place search of the afternoon's imports); no retries. ``refused()`` counts this thread's calls answered
+"nothing" for a quota, so an import can say its pins are missing for that reason, not for "not found".
+``text_search(..., keep=n)`` answers "nothing" once fewer than ``n`` of the day's GOOGLE_PLACES_TEXT_DAILY searches
+are left (place images keep the rest for imports).
 
 Caching follows the Google Maps Platform Service Specific Terms and the Places / Geocoding policies (checked Nov 21,
 2026): place IDs may be kept indefinitely; latitude / longitude may be cached for up to 30 consecutive calendar days;
@@ -20,6 +25,7 @@ other Places content (names, formatted addresses, websites) is not stored long-t
 import hashlib
 import json
 import logging
+import threading
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
@@ -36,7 +42,10 @@ COORDS_TTL = 30 * 24 * 3600   # latitude / longitude (+ place id): ≤ 30 consec
 CONTENT_TTL = 24 * 3600       # other Places content (labels, addresses, websites): a day
 NEGATIVE_TTL = 30 * 24 * 3600  # "nothing found"
 APIS = ('places_text', 'places_details', 'geocode', 'places_photos')
+COUNTER_TTL = 3 * 24 * 3600
+QUOTA_PAUSE = 120             # a per-minute (or unnamed) quota: answer "nothing" this long, then ask Google again
 _MISS = object()
+_local = threading.local()     # refusals in this thread (an import runs in one)
 
 
 def key_configured():
@@ -55,8 +64,19 @@ def _count(api, what, n=1):
     key = f'google:n:{_today()}:{api}:{what}'
     try:
         cache.incr(key, n)
+        cache.touch(key, COUNTER_TTL)  # incr() re-saves with the cache's default timeout (5 min): keep the day's count
     except ValueError:  # Not logged: the counter expired; started again
-        cache.set(key, n, 3 * 24 * 3600)
+        cache.set(key, n, COUNTER_TTL)
+    if what == 'quota':
+        counts = getattr(_local, 'refused', None)
+        if counts is None:
+            counts = _local.refused = {}
+        counts[api] = counts.get(api, 0) + n
+
+
+def refused():
+    """{api: calls answered "nothing" for a quota} in this thread so far (compare two readings around a job)."""
+    return dict(getattr(_local, 'refused', None) or {})
 
 
 def usage(day=None):
@@ -79,13 +99,26 @@ def over_quota(api):
     return bool(cache.get(_quota_key(api)))
 
 
-def _quota_hit(api, detail=''):
-    if not cache.get(_quota_key(api)):
-        logger.warning('Google %s quota reached (%s): answering "nothing" until midnight Pacific', api, detail[:120])
-    _count(api, 'quota')
+DAILY = ('per day', 'perday', 'per_day', '/d/', '1/d', 'daily')
+
+
+def per_day(body):
+    """Google's refusal names a per-day quota ("Quota exceeded for quota metric 'SearchText' and limit 'SearchText
+    per day'", an ErrorInfo / QuotaFailure detail with a per-day limit), not a per-minute one or none."""
+    text = json.dumps(body or {}, default=str).lower().replace('-', ' ')
+    return any(w in text for w in DAILY)
+
+
+def _quota_hit(api, detail='', daily=False):
     now = datetime.now(ZoneInfo('America/Los_Angeles'))
     midnight = datetime.combine(now.date() + timedelta(days=1), datetime.min.time(), now.tzinfo)
-    cache.set(_quota_key(api), True, max(60, int((midnight - now).total_seconds())))
+    seconds = max(60, int((midnight - now).total_seconds())) if daily else QUOTA_PAUSE
+    if not cache.get(_quota_key(api)):
+        logger.warning('Google %s quota reached (%s, %s): answering "nothing" %s', api, detail[:120],
+                       'per day' if daily else 'not said to be per day',
+                       'until midnight Pacific' if daily else f'for {seconds} s')
+    _count(api, 'quota')
+    cache.set(_quota_key(api), True, seconds)
 
 
 # ---------------------------------------------------------------------------
@@ -128,7 +161,7 @@ def _request(api, method, url, **kwargs):
         pass
     status = (body.get('error') or {}).get('status', '') if isinstance(body.get('error'), dict) else ''
     if resp.status_code == 429 or status == 'RESOURCE_EXHAUSTED' or body.get('status') == 'OVER_QUERY_LIMIT':
-        _quota_hit(api, status or body.get('status', '') or str(resp.status_code))
+        _quota_hit(api, status or body.get('status', '') or str(resp.status_code), daily=per_day(body))
         return None
     if resp.status_code >= 400:
         _count(api, 'errors')
@@ -138,9 +171,15 @@ def _request(api, method, url, **kwargs):
     return body
 
 
-def text_search(query, near=None, radius=50000, limit=1, website=False):
+def searches_left():
+    """Places Text Searches left today of GOOGLE_PLACES_TEXT_DAILY (the Google Cloud daily quota, SETUP.md)."""
+    return max(0, getattr(settings, 'GOOGLE_PLACES_TEXT_DAILY', 400) - usage()['places_text']['calls'])
+
+
+def text_search(query, near=None, radius=50000, limit=1, website=False, keep=0):
     """[{place_id, lat, lng, label, address, website?}] (may be empty). Coordinates and place ids are kept 30 days,
-    labels / addresses / websites a day."""
+    labels / addresses / websites a day. `keep`: answer "nothing" (counted as a quota refusal) when a live call
+    would leave fewer searches than that today (place images leave them to imports)."""
     query = ' '.join((query or '').split())[:300]
     if not query or not key_configured():
         return []
@@ -150,6 +189,9 @@ def text_search(query, near=None, radius=50000, limit=1, website=False):
     if content is not _MISS and coords is not _MISS:
         _count('places_text', 'hits')
         return [{**c, **t} for c, t in zip(coords, content)]
+    if keep and searches_left() <= keep:
+        _count('places_text', 'quota')
+        return []
     body = {'textQuery': query, 'pageSize': limit}
     if near:
         body['locationBias'] = {'circle': {'center': {'latitude': float(near[0]), 'longitude': float(near[1])},

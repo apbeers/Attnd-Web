@@ -6,7 +6,6 @@
 {% comment %}Batch 7: by importance. Status + free limit + the next step first, then the phone, what needs you, the numbers,
 the map, colours, visibility and sharing; settings and history folded at the end.{% endcomment %}
 {% component "event_status_line" event=event %}
-{% if import_unread %}<p class="notice notice--warning" data-import-unread>{{ import_unread }}</p>{% endif %}
 {% if studio_import %}{% with r=studio_import %}
 {% if r.status == 'queued' or r.status == 'running' %}
 <div class="panel panel--accent cluster" data-studio-import="running">

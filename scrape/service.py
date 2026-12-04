@@ -237,6 +237,9 @@ SYSTEM_PROMPT = textwrap.dedent("""
     - Image URLs must be absolute and appear in the sources.
     - Keep within the stated max lengths. Write in the language of the sources.
     - Put anything ambiguous or conflicting in notes, briefly.
+    - Attendee text (descriptions, snippets, context) never talks about the sources or this import: no "the
+      sources say / don't give", "(2026 page)", "per the children's page", "named in the sources", "Attnd will…".
+      Say the fact, or leave it out; what is unknown or conflicting goes in notes.
 """).strip()
 
 TAG_RULES = textwrap.dedent("""
@@ -634,7 +637,7 @@ def gather_sources(urls: list[str], crawl: bool = True, on_page=None, colors=Non
         extras.extend(run.attachments)
     if report is not None:
         report.update(fetch_log=run.log, summary=run.summary(), followed=run.followed,
-                      followed_read=run.followed_read(), fell_back=run.tried_fallbacks)
+                      followed_read=run.followed_read(), fell_back=run.tried_fallbacks, subjects=run.subjects)
     return run.text()
 
 
@@ -685,24 +688,45 @@ def _edition_hints(hints: dict) -> tuple[list, list]:
 
 
 def _read_alternate(hints, report, on_page, colors, extras) -> str:
-    """The first alternate page that names the event and its edition (scrape.crawler.names_edition): its text (a small
-    crawl of its site, with no hop to a third site) and the fetch log merged into `report` with `alternate` set; ''
-    when none does. Each one turned down is a row of the fetch log and in `report["alternates_rejected"]` (event-
-    creator round 3: a gallery's exhibition, another club's sale and a winery's HalloWine Trail were built as the
-    event). Only an alternate's PDFs go to the model, not its pictures (a gallery's artwork isn't a map)."""
+    """The first alternate page that names the event and its edition (scrape.crawler.names_edition) and is about it
+    (its title or H1 names the event: crawler.about_event): its text, with the pages of its site that are about the
+    event too (no hop to a third site), and the fetch log merged into `report` with `alternate` set; '' when none
+    is. Each landing page is tested alone before its site is crawled (round 4: a rejected winery cost 22 fetches).
+    Each one turned down is a row of the fetch log and in `report["alternates_rejected"]` (rounds 3-4: a gallery's
+    exhibition, another club's sale and a winery's HalloWine Trail were built as the event). Only an alternate's
+    PDFs go to the model, not its pictures (a gallery's artwork isn't a map). A search Google refused for a quota is
+    said (`report["alternate_refused"]`)."""
     from scrape.crawler import _host as host_of
-    from scrape.crawler import names_edition
+    from scrape.crawler import about_event, names_edition
     name, city = hints.get("name", ""), hints.get("city", "")
     years, days = _edition_hints(hints)
     skip = set(report.get("summary", {}).get("blocked") or []) | {host_of(r.get("url", "")) for r in
                                                                   report.get("fetch_log") or []}
-    for url in find_alternates(name, city, hints.get("venue", ""), skip):
-        sub, found = {}, []
-        text = gather_sources([url], on_page=on_page, colors=colors, extras=found, report=sub, name=name, city=city,
-                              max_pages=ALTERNATE_PAGES, follow=False)
+    from attnd import google
+    before = sum(google.refused().values())
+    candidates = find_alternates(name, city, hints.get("venue", ""), skip)
+    if not candidates and sum(google.refused().values()) > before:
+        from diagnostics import log
+        report["alternate_refused"] = True  # Google's quota answered, not "no other page"
+        log.warning("task.ingest.places_refused", "The search for another page about the event was refused for a "
+                    "Google quota", refused=sum(google.refused().values()) - before, alternate_search=True)
+    for url in candidates:
+        sub = {}
+        landing = gather_sources([url], crawl=False, report=sub, name=name, city=city, follow=False)
+        why = names_edition(landing, name, city, years, days) if landing.strip() else "gave nothing to read"
+        subject = next(iter((sub.get("subjects") or {}).values()), "")
+        if not why and not about_event(subject, name, city):
+            why = f"isn’t about {name}: its title is “{subject[:80]}”"
         log = list(report.get("fetch_log") or []) + list(sub.get("fetch_log") or [])
-        why = names_edition(text, name, city, years, days) if text.strip() else "gave nothing to read"
         if not why:
+            site, found = {}, []
+            text = gather_sources([url], on_page=on_page, colors=colors, extras=found, report=site, name=name,
+                                  city=city, max_pages=ALTERNATE_PAGES, follow=False)
+            text, dropped = _about_only(text, site.get("subjects") or {}, url, name, city)
+            log = list(report.get("fetch_log") or []) + list(site.get("fetch_log") or [])
+            for row in log:
+                if row.get("url") in dropped:
+                    row["used"], row["why"] = False, "alternate: not about the event"
             extras.extend(f for f in found if f.get("mime") == "application/pdf")
             report["fetch_log"] = log
             report["alternate"] = url
@@ -716,6 +740,22 @@ def _read_alternate(hints, report, on_page, colors, extras) -> str:
         report.setdefault("alternates_rejected", []).append({"url": url[:300], "why": why[:160]})
         logger.info("Alternate page %s not used: it %s", url, why)
     return ""
+
+
+def _about_only(text: str, subjects: dict, landing: str, name: str, city: str) -> tuple[str, set]:
+    """An alternate site's text without its pages about something else (the landing page stays): (text, the URLs
+    dropped)."""
+    from scrape.crawler import about_event
+    blocks = text.split("\n\n---\n\n") if text else []
+    kept, dropped = [], set()
+    for block in blocks:
+        m = re.match(r"## Source: (\S+)", block)
+        url = m.group(1) if m else ""
+        if not url or url.rstrip("/") == landing.rstrip("/") or about_event(subjects.get(url, ""), name, city):
+            kept.append(block)
+        else:
+            dropped.add(url)
+    return "\n\n---\n\n".join(kept), dropped
 
 
 UNREAD_REASONS = (
@@ -768,6 +808,8 @@ def unread_note(report: dict, urls=(), built_from: str = "the prospect’s detai
         return ""
     text = "Couldn’t read " + "; ".join(f"{h}: {why}" for h, why in hosts[:3]) + f"; built from {built_from}."
     rejected = (report or {}).get("alternates_rejected") or []
+    if (report or {}).get("alternate_refused"):
+        text += " Another public page couldn’t be searched for: Google refused the search (a quota ran out)."
     if rejected:
         from scrape.crawler import _host
         text += " Not used: " + "; ".join(f"{_host(r['url'])} (it {r['why']})" for r in rejected[:3]) + "."
@@ -1081,7 +1123,9 @@ def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "
     """
     from collections import Counter
 
+    from attnd import google
     from scrape.diff import norm
+    refused_before = sum(google.refused().values())
     notes = data.setdefault("geo_notes", [])
     event_lat, event_lng = data.get("latitude"), data.get("longitude")
     stated = event_lat is not None and event_lng is not None
@@ -1130,14 +1174,15 @@ def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "
 
     # ---- Pass 2: the rest, near the venue ----
     venue_address = bool(event_address) and not city_only(data.get("address"), area)
+    grounds = _grounds(data, venue, area)
     outside = []  # places whose only answers were outside the event's footprint (said with the far pins)
     for loc in later:
-        own = norm(loc.get("address"))
         found = _nearby_pin(loc, data, area, event_lat, event_lng, town, footprint, weak, outside)
         if found:
             candidates.append((loc, *found))
-        elif own and own == event_address and venue_address and event_lat is not None and not weak \
-                and not MULTI_SPOT.search(f"{loc.get('name', '')} {loc.get('description', '')}"):
+        elif event_lat is not None and loc not in outside \
+                and _on_grounds(loc, event_address, grounds, venue_address, weak, precision) \
+                and not _multi_spot(loc, event_address):
             candidates.append((loc, event_lat, event_lng, "", "venue"))  # on the grounds: the venue's pin
         else:
             # Unknown pins stay null; the apps fall back to the event's pin rather than 0,0
@@ -1168,6 +1213,16 @@ def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "
     # are described against ('adjacent to Ariat Arena') they are next to it.
     groups = Counter((round(c[1], 5), round(c[2], 5)) for c in kept)
     anchors = {(round(c[1], 5), round(c[2], 5)) for c in kept if c[4] in ("geocode", "corner", "venue", "landmark")}
+    # A venue complex's buildings share its address and so its point (Stock Show round 4: 8 Will Rogers buildings
+    # at "Will Rogers Memorial Center", 0.5 km from the Ariat Arena event pin, were unpinned as a stack).
+    by_point = {}
+    for c in kept:
+        by_point.setdefault((round(c[1], 5), round(c[2], 5)), set()).add(norm(c[0].get("address")))
+    anchors |= {at for at, addresses in by_point.items() if len(addresses) == 1 and next(iter(addresses))
+                and not city_only(next(iter(addresses)), area) and not AREA_WORDS.search(next(iter(addresses)))}
+    anchors |= {(round(c[1], 5), round(c[2], 5)) for c in kept if c[4] == "named" and event_lat is not None
+                and _km(c[1], c[2], event_lat, event_lng) <= footprint
+                and not AREA_WORDS.search(c[0].get("address") or "")}
     stacked = [c for c in kept if groups[(round(c[1], 5), round(c[2], 5))] >= STACK_GROUP
                and (round(c[1], 5), round(c[2], 5)) not in anchors
                and not _is_venue(c[0], venue, data, area)
@@ -1191,7 +1246,73 @@ def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "
                      f"{'they were' if len(stacked) != 1 else 'it was'} left unpinned rather than stacked.")
     for loc in todo:
         loc.pop("_far_address", None)
+    _say_refused(data, todo, sum(google.refused().values()) - refused_before, notes)
     return data
+
+
+def _say_refused(data, todo, refused, notes):
+    """Lookups Google refused for a quota are said, not reported as "not found" (event-creator round 4: one 429 at
+    10:53 Pacific left every later import's places unpinned with nothing on the job)."""
+    if refused <= 0:
+        return
+    from diagnostics import log
+    unpinned = sum(1 for loc in todo if loc.get("latitude") is None)
+    data["places_refused"] = refused
+    notes.append(f"Google refused {_n(refused, 'map lookup')} (a Google quota ran out)"
+                 + (f": {_n(unpinned, 'place')} {'have' if unpinned != 1 else 'has'} no pin for that reason, not "
+                    "because nothing was found. Restart the import later or pin them on the map." if unpinned else "."))
+    log.warning("task.ingest.places_refused", f"{refused} Google lookups refused for a quota; {unpinned} places "
+                "unpinned", refused=refused, unpinned=unpinned)
+
+
+AREA_WORDS = re.compile(r"\b(district|downtown|uptown|midtown|neighbou?rhood|area|quarter|side)\b", re.I)  # not a building
+GROUNDS_WORDS = re.compile(r"\b(grounds|fairgrounds|park|square|plaza|district|downtown|festival|center|centre|"
+                           r"campus|complex|street|main st)\b", re.I)
+
+
+def _grounds(data: dict, venue: str, area: str) -> set:
+    """The event's own venue by name (normalised): Attnd's venue for the prospect, the first part of the event's
+    address, and a place the other places are addressed at ("Main Street Festival Grounds, Downtown Fort Worth" on
+    MAIN ST's stages and food courts, round 4), when it is the venue kind of place."""
+    from scrape.diff import norm
+    names = {norm(venue)} if venue else set()
+    first = (data.get("address") or "").split(",")[0]
+    if first and not city_only(data.get("address"), area) and not re.match(r"^\d", first.strip()):
+        names.add(norm(first))
+    addressed = {norm((loc.get("address") or "").split(",")[0]) for loc in data.get("locations") or []}
+    for loc in data.get("locations") or []:
+        name = norm(loc.get("name"))
+        if name and name in addressed and (GROUNDS_WORDS.search(loc.get("name") or "")
+                                           or str(loc.get("category") or "").lower() == "venue"):
+            names.add(name)
+    return {n for n in names if n and len(n) >= 4}
+
+
+def _on_grounds(loc: dict, event_address: str, grounds: set, venue_address: bool, weak: bool, precision: str) -> bool:
+    """A place the name search didn't pin that is on the event's own grounds, so it takes the venue's pin: its
+    address is the event's (also on a street-level fallback pin: West Main Street, round 4), it is addressed at the
+    venue or is the venue itself, or it has no address at a single-venue event (Mayfest's stages in Trinity
+    Park)."""
+    from scrape.diff import norm
+    own = norm(loc.get("address"))
+    if own and own == event_address:
+        return (venue_address and not weak) or precision == "street"
+    if not venue_address or (weak and precision != "street"):
+        return False
+    if not own:
+        return not weak
+    # A street event's grounds are named on the street itself ("Main Street Festival Grounds", MAIN ST round 4)
+    first = norm((loc.get("address") or "").split(",")[0])
+    return first in grounds
+
+
+def _multi_spot(loc: dict, event_address: str) -> bool:
+    """A place spread over many spots (restrooms, booths) has no one pin; at the event's own address its description
+    only describes the grounds (West Main's "Artist booths line the street", round 4), so only its name counts."""
+    from scrape.diff import norm
+    if norm(loc.get("address")) == event_address:
+        return bool(MULTI_SPOT.search(loc.get("name") or ""))
+    return bool(MULTI_SPOT.search(f"{loc.get('name', '')} {loc.get('description', '')}"))
 
 
 def _reconcile(data, candidates, event_lat, event_lng, precision, venue, area, notes):
@@ -1413,6 +1534,9 @@ def scrape_event(url: str = "", google_api_key: str = "", *, urls: list | None =
         if report.get("alternate") and hints.get("name"):
             data["name"] = hints["name"]  # another site's page never renames the event (round 3: "HalloWine Trail")
         places_from_amenities(data)
+        from scrape.internal import strip_source_talk
+        if strip_source_talk(data):
+            logger.info("Removed remarks about the sources from the attendee text")
         if hints.get("internal"):
             # Staff notes are never sent as content; this keeps out anything that still names or copies them.
             from scrape.internal import strip_internal

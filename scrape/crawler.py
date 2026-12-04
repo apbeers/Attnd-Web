@@ -61,6 +61,10 @@ MAX_FEEDS = 2
 MIN_IMAGE_PX = 600
 THIN_TEXT = 1500
 SCRIPT_PAGE_CHARS = 120  # a visitor page with less text of its own than this is a script's empty shell
+WIDGET_SCRIPT = re.compile(r'(elfsight|eapps-|eventon|tockify|timely|ai1ec|fullcalendar|boomte|calendarwiz|'
+                           r'events-calendar|event-calendar|data-widget|widget-?id|eventscalendar|'
+                           r'<iframe[^>]+(?:calendar|events|schedule))', re.I)
+CLOCK_TIME = re.compile(r'\b\d{1,2}(?::\d\d)?\s*(?:a\.?m\.?|p\.?m\.?)|\b\d{1,2}:\d\d\b', re.I)
 EMBEDDED_LIMIT = 40_000
 PER_PREFIX = 6  # pages per path prefix (the first path segment, or the page itself with any query string)
 PER_QUERY_VARIANTS = 2  # ?artistid=1, ?artistid=2…: the same page with another query string
@@ -71,7 +75,7 @@ VISITOR_WORDS = ('schedule', 'lineup', 'line-up', 'agenda', 'timetable', 'map', 
                  'guide', 'info', 'hours', 'admission', 'shuttle', 'transport', 'accessib', 'music', 'entertainment',
                  'stage', 'program', 'programme', 'performance', 'venue', 'location')
 LISTING_WORDS = ('vendor', 'exhibitor', 'food', 'speaker', 'artist', 'performer', 'event', 'show', 'activities',
-                 'things-to-do', 'band', 'film', 'race')
+                 'things-to-do', 'band', 'film', 'race', 'entertainer')
 LOW_WORDS = {'blog', 'blogs', 'news', 'press', 'media', 'sponsor', 'sponsors', 'sponsorship', 'donate', 'donation',
              'donations', 'volunteer', 'volunteers', 'career', 'careers', 'jobs', 'employment', 'form', 'forms',
              'apply', 'application', 'applications', 'entry', 'entries', 'premium', 'premiums', 'results', 'archive',
@@ -82,7 +86,9 @@ LOW_WORDS = {'blog', 'blogs', 'news', 'press', 'media', 'sponsor', 'sponsors', '
              'component', 'components', 'login', 'register', 'registration', 'grant', 'grants',
              # Round 3: Lone Star's honorees, winners, camps and supporters; Cowtown's training and sustainability
              'honorees', 'honoree', 'winners', 'award', 'awards', 'camp', 'camps', 'training', 'sustainability',
-             'beneficiary', 'beneficiaries', 'supporters', 'donors', 'hotel', 'scroll'}
+             'beneficiary', 'beneficiaries', 'supporters', 'donors', 'hotel', 'scroll',
+             # Round 4: MAIN ST's artist pages (jury, team, going green, invitation instructions, key deadlines)
+             'jury', 'jurors', 'team', 'green', 'invitation', 'instructions', 'deadlines'}
 MAX_LOW_PAGES = 3  # low-value pages read at most (round 2: Denton's budget went to blogs and donation pages)
 REFUSED = (401, 403)
 BLOCK_AFTER = 2  # refusals from one host before the rest of its pages are left alone (it asked us not to read)
@@ -194,15 +200,27 @@ def is_detail_url(url):
 SHORT_YEAR = re.compile(r'(?<=[a-uw-z])(\d\d)(?=[_\-. ]|$)', re.I)
 
 
-def file_year(url):
-    """The edition year a file's address names: a 4-digit year, or a 2-digit one glued to its name ('TLF24_Schedule'
-    is 2024) within the last ten years; None without one."""
-    path = unquote(urlparse(url).path)
+UPLOAD_FOLDER = re.compile(r'/(?:wp-content/)?uploads/(?:sites/\d+/)?20\d\d/\d\d(?=/)', re.I)
+NAME_DATE = re.compile(r'(?<![0-9])\d{1,2}[._-]\d{1,2}[._-](\d{2}|20\d\d)(?![0-9])')
+
+
+def file_year(url, anchor=''):
+    """The edition year a file's address names: a 4-digit year, a date in its name ('Schedule-9.3.26' is 2026), or a
+    2-digit year glued to its name ('TLF24_Schedule' is 2024) within the last ten years; else the link's text
+    ('2026 Schedule'); None without one. A WordPress upload folder ('/uploads/2025/07/') is when the file was
+    uploaded, not its edition (round 4: Red Steagall's 2026 schedule skipped as 2025's), so it doesn't count."""
+    path = UPLOAD_FOLDER.sub('', unquote(urlparse(url).path))
+    this = date.today().year
     years = [int(y) for y in YEAR.findall(path)]
     if not years:
-        this = date.today().year
+        name = path.rsplit('/', 1)[-1]
+        years = [int(y) if len(y) == 4 else 2000 + int(y) for y in NAME_DATE.findall(name)]
+        years = [y for y in years if this - 10 <= y <= this + 1]
+    if not years:
         years = [2000 + int(y) for y in SHORT_YEAR.findall(path.rsplit('/', 1)[-1])
                  if this - 10 <= 2000 + int(y) <= this + 1]
+    if not years and anchor:
+        years = [int(y) for y in YEAR.findall(anchor)]
     return max(years) if years else None
 
 
@@ -367,6 +385,27 @@ def _name_pattern(words):
     last = re.escape(words[-1].rstrip('s')) + 's?'
     parts = [re.escape(w) for w in words[:-1]] + [last]
     return re.compile(r'(?<![a-z0-9])' + r'(?:[^a-z0-9]{1,3}(?:and[^a-z0-9]{1,3})?)'.join(parts) + r'(?![a-z0-9])')
+
+
+def page_subject(html):
+    """The page's <title> and first H1, joined: what the page says it is about."""
+    found = []
+    for tag in ('title', 'h1'):
+        m = re.search(rf'(?is)<{tag}\b[^>]*>(.*?)</{tag}>', html or '')
+        if m:
+            found.append(' '.join(re.sub(r'(?s)<[^>]+>', ' ', m.group(1)).split()))
+    return ' | '.join(dict.fromkeys(f for f in found if f))[:300]
+
+
+def about_event(subject, name, city=''):
+    """The event is the page's subject: its name (`_name_variants`) is in the page's title or H1 (event-creator round
+    4: Fort Works Art's exhibition page and the Lake Granbury Art Association's home page mention Gallery Night and
+    Harvest Moon with a date, but are about a gallery's show and a club)."""
+    if not name:
+        return True
+    from html import unescape
+    lower = ' '.join(unescape(subject or '').lower().split())
+    return any(_name_pattern(words).search(lower) for words in _name_variants(name, city))
 
 
 def names_edition(text, name, city='', years=(), days=()):
@@ -587,6 +626,7 @@ class Crawl:
         self.budget, self.used, self.primary = {}, {}, ''
         self.log, self.followed, self.tried_fallbacks = [], '', False
         self.refusals, self.blocked, self.widgets = Counter(), set(), {}
+        self.subjects = {}  # url → its <title> and H1 (what the page is about: an alternate's test, round 4)
         self._image_bodies, self._anchors, self._old_seen = {}, {}, set()
         self._keys, self._hashes, self._low, self._prefetched = set(), set(), 0, []
         self._robots, self._prefixes, self._variants, self._sections = {}, Counter(), Counter(), {}
@@ -784,6 +824,7 @@ class Crawl:
                 from attnd.colors import html_colors
                 html_colors(html, self.colors)
             text = page_text(html)
+            self.subjects[url] = page_subject(html)
             self._find_widgets(html, url)
             self._find_script_page(html, url, pri)
             digest = hash(text)
@@ -825,21 +866,23 @@ class Crawl:
                 if path.endswith('.pdf'):
                     if host == self.primary and any(w in lower or w in anchor.lower() for w in PDF_WORDS) \
                             and not PDF_SKIP.search(f'{file_name(link)} {anchor}'):
-                        if self._old_file(link):
+                        if self._old_file(link, anchor):
                             if link in self._old_seen:
                                 continue
                             self._old_seen.add(link)
-                            self._note(link, None, 0, 0, False, f'pdf: the {file_year(link)} edition\'s, too old',
-                                       note=True)
+                            self._note(link, None, 0, 0, False,
+                                       f'pdf: the {file_year(link, anchor)} edition\'s, too old', note=True)
                         else:
                             self.pdfs.append(link)
+                            self._anchors.setdefault(link, anchor)
                     continue
                 if _host(link) != page_host:
                     continue  # other sites only as start pages (and the one hop to the event's own site)
                 if depth < max_depth:
                     detail = bool(DETAIL_ANCHORS.search(anchor)) or is_detail_url(link)
                     base = page_priority(link, anchor)
-                    self._push(link, depth + 1, PRI_DETAIL if detail and base is not None and base > PRI_LISTING
+                    # A low-value page stays low behind a "Learn more" link (round 4: MAIN ST read ~9 of them).
+                    self._push(link, depth + 1, PRI_DETAIL if detail and base is not None and PRI_LISTING < base < PRI_LOW
                                else None, anchor)
             if host == self.primary and pri <= PRI_LISTING:
                 schedule_page = any(w in url.lower() for w in IMAGE_PAGE_WORDS)
@@ -896,10 +939,10 @@ class Crawl:
                 self._note(self.widgets[host], None, 0, 0, False,
                            f'a schedule or tickets on {host.strip(".")}: not read (another service)', note=True)
 
-    def _old_file(self, url):
+    def _old_file(self, url, anchor=''):
         """A file named for an edition before the last one (Mayfest's and Thin Line's 2024 schedules under a 2027
-        event, Cowtown's 2024 weather advisory; round 3)."""
-        year = file_year(url)
+        event, Cowtown's 2024 weather advisory; round 3), by its address or, without a year there, its link's text."""
+        year = file_year(url, anchor)
         newest = (self.edition_year or date.today().year) - 1
         return bool(year) and year < newest
 
@@ -910,7 +953,10 @@ class Crawl:
             return
         body = re.sub(r'(?is)<(script|style|nav|header|footer|a|noscript|template|svg)\b.*?</\1>', ' ', html)
         own = ' '.join(re.sub(r'(?s)<[^>]+>', ' ', body).split())
-        if len(own) < SCRIPT_PAGE_CHARS:
+        # Round 4: a schedule widget on a page that has other text of its own (MAIN ST's /entertainers/, Stock Show's
+        # /events): a calendar or events script, and not one clock time on the page.
+        widget = pri in (PRI_VISITOR, PRI_LISTING) and WIDGET_SCRIPT.search(html) and not CLOCK_TIME.search(own)
+        if len(own) < SCRIPT_PAGE_CHARS or widget:
             key = 'a script on ' + (urlparse(url).path or '/')
             if key not in self.widgets:
                 self.widgets[key] = url
@@ -920,10 +966,15 @@ class Crawl:
         pages_left = MAX_PDF_PAGES
         pdfs = [(url, None) for url in dict.fromkeys(self.pdfs) if _key(url) not in self._keys]
         for url, body, last in self._prefetched:  # page URLs that served a PDF, already fetched
+            if self._old_file(url, self._anchors.get(url, '')):
+                # Mayfest round 4: the 2024 stage schedule behind /2024-mayfest-oasis-riverbank-art-schedule/.
+                self._note(url, last[1], last[0], last[2], False,
+                           f'pdf: the {file_year(url, self._anchors.get(url, ""))} edition\'s, too old')
+                continue
             pdfs.insert(0, (url, (body, last)))
-        newest = max((y for y in (file_year(u) for u, _ in pdfs) if y), default=None)
+        newest = max((y for y in (file_year(u, self._anchors.get(u, '')) for u, _ in pdfs) if y), default=None)
         for url, fetched in list(pdfs):
-            year = file_year(url)
+            year = file_year(url, self._anchors.get(url, ''))
             if newest and year and year < newest:
                 # Thin Line: the 2025 guide over the page cap, and the 2024 grid read instead (round 3).
                 pdfs.remove((url, fetched))

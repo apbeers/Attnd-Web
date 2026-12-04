@@ -141,6 +141,9 @@ def from_event_pages(location, pages):
     return found[:4]
 
 
+IMPORT_SEARCHES = 150  # of the day's Places searches (GOOGLE_PLACES_TEXT_DAILY), left to imports' pins (round 4)
+
+
 def _place_key(location):
     """What the stored place id was looked up for: a changed name or address looks it up again."""
     return hashlib.sha256(f'{location.name}|{location.address}'.lower().encode()).hexdigest()[:32]
@@ -159,10 +162,11 @@ def venue_website(location):
     if location.google_place_key == key:
         return google.place_website(location.google_place_id) if location.google_place_id else ''
     near = (float(location.latitude), float(location.longitude)) if location.has_coordinates else None
+    before = google.refused().get('places_text', 0)
     found = google.text_search(f'{location.name} {location.address or location.event.address}', near=near,
-                               radius=300, limit=1, website=True)
-    if not found and google.over_quota('places_text'):
-        return ''  # refused today: don't remember "nothing found"
+                               radius=300, limit=1, website=True, keep=IMPORT_SEARCHES)
+    if not found and (google.over_quota('places_text') or google.refused().get('places_text', 0) > before):
+        return ''  # refused today (or left to imports): don't remember "nothing found"
     place_id = found[0]['place_id'] if found else ''
     from events.models import Location
     Location.objects.filter(pk=location.pk).update(google_place_id=place_id, google_place_key=key)  # no content bump

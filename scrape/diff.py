@@ -124,6 +124,36 @@ def parse_day(raw):
     return None
 
 
+WEEKDAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
+
+
+def days_in_span(raw, first, last):
+    """The days a day without a year names within the event's days (`first`..`last`): weekdays ("Friday", "Fri &
+    Sat", "Saturday and Sunday") or a month and day ("April 17", "4/17"); [] when it names none of them (MAIN ST
+    round 4: 12 of 19 items with "Friday" / "Fri and Sat" dropped as "without a readable day")."""
+    from datetime import timedelta
+    text = ' '.join(str(raw or '').lower().split())
+    if not text or first is None:
+        return []
+    last = last if last and last >= first else first
+    span = [first + timedelta(days=n) for n in range((last - first).days + 1)][:31]
+    out = []
+    month_day = re.search(r'\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b', text)
+    numeric = re.search(r'(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])', text)
+    if month_day:
+        month = ('jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec').index(
+            month_day.group(1)) + 1
+        out = [d for d in span if (d.month, d.day) == (month, int(month_day.group(2)))]
+    elif numeric:
+        out = [d for d in span if (d.month, d.day) == (int(numeric.group(1)), int(numeric.group(2)))]
+    if out:
+        return out
+    named = [i for i, w in enumerate(WEEKDAYS) if re.search(rf'\b{w}(?:[a-z]*)\b', text)]
+    if re.search(r'\b(daily|every day|each day|all days)\b', text):
+        named = list(range(7))
+    return [d for d in span if d.weekday() in named]
+
+
 def _on_day(raw, day, tz):
     """A time-only value ('10:00', '6:00 AM', '7 PM') on `day`, else None."""
     clock = _clock(raw)
@@ -707,6 +737,14 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
     end = _date_only_end(end, start, hours)
     notes = []
     dates_unknown = False
+    if start is not None and not hours and (start.hour, start.minute) == (0, 0):
+        # A date-only start opens with the first day's first timed item (Red Steagall round 4: 00:00, not noon).
+        timed = [s for s, tbc in (item_start(i, tz) for i in data.get('schedule', [])) if s and not tbc
+                 and s.astimezone(tz).date() == start.date() and (s.hour, s.minute) != (0, 0)]
+        if timed and (end is None or min(timed) < end):
+            start = min(timed)
+            notes.append(f'The sources give the first day without a time: the event opens with its first item, '
+                         f'{start:%H:%M}.')
     if start is None:
         # Fall back to the first schedule item (a date the sources state, even a past one). Never invent a date: with
         # none at all, the start is a placeholder (midnight at the start of the import's day, in the event's zone) and
@@ -756,7 +794,17 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
             )
             name_to_loc[norm(obj.name)] = obj
         dropped = []
+        first_day = start.astimezone(tz).date() if start else None
+        last_day = end.astimezone(tz).date() if end else first_day
+        schedule = []
         for item in data.get('schedule', []):
+            if item.get('name') and item_start(item, tz, hours)[0] is None and not dates_unknown:
+                # A day without a year ("Friday", "Fri and Sat", "April 17"): on those of the event's days.
+                days = days_in_span(item.get('day'), first_day, last_day)
+                schedule += [{**item, 'day': d.isoformat()} for d in days] or [item]
+            else:
+                schedule.append(item)
+        for item in schedule:
             start_i, tbc = item_start(item, tz, hours)
             if not item.get('name') or start_i is None:
                 if item.get('name'):

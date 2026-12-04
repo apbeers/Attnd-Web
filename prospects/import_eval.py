@@ -206,11 +206,53 @@ def _image_block(data, media_type):
 
 # --- Google ------------------------------------------------------------------------------------------------------
 
+TYPES = {'venue': (['premise', 'point_of_interest'], 'ROOFTOP'), 'corner': (['intersection'], 'GEOMETRIC_CENTER'),
+         'street': (['route'], 'GEOMETRIC_CENTER'), 'city': (['locality', 'political'], 'APPROXIMATE')}
+
+
+class _GoogleResponse:
+    def __init__(self, status, body):
+        self.status_code, self._body = status, body
+
+    def json(self):
+        return self._body
+
+
 class Geo:
-    """The fixture's gazetteer: the first entry whose `q` words are all in the query (lower case) answers."""
+    """The fixture's gazetteer: the first entry whose `q` words are all in the query (lower case) answers. Round 4:
+    served as Google's HTTP answers under attnd/google.py (its key check, cache, counters and quota handling all
+    run; the round-4 scorecard's 0 place searches were a quota latch a mocked helper can't show). `geo_refuse`
+    ({api: 'day' | 'minute'}) answers that API's calls with Google's 429 for that quota."""
 
     def __init__(self, fx):
         self.entries, self.queries = fx.get('geo') or [], []
+        self.refuse = fx.get('geo_refuse') or {}
+        self.http_calls = []
+
+    def request(self, method, url, **kwargs):
+        """httpx.request as attnd/google.py calls it."""
+        api = 'geocode' if 'geocode' in url else 'places_text' if 'searchText' in url else 'places_details'
+        self.http_calls.append(api)
+        if api in self.refuse:
+            limit = 'SearchText per day' if self.refuse[api] == 'day' else 'SearchText per minute'
+            return _GoogleResponse(429, {'error': {'code': 429, 'status': 'RESOURCE_EXHAUSTED', 'message':
+                                                   f"Quota exceeded for quota metric 'SearchText' and limit '{limit}'"}})
+        if api == 'geocode':
+            e = self._find((kwargs.get('params') or {}).get('address', ''), 'geocode')
+            if not e:
+                return _GoogleResponse(200, {'status': 'ZERO_RESULTS', 'results': []})
+            types, location_type = TYPES.get(e.get('precision', 'venue'), TYPES['venue'])
+            return _GoogleResponse(200, {'status': 'OK', 'results': [{
+                'place_id': '', 'formatted_address': e.get('address', ''), 'types': types,
+                'geometry': {'location': {'lat': e['pin'][0], 'lng': e['pin'][1]}, 'location_type': location_type}}]})
+        if api == 'places_text':
+            e = self._find((kwargs.get('json') or {}).get('textQuery', ''), 'places')
+            if not e:
+                return _GoogleResponse(200, {})
+            return _GoogleResponse(200, {'places': [{
+                'id': '', 'displayName': {'text': e.get('label', '')}, 'formattedAddress': e.get('address', ''),
+                'location': {'latitude': e['pin'][0], 'longitude': e['pin'][1]}, 'websiteUri': e.get('website', '')}]})
+        return _GoogleResponse(200, {})
 
     def _find(self, query, kind):
         q = ' '.join((query or '').lower().replace(',', ' ').split())
@@ -255,6 +297,8 @@ def run(fx, owner):
     if fx.get('previous_items'):
         _previous_import(prospect, owner, fx['previous_items'])
     web, ai, geo = Web(fx), AI(fx), Geo(fx)
+    from django.core.cache import cache
+    cache.clear()  # the throwaway database's cache: no fixture's Google answers (or quota) carry to the next
     with ExitStack() as stack:
         stack.enter_context(override_settings(INGEST_RUN_INLINE=False, GOOGLE_PLACES_API_KEY='eval',
                                               PLACE_IMAGES_ENABLED=False, DIAGNOSTICS_CAPTURE='off'))
@@ -265,9 +309,7 @@ def run(fx, owner):
                 ('attnd.claude.structured', ai.structured),
                 ('attnd.claude.document_block', _document_block),
                 ('attnd.claude.image_block', _image_block),
-                ('attnd.google.key_configured', lambda: True),
-                ('attnd.google.geocode', geo.geocode),
-                ('attnd.google.text_search', geo.text_search),
+                ('httpx.request', geo.request),
                 ('scrape.jobs._pick_theme', lambda *a, **k: None),
                 ('scrape.detail_fill.targets', lambda data: [])):
             stack.enter_context(mock.patch(target, value))
@@ -441,6 +483,31 @@ def checks(fx, event, places, items, notes):
         if phrase.lower() not in text:
             failed += 1
             notes.append(f'X: attendee text lost "{phrase}"')
+    # Round 4: what must not reach attendees (source talk, dead links), what the job must say, its first step, the
+    # widgets it must name as not read and the fetches a rejected alternate may cost.
+    for phrase in truth.get('text_lacks', []):
+        if phrase.lower() in text:
+            failed += 1
+            notes.append(f'X: attendee text has "{phrase}"')
+    result = fx.get('_job_result') or {}
+    said = ' '.join([result.get('notes') or '', result.get('unread') or '']).lower()
+    for phrase in truth.get('job_says', []):
+        if phrase.lower() not in said:
+            failed += 1
+            notes.append(f'X: the job doesn\'t say "{phrase}"')
+    steps = fx.get('_job_steps') or []
+    if truth.get('first_step') and not (steps and steps[0].get('text', '').lower().startswith(
+            truth['first_step'].lower())):
+        failed += 1
+        notes.append(f'X: the first step is {(steps[0].get("text", "") if steps else "")[:60]!r}')
+    not_read = ' '.join(((result.get('fetch') or {}).get('summary') or {}).get('not_read') or []).lower()
+    for widget in truth.get('not_read', []):
+        if widget.lower() not in not_read:
+            failed += 1
+            notes.append(f'X: {widget} isn\'t named as not read')
+    if truth.get('max_fetches') and fx.get('_requests', 0) > truth['max_fetches']:
+        failed += 1
+        notes.append(f'X: {fx["_requests"]} fetches (at most {truth["max_fetches"]})')
     from scrape import service
     venue_km = getattr(service, 'VENUE_KM', 0.15)
     event_pin = [float(event.latitude), float(event.longitude)] if event.latitude is not None else None
@@ -464,12 +531,14 @@ def evaluate(owner, fixtures=None, keys=None):
     from prospects.eval_fixtures import FIXTURES
     from prospects.eval_fixtures_round2 import FIXTURES as ROUND2
     from prospects.eval_fixtures_round3 import FIXTURES as ROUND3
+    from prospects.eval_fixtures_round4 import FIXTURES as ROUND4
     rows = []
-    for fx in fixtures or FIXTURES + ROUND2 + ROUND3:
+    for fx in fixtures or FIXTURES + ROUND2 + ROUND3 + ROUND4:
         if keys and fx['key'] not in keys:
             continue
         result = run(fx, owner)
-        fx = {**fx, '_job_result': result['job'].result or {}}
+        fx = {**fx, '_job_result': result['job'].result or {}, '_job_steps': result['job'].steps or [],
+              '_requests': len(result['web'].requests)}
         row = {'key': fx['key'], **score(fx, result)}
         job = result['job']
         row['path'] = 'prospect details' if (job.result or {}).get('source') == 'prospect_details' else \

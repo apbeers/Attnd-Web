@@ -327,6 +327,14 @@ class Steps:
             return self(text, done)
         self._save()
 
+    def lead(self, text):
+        """A done step first, ahead of the others ("Couldn't read <host>: …; built from …"), in place of the
+        generic "Couldn't read any web pages" ones it explains. The running step stays running."""
+        rest = [s for s in self.job.steps if not (s['state'] != 'running' and s['text'].startswith('Couldn’t read'))
+                and s['text'] != text[:200]]
+        self.job.steps = [{'text': text[:200], 'state': 'done', 'at': timezone.now().isoformat()}, *rest][-20:]
+        self._save()
+
     def finish(self, text='', state='done'):
         """Close the running step and add a last one (done, or `waiting` for the person)."""
         self._close()
@@ -521,6 +529,10 @@ def _run_create(job):
         used_fallback = True
     if fetched.get('unread'):
         _log_unread(job, fetched)
+        steps.lead(fetched['unread'])  # the first thing the job says (round 4: GrapeFest's was its 4th step)
+    from scrape.internal import drop_dead_links
+    if drop_dead_links(data, fetched, job.urls):
+        logger.info('Ingest job %s: dropped links the import found dead or refusing', job.pk)
     _still_ours(job)  # stopped or restarted meanwhile: don't create a second event
     # Every row the import writes would bump the version and schedule a push (35-100 "joins the follow-up" lines):
     # one bump and one push when the event is made (events.content.deferred_bumps).
@@ -532,6 +544,17 @@ def _run_create(job):
         if not getattr(exc, 'fetch', None):
             exc.fetch = fetched
         raise
+
+
+def import_unread(event):
+    """The import that made the event couldn't read its website ("Couldn't read <host>: <reason>; built from …"):
+    said at the top of the overview's status line, in the console and in MCP's show_event_overview, where the event
+    is reviewed (event-creator rounds 3-4). Only prospects' test imports read another site or fall back, so other
+    events cost no query. '' otherwise."""
+    if not event.testing_only:
+        return ''
+    job = event.ingest_jobs.filter(kind=IngestJob.KIND_CREATE, status=IngestJob.DONE).order_by('-created_at').first()
+    return ((job.result or {}).get('unread') or '') if job else ''
 
 
 def _log_unread(job, fetched):

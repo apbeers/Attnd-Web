@@ -94,7 +94,8 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
     starts a new session, and a prompt whose answer lands elsewhere times out into the link). 2026-07-28 clients
     have no such limit. A restart ends the sessions the same way.
 - **MCP Apps**: `show_event_overview` (event_id) and `show_component` (any chat component the person may see, e.g.
-  `event_tile`, `location_row`; ≤ 12 id sets) return the component's JSON as text and its HTML (the same template)
+  `event_tile`, `location_row`; ≤ 12 id sets) return the component's JSON as text and its HTML (the same template;
+  a test event whose import couldn't read its site carries that line in its status line, `import_unread`)
   for the `ui://attnd/card.html` app (`text/html;profile=mcp-app`, console.css inline; the old
   `ui://attnd/event-overview.html` still reads; read only: forms hidden, links open through the host in a new tab).
   `mcp_server/cards.py` makes the HTML work in the client's sandboxed iframe (no cookies, no Attnd origin, Nov 25,

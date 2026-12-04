@@ -443,20 +443,9 @@ def event_overview(request, event):
         source_pages=list(event.source_pages.all()), can_manage=event.can_manage_team(request.user),
         refresh_form=RefreshForm(),
         recent_jobs=event.ingest_jobs.all()[:5],
-        import_unread=_import_unread(event),
         changesets=event.changesets.exclude(status=ChangeSet.EMPTY)[:5],
         display=resolve_display(event, stats),
     ))
-
-
-def _import_unread(event):
-    """The import that made the event couldn't read its website ("Couldn't read <host>: <reason>; built from …"):
-    said at the top of the overview, where the event is reviewed (event-creator round 3). Only prospects' test
-    imports read another site or fall back, so other events cost no query. '' otherwise."""
-    if not event.testing_only:
-        return ''
-    job = event.ingest_jobs.filter(kind=IngestJob.KIND_CREATE, status=IngestJob.DONE).order_by('-created_at').first()
-    return ((job.result or {}).get('unread') or '') if job else ''
 
 
 def _studio_import_run(event, user):

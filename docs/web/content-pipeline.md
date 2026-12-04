@@ -76,8 +76,13 @@ owns:
    with `X`: internal notes or past-edition text that reach attendees) and went from 72/104 (2 crashes, X 10) to
    102/104 (X 0); round 3 added sixteen (`prospects/eval_fixtures_round3.py`, checks for the event's name, the unread
    site, pins, times, links and stale items) and went from 105/128 (X 35) to 128/128 (X 0), rounds 1-2 unchanged, at
-   about the same estimated cost ($0.0248 → $0.0252 for all 29). Tests: `prospects/tests_import_round1.py`,
-   `prospects/tests_import_round2.py`, `prospects/tests_import_round3.py`.
+   about the same estimated cost ($0.0248 → $0.0252 for all 29); round 4 added fourteen
+   (`prospects/eval_fixtures_round4.py`, checks for text that must not reach attendees, what the job says and its
+   first step, widgets named as not read and the crawl's fetches) and went from 101/112 (X 33) to 112/112 (X 0),
+   rounds 1-3 unchanged (230/232), at about the same cost ($0.0345 → $0.0347 for all 43). Since round 4 the
+   gazetteer is served as Google's HTTP answers under the real `attnd/google.py` (key check, cache, counters, quota
+   latch; `geo_refuse` answers an API with Google's 429). Tests: `prospects/tests_import_round1.py` to
+   `prospects/tests_import_round4.py`.
    **Since round 2**:
    - *Failures*: a day the model lists without hours is skipped (`diff.daily_hours`; MAIN ST crashed on it); a 00:00
      end is a date-only end, the end of that day (its closing hour, else 23:59). Every image goes to Claude at most
@@ -143,6 +148,38 @@ owns:
      donate, thank-you, honorees, winners, camps, training, /page/N…); schedule or ticket widgets the crawl doesn't
      read (Eventive, Sched, Eventbrite…) and visitor pages whose content a script loads ("a script on /entertainers/")
      are named in the fetch log and `summary.not_read`.
+   **Since round 4**:
+   - *Google's quota*: a lookup Google refuses for a quota is said, not taken for "not found": the job's notes say how
+     many were refused and how many places have no pin for that reason (`data.places_refused`,
+     `task.ingest.places_refused`), and a refused search for another public page is said in the unread line. Place
+     images leave the last 150 Places searches of the day to imports (`google.text_search(keep=…)`, details in
+     [google-and-images.md](google-and-images.md)).
+   - *Grounds*: a place the lookups didn't pin takes the event's pin when it is on the event's own grounds
+     (`service._on_grounds`): its address is the event's (also on a street-level pin: West Main Street), it is addressed
+     at the venue or at a grounds place others are addressed at ("Main Street Festival Grounds", `_grounds`), or it
+     has no address at a single-venue event (Mayfest's stages in Trinity Park). At the event's own address only a
+     place's name can make it a several-spot amenity (`_multi_spot`). Places sharing one point are not a stack when
+     they all share one building's address (the Will Rogers buildings) or the point is a name hit within the
+     footprint; an address with a district word ("Cultural District") still is.
+   - *The right event*: another site's page is first read alone; it is used only when it names this edition
+     (`names_edition`) and the event is its subject: the event's name is in its `<title>` or H1
+     (`crawler.about_event`, `Crawl.subjects`); else it is turned down with its title ("isn’t about … : its title is
+     …") and nothing of it is crawled. Of an accepted site, only pages about the event are kept (`_about_only`).
+     The unread line is the job's first step (`Steps.lead`) and is on the event's status line, so the overview shows
+     it in the console and in MCP `show_event_overview` (`scrape.jobs.import_unread`).
+   - *Dates*: a start at 00:00 with no opening hours opens with the day's earliest timed item (on create, and after
+     the dates are aligned: `prospects.testing.open_with_first_item`). An item whose day names weekdays or a month
+     and day without a year ("Fri and Sat", "Friday", "4/17") is placed on those days of the event
+     (`diff.days_in_span`, one item per day) before "no readable day" applies. A WordPress upload folder
+     (`/uploads/2025/07/`) is when a file was uploaded, not its edition: `file_year` reads the year from the file's
+     name (a date such as `9.3.26` is 2026) or its link text; a page URL that serves an old edition's PDF
+     (`/2024-mayfest-…-schedule/`) is skipped too.
+   - *Attendee text*: the extraction prompt forbids talk about the sources or the import, and `internal.strip_source_talk`
+     removes what still comes through ("not named in the sources", "(2026 page)", "according to the website");
+     links and place websites the import found dead (a 4xx) or refusing are dropped (`internal.drop_dead_links`).
+     Jury, team, green, invitation and deadline pages count as low value, and a "Learn more" detail link no longer
+     lifts one over the cap; a visitor or lineup page whose content an embedded widget script loads is named in
+     `summary.not_read`.
 2. **Manual management** — the organizer console (`/console/`) edits everything. Any field a person edits is added to that row's `locked_fields`. An event has an owner plus a team (`EventMember`: admins manage the team and settings, contributors edit content); invites by email work before the person has an account (`EventInvite`, claimed on sign-up/sign-in).
 3. **Website watching + AI refresh** — `scrape/watch.py` fingerprints the event's pages (conditional GET + hash of visible text/JSON-LD; every 10 min during the event, hourly the week before, 6-hourly earlier) and runs the AI only on pages that changed, with a minimum gap and daily cap (`WATCH_MIN_AI_GAP_MINUTES`, `WATCH_MAX_AI_RUNS_PER_DAY`). A page that keeps failing backs off (`watch.backoff`: 30 min, 1 h, 2 h… at most a day between checks): a fetch error (403, timeout) or a watched refresh that got no text from the changed page (`watch.read_failed`: the change stays pending, `last_status` "gave no text" on the Website watching card) adds a failure; an unchanged page or a change the AI read (`mark_read`) resets it. `update_mode` review/minor/auto decides what applies itself (removals and locked fields always wait). Manual "Check for updates now" re-crawls everything. The AI re-reads the sources *with the current data* and returns its view; `scrape/diff.py` turns that into a `ChangeSet` of field-level `Change`s. Locked fields become conflicts (unticked), empty AI values never blank data, removals need cited evidence.
 4. **Review** — the organizer accepts per change / per field; `apply_changeset` applies atomically, snapshots an `EventRevision` first (rollback from History), and bumps `content_version` once.

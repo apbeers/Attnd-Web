@@ -244,6 +244,27 @@ def _end_on(start, end, tz, start_date, end_date, last_item=None):
     return new if new > start else datetime(last.year, last.month, last.day, 23, 59, tzinfo=tz)
 
 
+def open_with_first_item(event):
+    """A start at 00:00 (the sources gave the day, not the hour) opens with the earliest timed item on that day, once
+    the schedule is on the event's days (Red Steagall and Day of the Dead round 4: 00:00, not noon or the 11:00
+    gates). Returns the new start, or None when it stands."""
+    from attnd.zones import tz_or_utc
+    from scrape.diff import TIME_TBC
+    tz = tz_or_utc(event.timezone)
+    start = event.start_time.astimezone(tz) if event.start_time else None
+    if start is None or event.dates_unknown or (start.hour, start.minute) != (0, 0):
+        return None
+    first = sorted(i.start_time.astimezone(tz) for i in event.scheduleditem_set.all()
+                   if i.start_time and i.start_time.astimezone(tz).date() == start.date()
+                   and (i.start_time.astimezone(tz).hour, i.start_time.astimezone(tz).minute) != (0, 0)
+                   and TIME_TBC not in (i.description or ''))
+    if not first or (event.end_time and first[0] >= event.end_time):
+        return None
+    event.start_time = first[0]
+    event.save(update_fields=['start_time'])
+    return first[0]
+
+
 def week_shift(days):
     """The schedule's shift for an event moved `days`: whole weeks (364 days for a year), so a Friday night set stays
     on a Friday (Red Steagall's 2026 Friday rodeo landed on a Saturday in round 2); a shift under a week is kept."""
@@ -529,6 +550,9 @@ def align_job_dates(job, event, data=None):
                          'as carried over.')
     elif not unknown:
         notes.append(_carry_note(event))  # a schedule-only retry or a stage PDF still on a past edition's days
+    opened = open_with_first_item(event)
+    if opened:
+        notes.append(f'The event opens with its first item on its first day ({opened:%H:%M}), not at midnight.')
     return ' '.join(filter(None, notes))
 
 

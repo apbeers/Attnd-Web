@@ -706,6 +706,9 @@ LOGGING = {
             "level": "WARNING",
             "propagate": False,
         },
+        # httpx logs every request's full URL at INFO: the Geocoding API's key is in its query string.
+        "httpx": {"handlers": ["console", "capture"], "level": "WARNING", "propagate": False},
+        "httpcore": {"handlers": ["console", "capture"], "level": "WARNING", "propagate": False},
         "scrape": {
             "handlers": ["console", "capture"],
             "level": "DEBUG",
@@ -732,6 +735,7 @@ GOOGLE_PLACES_API_KEY = os.getenv('GOOGLE_PLACES_API_KEY', '')
 INDEXNOW_KEY = os.getenv('INDEXNOW_KEY', '')
 GOOGLE_PLACE_PHOTOS = os.getenv('GOOGLE_PLACE_PHOTOS', '1') not in ('0', 'false', '')
 GOOGLE_PHOTOS_DAILY_MAX = int(os.getenv('GOOGLE_PHOTOS_DAILY_MAX', '2000'))  # loads per Pacific day (2 calls each)
+GOOGLE_PLACES_TEXT_DAILY = 400  # the Google Cloud daily SearchText quota (SETUP.md): place images leave the last 150 to imports
 
 # ---------------------------------------------------------------------------
 # Apple App Attest

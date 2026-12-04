@@ -30,10 +30,18 @@ owns:
   Database cache keys = hash of the normalised query + the bias area rounded to 0.01°. Venue websites: one Text Search
   per place, then only Place Details by id; `place_images.find_for` skips places already looked at in the last 30 days
   unless a person presses Find a photo (`force`), so backfills and retries never repeat searches.
-- **Quotas** (Google Cloud daily quotas, SETUP.md): a 429 / `RESOURCE_EXHAUSTED` / `OVER_QUERY_LIMIT` is logged once,
-  then that API answers "nothing" without calling Google until midnight Pacific; a refused lookup is never remembered
-  as "nothing found". **Counters** per Pacific day and API (calls, cache hits, errors, quota refusals; `google.usage()`)
-  on the staff **Diagnostics → Endpoints** page.
+- **Quotas** (Google Cloud daily quotas, SETUP.md: Places Text Search is 400 a day for the whole project, dev and
+  production together; `GOOGLE_PLACES_TEXT_DAILY`): a 429 / `RESOURCE_EXHAUSTED` / `OVER_QUERY_LIMIT` is logged once,
+  then that API answers "nothing" without calling Google: until midnight Pacific when Google's answer names a per-day
+  quota (`google.per_day`), else for `QUOTA_PAUSE` (2 min). A refused lookup is never remembered as "nothing found"
+  and is counted in the thread (`google.refused()`), so an import says how many it lost
+  ([content-pipeline.md](content-pipeline.md) → Since round 4). `text_search(keep=n)` answers "nothing" (a refusal)
+  when fewer than `n` searches would be left today (`google.searches_left()`): place images keep the last 150 for
+  imports (`place_images.IMPORT_SEARCHES`; round 4: ~170 place-image searches and ~230 import searches spent the day's
+  400 by 10:53 Pacific, and every later import pinned nothing, unsaid). **Counters** per Pacific day and API (calls,
+  cache hits, errors, quota refusals; `google.usage()`; kept 3 days: `cache.incr` re-saves with the cache's 5-minute
+  default, so each count is touched) on the staff **Diagnostics → Endpoints** page. The `httpx` / `httpcore` loggers
+  are at WARNING: their INFO line carries the request URL, and the Geocoding URL has the key in it.
 - **Browser**: `console/static/console/maps.js` loads Google's Maps JS only when a map or address field is on screen
   (IntersectionObserver, 200 px margin) or focused; `PlaceAutocompleteElement` bills per session (its own session
   tokens; it has no minimum-characters option). The home page's Geolocation result is kept a day in `localStorage`.
