@@ -376,6 +376,14 @@ def _source_view(kind, obj):
                            'state': s.get('state', 'done')} for s in (obj.steps or [])])
         if card['url']:
             out['links'].append({'label': card.get('result_label') or 'Open the result', 'url': card['url']})
+        result = obj.result or {}
+        fetched = result.get('fetch') or {}
+        if fetched or result.get('source') == 'prospect_details' or result.get('no_content'):
+            # Every page the crawl asked for: URL, HTTP status, ms, bytes, used or why not (scrape.crawler).
+            out['fetch'] = {'pages': fetched.get('pages') or [], 'summary': fetched.get('summary') or {},
+                            'followed': fetched.get('followed') or '',
+                            'fell_back_to_prospect': result.get('source') == 'prospect_details',
+                            'why': result.get('fallback_reason') or ''}
         changeset = getattr(obj, 'changeset', None) if hasattr(obj, 'changeset') else None
         if changeset is not None and not (card['url'] or '').endswith(f'/changes/{changeset.pk}/'):
             out['links'].append({'label': f'Change set ({changeset.get_status_display()})',
@@ -570,6 +578,7 @@ def tool(user, args):
                 'log_lines': [{'ts': _iso(r.ts), 'event': r.name, 'msg': r.msg[:300]} for r in d['lines'][:100]],
                 'error_group': ({'id': d['group'].pk, 'title': d['group'].title, 'count': d['group'].count,
                                  'status': d['group'].status} if d['group'] else None),
+                **({'fetch': d['source']['fetch']} if d['source'].get('fetch') else {}),
                 'can_stop': d['can_stop'], 'can_retry': d['can_retry'],
                 'url': reverse('platform:job', args=[run.pk])}
     params = {k: str(args.get(k) or '') for k in ('kind', 'status', 'event')}

@@ -58,6 +58,11 @@ Upgrade Python packages with `uv run python scripts/upgrade_deps.py` (also runs 
   process; essential-0 allows 20 connections in all); **database cache** (`django_cache` table `attnd_cache`, made by
   `createcachetable` in the release phase) for rate limits and shared caches, `caches['local']` (LocMemCache) for
   per-process rebuildable ones (the bundle, the diagnostics size)
+- **Outside web pages** (`attnd/fetch.py`, the standard library's `urllib`): one SSRF-guarded fetcher for the AI
+  import's crawl and place images (public hosts only, every redirect checked, size caps), sending the honest
+  `AttndBot/1.0 (+https://attnd.app/bot)` user agent, browser `Accept` / `Accept-Language` / gzip headers and 20 s
+  timeouts; an HTTP error keeps its status (`FetchError.status`) for the crawl's log. Website watching
+  (`scrape/watch.py`, httpx) sends the same headers.
 - **Heroku** (Cedar generation, `heroku-26` stack, Basic dynos) deployment via `Procfile`
 
 ## Project Structure

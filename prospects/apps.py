@@ -14,6 +14,7 @@ class ProspectsConfig(AppConfig):
         # The AI import of a prospect's test event (scrape/hooks.py).
         from prospects import testing
         from scrape import hooks as import_hooks
-        import_hooks.test_import_dates.provide(lambda job, event: testing.align_job_dates(job, event))
+        import_hooks.test_import_dates.provide(
+            lambda job, event, data=None: testing.align_job_dates(job, event, data))
         import_hooks.job_restarted.connect(testing.follow_restart, dispatch_uid='prospects.follow_restart')
         import_hooks.test_import_done.connect(testing.on_test_import_done, dispatch_uid='prospects.test_import_done')

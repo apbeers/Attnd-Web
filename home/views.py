@@ -57,6 +57,15 @@ def brand_public(request):
     return brand_response(request, 'home/brand_public.html')
 
 
+@public
+def bot(request):
+    """AttndBot: who reads organizers' websites for the AI import, how, and how to stop it (attnd/fetch.py)."""
+    from attnd.fetch import USER_AGENT
+    return render(request, template_name='home/bot.html',
+                  context={'user_agent': USER_AGENT, 'contact_email': getattr(settings, 'CONTACT_EMAIL', ''),
+                           'site_url': getattr(settings, 'SITE_URL', 'https://attnd.app').rstrip('/')})
+
+
 def privacy(request):
     return render(request, template_name='home/privacy.html',
                   context={'contact_email': getattr(settings, 'CONTACT_EMAIL', ''),

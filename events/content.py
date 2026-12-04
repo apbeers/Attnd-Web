@@ -37,6 +37,35 @@ def batch_changes(event):
         event.bump_version()
 
 
+@contextlib.contextmanager
+def deferred_bumps():
+    """Hold every version bump in this thread (and the silent content push each one schedules) until the block ends,
+    then bump each event it touched once: an AI import writes 35-100 rows and sends one push, not one per row
+    (event-creator round 1, Dec 4, 2026). Nested blocks join the outer one."""
+    outer = getattr(_state, 'deferred', None)
+    if outer is not None:
+        yield outer
+        return
+    _state.deferred = touched = set()
+    try:
+        yield touched
+    finally:
+        _state.deferred = None
+    for event_id in sorted(touched):
+        event = Event.objects.filter(pk=event_id).first()
+        if event:
+            event.bump_version()
+
+
+def deferring(event_id):
+    """True (and the event noted) while a deferred_bumps block holds bumps in this thread."""
+    touched = getattr(_state, 'deferred', None)
+    if touched is None or not event_id:
+        return False
+    touched.add(event_id)
+    return True
+
+
 def maybe_bump(event_id):
     if getattr(_state, 'depth', 0):
         return

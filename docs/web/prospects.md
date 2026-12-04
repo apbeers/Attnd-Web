@@ -53,12 +53,23 @@ organizer contacts their own pages publish, and make testing-only copies of them
   `action=align_dates`) does it for an existing test event (row by row: History / Undo; republished at once). Every
   import path (create_test_event(s), `replace`, `restart_import`, the task card's Retry, the website fallback) builds
   its instructions from the prospect's current dates and ends in `align_job_dates` (`scrape.hooks.test_import_dates`,
-  registered in `prospects/apps.py` with `job_restarted` and `test_import_done`). **Without prospect dates nothing
+  registered in `prospects/apps.py` with `job_restarted` and `test_import_done`). The job carries `result.hints`
+  (the prospect's name, city, venue and other links: the crawl recognises the event's own site, geocodes in the city
+  and tries those links when the given ones give nothing). **The website's next edition wins**: when the extraction's
+  `edition` announces future dates with a quote and they differ from the prospect's, the prospect takes them (with an
+  activity) and the event moves there; a site saying the next edition is paused or cancelled is noted. The end goes
+  on `end_date` (the source's closing time, else 23:59) when the model gave none or ended on another day, and a past
+  edition's lineup moved onto the next one is marked "From the 2026 schedule; the 2027 lineup isn't out yet." on each
+  item and the description. **Without prospect dates nothing
   is invented**: the dates the source states are kept even when past, and a past edition is said in the result
   (`result.dates_note`, the task card's summary, the activity: "The source dates are from 2023 (a past edition): set
   the prospect's next date … and run align_test_event_dates"); a source with no date at all leaves the event
   `dates_unknown` (`docs/web/content-pipeline.md`: off the home page and nearby search) with a note saying so, and
   aligning to the prospect's dates later sets them (start 00:00, end 23:59 of `end_date`) and clears the flag.
+  **Scorecard**: `manage.py import_eval` (`prospects/import_eval.py`, fixtures `prospects/eval_fixtures.py`) runs
+  test-event imports on saved pages with a recorded AI answer and a gazetteer, offline in a throwaway database, and
+  scores dates, address, places and schedule ([content-pipeline](content-pipeline.md) → Scorecard; tests
+  `prospects/tests_import_round1.py`).
   **Again**: `create_test_event` with `replace` imports a prospect that has a test event again (not once handed over /
   Claimed / Won); when done the new event takes the old join code (links, QR codes, pitch drafts keep working) and
   the old one gets a new code and is archived. `restart_import` restarts a stuck or failed import, with new sources

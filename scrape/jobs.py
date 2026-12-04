@@ -249,7 +249,7 @@ def restart(job, user, **changes):
     follows the new job. Returns the new job."""
     if job.status in (IngestJob.QUEUED, IngestJob.RUNNING):
         _fail(job, f'Stopped by {user.get_username() if user else "Attnd"} and started again.', force=True)
-    keep = {k: v for k, v in (job.result or {}).items() if k in ('fallback_text', 'replaces_event_id')}
+    keep = {k: v for k, v in (job.result or {}).items() if k in ('fallback_text', 'replaces_event_id', 'hints')}
     again = IngestJob.objects.create(
         kind=job.kind, trigger=job.trigger if job.trigger != IngestJob.TRIGGER_WATCH else IngestJob.TRIGGER_CONSOLE,
         event=job.event, created_by=job.created_by or user,
@@ -400,8 +400,8 @@ def _run_job(job):
             raise ValueError('This kind of job is no longer supported.')
     except Abandoned:
         logger.warning('Ingest job %s was stopped while it ran: its result is dropped', job.pk)
-    except NoContent:  # Not logged here: _no_content logs task.ingest.no_content (an expected outcome)
-        _no_content(job)
+    except NoContent as exc:  # Not logged here: _no_content logs task.ingest.no_content (an expected outcome)
+        _no_content(job, exc)
     except ValueError as exc:
         logger.warning('Ingest job %s failed: %s', job.pk, exc)
         _fail(job, str(exc))
@@ -429,19 +429,31 @@ def no_content_message(job):
             f'schedule or event page), paste the event’s details as text, or upload a flyer or PDF.{prospect}')
 
 
-def _no_content(job):
+def _no_content(job, exc=None):
     """The sources gave no text (NoContent): an expected outcome, not an error. The job ends failed with a message
     saying what to do, its task run is `skipped` and `task.ingest.no_content` (warning) is logged, so no error group
     opens; a watched refresh backs those pages off (scrape.watch.read_failed). Exceptions in our own code still go
     through the error path."""
     from diagnostics import log
+    report = getattr(exc, 'fetch', None) or {}
     log.warning('task.ingest.no_content', f'{job.kind} ({job.trigger}): the sources gave no text', kind=job.kind,
-                trigger=job.trigger, job_id=job.pk, pages=len(job.urls or []))
+                trigger=job.trigger, job_id=job.pk, pages=len(job.urls or []),
+                statuses=sorted({str(r.get('status') or r.get('why', '')[:40]) for r in report.get('fetch_log') or []})[:10])
     if job.kind == IngestJob.KIND_REFRESH and job.trigger == IngestJob.TRIGGER_WATCH and job.event_id:
         from scrape import watch
         watch.read_failed(job.event, job.urls or [])
-    job.result = {**(job.result or {}), 'no_content': True}
+    job.result = {**(job.result or {}), 'no_content': True, **fetch_result(report)}
     _fail(job, no_content_message(job))
+
+
+def fetch_result(report):
+    """The crawl's report as the job keeps it (job.result['fetch'], shown by jobs(job_id)): every page asked for with
+    its HTTP status, time, bytes and whether it was used (and why not), the summary and the site followed."""
+    if not report or not report.get('fetch_log'):
+        return {}
+    return {'fetch': {'pages': report.get('fetch_log') or [], 'summary': report.get('summary') or {},
+                      **({'followed': report['followed']} if report.get('followed') else {}),
+                      **({'tried_fallbacks': True} if report.get('fell_back') else {})}}
 
 
 def _attachments(job):
@@ -458,22 +470,33 @@ def _run_create(job):
     steps = Steps(job)
     key = getattr(settings, 'GOOGLE_PLACES_API_KEY', '')
     fallback = (job.result or {}).get('fallback_text') or ''
-    used_fallback = False
+    hints = (job.result or {}).get('hints') or {}
+    used_fallback, fetched, why_fallback = False, {}, ''
     try:
         data = scrape_event(urls=job.urls, text=job.text, attachments=_attachments(job),
-                            instructions=job.instructions, google_api_key=key, progress=steps)
+                            instructions=job.instructions, google_api_key=key, progress=steps, hints=hints)
+        fetched = data.get('fetch') or {}
     except ValueError as exc:
         # A prospect's website that refuses the crawler (or shows no event): import from what Attnd knows about the
         # prospect instead (prospects.testing.facts). An AI outage is not retried this way.
         if not fallback or str(exc).startswith("The AI couldn't read"):
             raise
+        fetched, why_fallback = getattr(exc, 'fetch', None) or {}, str(exc)[:300]
         logger.warning('Ingest job %s: the website gave nothing (%s); importing from the prospect\'s details', job.pk, exc)
         steps('Couldn’t read the website: using the prospect’s details instead…',
               done='Couldn’t read the website: used the prospect’s details instead')
         data = scrape_event(text='\n\n'.join(filter(None, [job.text, fallback])), instructions=job.instructions,
-                            google_api_key=key, progress=steps)
+                            google_api_key=key, progress=steps, hints=hints)
         used_fallback = True
     _still_ours(job)  # stopped or restarted meanwhile: don't create a second event
+    # Every row the import writes would bump the version and schedule a push (35-100 "joins the follow-up" lines):
+    # one bump and one push when the event is made (events.content.deferred_bumps).
+    from events.content import deferred_bumps
+    with deferred_bumps():
+        _create_from(job, steps, data, used_fallback, fetched, why_fallback)
+
+
+def _create_from(job, steps, data, used_fallback, fetched, why_fallback):
     n_loc, n_items = len(data.get('locations') or []), len(data.get('schedule') or [])
     steps(f'Saving {_plural(n_loc, "location")} and {_plural(n_items, "schedule item")}…',
           done=f'Found {_plural(n_loc, "location")} and {_plural(n_items, "schedule item")}')
@@ -499,7 +522,7 @@ def _run_create(job):
         # The prospect's dates are the next edition: a website still showing last year's never leaves it in the past.
         # Without them nothing is invented: a past or unknown date is said (prospects.testing.align_job_dates).
         from scrape import hooks
-        dates_note = hooks.test_import_dates(job, event)
+        dates_note = hooks.test_import_dates(job, event, data)
         if dates_note:
             notes.append(dates_note)
     from scrape import watch
@@ -519,11 +542,13 @@ def _run_create(job):
         'event_name': event.name,
         'location_count': event.location_set.count(),
         'item_count': event.scheduleditem_set.count(),
-        'notes': ' '.join(filter(None, [data.get('notes', '')] + notes)),
+        'notes': ' '.join(filter(None, [data.get('notes', '')] + notes + (data.get('geo_notes') or []))),
         **({'source': 'prospect_details'} if used_fallback else {}),
+        **({'fallback_reason': why_fallback} if why_fallback else {}),
+        **fetch_result(fetched),
         **({'dates_note': dates_note} if dates_note else {}),
         **({'dates_unknown': True} if event.dates_unknown else {}),
-        **{k: v for k, v in (job.result or {}).items() if k == 'replaces_event_id'},
+        **{k: v for k, v in (job.result or {}).items() if k in ('replaces_event_id', 'hints')},
     }
     job.save()
     if job.created_by_id and job.trigger == IngestJob.TRIGGER_CONSOLE and not job.testing_only:

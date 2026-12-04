@@ -214,7 +214,8 @@ PERMISSIONS_POLICY = os.getenv('PERMISSIONS_POLICY', 'accelerometer=(), camera=(
                                'magnetometer=(), microphone=(self), payment=(), usb=(), interest-cohort=(), '
                                'browsing-topics=()')
 
-TESTING = len(sys.argv) > 1 and sys.argv[1] == 'test'
+# `import_eval` (the AI import's offline scorecard) runs in a throwaway test database like the tests.
+TESTING = len(sys.argv) > 1 and sys.argv[1] in ('test', 'import_eval')
 if TESTING:
     PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher'] + PASSWORD_HASHERS  # fast tests
     STORAGES['staticfiles']['BACKEND'] = 'django.contrib.staticfiles.storage.StaticFilesStorage'

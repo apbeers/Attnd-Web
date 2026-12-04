@@ -17,6 +17,7 @@ Rules:
   onto the current one key by key (keys the AI left empty keep their value), and the review shows what changed.
 """
 
+import re
 from datetime import datetime
 from decimal import Decimal
 from difflib import SequenceMatcher
@@ -73,6 +74,53 @@ def parse_local(raw, tz):
         except ValueError:  # Not logged: an unreadable date from the source is no date
             return None
     return dt if dt.tzinfo else dt.replace(tzinfo=tz)
+
+
+TIME_TBC = 'Time to be confirmed (the website gives only the day).'
+
+
+def _clock(value):
+    """(hour, minute) from 'HH:MM' / '7:30 PM', or None."""
+    m = re.match(r'^\s*(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?\s*$', str(value or ''), re.I)
+    if not m:
+        return None
+    hour, minute = int(m.group(1)), int(m.group(2) or 0)
+    if m.group(3):
+        hour = hour % 12 + (12 if m.group(3).lower().startswith('p') else 0)
+    return (hour, minute) if hour < 24 and minute < 60 else None
+
+
+def daily_hours(data, tz):
+    """[(opens, closes)] aware datetimes (either may be None) from the extraction's daily_hours, by day."""
+    out = []
+    for row in data.get('daily_hours') or []:
+        try:
+            day = datetime.strptime(str(row.get('date'))[:10], '%Y-%m-%d')
+        except ValueError:  # Not logged: a malformed day from the model is skipped
+            continue
+        opens, closes = _clock(row.get('opens')), _clock(row.get('closes'))
+        at = lambda hm: day.replace(hour=hm[0], minute=hm[1], tzinfo=tz) if hm else None  # noqa: E731
+        out.append((at(opens), at(closes)))
+    return sorted(out, key=lambda r: (r[0] or r[1]))
+
+
+def item_start(item, tz, hours=()):
+    """(start, time_tbc) of an extracted item: its start_time, else its day (a race on Sunday with no time) at that
+    day's opening hour (else midnight), flagged as time to be confirmed; (None, False) without either."""
+    start = parse_local(item.get('start_time'), tz)
+    if start is not None:
+        return start, False
+    day = parse_local(item.get('day'), tz) if item.get('day') else None
+    if day is None:
+        return None, False
+    day = day.replace(hour=0, minute=0, second=0, microsecond=0)
+    opening = next((o for o, _ in hours if o is not None and o.date() == day.date()), None)
+    return (opening or day), True
+
+
+def tbc_description(description):
+    text = (description or '').strip()
+    return text if TIME_TBC in text else (f'{TIME_TBC} {text}'.strip())
 
 
 def norm(text):
@@ -318,9 +366,13 @@ def compute_changes(event, data):
         start = parse_local(item.get('start_time'), tz)
         loc_target = resolve_location(item.get('location_name'))
         target = match_item(item, start)
+        tbc = False
+        if start is None and target is None:  # a new item with a day but no time: kept, time to be confirmed
+            start, tbc = item_start(item, tz, daily_hours(data, tz))
         proposed = {
             'name': _clip('name', item.get('name')),
-            'description': _clip('description', item.get('description')),
+            'description': _clip('description', tbc_description(item.get('description')) if tbc
+                                 else item.get('description')),
             'start_time': start,
             'end_time': parse_local(item.get('end_time'), tz),
             'tags': normalize_tags(item.get('tags')),
@@ -569,13 +621,24 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
     tz_name = data.get('timezone') or fallback_tz
     tz = tz_or_utc(tz_name)
     start = parse_local(data.get('start_time'), tz)
+    end = parse_local(data.get('end_time'), tz)
+    hours = daily_hours(data, tz)
+    if hours:
+        # The site's daily opening hours: start at the first day's opening and end at the last day's closing, not at
+        # 00:00 / 23:59 placeholders (Stock Show, GrapeFest, Mayfest).
+        first_open = next((o for o, _ in hours if o is not None), None)
+        last_close = next((c for _, c in reversed(hours) if c is not None), None)
+        if first_open and (start is None or (start.date() == first_open.date() and (start.hour, start.minute) == (0, 0))):
+            start = first_open
+        if last_close and (end is None or end.date() == last_close.date() and (end.hour, end.minute) in ((0, 0), (23, 59))):
+            end = last_close if last_close > (start or last_close) else end
     notes = []
     dates_unknown = False
     if start is None:
         # Fall back to the first schedule item (a date the sources state, even a past one). Never invent a date: with
         # none at all, the start is a placeholder (midnight at the start of the import's day, in the event's zone) and
         # the event is marked dates_unknown, which keeps it off nearby search and the home page until dates are set.
-        item_starts = [parse_local(i.get('start_time'), tz) for i in data.get('schedule', [])]
+        item_starts = [item_start(i, tz, hours)[0] for i in data.get('schedule', [])]
         item_starts = [s for s in item_starts if s]
         if item_starts:
             start = min(item_starts)
@@ -595,7 +658,7 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
             latitude=data.get('latitude'),
             longitude=data.get('longitude'),
             start_time=start,
-            end_time=None if dates_unknown else parse_local(data.get('end_time'), tz),
+            end_time=None if dates_unknown or (end is not None and end <= start) else end,
             dates_unknown=dates_unknown,
             timezone=tz.key,
             status=status,
@@ -620,7 +683,7 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
             )
             name_to_loc[norm(obj.name)] = obj
         for item in data.get('schedule', []):
-            start_i = parse_local(item.get('start_time'), tz)
+            start_i, tbc = item_start(item, tz, hours)
             if not item.get('name') or start_i is None:
                 continue
             loc = name_to_loc.get(norm(item.get('location_name')))
@@ -629,9 +692,10 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
             ScheduledItem.objects.create(
                 event=event, user=owner, location=loc,
                 name=_clip('name', item['name']),
-                description=_clip('description', item.get('description') or ''),
+                description=_clip('description', tbc_description(item.get('description')) if tbc
+                                  else item.get('description') or ''),
                 start_time=start_i,
-                end_time=parse_local(item.get('end_time'), tz),
+                end_time=None if tbc else parse_local(item.get('end_time'), tz),
                 tags=normalize_tags(item.get('tags')),
                 context=ctx.normalize(ctx.ITEM, item.get('context')),
             )

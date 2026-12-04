@@ -21,7 +21,11 @@ change still goes through the registered console actions (and their confirmation
   (platform_admin/graph.py, graph_history.py, docs/system/platform-graph.md; superusers).
 * `jobs(job_id?, kind?, status?, event?)`: background jobs (Platform → Jobs, platform_admin/jobs.py; superusers):
   running and recent, totals per kind, scheduler health, this month's AI cost forecast and the database connections,
-  or one job's timeline, changes, AI calls, log lines and error group.
+  or one job's timeline, changes, AI calls, log lines and error group; an AI import's `fetch`: every page it asked
+  for (URL, HTTP status, ms, bytes, used or skipped and why) and why it fell back to the prospect's details.
+* `event_data(event_id)`: one event's whole data in one call (dates, hours, address and pin; every place with its
+  pin, address and distance from the event pin; every schedule item with its place and times): the events the
+  person may view, like the other event reads (superusers every event).
 * The logs (mcp_server/logs_tools.py): search_logs, get_request, list_error_groups, get_error_group, slow_endpoints,
   event_timeline, log_stats.
 """
@@ -177,6 +181,60 @@ def task_status(user, task_id):
     return {'task': task_json(jobs.check(job))}  # a job whose worker is gone is recovered on sight
 
 
+def event_data(user, event_id):
+    """One event's whole data for checking an import (event-creator round 1: 21 imports took ~180 page reads)."""
+    from attnd.zones import tz_or_utc
+    from events.models import Event
+    from scrape.service import _km
+    try:
+        event = Event.objects.for_user(user, 'events.view_event').filter(pk=int(event_id)).first()
+    except (TypeError, ValueError):  # Not logged: answered as unknown
+        event = None
+    if event is None:
+        return {'error': 'No such event (or not one of yours).'}
+    tz = tz_or_utc(event.timezone)
+
+    def local(dt):
+        return dt.astimezone(tz).strftime('%Y-%m-%d %a %H:%M') if dt else None
+
+    def pin(obj):
+        return [float(obj.latitude), float(obj.longitude)] if obj.latitude is not None and obj.longitude is not None \
+            and (obj.latitude or obj.longitude) else None
+    event_pin = pin(event)
+
+    def away(p):
+        return round(_km(*event_pin, *p), 2) if p and event_pin else None
+    places = []
+    for loc in event.location_set.order_by('sort_order', 'id'):
+        p = pin(loc)
+        places.append({'id': loc.pk, 'name': loc.name, 'category': loc.category, 'address': loc.address, 'pin': p,
+                       'km_from_event': away(p), 'on_event_pin': bool(p and away(p) is not None and away(p) < 0.01),
+                       'hidden': loc.hidden, 'hours': (loc.context or {}).get('hours') or ''})
+    items = []
+    for item in event.scheduleditem_set.select_related('location').order_by('start_time', 'id'):
+        items.append({'id': item.pk, 'name': item.name, 'start': local(item.start_time), 'end': local(item.end_time),
+                      'place': item.location.name if item.location_id else None, 'place_id': item.location_id,
+                      'time_tbc': 'Time to be confirmed' in (item.description or ''),
+                      'description': (item.description or '')[:200], 'hidden': item.hidden})
+    faq = (event.context or {}).get('faq') or []
+    hours = next((q.get('a') for q in faq if isinstance(q, dict) and 'hour' in str(q.get('q', '')).lower()), '')
+    pinned = [p for p in places if p['pin']]
+    return {
+        'event': {'id': event.pk, 'code': event.event_code, 'name': event.name, 'status': event.status,
+                  'testing_only': event.testing_only, 'timezone': event.timezone, 'start': local(event.start_time),
+                  'end': local(event.end_time), 'dates_unknown': event.dates_unknown, 'hours': hours,
+                  'address': event.address, 'pin': event_pin, 'description': event.description[:600],
+                  'source_urls': event.source_urls},
+        'counts': {'places': len(places), 'pinned': len(pinned), 'on_event_pin': sum(p['on_event_pin'] for p in places),
+                   'over_3_km': sum(1 for p in pinned if (p['km_from_event'] or 0) > 3), 'items': len(items),
+                   'items_without_place': sum(1 for i in items if not i['place_id']),
+                   'items_time_tbc': sum(1 for i in items if i['time_tbc'])},
+        'places': places, 'items': items,
+        'context': {k: v for k, v in (event.context or {}).items() if k in ('faq', 'getting_there', 'policies',
+                                                                          'amenities', 'links')},
+    }
+
+
 def _obj(props=None, required=()):
     return {'type': 'object', 'additionalProperties': False, 'properties': props or {}, 'required': list(required)}
 
@@ -273,6 +331,12 @@ TOOLS = [
            'include_scheduler': {'type': 'boolean', 'description': 'Also list scheduler steps that went fine'},
            'limit': {'type': 'integer', 'description': 'Recent jobs to list (default 30, up to 100)'}}),
      lambda u, a: __import__('platform_admin.jobs', fromlist=['x']).tool(u, a)),
+    ('event_data', 'signed_in', "One event's whole data in one call, read-only (the events you may view; superusers "
+     'every event): dates, daily hours, time zone, address and pin; every place with its pin, address, category and '
+     'distance from the event pin (km_from_event, on_event_pin); every schedule item with its place, start and end in '
+     'the event\'s time zone and whether its time is to be confirmed; the FAQ, getting there and policies; counts.',
+     _obj({'event_id': {'type': 'integer', 'description': 'The event id'}}, ['event_id']),
+     lambda u, a: event_data(u, a.get('event_id'))),
     ('task_status', 'signed_in', 'A background task (AI import, colours, details, Studio site build) by the id an '
      'action returned (Studio builds: "studio-<n>"): status, steps and the result link.',
      _obj({'task_id': STR}, ['task_id']), lambda u, a: task_status(u, a.get('task_id'))),

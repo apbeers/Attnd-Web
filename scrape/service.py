@@ -1,22 +1,16 @@
 """
 Event scraping service.
 
-Crawls a URL with httpx + BeautifulSoup (BFS, max 2 deep / 10 pages), then
-sends the combined text to Claude (Haiku, structured output) to extract a structured Event + Locations
-payload.  No browser required — works on Heroku and any plain Python env.
+Reads the sources (scrape.crawler: the event's website through the SSRF-guarded AttndBot fetcher, feeds, PDFs and
+schedule images), then sends the combined text to Claude (Haiku, structured output) to extract a structured Event +
+Locations payload, and pins the event and its places on the map (attnd/google.py). No browser required.
 """
 
 import json
 import logging
 import re
 import textwrap
-import time
-from collections import deque
-from datetime import datetime, timedelta, timezone
-from urllib.parse import urljoin, urlparse
-
-import httpx
-from bs4 import BeautifulSoup
+from datetime import datetime
 
 
 logger = logging.getLogger(__name__)
@@ -24,7 +18,12 @@ logger = logging.getLogger(__name__)
 
 class NoContent(ValueError):
     """The sources gave no text at all (a site that blocks readers, needs a sign-in or is down, an empty page): an
-    expected outcome the job explains, not a bug (scrape.jobs: `task.ingest.no_content`, no error group)."""
+    expected outcome the job explains, not a bug (scrape.jobs: `task.ingest.no_content`, no error group). `fetch` is
+    the crawl's report (every page asked for and its status), kept on the job."""
+
+    def __init__(self, message, fetch=None):
+        super().__init__(message)
+        self.fetch = fetch or {}
 
 
 # ---------------------------------------------------------------------------
@@ -124,15 +123,18 @@ _ITEM = {
         "existing_id": _nullable("integer", "id of the matching CURRENT schedule item when refreshing; null if new"),
         "name": {"type": "string", "description": "Activity / session / performance name (max 256 chars)"},
         "description": {"type": "string", "description": "Description (max 1024 chars), may be empty"},
-        "start_time": _nullable("string", "Local wall-clock time, ISO 8601 without offset, e.g. 2026-07-04T18:00:00"),
+        "start_time": _nullable("string", "Local wall-clock time, ISO 8601 without offset, e.g. 2026-07-04T18:00:00; "
+                                          "null when the sources give the day but no time"),
         "end_time": _nullable("string", "Local wall-clock end time, ISO 8601 without offset"),
+        "day": _nullable("string", "YYYY-MM-DD: the item's day when the sources give a day but no time "
+                                   "(start_time null); null otherwise"),
         "location_name": _nullable("string", "Exact name of the location (from locations[]) where it happens"),
         "tags": {"type": "array", "items": {"type": "string"},
                  "description": "2-6 short lower-case tags from tag_vocabulary: genre / category / audience, "
                                 "e.g. live music, country, workshop, kid-friendly, free, food"},
         "context": _ITEM_CONTEXT,
     },
-    "required": ["existing_id", "name", "description", "start_time", "end_time", "location_name", "tags",
+    "required": ["existing_id", "name", "description", "start_time", "end_time", "day", "location_name", "tags",
                  "context"],
     "additionalProperties": False,
 }
@@ -147,17 +149,38 @@ _REMOVAL = {
     "additionalProperties": False,
 }
 
+_DAILY_HOURS = _object({
+    "date": {"type": "string", "description": "YYYY-MM-DD"},
+    "opens": {"type": "string", "description": "HH:MM (24 h) or empty"},
+    "closes": {"type": "string", "description": "HH:MM (24 h) or empty; past midnight still the same day's closing"},
+    "note": {"type": "string", "description": "e.g. 'Children's Area closes 19:30'; may be empty"},
+})
+
+_EDITION = _object({
+    "year_shown": _nullable("integer", "Year of the edition whose dates, schedule and lineup the sources show"),
+    "next_start_date": {"type": "string", "description": "YYYY-MM-DD first day of the NEXT edition when the sources "
+                                                        "announce it (a header, 'save the date'); empty if not"},
+    "next_end_date": {"type": "string", "description": "YYYY-MM-DD last day of the next edition; empty if not given"},
+    "next_status": {"type": "string", "enum": ["announced", "paused", "cancelled", "unknown"],
+                    "description": "What the sources say about the next edition"},
+    "evidence": {"type": "string", "description": "Short quote from the sources for the next edition (max 200)"},
+})
+
 EVENT_SCHEMA = {
     "type": "object",
     "properties": {
         "name": {"type": "string", "description": "Full event name (max 256 chars)"},
         "description": {"type": "string", "description": "Event description for attendees (max 2048 chars)"},
-        "address": {"type": "string", "description": "Street address of the event (max 512 chars)"},
+        "address": {"type": "string", "description": "Where attendees go: the venue, park or street area with its "
+                                                    "street address, city and state (max 512 chars). Never the "
+                                                    "organizer's office, a mailing address or a visitors bureau"},
         "latitude": _nullable("number", "Decimal latitude only if stated in the sources"),
         "longitude": _nullable("number", "Decimal longitude only if stated in the sources"),
         "timezone": _nullable("string", "IANA time zone of the event location, e.g. America/Chicago"),
         "start_time": _nullable("string", "Local wall-clock start, ISO 8601 without offset"),
-        "end_time": _nullable("string", "Local wall-clock end, ISO 8601 without offset"),
+        "end_time": _nullable("string", "Local wall-clock end (the last day's closing), ISO 8601 without offset"),
+        "daily_hours": _rows(_DAILY_HOURS, "Opening hours per day of the edition shown, when the sources give them"),
+        "edition": _EDITION,
         "context": _EVENT_CONTEXT,
         "locations": {"type": "array", "items": _LOCATION,
                       "description": "Venues, stages, booths, vendors and points of interest within the event"},
@@ -173,8 +196,8 @@ EVENT_SCHEMA = {
                                           "Every tag on a location or schedule item comes from this list"},
     },
     "required": ["name", "description", "address", "latitude", "longitude", "timezone", "start_time",
-                 "end_time", "context", "locations", "schedule", "removed_location_ids", "removed_item_ids", "notes",
-                 "tag_vocabulary"],
+                 "end_time", "daily_hours", "edition", "context", "locations", "schedule", "removed_location_ids",
+                 "removed_item_ids", "notes", "tag_vocabulary"],
     "additionalProperties": False,
 }
 
@@ -183,15 +206,32 @@ SYSTEM_PROMPT = textwrap.dedent("""
     use at live events (festivals, fairs, conferences, markets, art walks, sports days).
 
     Extract:
-    - The event itself: name, a helpful attendee-facing description, address, time zone, start and end.
-    - Locations: every place an attendee might want to find — stages, venues, rooms, booths, vendors,
-      food, exhibits, amenities. Give each a category. Write a one-sentence snippet and a description.
-    - Schedule: every timed activity, linked to a location by its exact name when known.
+    - The event itself: name, a helpful attendee-facing description, address, time zone, start and end,
+      its daily opening hours, and which edition the sources show (and what they say about the next one).
+    - Locations: EVERY place an attendee goes to is a location, not FAQ text: stages, venues, galleries,
+      rooms, booths, vendors, food courts, exhibits, gates and entrances, ticket booths, info booths, first
+      aid, restrooms, parking lots and garages, shuttle and transit stops, rideshare zones, start and finish
+      lines. Include places named only in a schedule item, an FAQ, a parking or getting-there page or a map.
+      Give each a category, a one-sentence snippet, a description and its own street address or cross
+      streets when the sources give them (with the city). One place has one name: when two names in the
+      sources are the same place (a stage page's "Jazz Stage" is the PDF's "Main Stage"), output it once.
+    - Schedule: every activity with a day, linked to a location by its exact name when known.
 
     Rules:
     - Use only facts from the sources. Never invent times, addresses, coordinates or URLs.
     - Times are local wall-clock times at the event, ISO 8601 without a UTC offset. Use null when unknown.
-      If only a date is known for an all-day event, use 00:00 for start_time.
+      Never use today's date as an event date.
+    - Dates: a printed range ("March 10-14, 2027", "Apr 29 - May 2") sets start_time on the first day and
+      end_time on the last day. With daily opening hours, list them in daily_hours, start at the first day's
+      opening and end at the last day's closing; use 00:00 only when no hour is given at all.
+    - Edition: set edition.year_shown to the year of the edition the dates, schedule and lineup describe.
+      When the sources announce the NEXT edition's dates, put them in next_start_date / next_end_date with
+      next_status "announced" and a short quote; "paused" or "cancelled" when they say so.
+    - A schedule item with a day but no time (a race on Sunday, a pre-party on Friday) is still an item:
+      start_time null, day set. Keep a past edition's schedule as the sources show it (its own dates).
+    - The event address is where attendees go. Never use the organizer's office, a mailing or P.O. box
+      address, a visitors bureau or tourism office as the venue; when the sources name no venue, give the
+      street area or the city.
     - Coordinates: null unless explicitly given in the sources.
     - Image URLs must be absolute and appear in the sources.
     - Keep within the stated max lengths. Write in the language of the sources.
@@ -239,126 +279,18 @@ REFRESH_RULES = textwrap.dedent("""
       "no change", never "remove").
 """).strip()
 
-_HEADERS = {
-    "User-Agent": "Mozilla/5.0 (compatible; AttndBot/1.0; +https://attnd.app)",
-}
-
-
 def _page_text(html: str) -> str:
-    """
-    Extract visible text from HTML.
-    Keeps application/ld+json script blocks (structured event data).
-    Strips all other scripts, styles, and boilerplate.
-    """
+    """Visible text of a page on one line, JSON-LD kept (structured event data): the website watcher's fingerprint
+    (scrape/watch.py) and prospect discovery (prospects/discover.py)."""
+    from bs4 import BeautifulSoup
     soup = BeautifulSoup(html, "html.parser")
-
-    # Preserve JSON-LD blocks — many event/festival sites embed their full
-    # schedule, lineup, and location data here.
-    jsonld_blocks = []
-    for tag in soup.find_all("script", type="application/ld+json"):
-        try:
-            jsonld_blocks.append(tag.get_text())
-        except Exception:  # Not logged: a script tag without readable text is skipped
-            pass
-
-    # Strip everything we don't want
+    jsonld_blocks = [tag.get_text() for tag in soup.find_all("script", type="application/ld+json")]
     for tag in soup(["script", "style", "noscript", "meta", "head"]):
         tag.decompose()
-
     visible = " ".join(soup.get_text(separator=" ").split())
-
     if jsonld_blocks:
         return visible + "\n\n[JSON-LD structured data]\n" + "\n".join(jsonld_blocks)
     return visible
-
-
-def _same_origin_links(html: str, base_url: str) -> list[str]:
-    """Return same-origin href links found in the page."""
-    soup = BeautifulSoup(html, "html.parser")
-    base = urlparse(base_url)
-    links = []
-    for tag in soup.find_all("a", href=True):
-        href = urljoin(base_url, tag["href"])
-        parsed = urlparse(href)
-        if parsed.scheme in ("http", "https") and parsed.netloc == base.netloc:
-            links.append(parsed._replace(fragment="").geturl())
-    return links
-
-
-_PRIORITY_WORDS = ("schedule", "lineup", "line-up", "agenda", "program", "programme", "timetable",
-                   "map", "venue", "location", "stage", "vendor", "exhibitor", "food", "speaker",
-                   "artist", "performer", "event", "info", "faq", "parking")
-_SKIP_WORDS = ("login", "signin", "cart", "checkout", "privacy", "terms", "cookie", "account",
-               "wp-admin", "feed", ".jpg", ".png", ".pdf", ".zip", "mailto:", "tel:")
-
-
-def _link_priority(link: str) -> int:
-    lower = link.lower()
-    if any(w in lower for w in _SKIP_WORDS):
-        return 2
-    return 0 if any(w in lower for w in _PRIORITY_WORDS) else 1
-
-
-def _crawl(url: str, max_depth: int = 2, max_pages: int = 15, max_seconds: int = 60, on_page=None,
-           colors=None) -> str:
-    """
-    BFS crawl starting at url.  Stays on the same origin, visits at most
-    max_pages pages up to max_depth levels deep, returns combined text.
-    Stops early if max_seconds wall-clock time is exceeded. `colors` (a Counter, optional) collects the colours
-    of the pages' inline styles and theme-color (API-023: the event's theme).
-    """
-    logger.info("Crawl starting: %s (max_depth=%d, max_pages=%d, max_seconds=%d)", url, max_depth, max_pages, max_seconds)
-    visited: set[str] = set()
-    queue: deque[tuple[str, int]] = deque([(url, 0)])
-    parts: list[str] = []
-    deadline = time.monotonic() + max_seconds
-
-    with httpx.Client(headers=_HEADERS, timeout=12, follow_redirects=True) as client:
-        while queue and len(visited) < max_pages:
-            if time.monotonic() > deadline:
-                logger.warning("Crawl deadline reached after %ds — stopping early (%d pages visited)", max_seconds, len(visited))
-                break
-            current_url, depth = queue.popleft()
-            if current_url in visited:
-                continue
-            visited.add(current_url)
-
-            logger.debug("Fetching [depth=%d]: %s", depth, current_url)
-            try:
-                resp = client.get(current_url)
-                resp.raise_for_status()
-                logger.debug("  -> %d (%d bytes)", resp.status_code, len(resp.content))
-            except Exception as exc:
-                logger.warning("  -> fetch failed: %s", exc)
-                continue
-
-            content_type = resp.headers.get("content-type", "")
-            if "html" not in content_type:
-                logger.debug("  -> skipped (content-type: %s)", content_type)
-                continue
-
-            html = resp.text
-            if colors is not None:
-                from attnd.colors import html_colors
-                html_colors(html, colors)
-            text = _page_text(html)
-            if text:
-                parts.append(f"## Source: {current_url}\n\n{text}")
-                if on_page:
-                    on_page(current_url)
-
-            if depth < max_depth:
-                new_links = _same_origin_links(html, current_url)
-                logger.debug("  -> found %d same-origin links", len(new_links))
-                # Visit the pages most likely to hold schedules and venues first
-                new_links.sort(key=_link_priority)
-                for link in dict.fromkeys(new_links):
-                    if link not in visited:
-                        queue.append((link, depth + 1))
-
-    total_chars = sum(len(p) for p in parts)
-    logger.info("Crawl complete: %d pages visited, %d chars collected", len(visited), total_chars)
-    return "\n\n---\n\n".join(parts)
 
 
 MAX_CONTENT_CHARS = 200_000
@@ -430,6 +362,9 @@ def _normalize(data: dict) -> dict:
         data["context"] = {}
     if not isinstance(data.get("tag_vocabulary"), list):
         data["tag_vocabulary"] = []
+    data["daily_hours"] = [h for h in data.get("daily_hours") or [] if isinstance(h, dict) and h.get("date")]
+    if not isinstance(data.get("edition"), dict):
+        data["edition"] = {}
     # Treat (0, 0) as unknown
     if not data["latitude"] and not data["longitude"]:
         data["latitude"] = data["longitude"] = None
@@ -450,7 +385,7 @@ def _normalize(data: dict) -> dict:
             data["schedule"].append(item)
     for item in data["schedule"]:
         for key, default in (("existing_id", None), ("description", ""), ("start_time", None),
-                             ("end_time", None), ("location_name", None), ("tags", [])):
+                             ("end_time", None), ("day", None), ("location_name", None), ("tags", [])):
             item.setdefault(key, default)
         if item["start_time"] == "":
             item["start_time"] = None
@@ -458,26 +393,88 @@ def _normalize(data: dict) -> dict:
             item["tags"] = []
         if not isinstance(item.get("context"), dict):
             item["context"] = {}
+    _hours_faq(data)
     return data
 
 
-def gather_sources(urls: list[str], crawl: bool = True, on_page=None, colors=None, extras=None, fetch=None) -> str:
-    """Read the URLs (scrape.crawler: one shared budget, sitemap and detail pages, boilerplate dropped, most useful
-    pages first). With crawl=False only the pages themselves (the website watcher re-reads just the pages that
+def _hours_faq(data: dict) -> None:
+    """Daily opening hours the sources give become an FAQ answer too (the assistant answers "when does it open?"),
+    unless the FAQ already has one."""
+    rows = []
+    for h in data.get("daily_hours") or []:
+        try:
+            day = datetime.strptime(str(h.get("date"))[:10], "%Y-%m-%d")
+        except ValueError:  # Not logged: a malformed day from the model is skipped
+            continue
+        span = " to ".join(filter(None, [str(h.get("opens") or "").strip(), str(h.get("closes") or "").strip()]))
+        if span:
+            note = str(h.get("note") or "").strip()
+            rows.append(f"{day:%A, %B} {day.day}: {span}" + (f" ({note})" if note else ""))
+    if not rows:
+        return
+    ctx = data.setdefault("context", {})
+    faq = ctx.get("faq") if isinstance(ctx.get("faq"), list) else []
+    if any("hour" in str(q.get("q", "")).lower() or "open" in str(q.get("q", "")).lower()
+           for q in faq if isinstance(q, dict)):
+        return
+    ctx["faq"] = [{"q": "What are the opening hours?", "a": "; ".join(rows)[:1000]}] + faq
+
+
+def gather_sources(urls: list[str], crawl: bool = True, on_page=None, colors=None, extras=None, fetch=None,
+                   report: dict | None = None, name: str = "", city: str = "", fallbacks=None) -> str:
+    """Read the URLs (scrape.crawler: one shared budget, sitemap and detail pages, feeds, boilerplate dropped, most
+    useful pages first). With crawl=False only the pages themselves (the website watcher re-reads just the pages that
     changed). `on_page(url)` is called for every page read (the task tray's step); `extras` (a list) receives the PDFs
-    and schedule images found, for the model to read as documents / images."""
+    and schedule images found, for the model to read as documents / images; `report` (a dict) receives the fetch log
+    (`fetch_log`: every page asked for, with its status, time, bytes and whether it was used), its `summary` and the
+    event's own site when one was `followed` from a listing page. `name` / `city` / `fallbacks`: the event's name and
+    city (to recognise its own site) and other URLs to try when the given ones give nothing."""
     from scrape.crawler import Crawl
     if not urls:
         return ""
-    run = Crawl(fetch=fetch, on_page=on_page, colors=colors).run(list(dict.fromkeys(urls)), crawl=crawl)
+    run = Crawl(fetch=fetch, on_page=on_page, colors=colors, name=name, city=city,
+                fallbacks=fallbacks).run(list(dict.fromkeys(urls)), crawl=crawl)
     if extras is not None:
         extras.extend(run.attachments)
+    if report is not None:
+        report.update(fetch_log=run.log, summary=run.summary(), followed=run.followed,
+                      fell_back=run.tried_fallbacks)
     return run.text()
 
 
+def fetch_note(report: dict) -> str:
+    """'2 refused (HTTP 403 ×2), 1 failed' for the job's step and the no-content message ('' when nothing went
+    wrong)."""
+    summary = (report or {}).get("summary") or {}
+    parts = []
+    refused = summary.get("refused") or {}
+    if refused:
+        n = sum(refused.values())
+        parts.append(f"{n} refused (" + ", ".join(f"HTTP {k}" + (f" ×{v}" if v > 1 else "")
+                                               for k, v in sorted(refused.items(), key=lambda kv: str(kv[0])))
+                     + ")")
+    if summary.get("errors"):
+        parts.append(f"{summary['errors']} failed (no answer, TLS or DNS)")
+    if summary.get("robots"):
+        parts.append(f"{summary['robots']} skipped for robots.txt")
+    if summary.get("skipped"):
+        parts.append(f"{summary['skipped']} with nothing to read")
+    return ", ".join(parts)
+
+
 # ---------------------------------------------------------------------------
-# Google Places enrichment
+# Google Places enrichment (event-creator round 1, Dec 4, 2026)
 # ---------------------------------------------------------------------------
+# Every query carries the event's city and state; a place pin counts only near the event (PLACE_KM); a far or failed
+# address lookup retries a Places search near the event; the event pin falls back to the city, and moves to its
+# places when they agree and it doesn't.
+
+PLACE_KM = 3.0         # a place pin farther than this from the event pin is someone else's place
+SEARCH_RADIUS_M = 5000  # the Places search bias around the event pin
+STACKED_KM = 0.025      # a "match" on the event's own pin is the event's own listing, not the place
+CITY_KM = 40.0          # the first pass: anything in the event's city area is a candidate
+OFFICE = re.compile(r"(\b(suite|ste\.?|unit|p\.?\s*o\.?\s*box|office|floor|visitors? bureau|cvb|"
+                    r"chamber of commerce|convention (and|&) visitors)\b|#\s*\d)", re.I)
 
 
 
@@ -499,15 +496,16 @@ def _places_text_search(
     api_key: str = "",
     bias_lat: float | None = None,
     bias_lng: float | None = None,
+    radius: int = 50_000,
 ) -> tuple[float, float, str, str | None] | None:
     """
-    Places Text Search for one place (attnd/google.py: cached, counted, quota-safe), biased within 50 km.
+    Places Text Search for one place (attnd/google.py: cached, counted, quota-safe), biased around a point.
     Returns (lat, lng, formatted_address, None) or None. (No Google photos: their terms forbid storing them; place
     images come from events/place_images.py.)
     """
     from attnd import google
     near = (bias_lat, bias_lng) if bias_lat and bias_lng else None
-    found = google.text_search(query, near=near, radius=50_000, limit=1)
+    found = google.text_search(query, near=near, radius=radius, limit=1)
     if not found:
         return None
     return found[0]["lat"], found[0]["lng"], found[0].get("address", ""), None
@@ -520,66 +518,163 @@ def _km(lat1, lng1, lat2, lng2):
     return 2 * 6371 * asin(sqrt(h))
 
 
-def _far(lat, lng, ref_lat, ref_lng, limit_km=50):
-    """A 'match' 50 km from the event is almost certainly a different place with the same name."""
+def _far(lat, lng, ref_lat, ref_lng, limit_km=PLACE_KM):
+    """A 'match' this far from the event is almost certainly a different place with the same name."""
     return _km(lat, lng, ref_lat, ref_lng) > limit_km
 
 
-def _enrich_with_places(data: dict, api_key: str) -> dict:
-    """
-    Enrich the AI-extracted event dict with accurate coordinates and
-    addresses from Google Places / Geocoding API.
-    """
-    event_name = data.get("name", "")
-    event_address = data.get("address", "")
+def area_of(address: str) -> str:
+    """'Fort Worth, TX' from a formatted address ('3401 W Lancaster Ave, Fort Worth, TX 76107, USA'), else ''."""
+    parts = [p.strip() for p in (address or "").split(",") if p.strip()]
+    if parts and parts[-1].upper() in ("USA", "US", "UNITED STATES"):
+        parts = parts[:-1]
+    for i in range(len(parts) - 1, 0, -1):
+        m = re.match(r"^([A-Z]{2})(\s+\d{5}(-\d{4})?)?$", parts[i])
+        if m:
+            return f"{parts[i - 1]}, {m.group(1)}"
+    return ""
 
-    # ---- Event-level geocoding (only when the sources gave no coordinates) ----
-    event_lat = data.get("latitude")
-    event_lng = data.get("longitude")
-    if event_lat is None or event_lng is None:
-        geocode_query = f"{event_name} {event_address}".strip() or event_name
-        result = _geocode(geocode_query, api_key) if geocode_query else None
-        if result:
-            event_lat, event_lng, resolved_address, _ = result
+
+def with_area(text: str, area: str) -> str:
+    """The text with the event's city and state, unless it names the city already."""
+    text = " ".join((text or "").split())
+    city = (area or "").split(",")[0].strip().lower()
+    if not area or (city and city in text.lower()):
+        return text
+    return f"{text}, {area}" if text else area
+
+
+def looks_like_office(address: str) -> bool:
+    """A suite, unit, P.O. box, office or visitors bureau: where an organizer works, not where attendees go."""
+    return bool(OFFICE.search(address or ""))
+
+
+def _median(values):
+    values = sorted(values)
+    n = len(values)
+    return values[n // 2] if n % 2 else (values[n // 2 - 1] + values[n // 2]) / 2
+
+
+def _event_pin(data: dict, api_key: str, area: str, venue: str, notes: list) -> tuple:
+    """(lat, lng, how, resolved address): the venue's address with the city, else the venue or event name searched in the city, else
+    the city itself."""
+    address = data.get("address", "") or ""
+    if looks_like_office(address):
+        notes.append(f"The address “{address[:80]}” looks like an office, not the venue: it isn't used as the "
+                     "event's place.")
+        logger.info("Event address looks like an office: %r", address[:80])
+        data["address"] = address = ""
+    tries = []
+    if address:
+        tries.append(("geocode", with_area(address, area)))
+    if venue and venue.lower() not in address.lower():
+        tries.append(("geocode", with_area(venue, area)))
+    if not address and data.get("name") and area:
+        tries.append(("places", with_area(data["name"], area)))
+    if area:
+        tries.append(("city", area))
+    for how, query in tries:
+        found = _geocode(query, api_key) if how != "places" else _places_text_search(query, api_key)
+        if not found:
+            continue
+        lat, lng, resolved, _ = found
+        if how == "places" and looks_like_office(resolved):
+            continue  # the event's own listing at its office
+        if how == "city" and not data.get("address"):
+            data["address"] = area
+            notes.append("No venue address in the sources: the event's pin is the city's.")
+        elif not data.get("address") and not looks_like_office(resolved):
+            data["address"] = resolved or query
+        logger.info("Event geocoded (%s): %.5f, %.5f", how, lat, lng)
+        return lat, lng, how, resolved
+    logger.warning("Could not geocode event %r", (address or data.get("name") or "")[:80])
+    return None, None, "", ""
+
+
+def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "") -> dict:
+    """
+    Pins for the event and its places from Google (Geocoding / Places Text Search through attnd/google.py), only for
+    those the sources gave none. `area` ('Fort Worth, TX') goes with every query; `venue` (Attnd's records) is tried
+    after the address. Notes for the organizer go to data["geo_notes"].
+    """
+    notes = data.setdefault("geo_notes", [])
+    event_lat, event_lng = data.get("latitude"), data.get("longitude")
+    stated = event_lat is not None and event_lng is not None
+    how, resolved = ("sources" if stated else ""), ""
+    if not stated:
+        event_lat, event_lng, how, resolved = _event_pin(data, api_key, area, venue, notes)
+        if event_lat is not None:
             data["latitude"], data["longitude"] = event_lat, event_lng
-            if resolved_address and not event_address:
-                data["address"] = resolved_address
-            logger.info("Event geocoded: %.5f, %.5f", event_lat, event_lng)
-        else:
-            logger.warning("Could not geocode event %r", geocode_query)
+    area = area or area_of(resolved) or area_of(data.get("address", ""))
 
-    # ---- Location-level enrichment ----
-    bias_lat = float(event_lat) if event_lat is not None else None
-    bias_lng = float(event_lng) if event_lng is not None else None
-
+    # ---- Places: candidates anywhere in the city area first ----
+    candidates = []  # (loc, lat, lng, address, source)
     for loc in data.get("locations", []):
         if loc.get("existing_id") and not loc.get("_needs_geocode"):
             continue  # matched to an existing location; keep its stored pin
         if loc.get("latitude") is not None and loc.get("longitude") is not None:
             continue
-        loc_name = loc.get("name", "")
-        loc_address = loc.get("address", "")
-        result = None
-        if loc_address and len(loc_address) > 5 and loc_address != event_address:
-            result = _geocode(loc_address, api_key)
-        if result is None:
-            places_query = f"{loc_name} {event_name}".strip() if event_name else loc_name
-            result = _places_text_search(places_query, api_key, bias_lat, bias_lng)
-        if result:
-            lat, lng, address, photo_url = result
-            if bias_lat is not None and _far(lat, lng, bias_lat, bias_lng):
-                logger.warning("  Ignoring geocode for %r — %.1f km from the event", loc_name,
-                               _km(lat, lng, bias_lat, bias_lng))
-                continue
-            if loc.get("latitude") is None or loc.get("longitude") is None:
-                loc["latitude"], loc["longitude"] = lat, lng
-            if address and not loc_address:
-                loc["address"] = address
+        found = _place_pin(loc, data, api_key, area, event_lat, event_lng)
+        if found:
+            candidates.append((loc, *found))
         else:
             # Unknown pins stay null; the apps fall back to the event's pin rather than 0,0
-            logger.warning("  Could not geocode location %r", loc_name)
+            logger.warning("  Could not geocode location %r", loc.get("name", ""))
 
+    # ---- The event pin against its places: GrapeFest's event pin was 4.6 km off its own Main Street ----
+    if event_lat is not None and how != "sources" and len(candidates) >= 2:
+        mid = (_median([c[1] for c in candidates]), _median([c[2] for c in candidates]))
+        agree = sum(1 for c in candidates if _km(c[1], c[2], *mid) <= PLACE_KM / 2)
+        if _km(event_lat, event_lng, *mid) > PLACE_KM and agree * 2 > len(candidates):
+            notes.append(f"The event's pin was {_km(event_lat, event_lng, *mid):.1f} km from its places: it is now "
+                         "where its places are.")
+            event_lat, event_lng = mid
+            data["latitude"], data["longitude"] = event_lat, event_lng
+
+    far = 0
+    for loc, lat, lng, address, source in candidates:
+        if event_lat is not None and _far(lat, lng, event_lat, event_lng):
+            logger.warning("  Ignoring geocode for %r: %.1f km from the event", loc.get("name", ""),
+                           _km(lat, lng, event_lat, event_lng))
+            far += 1
+            continue
+        if event_lat is not None and source == "places" and _km(lat, lng, event_lat, event_lng) < STACKED_KM \
+                and how in ("places", "geocode"):
+            continue  # the event's own listing, not the place: the apps show it at the event's pin anyway
+        loc["latitude"], loc["longitude"] = lat, lng
+        if address and not loc.get("address") and not looks_like_office(address):
+            loc["address"] = address
+    if far:
+        notes.append(f"{far} place pin{'s' if far != 1 else ''} landed more than {PLACE_KM:g} km from the event and "
+                     f"{'were' if far != 1 else 'was'} left unpinned (the apps show them at the event's pin).")
     return data
+
+
+def _place_pin(loc: dict, data: dict, api_key: str, area: str, event_lat, event_lng):
+    """(lat, lng, address, source) for one place, or None. Its own address (with the city) first; a far or failed
+    answer retries a Places search for its name in the city, near the event."""
+    name = loc.get("name", "") or ""
+    own = loc.get("address", "") or ""
+    tries = []
+    if own and len(own) > 5 and own != data.get("address", ""):
+        tries.append(("geocode", with_area(own, area)))
+    tries.append(("places", with_area(name, area)))
+    near = event_lat is not None
+    best = None
+    for how, query in tries:
+        found = (_geocode(query, api_key) if how == "geocode" else
+                 _places_text_search(query, api_key, event_lat, event_lng, SEARCH_RADIUS_M if near else 50_000))
+        if not found:
+            continue
+        lat, lng, address, _ = found
+        if near and _km(lat, lng, event_lat, event_lng) > CITY_KM:
+            logger.info("  %r: %s answer %.0f km away, retrying", name[:60], how, _km(lat, lng, event_lat, event_lng))
+            continue
+        if near and _far(lat, lng, event_lat, event_lng) and best is None:
+            best = (lat, lng, address, how)  # kept for the event-pin check; the next try may be nearer
+            continue
+        return lat, lng, address, how
+    return best
 
 
 def _n(n, word):
@@ -589,10 +684,13 @@ def _n(n, word):
 def scrape_event(url: str = "", google_api_key: str = "", *, urls: list | None = None, text: str = "",
                  attachments: list | None = None, current: dict | None = None,
                  instructions: str = "", enrich: bool = True, crawl: bool = True, progress=None,
-                 details: bool = True) -> dict:
+                 details: bool = True, hints: dict | None = None) -> dict:
     """
     Read the sources and return a normalized extraction dict (see EVENT_SCHEMA).
 
+    `hints` (a prospect's import): {name, city, venue, fallback_urls}: the event's name and city recognise its own
+    site from a listing page and go with every geocoding query; fallback_urls are tried when the URLs give nothing.
+    data["fetch"] is the crawl's report (fetch_log, summary, followed).
     Geocoding enrichment fills coordinates only for things that have none.
     Raises ValueError when nothing usable can be extracted. `progress(text, done=…)` (optional) starts a friendly
     step for the task tray (scrape.jobs.Steps); `progress.update(text)` changes the current one.
@@ -619,7 +717,26 @@ def scrape_event(url: str = "", google_api_key: str = "", *, urls: list | None =
     page_colors = Counter()
     user_files = bool(attachments)
     found = []  # PDFs and schedule images from the site (scrape.crawler)
-    content = gather_sources(urls, crawl=crawl, on_page=on_page, colors=page_colors, extras=found) if urls else ""
+    hints = hints or {}
+    report = {}
+    content = gather_sources(urls, crawl=crawl, on_page=on_page, colors=page_colors, extras=found, report=report,
+                             name=hints.get("name", ""), city=hints.get("city", ""),
+                             fallbacks=hints.get("fallback_urls")) if urls else ""
+    trouble = fetch_note(report)
+    if urls and report.get("summary"):
+        from diagnostics import log
+        summary = report["summary"]
+        log.info("task.ingest.pages", f"Read {summary.get('used', 0)} of {len(report.get('fetch_log') or [])} pages"
+                 + (f" ({trouble})" if trouble else ""), used=summary.get("used", 0),
+                 refused={str(k): v for k, v in (summary.get("refused") or {}).items()},
+                 errors=summary.get("errors", 0), robots=summary.get("robots", 0),
+                 **({"followed": report["followed"][:200]} if report.get("followed") else {}))
+    if urls and trouble:
+        update(f'Reading web pages: {len(read)} so far ({trouble})…',
+               done=f'Read {_n(len(read), "web page")} ({trouble})' if read else f'Couldn’t read any web pages ({trouble})')
+    if report.get("followed"):
+        say(f'Found the event’s own site: {urlparse(report["followed"]).netloc}',
+            done=f'Read the event’s own site, {urlparse(report["followed"]).netloc}')
     if found:
         attachments = list(attachments or []) + found
     # Every web page that was read, so the website watcher can fingerprint them (scrape.watch).
@@ -627,7 +744,8 @@ def scrape_event(url: str = "", google_api_key: str = "", *, urls: list | None =
     if text:
         content = (content + "\n\n---\n\n## Source: organizer notes\n\n" + text).strip()
     if not content.strip() and not attachments:
-        raise NoContent("No content could be retrieved from that URL.")
+        raise NoContent("No content could be retrieved from that URL" + (f" ({trouble})." if trouble else "."),
+                        fetch=report)
 
     if found:
         say(f'Reading {_n(len(found), "file")} from the website (schedules, maps, menus)…',
@@ -649,8 +767,9 @@ def scrape_event(url: str = "", google_api_key: str = "", *, urls: list | None =
 
     if google_api_key and enrich:
         say('Checking addresses on the map…', done='Checked addresses on the map')
-        data = _enrich_with_places(data, google_api_key)
+        data = _enrich_with_places(data, google_api_key, area=hints.get("city", ""), venue=hints.get("venue", ""))
     data["source_pages"] = pages
+    data["fetch"] = report
     data["page_colors"] = most_used_hex(page_colors)  # API-023: the event's theme starts from these
     return data
 

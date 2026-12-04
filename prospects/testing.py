@@ -50,9 +50,10 @@ def instructions(prospect):
     if prospect.start_date:
         span = _day(prospect.start_date) + (f' to {_day(prospect.end_date)}' if prospect.end_date and
                                             prospect.end_date != prospect.start_date else '')
-        parts.append(f'The next edition of this event is {span} (Attnd\'s records). Import that edition with these '
-                     'dates. If the sources show an earlier (or another year\'s) edition, move the event and every '
-                     'schedule item to the next edition\'s dates, keeping their times of day.')
+        parts.append(f'Attnd\'s records say the next edition of this event is {span}. Give the dates the sources '
+                     'show (Attnd moves a past edition\'s schedule to the next edition\'s days itself and marks it), '
+                     'set edition.year_shown, and when the sources announce the next edition on other dates, give '
+                     'those in edition.next_start_date / next_end_date.')
     return '\n'.join(parts)
 
 
@@ -104,7 +105,18 @@ def inputs(prospect, source_url='', source_text='', from_prospect_fields=False):
     if use_facts:
         text = '\n\n'.join(filter(None, [text, facts(prospect)]))
     result = {} if use_facts else {'fallback_text': facts(prospect)}
+    result['hints'] = hints(prospect, urls)
     return urls, text, result
+
+
+def hints(prospect, urls=()):
+    """What the import knows about the event before reading anything (scrape.service.scrape_event `hints`): its name
+    and city (to recognise its own site from a city or tourism page, and with every geocoding query), its venue, and
+    the prospect's other links to try when the given ones give nothing."""
+    others = [u for u in prospect.urls if isinstance(u, str) and u.startswith(('http://', 'https://'))
+              and u not in urls][:5]
+    return {k: v for k, v in (('name', prospect.name), ('city', (prospect.city or '').strip()),
+                               ('venue', (prospect.venue or '').strip()), ('fallback_urls', others)) if v}
 
 
 def _describe(urls, text, result):
@@ -175,33 +187,59 @@ def _shift(value, tz, days):
     return local.replace(tzinfo=tz)
 
 
+def _end_on(start, end, tz, start_date, end_date):
+    """The end the event should have on the next edition (`start` / `end` already moved there): the prospect's end
+    day (else, with no end at all, the start day) at the source's closing time (else 23:59). None when the current
+    end is already on that day."""
+    last = end_date if end_date and end_date >= start_date else None
+    current = end.astimezone(tz) if end else None
+    if last is None:
+        if current is not None:
+            return None
+        last = start_date
+    if current is not None and current.date() == last:
+        return None
+    hour, minute = (current.hour, current.minute) if current is not None else (23, 59)
+    new = datetime(last.year, last.month, last.day, hour, minute, tzinfo=tz)
+    return new if new > start else datetime(last.year, last.month, last.day, 23, 59, tzinfo=tz)
+
+
 def align_dates(event, start_date, end_date=None):
     """Move the event and its schedule items so the event starts on `start_date` (the event's time zone, times of
-    day kept). Row by row, so a console request's History and Undo record it. An event imported without any date
-    (`dates_unknown`) gets the prospect's dates as they are (start at 00:00, end at 23:59 of `end_date`, or of the
-    start day) and is no longer date-unknown. Returns the days moved (0 = none; check `dates_unknown` before)."""
+    day kept), and end it on `end_date` (at the source's closing time, else 23:59) when its end is missing or on
+    another day (about 11 of 21 imports had no end, Dec 4, 2026). Row by row, so a console request's History and
+    Undo record it. An event imported without any date (`dates_unknown`) gets the prospect's dates as they are
+    (start at 00:00, end at 23:59 of `end_date`, or of the start day) and is no longer date-unknown. Returns the days
+    moved (0 = none; check `dates_unknown` before, and `event.end_set` for an end that was set)."""
     from events.content import batch_changes
     from attnd.zones import tz_or_utc
+    event.end_set = False
     if not start_date or not event.start_time:
         return 0
     tz = tz_or_utc(event.timezone)
     days = (start_date - event.start_time.astimezone(tz).date()).days
-    if not days and not event.dates_unknown:
+    start, end = _shift(event.start_time, tz, days), _shift(event.end_time, tz, days)
+    if event.dates_unknown:
+        last = end_date if end_date and end_date >= start_date else start_date
+        end = datetime(last.year, last.month, last.day, 23, 59, tzinfo=tz)
+    else:
+        later = _end_on(start, end, tz, start_date, end_date)
+        if later is not None:
+            end, event.end_set = later, True
+    if not days and not event.dates_unknown and not event.end_set:
         return 0
     with transaction.atomic(), batch_changes(event):
-        event.start_time = _shift(event.start_time, tz, days)
-        event.end_time = _shift(event.end_time, tz, days)
+        event.start_time, event.end_time = start, end
         fields = ['start_time', 'end_time']
         if event.dates_unknown:
-            last = end_date if end_date and end_date >= start_date else start_date
-            event.end_time = datetime(last.year, last.month, last.day, 23, 59, tzinfo=tz)
             event.dates_unknown = False
             fields.append('dates_unknown')
         event.save(update_fields=fields)
-        for item in event.scheduleditem_set.all():
-            item.start_time = _shift(item.start_time, tz, days)
-            item.end_time = _shift(item.end_time, tz, days)
-            item.save(update_fields=['start_time', 'end_time'])
+        if days:
+            for item in event.scheduleditem_set.all():
+                item.start_time = _shift(item.start_time, tz, days)
+                item.end_time = _shift(item.end_time, tz, days)
+                item.save(update_fields=['start_time', 'end_time'])
     return days
 
 
@@ -228,17 +266,97 @@ def dates_warning(event, now=None):
     return ''
 
 
-def align_job_dates(job, event):
-    """After a prospect's import: the prospect's start date wins over the edition the website showed. Without one,
-    nothing is moved or invented; a past or unknown date is said instead. Returns the note ('' = nothing to say)."""
+def _date(value):
+    from django.utils.dateparse import parse_date
+    try:
+        return parse_date(str(value or '')[:10])
+    except ValueError:  # Not logged: a malformed date from the model is no date
+        return None
+
+
+def site_edition(data, today=None):
+    """What the website says about the next edition (the extraction's `edition`): ('announced', start, end),
+    ('paused' | 'cancelled', None, None) or (None, None, None). Announced dates count only in the future and with a
+    quote from the sources."""
+    from django.utils import timezone
+    edition = (data or {}).get('edition') or {}
+    status = edition.get('next_status')
+    if status in ('paused', 'cancelled'):
+        return status, None, None
+    start, end = _date(edition.get('next_start_date')), _date(edition.get('next_end_date'))
+    today = today or timezone.localdate()
+    if status == 'announced' and start and start > today and str(edition.get('evidence') or '').strip():
+        return 'announced', start, (end if end and end >= start else None)
+    return None, None, None
+
+
+def _use_site_dates(prospect, job, start, end):
+    """The website announces the next edition on other dates than the prospect's: the site wins, the prospect is
+    updated and says so in its activity. Returns the note."""
+    was = (_day(prospect.start_date) + (f' to {_day(prospect.end_date)}' if prospect.end_date else '')) \
+        if prospect.start_date else 'no dates'
+    prospect.start_date, prospect.end_date = start, end
+    prospect.save(update_fields=['start_date', 'end_date', 'updated_at'])
+    now = _day(start) + (f' to {_day(end)}' if end and end != start else '')
+    ProspectActivity.objects.create(prospect=prospect, user=job.created_by,
+                                    text=f'Dates set from the website\'s announced next edition: {now} (was {was})')
+    return f'The website announces the next edition for {now}: used those dates and updated the prospect (was {was}).'
+
+
+def mark_carried_over(event, year_shown, year_next):
+    """A past edition's schedule moved onto the next edition's days: each item and the description say so ("From
+    the 2026 schedule; the 2027 lineup isn't out yet")."""
+    from events.content import batch_changes
+    label = f'From the {year_shown} schedule; the {year_next} lineup isn\'t out yet.'
+    items = list(event.scheduleditem_set.all())
+    if not items:
+        return 0
+    with transaction.atomic(), batch_changes(event):
+        for item in items:
+            if label not in item.description:
+                item.description = f'{label} {item.description}'.strip()[:1024]
+                item.save(update_fields=['description'])
+        if label not in event.description:
+            event.description = f'{event.description.strip()} ({label})'.strip()[:2048]
+            event.save(update_fields=['description'])
+    return len(items)
+
+
+def align_job_dates(job, event, data=None):
+    """After a prospect's import: the next edition's dates win over the edition the website showed. They are the
+    website's own announced next-edition dates when they differ from the prospect's (Food + Wine: site Apr 1-4,
+    prospect Apr 8-11), else the prospect's. A past edition's schedule moved onto them is marked as carried over;
+    a website saying the next edition is paused or cancelled is said. Without any dates nothing is moved or
+    invented; a past or unknown date is said instead. Returns the note ('' = nothing to say)."""
+    from attnd.zones import tz_or_utc
     prospect = Prospect.objects.filter(ingest_job=job).first()
     if prospect is None:
         return ''
+    notes = []
+    status, site_start, site_end = site_edition(data)
+    if status in ('paused', 'cancelled'):
+        notes.append(f'The website says the next edition is {status}: check before pitching.')
+    elif status == 'announced' and (site_start != prospect.start_date or
+                                    (site_end and site_end != (prospect.end_date or prospect.start_date))):
+        notes.append(_use_site_dates(prospect, job, site_start, site_end))
     if not prospect.start_date:
-        return dates_warning(event)
+        return ' '.join(filter(None, notes + [dates_warning(event)]))
     unknown = event.dates_unknown
+    tz = tz_or_utc(event.timezone)
+    shown_year = (data or {}).get('edition', {}).get('year_shown') if isinstance((data or {}).get('edition'), dict) \
+        else None
+    before_year = event.start_time.astimezone(tz).year
     days = align_dates(event, prospect.start_date, prospect.end_date)
-    return moved_text(0 if unknown else days, prospect.start_date) if days or unknown else ''
+    if days or unknown:
+        notes.append(moved_text(0 if unknown else days, prospect.start_date))
+    if getattr(event, 'end_set', False):
+        notes.append(f'Set the end to {_day(event.end_time.astimezone(tz).date())} (the next edition\'s last day).')
+    past = shown_year if isinstance(shown_year, int) else (before_year if abs(days) >= 300 else None)
+    if past and not unknown and past < prospect.start_date.year and days:
+        if mark_carried_over(event, past, prospect.start_date.year):
+            notes.append(f'The schedule is the {past} edition\'s, moved onto the next edition\'s days and marked '
+                         'as carried over.')
+    return ' '.join(notes)
 
 
 def align_test_event(prospect, user):

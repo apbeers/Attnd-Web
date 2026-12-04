@@ -34,7 +34,8 @@ the Play install referrer, with a random device id (never a system identifier).
    notifications, the resolved `display` config, `layout` (server-driven screens), `theme`, `context` (what the
    on-device assistants answer from), `live_activity`, plan suggestions. ETag + `If-None-Match` → `304`. The contract
    is [`API_V2.md`](../../API_V2.md); changes go through [`API_CHANGES.md`](../../API_CHANGES.md).
-3. **Pushes** (APNs, FCM): a silent `content_updated` tells every joined device to refetch; organizer notifications
+3. **Pushes** (APNs, FCM): a silent `content_updated` tells every joined device to refetch (an AI import sends one
+   for all its rows, `events.content.deferred_bumps`); organizer notifications
    (`type=notification`, `priority=urgent` reaches everyone, plus the iOS Live Activity); the apps also poll slowly.
 4. **Offline first**: both apps save the raw bundle and its images on the device and open from it with no network;
    search, My schedule, the planner, the assistant (rule-based router plus the on-device model: Apple Intelligence

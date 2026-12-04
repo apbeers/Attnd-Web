@@ -511,6 +511,11 @@ content_updated = "silent: refetch bundle/ (jitter_ms, preview phones 0)"
 "example.org" = "demo data"
 "example.com" = "examples"
 "yourevent.com" = "a form placeholder"
+"fwfoodandwinefestival.com" = "a saved-page fixture of the offline import scorecard (prospects/eval_fixtures.py), never fetched"
+"www.grapevinetexasusa.com" = "a saved-page fixture of the offline import scorecard, never fetched"
+"fwada.com" = "a saved-page fixture of the offline import scorecard, never fetched"
+"drive.google.com" = "a link inside a saved-page fixture of the offline import scorecard, never fetched"
+"dentonjazzfest.com" = "a saved-page fixture of the offline import scorecard, never fetched"
 
 # Flows: drawn step by step on the diagram (Reduce Motion: a numbered list).
 [[flow]]
