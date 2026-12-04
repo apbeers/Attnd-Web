@@ -1,8 +1,15 @@
-# Event creator: what's still off after round 3 (not sent; the 3-cycle test is over)
+# Event creator: round 3 fixes (after the final run)
 
 Reference material only: don't merge this folder. Evidence: round-3.md, round-3-A/B/C.md, truth-A/B/C.md.
 Round 3 (develop 6d8cdb9): 138/210 for all 21 (round 1: 128/210). Constraints as before: Haiku only, dev only, root
-causes with tests from these cases.
+causes with tests from these cases. There is no fourth live run: prove each fix on the offline fixtures.
+
+## Andrew's priorities (Dec 4, his words: "Pins and dates and getting the right event (or saying it can't scrape it
+## up front) are super important")
+1. The right event, or say up front that it can't be read (section 1).
+2. Pins (section 2).
+3. Dates and date text (sections 3 and 4).
+The rest after these.
 
 ## 1. Unchecked alternate pages build the wrong event (3 events) - fix first
 When the official site can't be read, change 7 takes the website listed on a Google Places hit and imports it without
@@ -11,7 +18,9 @@ Harvest Moon became another organization's December sale (granburyart.org); the 
 Trail 2027" from one winery's site, then the week shift moved it onto the Spring date. The alternate's outbound link
 was also followed as "the event's own site".
 Fix: use an alternate page only when it names the event (or a close variant) and its edition or dates; never rename the
-event from an alternate; follow no hop from it; otherwise fall back to the prospect and say so in the job.
+event from an alternate; follow no hop from it. When the official site can't be read and no verified page about the
+event is found, say so up front (in the job, the import result and the console/MCP response that started it: "couldn't
+read <host>: <reason>; built from the prospect's details only") rather than building from an unverified source.
 
 ## 2. Place pins (8 events)
 - Places that share the venue's address go to a city-wide Places name search, including generic names ("Restrooms",
