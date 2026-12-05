@@ -546,15 +546,37 @@ def _run_create(job):
         raise
 
 
+def _made_by(event):
+    """The finished import that made a prospect's test event (None for other events: no query)."""
+    if not event.testing_only:
+        return None
+    if not hasattr(event, '_made_by'):
+        event._made_by = event.ingest_jobs.filter(kind=IngestJob.KIND_CREATE, status=IngestJob.DONE) \
+            .order_by('-created_at').first()
+    return event._made_by
+
+
 def import_unread(event):
     """The import that made the event couldn't read its website ("Couldn't read <host>: <reason>; built from …"):
     said at the top of the overview's status line, in the console and in MCP's show_event_overview, where the event
     is reviewed (event-creator rounds 3-4). Only prospects' test imports read another site or fall back, so other
     events cost no query. '' otherwise."""
-    if not event.testing_only:
-        return ''
-    job = event.ingest_jobs.filter(kind=IngestJob.KIND_CREATE, status=IngestJob.DONE).order_by('-created_at').first()
+    job = _made_by(event)
     return ((job.result or {}).get('unread') or '') if job else ''
+
+
+def import_dates_estimated(event):
+    """"Dates not announced yet (estimated): … ; usually late October." while a test event is still on the
+    prospect's guessed dates its import kept (`result.dates_estimated`, round 5): on the overview's status line next
+    to the unread line. '' once someone set other dates, or for any other event."""
+    from attnd.zones import tz_or_utc
+    job = _made_by(event)
+    estimate = ((job.result or {}).get('dates_estimated') or {}) if job else {}
+    if not estimate.get('label') or event.dates_unknown or not event.start_time:
+        return ''
+    if event.start_time.astimezone(tz_or_utc(event.timezone)).date().isoformat() != estimate.get('start'):
+        return ''  # someone set the dates since
+    return estimate['label']
 
 
 def _log_unread(job, fetched):
@@ -595,6 +617,8 @@ def _create_from(job, steps, data, used_fallback, fetched, why_fallback):
         # The prospect's dates are the next edition: a website still showing last year's never leaves it in the past.
         # Without them nothing is invented: a past or unknown date is said (prospects.testing.align_job_dates).
         from scrape import hooks
+        # Built from the prospect's own details: any date in it is the prospect's, not a page's (round 5).
+        data['_from_facts'] = bool(used_fallback)
         dates_note = hooks.test_import_dates(job, event, data)
         if dates_note:
             notes.append(dates_note)
@@ -624,6 +648,9 @@ def _create_from(job, steps, data, used_fallback, fetched, why_fallback):
         **({'dates_note': dates_note} if dates_note else {}),
         **({'schedule_retry': data['schedule_retry']} if data.get('schedule_retry') else {}),
         **({'dates_unknown': True} if event.dates_unknown else {}),
+        # The prospect's guessed dates, announced by no page (prospects.testing.mark_estimated): said on the job page
+        # and the overview, "Dates not announced yet (estimated)" (round 5).
+        **({'dates_estimated': event.dates_estimated} if getattr(event, 'dates_estimated', None) else {}),
         **{k: v for k, v in (job.result or {}).items() if k in ('replaces_event_id', 'hints')},
     }
     job.save()

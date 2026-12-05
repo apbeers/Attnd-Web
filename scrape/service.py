@@ -1065,6 +1065,34 @@ def generic_place(name: str) -> bool:
                                for w in words)
 
 
+# Amenities (event-creator round 5): a name made of these words, the event's own name and generic words is no venue.
+AMENITY_WORDS = {
+    "shuttle", "shuttles", "parking", "lot", "lots", "garage", "garages", "valet", "rideshare", "parkandride", "bus",
+    "buses", "trolley", "trolleys", "tram", "taxi", "uber", "lyft", "dropoff", "pickup", "restroom", "restrooms",
+    "toilet", "toilets", "porta", "portajohns", "bathroom", "bathrooms", "info", "information", "aid", "medical",
+    "ems", "atm", "atms", "lost", "checkin", "lockers", "charging", "bike", "bikes", "nursing", "lactation",
+    "cooling", "hydration",
+}
+AMENITY_FILLER = {
+    "free", "event", "events", "public", "remote", "overflow", "vip", "guest", "guests", "visitor", "visitors",
+    "attendee", "attendees", "complimentary", "daily", "loop", "route", "routes", "express", "hop", "on", "off",
+    "stop", "stops", "service", "between", "to", "from", "for", "of", "a", "all", "ride", "rides", "share",
+    "drop", "pick", "up", "valet", "accessible", "ada", "first", "station", "stations", "rack", "racks",
+}
+
+
+def amenity_place(name: str, event_name: str = "") -> bool:
+    """A shuttle, parking, restrooms, an info booth or first aid named only by what it is, maybe with the event's own
+    name ("Gallery shuttle" at Gallery Night, "Mayfest parking"): there is no such venue to find, so a Places search
+    for it lands on some business across town (Gallery Night round 5: 1.6 km off with only "Fort Worth, TX")."""
+    text = re.sub(r"\bpark\s*(?:and|&|-?n-?)\s*ride\b", "parkandride", (name or "").lower())
+    text = re.sub(r"\b(drop|pick|check)[- ](off|up|in)\b", r"\1\2", text)
+    words = re.findall(r"[a-z0-9]+", re.sub(r"[-']", "", text))
+    own = set(re.findall(r"[a-z0-9]+", re.sub(r"[-']", "", (event_name or "").lower())))
+    return any(w in AMENITY_WORDS for w in words) and all(
+        w in AMENITY_WORDS or w in AMENITY_FILLER or w in GENERIC_WORDS or w in own or w.isdigit() for w in words)
+
+
 def intersection_query(address: str) -> str:
     """'Bridge St & N Waco Ave' from 'Lot at Bridge St & N Waco Ave', and 'Gendy St & Lancaster Ave' from 'Gendy
     St. south of Lancaster Ave.': the two streets an address names, for a corner geocode; '' when it names none."""
@@ -1244,6 +1272,12 @@ def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "
     if stacked:
         notes.append(f"{_n(len(stacked), 'place')} shared one map point away from the venue: "
                      f"{'they were' if len(stacked) != 1 else 'it was'} left unpinned rather than stacked.")
+    skipped = [loc.get("name", "") for loc in todo if loc.pop("_no_search", False) and loc.get("latitude") is None]
+    if skipped:
+        notes.append(f"Left {', '.join(n[:60] for n in skipped[:5])}{' and others' if len(skipped) > 5 else ''} "
+                     f"unpinned: {'its address is' if len(skipped) == 1 else 'their addresses are'} only the city "
+                     "and the name isn't a place to search. Pin "
+                     f"{'it' if len(skipped) == 1 else 'them'} on the map if the stop is known.")
     for loc in todo:
         loc.pop("_far_address", None)
     _say_refused(data, todo, sum(google.refused().values()) - refused_before, notes)
@@ -1408,6 +1442,13 @@ def _nearby_pin(loc: dict, data: dict, area: str, event_lat, event_lng, town, fo
     mark = landmark_of(own)
     if mark:
         tries.append(("landmark", with_area(mark, area)))
+    if (not own or city_only(own, area)) and amenity_place(name, data.get("name", "")) \
+            and not loc.get("_far_address"):
+        # Only the city (or nothing) and a name that is no venue: nothing to search, so no Places call is spent and
+        # the place stays unpinned unless it is on the event's grounds (round 5).
+        logger.info("  %r: an amenity with only the city as its address: not searched", name[:60])
+        loc["_no_search"] = True
+        return None
     if not generic_place(name) or loc.get("_far_address"):
         tries.append(("places", with_area(name, area)))
     if own and own != data.get("address", "") and not street_only(own) and not mark and len(own) > 5 \

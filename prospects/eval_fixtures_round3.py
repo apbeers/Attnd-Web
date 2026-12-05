@@ -303,8 +303,10 @@ PEACH = {
               'items': [{'name': 'Opening', 'aliases': ['opening'], 'day': '2027-07-10', 'time': '08:00'},
                         {'name': 'Band', 'aliases': ['band on stage two'], 'day': '2027-07-10', 'time': '10:00'}],
               'pinned': ['Stage Two', "Children's Area"], 'unpinned': ['First Aid', 'Porta-Johns'],
-              'text_has': ['ran saturday, july 11, 2026', 'new for 2026', 'saturday, july 10, 8 am'],
-              'stale': ['name:2026']},
+              # Round 5: the 2027 date is the prospect's guess, so it is never said as fact (it was moved in).
+              'text_has': ['ran saturday, july 11, 2026', 'new for 2026', 'saturday, 8 am',
+                           "2027 dates aren't announced yet; usually mid-july"],
+              'stale': ['name:2026', 'july 10']},
 }
 
 AS = 'https://www.artinthesquare.com'
@@ -451,7 +453,8 @@ DAY_DEAD = {
               'items': [{'name': 'Gates', 'aliases': ['gates open'], 'day': '2027-10-23', 'time': '11:00'},
                         {'name': 'Coffin', 'aliases': ['coffin'], 'day': '2027-10-23', 'time': '13:00'},
                         {'name': 'Parade', 'aliases': ['parade'], 'day': '2027-10-24', 'time': '12:00'}],
-              'pinned': ['Main Stage'], 'text_has': ['saturday, 10/23'], 'stale': ['10/24']},
+              'pinned': ['Main Stage'], 'text_has': ['saturday, 11:00 am'],  # round 5: no guessed 10/23
+              'stale': ['10/24', '10/23']},
 }
 
 MF = 'https://www.mayfest.org'

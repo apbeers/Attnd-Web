@@ -71,7 +71,8 @@ owns:
   took + CPU / peak memory / AI calls and tokens, its result (the task card's title, summary and link for imports and
   Studio runs, the change set, the Ask Attnd goal and summary, discovery's counts, a task's return value or
   traceback), for an AI import whose site gave nothing a warning first ("Couldn’t read <host>: <reason>; built from
-  …", `result.unread`), **Pages read** (every page the crawl asked for: URL, HTTP status, ms, bytes, used or why not, image pixel sizes and PDF pages; the one-hop follow, another public page read when the site refused, and the fall back to the prospect's details; `result.fetch`), for a failed import **Failure** (the exception's type, message and our own frames, `result.failure`, kept with the pages read), its error group and TaskRun (DB time), a **timeline** (start, the job's own steps, outside calls from its
+  …", `result.unread`) and one that kept a prospect's guessed dates a warning too ("Dates not announced yet
+  (estimated): …", `result.dates_estimated`), **Pages read** (every page the crawl asked for: URL, HTTP status, ms, bytes, used or why not, image pixel sizes and PDF pages; the one-hop follow, another public page read when the site refused, and the fall back to the prospect's details; `result.fetch`), for a failed import **Failure** (the exception's type, message and our own frames, `result.failure`, kept with the pages read), its error group and TaskRun (DB time), a **timeline** (start, the job's own steps, outside calls from its
   spans, the end), **What it changed** (the History entries it wrote, old → new, Undo for the person who can still
   undo them; the event's History), its **AI calls** (`AiSpend.job_run`) and **log lines** (the context's lines while
   it ran; Open in Logs). **Stop** (running AI imports: `scrape.jobs.stop`; Ask Attnd runs: `agent.loop.stop`) and

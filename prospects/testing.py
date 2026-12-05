@@ -14,7 +14,14 @@ Dates (Dec 1, 2026): every path that imports a prospect (create_test_event(s), r
 Retry, the website fallback) ends in `align_job_dates` and builds its instructions from the prospect's current dates.
 Without prospect dates nothing is invented: a source with no date leaves the event `dates_unknown` (off nearby search
 and the home page), and a source showing a past edition is kept as it is, with a note saying so ("source dates are
-from 2023: set the prospect's next date and run align_test_event_dates")."""
+from 2023: set the prospect's next date and run align_test_event_dates").
+
+Estimated dates (Dec 5, 2026): the prospect's dates are often a guess (annual, usually late October). When the import
+uses them and no page it read announced them, the event keeps them (a close guess beats none) but nothing states them
+as fact: attendee text says "2027 dates aren't announced yet; usually late October." (scrape.dates.unannounce; the
+"usually" comes from the past edition's month, never from the guessed days), and the job's result
+(`dates_estimated`), its notes, the staff job page and the event's overview status line say "Dates not announced yet
+(estimated)". The API has no such field: the apps show the dates, and the description says they are not announced."""
 
 from datetime import datetime, timedelta
 
@@ -51,10 +58,11 @@ def instructions(prospect):
     if prospect.start_date:
         span = _day(prospect.start_date) + (f' to {_day(prospect.end_date)}' if prospect.end_date and
                                             prospect.end_date != prospect.start_date else '')
-        parts.append(f'Attnd\'s records say the next edition of this event is {span}. Give the dates the sources '
-                     'show (Attnd moves a past edition\'s schedule to the next edition\'s days itself and marks it), '
-                     'set edition.year_shown, and when the sources announce the next edition on other dates, give '
-                     'those in edition.next_start_date / next_end_date.')
+        parts.append(f'Attnd\'s records estimate the next edition of this event at {span}. Give the dates the '
+                     'sources show (Attnd moves a past edition\'s schedule to the next edition\'s days itself and '
+                     'marks it), set edition.year_shown, and when the sources announce the next edition on other '
+                     'dates, give those in edition.next_start_date / next_end_date. Never write Attnd\'s estimate '
+                     'in attendee text: only dates a source announces.')
     return '\n'.join(parts)
 
 
@@ -66,7 +74,7 @@ def facts(prospect):
     if prospect.start_date:
         dates = _day(prospect.start_date) + (f' to {_day(prospect.end_date)}' if prospect.end_date and
                                              prospect.end_date != prospect.start_date else '')
-    rows = [('Name', prospect.name), ('Organizer', prospect.organizer), ('Dates (next edition)', dates),
+    rows = [('Name', prospect.name), ('Organizer', prospect.organizer), ('Dates (next edition, estimated)', dates),
             ('City', prospect.city), ('Venue or area', prospect.venue), ('Website', prospect.primary_url or ''),
             ('Summary', prospect.summary)]
     lines = [f'{label}: {str(value).strip()}' for label, value in rows if str(value or '').strip()]
@@ -527,12 +535,17 @@ def align_job_dates(job, event, data=None):
     tz = tz_or_utc(event.timezone)
     shown_year = (data or {}).get('edition', {}).get('year_shown') if isinstance((data or {}).get('edition'), dict) \
         else None
+    from_facts = bool((data or {}).get('_from_facts')) or (not job.urls and (job.text or '').startswith(FACTS_HEADER))
     before_year = event.start_time.astimezone(tz).year
     old_first = event.start_time.astimezone(tz).date()
     old_last = (event.end_time or event.start_time).astimezone(tz).date()
     days = align_dates(event, prospect.start_date, prospect.end_date)
     if days or unknown:
         notes.append(moved_text(0 if unknown else days, prospect.start_date))
+    if status != 'announced' and (days or unknown or from_facts):
+        # The prospect's guess, and no page read announced it: kept, but never said as fact (round 5).
+        notes.append(mark_estimated(event, prospect, None if unknown or from_facts and not days else
+                                    (old_first, max(old_last, old_first))))
     if days and not unknown:
         if rewrite_text(event, old_first, max(old_last, old_first), week_shift(days), before_year,
                         prospect.start_date.year):
@@ -554,6 +567,58 @@ def align_job_dates(job, event, data=None):
     if opened:
         notes.append(f'The event opens with its first item on its first day ({opened:%H:%M}), not at midnight.')
     return ' '.join(filter(None, notes))
+
+
+ESTIMATED = 'Dates not announced yet (estimated)'
+
+
+def estimated_label(estimate):
+    """'Dates not announced yet (estimated): Friday, October 22, 2027 to Sunday, October 24, 2027; usually late
+    October.' from a job's `dates_estimated`."""
+    from datetime import date
+    start, end = date.fromisoformat(estimate['start']), date.fromisoformat(estimate.get('end') or estimate['start'])
+    span = _day(start) + (f' to {_day(end)}' if end != start else '')
+    return f'{ESTIMATED}: {span}' + (f'; usually {estimate["usually"]}.' if estimate.get('usually') else '.')
+
+
+def mark_estimated(event, prospect, past=None):
+    """The event is on the prospect's guessed dates and no page announced them: its attendee text never says them as
+    fact (a present-tense sentence giving the past edition's dates, `past` = (first, last), or the guessed ones
+    becomes "2027 dates aren't announced yet; usually late October.", and the description ends with that line), and
+    `event.dates_estimated` is what scrape.jobs keeps in the job's result. The "usually" is the past edition's part of
+    its month, never the guessed days'. Returns the job's note."""
+    from events.content import batch_changes
+    from scrape.dates import GUESS_WINDOW, WINDOW, not_announced, unannounce, usually
+    start, end = prospect.start_date, prospect.end_date if prospect.end_date and \
+        prospect.end_date >= prospect.start_date else prospect.start_date
+    usual = usually(past[0]) if past and past[0] < start else ''
+    line = not_announced(start.year, usual)
+    windows = [(start, end, GUESS_WINDOW)] + ([(past[0], past[1], WINDOW)] if past else [])
+    with transaction.atomic(), batch_changes(event):
+        fields = []
+        for f in ('description', 'context'):
+            new = unannounce(getattr(event, f), windows, line)
+            if f == 'description' and line not in (new or ''):
+                new = f'{(new or "").strip()} {line}'.strip()
+            if new != getattr(event, f):
+                setattr(event, f, new)
+                fields.append(f)
+        if fields:
+            event.save(update_fields=fields)
+        for loc in event.location_set.all():
+            changed = []
+            for f in ('description', 'snippet', 'context'):
+                new = unannounce(getattr(loc, f), windows, line)
+                if new != getattr(loc, f):
+                    setattr(loc, f, new)
+                    changed.append(f)
+            if changed:
+                loc.save(update_fields=changed)
+    event.dates_estimated = {'start': start.isoformat(), 'end': end.isoformat(), 'usually': usual, 'line': line}
+    label = estimated_label(event.dates_estimated)
+    event.dates_estimated['label'] = label
+    return (f'{label} These are the prospect\'s dates: no page the import read announces the {start.year} edition, so '
+            f'attendee text says “{line}”')
 
 
 def _carry_note(event):

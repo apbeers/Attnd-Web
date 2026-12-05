@@ -79,10 +79,14 @@ organizer contacts their own pages publish, and make testing-only copies of them
   `dates_unknown` (`docs/web/content-pipeline.md`: off the home page and nearby search) with a note saying so, and
   aligning to the prospect's dates later sets them (start 00:00, end 23:59 of `end_date`) and clears the flag. After
   aligning, a start still at 00:00 opens with that day's earliest timed item (`testing.open_with_first_item`).
+  **Estimated dates**: the prospect's dates are told to the import as Attnd's estimate (`instructions`, `facts`:
+  "Dates (next edition, estimated)"); when the event ends on them and no page announced them, `testing.mark_estimated`
+  keeps them but says "2027 dates aren't announced yet; usually late October." in attendee text instead of the dates,
+  and the job, the staff job page and the overview say "Dates not announced yet (estimated)" ([content-pipeline](content-pipeline.md) → Since round 5).
   **Scorecard**: `manage.py import_eval` (`prospects/import_eval.py`, fixtures `prospects/eval_fixtures.py`) runs
   test-event imports on saved pages with a recorded AI answer and a gazetteer, offline in a throwaway database, and
   scores dates, address, places and schedule ([content-pipeline](content-pipeline.md) → Scorecard; tests
-  `prospects/tests_import_round1.py` to `prospects/tests_import_round4.py`).
+  `prospects/tests_import_round1.py` to `prospects/tests_import_round5.py`).
   **Again**: `create_test_event` with `replace` imports a prospect that has a test event again (not once handed over /
   Claimed / Won); when done the new event takes the old join code (links, QR codes, pitch drafts keep working) and
   the old one gets a new code and is archived. `restart_import` restarts a stuck or failed import, with new sources

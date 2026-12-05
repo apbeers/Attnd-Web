@@ -380,6 +380,8 @@ def _source_view(kind, obj):
         fetched = result.get('fetch') or {}
         if result.get('unread'):
             out['unread'] = result['unread']  # "Couldn't read <host>: <reason>; built from …": at the top
+        if (result.get('dates_estimated') or {}).get('label'):
+            out['dates_estimated'] = result['dates_estimated']['label']  # the prospect's guess, announced by no page
         if fetched or result.get('source') == 'prospect_details' or result.get('no_content'):
             # Every page the crawl asked for: URL, HTTP status, ms, bytes, used or why not (scrape.crawler).
             out['fetch'] = {'pages': fetched.get('pages') or [], 'summary': fetched.get('summary') or {},
@@ -576,6 +578,7 @@ def tool(user, args):
             return {'error': 'No such job.'}
         d = detail(run, user)
         return {**({'unread': d['source']['unread']} if d['source'].get('unread') else {}),
+                **({'dates_estimated': d['source']['dates_estimated']} if d['source'].get('dates_estimated') else {}),
                 'job': _row_json(d['row']), 'what': {k: d['source'].get(k) for k in ('title', 'summary', 'error')
                                                      if d['source'].get(k)},
                 'timeline': d['timeline'][:100], 'changes': [{'title': h['title'], 'when': h['when'], 'who': h['who']}

@@ -10,7 +10,12 @@ not, ranges, "10/24"), and `rewrite_year` turns the old edition's year into the 
 Round 3 (Dec 4, 2026): only the event's own dates move. A sentence about the source edition in the past tense ("The
 41st festival ran Saturday, July 11, 2026", "the offer ended October 15, 2026") keeps its date, and a bare year is
 rewritten only in the event's name and where the text names the event with it ("2026 gala honorees" and "New for
-2026" stay). Pure: no database.
+2026" stay).
+
+Round 5 (Dec 5, 2026): when the next edition's dates are only the prospect's guess (no page announced them),
+`unannounce` doesn't move them into the text: a present-tense sentence giving the old edition's dates or the guessed
+ones becomes "2027 dates aren't announced yet; usually late October." (`not_announced`, `usually`), so attendees
+never read a guess as fact. Pure: no database.
 """
 
 import re
@@ -153,3 +158,95 @@ def rewrite(value, first, last, shift, old_year=None, new_year=None, name=''):
     if isinstance(value, dict):
         return {k: rewrite(v, first, last, shift, old_year, new_year, name) for k, v in value.items()}
     return value
+
+
+GUESS_WINDOW = 7  # days around the guessed dates: the model copied them (or a day either side) from Attnd's facts
+
+
+def usually(first):
+    """'late October' from the past edition's first day: early (1-10), mid- (11-20) or late (21-31) in its month."""
+    part = 'early ' if first.day <= 10 else 'mid-' if first.day <= 20 else 'late '
+    return f'{part}{MONTHS[first.month - 1].capitalize()}'
+
+
+def not_announced(year, usual=''):
+    """What attendees read instead of a guessed date."""
+    return f"{year} dates aren't announced yet" + (f'; usually {usual}.' if usual else '.')
+
+
+CLOCK = re.compile(r'\b\d{1,2}(?::\d\d)?\s?(?:a\.?m\.?|p\.?m\.?)(?![a-z])|\b\d{1,2}:\d\d\b', re.I)
+
+
+def _match_dates(m, numeric, years):
+    """The dates one DATE / NUMERIC match gives (a date without a year is read in each of `years`)."""
+    out = []
+    if numeric:
+        y = m.group('y')
+        for year in ([int(y) + (2000 if len(y) == 2 else 0)] if y else years):
+            try:
+                out.append(date(year, int(m.group('m')), int(m.group('d'))))
+            except ValueError:  # Not logged: "2/30" isn't a date
+                pass
+        return out
+    mon = _month(m.group('mon'))
+    for year in ([int(m.group('year'))] if m.group('year') else years):
+        for day, month in ((m.group('d1'), mon), (m.group('d2'), _month(m.group('mon2')) if m.group('mon2') else mon)):
+            if day:
+                try:
+                    out.append(date(year, month, int(day)))
+                except ValueError:  # Not logged: "May 45" isn't a date
+                    pass
+    return out
+
+
+def unannounce(value, windows, line):
+    """`value` (a string, or every string of a list / dict) without the dates inside `windows` [(first, last, slack
+    days)] said as fact: in a present-tense sentence with clock times, a date with its weekday keeps only the weekday
+    ("Saturday, July 11, 8 AM to 4 PM" → "Saturday, 8 AM to 4 PM"); any other present-tense sentence giving one is
+    replaced by `line` (the first in a string) or dropped. Past-tense sentences about the source edition keep their
+    dates ("2026 ran October 23-25")."""
+    if isinstance(value, list):
+        return [unannounce(v, windows, line) for v in value]
+    if isinstance(value, dict):
+        return {k: unannounce(v, windows, line) for k, v in value.items()}
+    if not isinstance(value, str) or not value or not windows:
+        return value
+    years = sorted({d.year for first, last, _ in windows for d in (first, last)})
+
+    def inside(m, numeric):
+        return any(first - timedelta(days=slack) <= d <= last + timedelta(days=slack)
+                   for d in _match_dates(m, numeric, years) for first, last, slack in windows)
+
+    def weekdays_only(sentence):
+        """The sentence with its dates cut to their weekdays, or None when a date has no weekday to keep."""
+        hits = [(m, False) for m in DATE.finditer(sentence) if inside(m, False)] + \
+            [(m, True) for m in NUMERIC.finditer(sentence) if inside(m, True)]
+        if not hits:
+            return sentence
+        if not CLOCK.search(sentence) or any(not m.group('wd') or (not numeric and m.group('d2') and not m.group('wd2'))
+                                             for m, numeric in hits):
+            return None
+        out = sentence
+        for m, numeric in sorted(hits, key=lambda h: -h[0].start()):
+            keep = m.group('wd') + (f" {m.group('sep').strip()} {m.group('wd2')}" if not numeric and m.group('d2')
+                                    else '')
+            out = out[:m.start()] + keep + out[m.end():]
+        return out
+
+    parts = SENTENCE.split(value)
+    seps = SENTENCE.findall(value) + ['']
+    out, said, changed = [], False, False
+    for part, sep in zip(parts, seps):
+        if PAST.search(part):
+            out.append(part + sep)
+            continue
+        kept = weekdays_only(part)
+        if kept is not None:
+            out.append(kept + sep)
+            changed |= kept != part
+        elif not said:
+            out.append(line + sep)
+            said = changed = True
+        else:
+            changed = True
+    return ''.join(out).strip() if changed else value

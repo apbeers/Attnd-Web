@@ -41,6 +41,11 @@ edition's facts with their own year); `truth.open_end` scores a season without a
 long, not one day). Places stacked on the venue's own point (within
 scrape.service.VENUE_KM of the event pin) are its grounds (round 3: misses take the venue's pin; Will Rogers
 Coliseum and Denton's 11 places unpinned were the failure), not a fallback answer: the stacked check leaves them out.
+
+Round 5 (Dec 5, 2026) adds the dev cases after round 4 (prospects/eval_fixtures_round5.py) and three checks:
+`truth.no_search` (words no Places text search may contain: an amenity with only the city as its address is never
+searched), `truth.estimated` (the job's `dates_estimated`: the prospect's guessed dates, announced by no page, must be
+marked, and announced ones must not) and `truth.dates_unknown` (D scores an event correctly left without dates).
 """
 
 import json
@@ -357,7 +362,11 @@ def score(fx, result):
     if end is not None and (end.hour, end.minute) == (0, 0) and end.date() > start.date():
         end = end - timedelta(minutes=1)  # an end at 00:00 ends the event as its last day begins (Thin Line, West Main)
     # D
-    if event.dates_unknown or start.date() != _day(truth['start']):
+    if truth.get('dates_unknown'):
+        d = 2 if event.dates_unknown else 0  # no date anywhere: none is invented (round 5)
+        if not d:
+            notes.append(f'D: dated {start.date()} though nothing gives a date')
+    elif event.dates_unknown or start.date() != _day(truth['start']):
         d = 0
         notes.append(f'D: start {start.date()} (truth {truth["start"]})')
     elif truth.get('open_end') and end is not None and (end.date() - start.date()).days < 7:
@@ -490,6 +499,15 @@ def checks(fx, event, places, items, notes):
             failed += 1
             notes.append(f'X: attendee text has "{phrase}"')
     result = fx.get('_job_result') or {}
+    for word in truth.get('no_search', []):
+        spent = [q for kind, q in fx.get('_geo_queries') or [] if kind == 'places' and word.lower() in q.lower()]
+        if spent:
+            failed += 1
+            notes.append(f'X: a Places search was spent on {spent[0]!r}')
+    if 'estimated' in truth and bool(result.get('dates_estimated')) != truth['estimated']:
+        failed += 1
+        notes.append('X: the guessed dates aren\'t marked as estimated' if truth['estimated'] else
+                     'X: announced dates are marked as estimated')
     said = ' '.join([result.get('notes') or '', result.get('unread') or '']).lower()
     for phrase in truth.get('job_says', []):
         if phrase.lower() not in said:
@@ -532,13 +550,14 @@ def evaluate(owner, fixtures=None, keys=None):
     from prospects.eval_fixtures_round2 import FIXTURES as ROUND2
     from prospects.eval_fixtures_round3 import FIXTURES as ROUND3
     from prospects.eval_fixtures_round4 import FIXTURES as ROUND4
+    from prospects.eval_fixtures_round5 import FIXTURES as ROUND5
     rows = []
-    for fx in fixtures or FIXTURES + ROUND2 + ROUND3 + ROUND4:
+    for fx in fixtures or FIXTURES + ROUND2 + ROUND3 + ROUND4 + ROUND5:
         if keys and fx['key'] not in keys:
             continue
         result = run(fx, owner)
         fx = {**fx, '_job_result': result['job'].result or {}, '_job_steps': result['job'].steps or [],
-              '_requests': len(result['web'].requests)}
+              '_requests': len(result['web'].requests), '_geo_queries': result['geo'].queries}
         row = {'key': fx['key'], **score(fx, result)}
         job = result['job']
         row['path'] = 'prospect details' if (job.result or {}).get('source') == 'prospect_details' else \
