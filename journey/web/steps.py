@@ -478,31 +478,42 @@ def _fill_if(page, selector, value):
     return False
 
 
-def stripe_checkout(page, card, email):
-    """Fill Stripe's hosted Checkout (test mode) and press Pay. Tolerant of its layouts (accordion, address).
+def _open_card_form(page):
+    """Open Checkout's card form. In its accordion layout (with Link) the "Pay with card" button has no box of its own
+    (Playwright says "outside of the viewport") and the card radio is a decorative span that button covers, so this
+    tries, in turn: a real mouse click on the span (it lands on the button), the button's DOM click, focus + Space, and
+    the "Card" label. Each is checked by the card number field appearing."""
+    number = page.locator('#cardNumber')
+    button = page.locator('[data-testid=card-accordion-item-button]')
+    attempts = (
+        lambda: page.locator('#payment-method-accordion-item-title-card').first.click(force=True, timeout=10_000),
+        lambda: button.first.dispatch_event('click'),
+        lambda: (button.first.focus(), page.keyboard.press('Space')),
+        lambda: page.get_by_text('Card', exact=True).first.click(force=True, timeout=10_000),
+        lambda: page.locator('input[type=radio][value=card]').first.check(force=True, timeout=10_000),
+    )
+    for attempt in attempts:
+        if number.is_visible():
+            return
+        try:
+            attempt()
+            number.wait_for(state='visible', timeout=5_000)
+        except PlaywrightError:  # Not logged: this way didn't open the card form; the next one may
+            continue
 
-    Checkout never goes network-idle (it keeps polling), so this waits for its Pay button instead. In the accordion
-    layout the card radio is a decorative span under the "Pay with card" button, so the button is what gets pressed.
+
+def stripe_checkout(page, card, email):
+    """Fill Stripe's hosted Checkout (test mode) and press Pay. Tolerant of its layouts (accordion, Link, address).
+
+    Checkout never goes network-idle (it keeps polling), so this waits for its Pay button instead.
     """
     page.wait_for_url(re.compile(r'checkout\.stripe\.com'), timeout=60_000)
     page.wait_for_load_state('load')
     page.locator('[data-testid=hosted-payment-submit-button], button.SubmitButton').first.wait_for(
         state='visible', timeout=60_000)
     _fill_if(page, '#email', email)
-    number = page.locator('#cardNumber')
-    for opener in ('[data-testid=card-accordion-item-button]', 'button[aria-label="Pay with card"]',
-                   'input[type=radio][value=card]', 'button:has-text("Card")'):
-        if number.is_visible():
-            break
-        el = page.locator(opener)
-        if not el.count():
-            continue
-        try:
-            el.first.click(force=True, timeout=10_000)
-            number.wait_for(state='visible', timeout=5_000)
-        except PlaywrightError:  # Not logged: this layout's opener didn't open the card form; the next one may
-            continue
-    number.wait_for(state='visible', timeout=30_000)
+    _open_card_form(page)
+    page.locator('#cardNumber').wait_for(state='visible', timeout=30_000)
     page.fill('#cardNumber', card)
     page.fill('#cardExpiry', '12 / 34')
     page.fill('#cardCvc', '123')
