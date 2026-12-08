@@ -6,10 +6,12 @@ Each step is `with J.step(name) as facts:`; assertions are tolerant where an AI 
 (the event's name and today's dates, at least N places pinned near the venue, at least N timed items, no staff-only
 text), exact where our own code decides it.
 """
+import json
 import math
 import os
 import re
 import time
+from contextlib import contextmanager
 from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
@@ -148,7 +150,9 @@ def public_site(J, browser):
 # 2. An organizer signs up from the home composer and imports the test site with real AI
 # ---------------------------------------------------------------------------
 
-def organizer_import(J, browser, *, skip_ai, password):
+def organizer_import(J, browser, *, skip_ai, password, meanwhile=None):
+    """meanwhile(): what runs while the import does (the staff's own test event import starts then: the two AI
+    imports run side by side on dev's runners, about 45 s saved)."""
     page = J.page = J.org_page = new_context(J, browser)
     email = J.run['emails']['org']
     J.state['org_email'] = email
@@ -175,6 +179,9 @@ def organizer_import(J, browser, *, skip_ai, password):
     with J.step('org.chat_default_off', group='org'):
         J.need('org_signed_in')
         chat_default_off(page, J.server)
+    if use_ai and meanwhile:
+        meanwhile()
+        J.page = page
     if use_ai:
         with J.step('org.import', group='org') as facts:
             J.need('job')
@@ -338,7 +345,9 @@ def join_links(J, browser):
 # 4. The claim path: staff make a prospect's test event and pitch page, a second organizer claims it, staff approve
 # ---------------------------------------------------------------------------
 
-def claim_path(J, browser, *, staff, skip_ai, password):
+def claim_start(J, browser, *, staff, skip_ai):
+    """The staff side up to the test event's import starting: sign-in, the prospect, Create test event."""
+    J.state['claim_started'] = True
     if not (staff.get('email') and staff.get('password') and staff.get('totp')):
         with J.step('staff.signin', group='claim'):
             raise Blocked('the CI staff account secrets (JOURNEY_STAFF_EMAIL / _PASSWORD / _TOTP) are not set')
@@ -369,13 +378,25 @@ def claim_path(J, browser, *, staff, skip_ai, password):
         assert m, f'no prospect page after Add prospect: {page.url} {messages(page)}'
         J.state['prospect'] = int(m.group(1))
         facts['prospect'] = J.state['prospect']
-    with J.step('staff.test_event', group='claim') as facts:
+    with J.step('staff.test_event_start', group='claim'):
         J.need('prospect')
         if skip_ai or not J.run['places']['enough']:
             raise Skip('the test event is an AI import (skip_ai or the Places quota)')
         page.goto(J.url(f'/console/prospects/{J.state["prospect"]}/'))
         confirm_click(page, page.get_by_role('button', name=re.compile('create test event', re.I)))
-        started = time.monotonic()
+        J.state['test_event_started'] = time.monotonic()
+
+
+def claim_path(J, browser, *, staff, skip_ai, password):
+    """The rest of the claim path: the test event ready, its pitch link, a second organizer claims it, staff approve."""
+    if not J.state.get('claim_started'):
+        claim_start(J, browser, staff=staff, skip_ai=skip_ai)
+    if J.staff_page is None:
+        return  # blocked: no CI staff account
+    page = J.page = J.staff_page
+    with J.step('staff.test_event', group='claim') as facts:
+        J.need('test_event_started')
+        started = J.state['test_event_started']
         event_id = None
         while time.monotonic() - started < IMPORT_TIMEOUT:
             prospect = next((p for p in J.api.call('GET', f'{J.token}/inspect/')['prospects']
@@ -383,7 +404,7 @@ def claim_path(J, browser, *, staff, skip_ai, password):
             if prospect and prospect.get('event_id'):
                 event_id = prospect['event_id']
                 break
-            time.sleep(6)
+            time.sleep(3)
         facts['seconds'] = round(time.monotonic() - started)
         assert event_id, 'the test event import did not finish in time'
         info = event_facts(J, event_id)
@@ -502,15 +523,66 @@ def _open_card_form(page):
             continue
 
 
-def stripe_checkout(page, card, email):
+# What Checkout shows, for a step that fails there (this repo's sandboxes can't open checkout.stripe.com): the visible
+# fields (filled or not, never their values), validation messages, buttons and frames, and the start of the page text.
+CHECKOUT_REPORT = """() => {
+  const vis = (e) => { const r = e.getBoundingClientRect(), s = getComputedStyle(e);
+    return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none'; };
+  const label = (e) => ((e.labels && e.labels[0] && e.labels[0].innerText) || e.getAttribute('aria-label')
+    || e.placeholder || '').trim().slice(0, 30);
+  const fields = [...document.querySelectorAll('input, select, textarea')].filter(vis).map((e) =>
+    `${e.id || e.name || e.type}[${label(e)}]${['checkbox', 'radio'].includes(e.type) ? (e.checked ? '=on' : '=off')
+      : (e.value ? '=filled' : '=EMPTY')}${e.getAttribute('aria-invalid') === 'true' ? ' INVALID' : ''}`);
+  const errors = [...document.querySelectorAll('[role=alert], .FieldError, [class*="Error"], [class*="error"]')]
+    .filter(vis).map((e) => e.innerText.trim()).filter(Boolean);
+  const buttons = [...document.querySelectorAll('button, [role=button]')].filter(vis).map((e) =>
+    `${(e.innerText || e.getAttribute('aria-label') || '').trim().slice(0, 30)}${e.dataset.testid ? '#' + e.dataset.testid
+      : ''}${e.disabled || e.getAttribute('aria-disabled') === 'true' ? ' DISABLED' : ''}`);
+  const frames = [...document.querySelectorAll('iframe')].map((f) => `${vis(f) ? '' : '(hidden) '}${(f.title || f.name
+    || '').slice(0, 30)} ${(f.src || '').split('?')[0].slice(0, 70)}`);
+  const submit = document.querySelector('[data-testid=hosted-payment-submit-button]');
+  return {url: location.href.split('?')[0].split('#')[0].slice(0, 90), fields, errors: [...new Set(errors)].slice(0, 12),
+    buttons: buttons.slice(0, 20), frames, submit: submit ? `${submit.innerText.trim()} disabled=${submit.disabled} `
+      + `class=${String(submit.className).slice(0, 120)}` : 'none',
+    text: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 700)};
+}"""
+
+
+def checkout_report(page, before=None):
+    """A short text of what the page shows now (and, when given, what it showed just before Pay)."""
+    try:
+        now = page.evaluate(CHECKOUT_REPORT)
+    except Exception as exc:  # Not logged: the report says why it is empty
+        now = {'error': f'{type(exc).__name__}: {str(exc)[:200]}', 'url': page.url[:90]}
+    now['all_frames'] = [f.url.split('?')[0][:70] for f in page.frames][:12]
+    out = {'now': now}
+    if before:
+        out['before_pay'] = before
+    return json.dumps(out, ensure_ascii=False)
+
+
+@contextmanager
+def diagnosed(page, facts, J=None):
+    """On a failure inside, put checkout_report() into the step's diagnostics (then fail as before)."""
+    try:
+        yield
+    except Exception:
+        facts['diagnostics'] = checkout_report(page, (J.state.get('checkout_before') if J else None))
+        raise
+
+
+def stripe_checkout(page, card, email, J=None):
     """Fill Stripe's hosted Checkout (test mode) and press Pay. Tolerant of its layouts (accordion, Link, address).
 
-    Checkout never goes network-idle (it keeps polling), so this waits for its Pay button instead.
+    Checkout never goes network-idle (it keeps polling), so this waits for its Pay button instead. What the form
+    showed just before Pay is kept in J.state['checkout_before'] for the step's diagnostics.
     """
     page.wait_for_url(re.compile(r'checkout\.stripe\.com'), timeout=60_000)
     page.wait_for_load_state('load')
-    page.locator('[data-testid=hosted-payment-submit-button], button.SubmitButton').first.wait_for(
-        state='visible', timeout=60_000)
+    submit = page.locator('[data-testid=hosted-payment-submit-button]')
+    if not submit.count():
+        submit = page.locator('button.SubmitButton')
+    submit.first.wait_for(state='visible', timeout=60_000)
     _fill_if(page, '#email', email)
     _open_card_form(page)
     page.locator('#cardNumber').wait_for(state='visible', timeout=30_000)
@@ -530,7 +602,11 @@ def stripe_checkout(page, card, email):
     phone_box = page.locator('#enableStripePass, input[name=enableStripePass]')
     if phone_box.count() and phone_box.first.is_checked():
         phone_box.first.uncheck()
-    page.locator('[data-testid=hosted-payment-submit-button], button.SubmitButton, button:not([type=button]):not([type=reset])').first.click()
+    # The address fills in the tax: Pay is busy until that has been worked out.
+    page.wait_for_timeout(1500)
+    if J is not None:
+        J.state['checkout_before'] = json.loads(checkout_report(page))['now']
+    submit.first.click()
 
 
 def three_d_secure(page, timeout=60):
@@ -590,10 +666,11 @@ def payments(J, browser, *, skip_payments):
         J.need('stripe_ok')
         page.goto(J.url(f'/console/events/{eid}/billing/'))
         pay_button(page, 'standard').click()
-        stripe_checkout(page, CARD_DECLINED, email)
-        error = page.locator('text=/declined/i')
-        error.first.wait_for(state='visible', timeout=60_000)
-        facts['message'] = error.first.inner_text()[:80]
+        with diagnosed(page, facts, J):
+            stripe_checkout(page, CARD_DECLINED, email, J)
+            error = page.locator('text=/declined/i')
+            error.first.wait_for(state='visible', timeout=60_000)
+            facts['message'] = error.first.inner_text()[:80]
         J.shot('stripe-declined-message', page)
         info = event_facts(J, eid)
         assert not info['paid'], 'a declined card marked the event paid'
@@ -603,8 +680,9 @@ def payments(J, browser, *, skip_payments):
         J.need('stripe_ok')
         page.goto(J.url(f'/console/events/{eid}/billing/'))
         pay_button(page, 'standard').click()
-        stripe_checkout(page, CARD_OK, email)
-        page.wait_for_url(re.compile(r'/billing/'), timeout=90_000)
+        with diagnosed(page, facts, J):
+            stripe_checkout(page, CARD_OK, email, J)
+            page.wait_for_url(re.compile(r'/billing/'), timeout=90_000)
         info = wait_paid(J, eid, 'standard')
         facts.update(plan=info['plan'], invoices=len(info['invoices']))
         page.goto(J.url(f'/console/events/{eid}/billing/'))
@@ -614,9 +692,10 @@ def payments(J, browser, *, skip_payments):
         J.need('paid')
         page.goto(J.url(f'/console/events/{eid}/billing/'))
         pay_button(page, 'studio').click()
-        stripe_checkout(page, CARD_3DS, email)
-        facts['challenge'] = three_d_secure(page)
-        page.wait_for_url(re.compile(r'/billing/'), timeout=90_000)
+        with diagnosed(page, facts, J):
+            stripe_checkout(page, CARD_3DS, email, J)
+            facts['challenge'] = three_d_secure(page)
+            page.wait_for_url(re.compile(r'/billing/'), timeout=90_000)
         info = wait_paid(J, eid, 'studio')
         facts['plan'] = info['plan']
     with J.step('stripe.portal', group='stripe') as facts:
@@ -625,7 +704,8 @@ def payments(J, browser, *, skip_payments):
         form = page.locator('form[action$="/billing/portal/"]')
         assert form.count(), 'no customer portal button on Billing'
         form.first.locator('button').first.click()
-        page.wait_for_url(re.compile(r'billing\.stripe\.com'), timeout=60_000)
+        with diagnosed(page, facts):
+            page.wait_for_url(re.compile(r'billing\.stripe\.com'), timeout=60_000)
         page.wait_for_load_state('load')  # not networkidle: Stripe's pages keep polling
         facts['portal'] = page.url.split('?')[0][:60]
     with J.step('stripe.emails', group='stripe') as facts:
@@ -918,11 +998,14 @@ def apps_ready(J):
         got = J.wait_apps('app.ready', timeout)
         facts.update(got)
         late = [app for app, status in got.items() if status == 'timeout']
-        for app in late:
+        gone = {app: status for app, status in got.items() if status.startswith('no participant')}
+        for app in [*late, *gone]:
             J.apps[app]['active'] = False
-        if late:
+        if late or gone:
             # Skipped, not failed: the phone's own job reports why; the phones read this mark and stand down.
-            raise Skip(f'{", ".join(late)} not ready within {timeout} s: the edits go ahead without them')
+            raise Skip('; '.join([f'{app}: {why}' for app, why in gone.items()] +
+                                 ([f'{", ".join(late)} not ready within {timeout} s'] if late else [])) +
+                       ': the edits go ahead without them')
 
 
 def apps_done(J):
@@ -934,9 +1017,10 @@ def apps_done(J):
     with J.step('apps.done', group='apps') as facts:
         got = J.wait_apps('participant.done', timeout, only_active=False)
         facts.update(got)
-        late = [app for app, status in got.items() if status == 'timeout']
+        late = [f'{app} not finished within {timeout} s' for app, status in got.items() if status == 'timeout'] + \
+            [f'{app}: {status}' for app, status in got.items() if status.startswith('no participant')]
         if late:
-            raise Skip(f'{", ".join(late)} not finished within {timeout} s')
+            raise Skip('; '.join(late))
 
 
 def health(J):

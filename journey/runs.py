@@ -249,12 +249,20 @@ def inspect(run):
 # ---------------------------------------------------------------------------
 
 def health(run):
-    """Errors and failed jobs since the run started (the whole server's: dev is quiet) plus the Places quota."""
+    """Errors and failed jobs since the run started (the whole server's: dev is quiet) plus the Places quota.
+
+    The job watchdog's alerts about the `journey` job itself (an earlier run failed, or this one runs long) are about
+    the journeys, not this run's server: they are listed under `ignored`, not as new or recurring errors."""
     from background.models import JobRun
-    from diagnostics.models import DiagnosticReport, ErrorGroup
+    from diagnostics.models import DiagnosticReport, ErrorGroup, LogRecord
     since = run.started_at
-    new = ErrorGroup.objects.filter(first_seen__gte=since).order_by('first_seen')
-    again = ErrorGroup.objects.filter(first_seen__lt=since, last_seen__gte=since).order_by('-last_seen')
+    watchdog = list(ErrorGroup.objects.filter(last_seen__gte=since, event__startswith='task.job.')
+                    .exclude(last_record=None).values_list('pk', 'last_record'))
+    domains = dict(LogRecord.objects.filter(pk__in=[r for _, r in watchdog]).values_list('pk', 'error'))
+    ignored = [pk for pk, record in watchdog if ((domains.get(record) or {}).get('domain') == 'journey')]
+    new = ErrorGroup.objects.filter(first_seen__gte=since).exclude(pk__in=ignored).order_by('first_seen')
+    again = ErrorGroup.objects.filter(first_seen__lt=since, last_seen__gte=since).exclude(pk__in=ignored) \
+        .order_by('-last_seen')
     failed = JobRun.objects.filter(started_at__gte=since, status__in=[JobRun.FAILED, JobRun.LOST]) \
         .exclude(name='journey').order_by('started_at')
     reports = DiagnosticReport.objects.filter(received_at__gte=since)
@@ -266,6 +274,7 @@ def health(run):
 
     return {'since': since.isoformat(), 'new_error_groups': [group(g) for g in new[:50]],
             'recurring_error_groups': [group(g) for g in again[:50]],
+            'ignored': [group(g) for g in ErrorGroup.objects.filter(pk__in=ignored)],
             'failed_jobs': [{'id': j.pk, 'name': j.name, 'status': j.status, 'detail': j.detail[:200],
                              'started_at': j.started_at.isoformat()} for j in failed[:50]],
             'crash_reports': [{'id': r.pk, 'platform': r.platform, 'kind': r.kind, 'app_version': r.app_version,

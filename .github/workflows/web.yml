@@ -1,6 +1,6 @@
 # Web pipeline
 #   push to develop/main, or a PR      → checks + tests (against Postgres, like production)
-#   push to develop      → deploy to the Heroku dev app        (environment: dev)
+#   push to develop      → deploy to the Heroku dev app        (environment: dev), after any running Customer journey
 #                          → then "Integration · dev": live tests (live_tests/) against the new dev deploy
 #   push to main         → deploy to the Heroku production app (environment: production); with the repository
 #                          variable JOURNEY_GATE = 'true', only after a passing Customer journey (journey.yml) on the
@@ -223,6 +223,12 @@ jobs:
         uses: actions/download-artifact@v7
         with:
           name: platform-graph
+      - name: Wait while a customer journey runs
+        # Dev doesn't change under a running journey (docs/system/journey.md → Dev stays put while a journey runs): up
+        # to 110 min, then it deploys anyway with a warning. A newer push cancels this run while it waits, as before.
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/dev_lock.py deploy
       - name: Push to Heroku
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
