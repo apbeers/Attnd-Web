@@ -242,7 +242,8 @@ class SandboxLifecycleTests(SandboxTestCase):
         self.press('move_set')
         self.press('night')
         self.assertFalse(Location.objects.filter(event=copy, name=sandbox.FOOD_TRUCK['name']).exists())
-        self.assertNotEqual(ScheduledItem.objects.get(pk=moved['id']).start_time.astimezone(ZoneInfo(copy.timezone)).hour, 16)
+        # Back where it was (not "not at 4 pm": the demo's set can start at 4 pm already, by the time of day the test runs).
+        self.assertEqual(ScheduledItem.objects.get(pk=moved['id']).start_time.isoformat(), moved['start'])
         self.assertNotEqual(Event.objects.get(pk=copy.pk).theme.get('reason'), sandbox.NIGHT_THEME['reason'])
         self.assertFalse(Location.objects.filter(event=self.demo, name=sandbox.FOOD_TRUCK['name']).exists())
         self.assertFalse(Notification.objects.filter(event=self.demo, title='Gates moved').exists())

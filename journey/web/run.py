@@ -9,14 +9,15 @@ Environment:
   JOURNEY_STAFF_EMAIL / _PASSWORD / _TOTP   the CI staff account (the claim path is blocked without them)
   JOURNEY_RUN            an existing run's token (the workflow's setup job made it); a new run otherwise
   JOURNEY_SKIP_PAYMENTS, JOURNEY_SKIP_AI   1 to skip Stripe / to import by hand instead of with AI
-  JOURNEY_OUT            where screenshots, trace.zip, results.json and summary.md go (default journey-out)
+  JOURNEY_OUT            where screenshots, traces (failed steps), results.json and summary.md go (default journey-out)
   JOURNEY_ONLY           comma-separated phases to run (public,import,links,claim,payments,edits,health)
   JOURNEY_CLEANUP        1 to clean up and finish the run here too (local runs; the workflow's teardown does it)
   JOURNEY_APPS           comma-separated app participants in this run (android, ios): the web participant waits for
-                         each one's `app.ready` before the console edits (JOURNEY_APP_READY_TIMEOUT, default 1800 s),
-                         its mark on every edit a phone checks (180 s) and its `participant.done` before the health
-                         step (JOURNEY_APP_DONE_TIMEOUT, default 600 s); in Actions (GH_TOKEN) it stops waiting for a
-                         phone whose job ended or hasn't started within JOURNEY_APP_START_TIMEOUT (default 600 s)
+                         the first `app.ready` before the console edits (JOURNEY_APP_READY_TIMEOUT, default 1800 s),
+                         each ready phone's mark on every edit it checks (180 s; a phone ready later joins in) and
+                         every `participant.done` before the health step (JOURNEY_APP_DONE_TIMEOUT, default 1800 s);
+                         in Actions (GH_TOKEN) it stops waiting for a phone whose job ended or hasn't started within
+                         JOURNEY_APP_START_TIMEOUT (default 420 s)
 
 Exit code 1 when a step failed, 0 otherwise (blocked and skipped steps are reported, not failures).
 """
@@ -68,7 +69,8 @@ def main():
     with sync_playwright() as pw:
         proxy = os.getenv('HTTPS_PROXY') or os.getenv('https_proxy')  # a sandbox's egress proxy (none in Actions)
         browser = pw.chromium.launch(proxy={'server': proxy} if proxy else None)
-        # Tracing is per context: every context the steps open records one (traces/trace-NN.zip).
+        # Tracing is per context, in one chunk per step: a failed step keeps its chunk (traces/NN-<step>-<i>.zip,
+        # lib.Journey.trace_chunk); passing steps keep none.
         orig_new_context = browser.new_context
 
         def traced_context(**kw):
@@ -76,6 +78,7 @@ def main():
             ctx.tracing.start(screenshots=True, snapshots=True, sources=False)
             return ctx
         browser.new_context = traced_context
+        crashed = True  # until every phase returned: an exception outside a step keeps the contexts' last chunk
         try:
             if 'public' in only:
                 steps.public_site(J, browser)
@@ -95,11 +98,11 @@ def main():
                 steps.apps_done(J)
             if 'health' in only:
                 steps.health(J)
+            crashed = False
         finally:
-            os.makedirs(os.path.join(out, 'traces'), exist_ok=True)
             for i, ctx in enumerate(J.contexts):
                 try:
-                    ctx.tracing.stop(path=os.path.join(out, 'traces', f'trace-{i + 1:02d}.zip'))
+                    ctx.tracing.stop(path=os.path.join(out, 'traces', f'crash-{i + 1:02d}.zip') if crashed else None)
                     ctx.close()
                 except Exception as exc:  # a context that already closed has no trace left to save
                     print(f'  (trace {i + 1} not saved: {exc})')

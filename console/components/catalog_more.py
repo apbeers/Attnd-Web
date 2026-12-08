@@ -113,7 +113,10 @@ def app_layout(user, event_id=None, event=None, form=None):
     overrides = clean_overrides(event.display_config)
     from events.display import empty_tabs
     stats = event_stats(event)
-    empty = empty_tabs(stats)  # the apps leave these out automatically (batch 7 Q2); they don't count toward five
+    # The apps leave empty tabs out automatically (batch 7 Q2); they don't count toward five. Updates isn't one here:
+    # it is an ordinary tab to keep or drop (it counts), and the apps show it once the first update is sent.
+    waiting_updates = 'notifications' in empty_tabs(stats)
+    empty = empty_tabs(stats) - {'notifications'}
     form = form or DisplayForm(initial=DisplayForm.initial_from(overrides), empty=empty)
     initial = DisplayForm.initial_from(overrides)
     order = [t for t in (initial.get('tab_order') or '').split(',') if t in TABS and t != 'home']
@@ -128,7 +131,8 @@ def app_layout(user, event_id=None, event=None, form=None):
                             ('block', 'tab_list', {'tabs': [{'value': t, 'label': LABELS['tabs'].get(t, t),
                                                              'checked': t in chosen and t not in empty,
                                                              'kept': t in chosen and t in empty,
-                                                             'empty': EMPTY_NOTES.get(t) if t in empty else ''}
+                                                             'empty': EMPTY_NOTES.get(t) if t in empty else '',
+                                                             'waiting': EMPTY_NOTES[t] if t == 'notifications' and waiting_updates else ''}
                                                             for t in order],
                                                    'max': MAX_TABS - 1, 'chosen': len(chosen - empty), 'note': TAB_LIMIT_NOTE,
                                                    'home': LABELS['tabs'].get('home', 'Home'),

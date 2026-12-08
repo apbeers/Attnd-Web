@@ -196,6 +196,25 @@ def empty_tabs(stats):
     return out
 
 
+def restore_updates_tab(display, overrides, sent):
+    """A published copy's tabs with Updates back once an update has been sent (owner bug, Dec 8, 2026: the tab came
+    only with the next Publish). Publish saves `display` without Updates while nothing was sent (`empty_tabs`), and a
+    sent update bypasses the draft (`drafts.sync`), so the attendees' bundle adds it back from live data when the
+    organizer's tab list (`overrides`, the event's display_config cleaned) or else the preset lists it. In place."""
+    tabs = display.get('tabs') if isinstance(display, dict) else None
+    if not sent or not isinstance(tabs, list) or 'notifications' in tabs:
+        return display
+    wanted = overrides.get('tabs') or PRESET_DEFAULTS.get(display.get('resolved_preset'), {}).get('tabs') or []
+    if 'notifications' not in wanted:
+        return display
+    before = wanted[:wanted.index('notifications')]  # after the tabs the list puts before it (Home stays first)
+    at = max([tabs.index(t) + 1 for t in before if t in tabs] + [1 if tabs[:1] == ['home'] else 0])
+    display['tabs'], _ = fit_tabs(tabs[:at] + ['notifications'] + tabs[at:])
+    if display.get('default_tab') not in display['tabs']:
+        display['default_tab'] = display['tabs'][0]
+    return display
+
+
 def auto_preset(stats):
     """Pick a preset from event size. Returns (preset, reason)."""
     locs, items = stats['location_count'], stats['item_count']

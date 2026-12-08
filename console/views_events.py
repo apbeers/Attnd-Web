@@ -1197,7 +1197,7 @@ def display_settings(request, event):
     from events.display import empty_tabs
     overrides = clean_overrides(event.display_config)
     form = DisplayForm(request.POST or None, initial=DisplayForm.initial_from(overrides),
-                       empty=empty_tabs(event_stats(event)))
+                       empty=empty_tabs(event_stats(event)) - {'notifications'})  # Updates counts (app_layout)
     if request.method == 'POST' and form.is_valid():
         event.display_config = form.to_overrides()
         accent = request.POST.get('accent_color', '')

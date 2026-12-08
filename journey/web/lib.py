@@ -29,8 +29,8 @@ class Blocked(Exception):
 
 
 # The app participants (docs/system/journey.md → Participant protocol): the console steps a phone checks, how long the
-# web participant waits for each phone's mark on one (then for `app.ready` before the edits and `participant.done`
-# before the health step), and after how many missed steps it stops waiting for that phone.
+# web participant waits for each ready phone's mark on one (then for the first `app.ready` before the edits and every
+# `participant.done` before the health step), and after how many missed steps it stops waiting for that phone.
 APP_CHECKED = frozenset({
     'console.place_add_draft', 'console.place_publish', 'console.place_edit_and_pin', 'console.place_hide',
     'console.place_delete', 'console.item_add_edit', 'console.item_hide_delete', 'console.existing_item_time',
@@ -42,7 +42,7 @@ FINISHED = ('done', 'failed', 'skipped')
 # Each phone's job in the workflow (journey.yml): when it has ended, or never started (no runner) within
 # JOURNEY_APP_START_TIMEOUT, the web participant stops waiting for that phone ("no participant").
 APP_JOBS = {'android': 'Android (emulator)', 'ios': 'iOS (simulator)'}
-APP_START_TIMEOUT = 600
+APP_START_TIMEOUT = 420  # a Mac runner that never shows up; Linux runners start within a minute
 
 
 def env_flag(name):
@@ -213,13 +213,17 @@ class Journey:
         self.server, self.out, self.api, self.run = server.rstrip('/'), out, api, run
         self.token = run['run']
         # The phones in this run ('android', 'ios') and whether the web participant still waits for each.
-        self.apps = {app: {'active': True, 'misses': 0, 'gone': ''} for app in apps}
+        # `ready`: it posted `app.ready`, so the edits wait for its mark (a phone that is still joining isn't waited for;
+        # it catches up on the edits made meanwhile by checking the latest state).
+        self.apps = {app: {'active': True, 'misses': 0, 'gone': '', 'ready': False} for app in apps}
         self.jobs = WorkflowJobs()
         self.app_marks, self.app_seq = {}, 0
         self.attendee = attendee
         self.results, self.state = [], {}
         self.page = None  # the page whose screenshot each step takes (set by the steps)
+        self.contexts = []  # every browser context (run.py traces each; a failed step keeps its chunk)
         os.makedirs(os.path.join(out, 'screens'), exist_ok=True)
+        os.makedirs(os.path.join(out, 'traces'), exist_ok=True)
 
     def url(self, path):
         return self.server + path
@@ -260,6 +264,7 @@ class Journey:
         record['seconds'] = round(time.monotonic() - started, 1)
         record['screenshot'] = self.shot(name) if record['status'] in ('passed', 'failed') else ''
         self.results.append(record)
+        record['trace'] = self.trace_chunk(name, keep=record['status'] == 'failed')
         icon = {'passed': '✓', 'failed': '✗', 'skipped': '–', 'blocked': '!'}[record['status']]
         print(f'  {icon} {name} {record["status"]} in {record["seconds"]} s {record["detail"][:300]}')
         # A step that failed on a page we can't see from here (Stripe's) leaves `diagnostics`: what the page showed.
@@ -280,6 +285,21 @@ class Journey:
             # The step's own time excludes this wait: the phones' share of the run shows here (results, summary).
             record['facts']['apps_wait_s'] = round(time.monotonic() - waited, 1)
 
+    def trace_chunk(self, name, *, keep):
+        """End the step's trace chunk in every open context (kept as traces/NN-<step>-<i>.zip for a failed step only,
+        so passing steps cost no trace files) and start the next one."""
+        kept = []
+        for i, ctx in enumerate(self.contexts):
+            path = os.path.join(self.out, 'traces', f'{len(self.results):02d}-{slug(name)}-{i + 1}.zip') if keep else None
+            try:
+                ctx.tracing.stop_chunk(path=path)
+                ctx.tracing.start_chunk()
+                if path:
+                    kept.append(os.path.relpath(path, self.out))
+            except Exception:  # a closed context has no chunk left; nothing to keep
+                continue
+        return ', '.join(kept)
+
     # -- the app participants ------------------------------------------------
     def _poll_app_marks(self):
         try:
@@ -290,10 +310,24 @@ class Journey:
         except Exception as exc:  # a lost poll is retried by the caller's loop
             print(f'  (marks not read: {exc})')
 
-    def wait_apps(self, step, timeout, *, only_active=True):
+    def promote_ready(self):
+        """A phone that posted `app.ready` since the edits began: the edits wait for it from now on."""
+        self._poll_app_marks()
+        for app, state in self.apps.items():
+            m = self.app_marks.get((app, 'app.ready'))
+            if not state['ready'] and m and m['status'] in FINISHED:
+                state['ready'] = True
+                print(f'  ({app} is ready: the edits wait for it from here; it checks the earlier ones as they are now)')
+
+    def wait_apps(self, step, timeout, *, only_active=True, first=False):
         """Wait until every phone posted `step` (done, failed or skipped); {app: its status, 'timeout', or
-        'no participant: …' when its job ended or never started (then it is not waited for again)."""
-        waiting = [a for a, s in self.apps.items() if (s['active'] or not only_active) and not s['gone']]
+        'no participant: …' when its job ended or never started (then it is not waited for again). A console step
+        (APP_CHECKED) waits only for the ready phones. `first`: return once one phone posted it; the others are
+        'late' (still coming)."""
+        if step in APP_CHECKED:
+            self.promote_ready()
+        waiting = [a for a, s in self.apps.items() if (s['active'] or not only_active) and not s['gone']
+                   and (s['ready'] or step not in APP_CHECKED)]
         out = {a: s['gone'] for a, s in self.apps.items() if s['gone']}
         started = time.monotonic()
         while waiting:
@@ -315,6 +349,9 @@ class Journey:
                         print(f'  ({app}: {why}; not waiting for it any more)')
                     waiting.remove(app)
             if not waiting:
+                break
+            if first and any(status in FINISHED for status in out.values()):
+                out.update({app: 'late' for app in waiting})
                 break
             if time.monotonic() - started > timeout:
                 for app in waiting:

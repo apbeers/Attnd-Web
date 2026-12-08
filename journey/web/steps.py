@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 
 from playwright.sync_api import Error as PlaywrightError
 
-from lib import Blocked, Skip, chat_default_off, csrf_post, fresh_totp, sign_in, sign_up
+from lib import FINISHED, Blocked, Skip, chat_default_off, csrf_post, fresh_totp, sign_in, sign_up
 
 TZ = ZoneInfo('America/Chicago')
 EVENT_WORDS = 'Lantern Nights'
@@ -994,32 +994,39 @@ def console_edits(J, browser, *, skip_ai):
 # ---------------------------------------------------------------------------
 
 def apps_ready(J):
-    """Before the console edits: every phone has joined and walked the app (its `app.ready` mark)."""
+    """Before the console edits: the first phone that has joined and walked the app (its `app.ready` mark). The edits
+    go ahead with the ready phones; one still joining is `late`: the edits wait for it once it is ready, and it checks
+    the ones made meanwhile as they are now (docs/system/journey.md → Participant protocol)."""
     timeout = int(os.getenv('JOURNEY_APP_READY_TIMEOUT') or 1800)
     with J.step('apps.ready', group='apps') as facts:
-        got = J.wait_apps('app.ready', timeout)
+        got = J.wait_apps('app.ready', timeout, first=True)
         facts.update(got)
-        late = [app for app, status in got.items() if status == 'timeout']
+        ready = [app for app, status in got.items() if status in FINISHED]
+        for app in ready:
+            J.apps[app]['ready'] = True
+        late = [app for app, status in got.items() if status == 'late']
         gone = {app: status for app, status in got.items() if status.startswith('no participant')}
-        for app in [*late, *gone]:
+        timed_out = [app for app, status in got.items() if status == 'timeout']
+        for app in [*timed_out, *gone]:
             J.apps[app]['active'] = False
-        behind = [*late, *gone]
-        if behind and len(behind) < len(got):
-            # The ready phones check the edits; each one left behind finds itself here (`<app>` not `done`) and stands
-            # down. Its own job reports why.
-            facts['behind'] = ', '.join(behind)
-            print(f'  (going ahead with {", ".join(a for a in got if a not in behind)}; left behind: {facts["behind"]})')
-        elif behind:
-            # Skipped, not failed: no phone is ready; the phones read this mark and stand down.
+        if late:
+            facts['late'] = ', '.join(late)
+        if ready:
+            if late or gone or timed_out:
+                print(f'  (going ahead with {", ".join(ready)}; still joining: {", ".join(late) or "none"}; '
+                      f'left behind: {", ".join([*timed_out, *gone]) or "none"})')
+        else:
+            # Skipped, not failed: no phone is ready; the edits go ahead and a phone that gets ready later catches up.
             raise Skip('; '.join([f'{app}: {why}' for app, why in gone.items()] +
-                                 ([f'{", ".join(late)} not ready within {timeout} s'] if late else [])) +
+                                 ([f'{", ".join(timed_out)} not ready within {timeout} s'] if timed_out else [])) +
                        ': the edits go ahead without them')
 
 
 def apps_done(J):
     """Before the health step: every phone has finished (its `participant.done` mark), so the health window holds
-    their requests too. Never fails the web job: each phone's job reports its own result."""
-    timeout = int(os.getenv('JOURNEY_APP_DONE_TIMEOUT') or 600)
+    their requests too. A phone that joined late is still checking: it is waited for while its job runs (the whole run
+    waits for that job anyway). Never fails the web job: each phone's job reports its own result."""
+    timeout = int(os.getenv('JOURNEY_APP_DONE_TIMEOUT') or 1800)
     if not any(state['active'] for state in J.apps.values()):
         timeout = min(timeout, 120)  # the phones already fell behind: a short last look
     with J.step('apps.done', group='apps') as facts:

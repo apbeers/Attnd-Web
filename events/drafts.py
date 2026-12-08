@@ -115,7 +115,8 @@ def attendee_version(event_id):
 
 
 def attendee_bundle(event, pb, sections, request=None):
-    """The published bundle for an app on catalogue `sections`, with what bypasses the draft taken live."""
+    """The published bundle for an app on catalogue `sections`, with what bypasses the draft taken live (the sent
+    updates, the status, and the Updates tab once one is sent)."""
     from events import content
     bundles = pb.bundles or {}
     key = str(sections) if str(sections) in bundles else str(max((int(k) for k in bundles if int(k) <= sections),
@@ -133,6 +134,9 @@ def attendee_bundle(event, pb, sections, request=None):
             data['event'][k] = live[k]
     data['notifications'] = [content.notification_v2(n) for n in
                              event.notification_set.filter(sent=True).order_by('-send_time')]
+    # The Updates tab follows the sent updates live too (the copy left it out while none was sent).
+    from events.display import clean_overrides, restore_updates_tab
+    restore_updates_tab(display, clean_overrides(event.display_config), bool(data['notifications']))
     return data
 
 

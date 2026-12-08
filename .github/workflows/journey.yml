@@ -141,11 +141,17 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-1.63.0-chromium
+          key: playwright-${{ runner.os }}-1.63.0-chromium-shell
       - name: Playwright (CI only, never a project dependency)
+        # The headless shell only (all the journey launches). The runner image already has Chromium's system
+        # libraries; apt (`install-deps`, once 21 min on a slow mirror) runs only when the browser doesn't start.
+        timeout-minutes: 8
         run: |
           pip install playwright==1.63.0
-          python -m playwright install --with-deps chromium
+          python -m playwright install --only-shell chromium
+          launch='from playwright.sync_api import sync_playwright as s
+          with s() as p: p.chromium.launch().close()'
+          timeout 60 python -c "$launch" || timeout 300 python -m playwright install-deps chromium
       - name: Keep the Playwright browser
         # Saved right away (actions/cache saves only after a passing job, and a journey often fails).
         if: steps.pw-cache.outputs.cache-hit != 'true'
@@ -153,7 +159,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-1.63.0-chromium
+          key: playwright-${{ runner.os }}-1.63.0-chromium-shell
       - name: Keys (dev only)
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
@@ -203,6 +209,12 @@ jobs:
           repository: apbeers/Attnd-Android
           ref: ${{ inputs.android_ref }}
           path: android
+      - name: Boot the emulator (in the background, while Gradle builds)
+        working-directory: android
+        env:
+          JOURNEY_OUT: ${{ github.workspace }}/journey-android
+        # Older android_refs have no `start`: then the participant step boots it as before.
+        run: if grep -q 'emulator.sh start' scripts/journey/emulator.sh; then scripts/journey/emulator.sh start; fi
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
