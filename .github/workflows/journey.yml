@@ -228,6 +228,19 @@ jobs:
         env:
           XCODE_VERSION: ${{ vars.XCODE_VERSION || '27.2' }}
         run: bash scripts/ci/select_xcode.sh
+      # Xcode's compilation cache between journey runs, as attnd-ios's ios.yml keeps it (the cold build is ~10 min,
+      # and the web participant waits for this phone's app.ready). Code only: the dev key goes into Info.plist.
+      - name: Xcode build and iOS commit
+        id: xcode
+        run: |
+          echo "build=$(xcodebuild -version | tail -1 | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git -C ios rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Restore compilation cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ios/build/CompilationCache
+          key: journey-ios-cas-v1-${{ steps.xcode.outputs.build }}-${{ steps.xcode.outputs.sha }}
+          restore-keys: journey-ios-cas-v1-${{ steps.xcode.outputs.build }}-
       - name: Keys (dev only)
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
@@ -237,6 +250,7 @@ jobs:
       - name: The iOS participant (simulator)
         working-directory: ios
         env:
+          COMPILATION_CACHE_DIR: build/CompilationCache
           # ATTND_API_KEY (dev's static key) comes from the key loader and goes into the simulator build only.
           JOURNEY_RUN: ${{ needs.setup.outputs.run }}
           JOURNEY_OUT: ${{ github.workspace }}/journey-ios
@@ -251,6 +265,12 @@ jobs:
           name: journey-ios-${{ needs.setup.outputs.run }}
           path: journey-ios/
           retention-days: 14
+      - name: Save compilation cache
+        if: ${{ !cancelled() && hashFiles('ios/build/JourneyDerivedData/Build/Products/Debug-iphonesimulator/Attnd.app/Info.plist') != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ios/build/CompilationCache
+          key: journey-ios-cas-v1-${{ steps.xcode.outputs.build }}-${{ steps.xcode.outputs.sha }}
       - name: Shut down simulators
         if: always()
         run: xcrun simctl shutdown all || true

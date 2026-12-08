@@ -208,11 +208,14 @@ embedded) on the newest `iPhone NN Pro` simulator, then `scripts/ci/journey.py` 
 target: the app is steered by launch arguments and reports what it shows itself (`JourneyProbe`, Debug / Dev only,
 active only with the run's device prefix: device ids `<device_prefix>ios-…`, `…ios-clip-…` from the App Clip,
 `…ios-check` for the runner's own bundle reads). Artifacts `journey-ios-<run>` (14 days): screenshots per step,
-results.json, summary.md.
+results.json, summary.md. Xcode's compilation cache is kept between runs (`actions/cache`, key
+`journey-ios-cas-v1-<Xcode build>-<iOS commit>`, saved whenever the app was built): the cold build takes ~10 min, and
+the web participant waits for this phone's `app.ready` before the console edits, so the iOS build and joins are the
+run's critical path.
 
 | Group | Steps (participant `ios`) |
 |---|---|
-| join | `app.wait_event`, `app.qr_payload` (the run's QR decoded with Core Image = `links.qr`), `app.clip.invocation` (the App Clip with `_XCAppClipURL`; skipped when the simulator doesn't hand it over), `app.clip.join` (the App Clip joins from the QR payload), `app.join.universal` (`simctl openurl`; skipped when Safari gets it: an unsigned build has no associated domains), `app.join.qr`, `app.join.scheme` (`attnd://join/<CODE>`, must pass); each from a fresh install |
+| join | `app.wait_event`, `app.qr_payload` (the run's QR decoded with Core Image = `links.qr`), `app.clip.invocation` (the App Clip with `_XCAppClipURL`; skipped when the simulator doesn't hand it over), `app.clip.join` (the App Clip joins from the QR payload), `app.join.universal` (`simctl openurl`; skipped when Safari gets it: an unsigned build has no associated domains), `app.join.qr`, `app.join.scheme` (`attnd://join/<CODE>`, must pass: `simctl openurl`, or when iOS doesn't hand it over within 20 s, the simulator's "Open in Attnd?" confirmation, the same link through the app's own URL handler as a launch argument; fact `route`); each from a fresh install |
 | app | `app.home`, `app.map`, `app.places`, `app.schedule`, `app.updates`, `app.details.place`, `app.details.item`, `app.heart`, `app.my_schedule` (still there after a relaunch), `app.assistant` (skipped without the on-device model), `app.push.content_updated` (`simctl push`, must reach the app), `app.push.notification` (skipped when iOS doesn't hand an alert to an app without notification permission), `app.ready`; every screen must show what the attendees' bundle says |
 | console | the `console.*` steps of `lib.APP_CHECKED`: a `content_updated` push with the bundle's version (the relaunch's foreground refresh when it doesn't land), the step's screen, then the app equal to the bundle plus the step's own check from the web mark's detail |
 | end | `participant.done` |
