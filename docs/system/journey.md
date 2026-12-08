@@ -109,7 +109,9 @@ marker (`Bluebonnet-7731`) in an HTML comment and in the prospect's staff notes 
 
 - **The workflow**: Actions → Customer journey → Run workflow (`ios_ref` / `android_ref` default to `develop`; empty leaves that phone out) (or `gh api -X POST
   repos/apbeers/Attnd-Web/actions/workflows/journey.yml/dispatches -f ref=develop`). `android_ref` (default
-  `develop`) adds the Android job; empty leaves it out. GitHub offers a workflow for
+  `develop`) adds the Android job; empty leaves it out. The jobs check out the commit dev runs when GitHub has it
+  (setup's `checkout` output), else the dispatched commit: a deploy's slug commit is a throwaway one only Heroku
+  sees (`heroku_deploy.sh` adds the platform graph). GitHub offers a workflow for
   dispatch only once its file is on the default branch, so it can be started from the develop → main merge that
   brings `journey.yml` to main onwards; it still runs develop's copy with `ref=develop`.
 - **From a shell** (a cloud session included): the env in `journey/web/run.py`'s docstring with `JOURNEY_CLEANUP=1`.

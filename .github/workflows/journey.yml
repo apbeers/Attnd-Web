@@ -60,6 +60,7 @@ jobs:
     outputs:
       run: ${{ steps.run.outputs.run }}
       web_sha: ${{ steps.run.outputs.web_sha }}
+      checkout: ${{ steps.checkout.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
       - name: Keys (dev only)
@@ -95,6 +96,19 @@ jobs:
                       f"Places searches left today {run['places'].get('searches_left')}\n")
           print(f"run {run['run']} · dev {run['web_sha'][:9]} · Stripe {run['stripe_mode']} · places {run['places']}")
           PY
+      - name: The commit the jobs check out
+        id: checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.run.outputs.web_sha }}
+        run: |
+          # dev's slug commit, when GitHub has it; heroku_deploy.sh ships a throwaway commit (the platform graph) that
+          # only Heroku sees, and checking that out fails ("not our ref"): then the dispatched commit.
+          sha="$GITHUB_SHA"
+          if [ -n "$SHA" ] && curl -fsS -o /dev/null -H "Authorization: Bearer $GH_TOKEN" \
+               "https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$SHA"; then sha="$SHA"
+          else echo "::notice::dev runs ${SHA:0:9}, which GitHub doesn't have: the jobs check out ${GITHUB_SHA:0:9}"; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
   web:
     name: Web (Playwright)
@@ -105,7 +119,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.web_ref || needs.setup.outputs.web_sha || github.sha }}
+          ref: ${{ inputs.web_ref || needs.setup.outputs.checkout || github.sha }}
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
@@ -151,7 +165,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7  # this repo: the key loader
         with:
-          ref: ${{ inputs.web_ref || needs.setup.outputs.web_sha || github.sha }}
+          ref: ${{ inputs.web_ref || needs.setup.outputs.checkout || github.sha }}
       - uses: actions/checkout@v7
         with:
           repository: apbeers/Attnd-Android
@@ -203,7 +217,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7  # this repo: the key loader
         with:
-          ref: ${{ inputs.web_ref || needs.setup.outputs.web_sha || github.sha }}
+          ref: ${{ inputs.web_ref || needs.setup.outputs.checkout || github.sha }}
       - uses: actions/checkout@v7
         with:
           repository: apbeers/Attnd-iOS
