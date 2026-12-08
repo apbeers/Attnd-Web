@@ -39,9 +39,15 @@ on:
         description: 'Make the events by hand instead of the real AI import (no AI credit, no Places searches)'
         type: boolean
         default: false
+      only:
+        description: 'A partial web-only run: these phases (e.g. import,payments); no phones, no release-gate status, not queued behind other runs'
+        type: string
+        default: ''
 
 concurrency:
-  group: journey   # one journey at a time on dev
+  # One full journey at a time on dev. A partial run (`only`, web alone, a few minutes) has a group of its own: it
+  # neither waits behind a full run nor, queued, cancels another one waiting (GitHub keeps one pending run per group).
+  group: ${{ inputs.only != '' && format('journey-partial-{0}', github.run_id) || 'journey' }}
   cancel-in-progress: false
 
 permissions:
@@ -153,7 +159,8 @@ jobs:
           JOURNEY_RUN: ${{ needs.setup.outputs.run }}
           JOURNEY_SKIP_PAYMENTS: ${{ inputs.skip_payments }}
           JOURNEY_SKIP_AI: ${{ inputs.skip_ai }}
-          JOURNEY_APPS: ${{ format('{0},{1}', !contains(fromJSON('["", "skip", "none", "-"]'), inputs.android_ref) && 'android' || '', !contains(fromJSON('["", "skip", "none", "-"]'), inputs.ios_ref) && 'ios' || '') }}
+          JOURNEY_ONLY: ${{ inputs.only }}
+          JOURNEY_APPS: ${{ inputs.only == '' && format('{0},{1}', !contains(fromJSON('["", "skip", "none", "-"]'), inputs.android_ref) && 'android' || '', !contains(fromJSON('["", "skip", "none", "-"]'), inputs.ios_ref) && 'ios' || '') || '' }}
           JOURNEY_OUT: journey-out
           GH_TOKEN: ${{ github.token }}  # the phones' jobs: stop waiting for one that ended or never started
         run: python journey/web/run.py
@@ -173,7 +180,7 @@ jobs:
     needs: setup
     # A phone ref of skip, none, - or '' means no job for that phone (an empty input sent through the API falls back to
     # develop, so skip is the way to leave a phone out of a dispatch).
-    if: ${{ !contains(fromJSON('["", "skip", "none", "-"]'), inputs.android_ref) }}
+    if: ${{ inputs.only == '' && !contains(fromJSON('["", "skip", "none", "-"]'), inputs.android_ref) }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
     environment: dev
@@ -225,7 +232,7 @@ jobs:
   ios:
     name: iOS (simulator)
     needs: setup
-    if: ${{ !contains(fromJSON('["", "skip", "none", "-"]'), inputs.ios_ref) }}  # as android
+    if: ${{ inputs.only == '' && !contains(fromJSON('["", "skip", "none", "-"]'), inputs.ios_ref) }}  # as android
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}  # attnd-ios's Mac runner (public repos: no Mac minutes billed)
     timeout-minutes: 100
     environment: dev
@@ -336,7 +343,7 @@ jobs:
           print(status, deleted)
           PY
       - name: Commit status for the release gate
-        if: ${{ steps.close.outputs.status == 'passed' && inputs.web_ref == '' && needs.setup.outputs.web_sha != '' }}
+        if: ${{ steps.close.outputs.status == 'passed' && inputs.web_ref == '' && inputs.only == '' && needs.setup.outputs.web_sha != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.setup.outputs.web_sha }}

@@ -111,7 +111,10 @@ marker (`Bluebonnet-7731`) in an HTML comment and in the prospect's staff notes 
   `skip` leaves that phone out, as do `none`, `-` and empty in the form) (or `gh api -X POST
   repos/apbeers/Attnd-Web/actions/workflows/journey.yml/dispatches -f ref=main -f 'inputs[android_ref]=skip'
   -f 'inputs[ios_ref]=skip'` for the web participant alone: an empty input sent through the API falls back to
-  `develop`). The jobs check out the commit dev runs when GitHub has it
+  `develop`). **Partial runs**: `only` (comma-separated phases of `run.py`, e.g. `import,payments` with `skip_ai`)
+  runs the web participant alone for those phases, a few minutes: no phones, no health step unless named, no
+  release-gate status, and a concurrency group of its own, so it neither waits behind a full run nor cancels one
+  that is waiting (GitHub keeps a single pending run per group and cancels the older one). The jobs check out the commit dev runs when GitHub has it
   (setup's `checkout` output), else the dispatched commit: a deploy's slug commit is a throwaway one only Heroku
   sees (`heroku_deploy.sh` adds the platform graph). GitHub offers a workflow for
   dispatch only once its file is on the default branch, so it can be started from the develop → main merge that
