@@ -3,7 +3,7 @@ test festival website the run's imports read.
 
 Every view is public at the URL level and guarded here: with JOURNEY_CI_KEY unset (production, local) or on
 production whatever its config, each answers 404. The API needs `Authorization: Bearer <JOURNEY_CI_KEY>` (401
-otherwise); the test site needs no key (the AI import's crawler reads it) but answers only for a run that is still
+otherwise; `X-Journey-Key` works too); the test site needs no key (the AI import's crawler reads it) but answers only for a run that is still
 open (`runs.live`).
 """
 import json
@@ -25,6 +25,10 @@ def _on():
 
 
 def _bearer(request):
+    """The key: `X-Journey-Key`, or `Authorization: Bearer` (a proxy that owns Authorization for the host, like a
+    cloud agent's, still lets the first through)."""
+    if request.headers.get('X-Journey-Key'):
+        return request.headers['X-Journey-Key'].strip()
     auth = request.headers.get('Authorization', '')
     return auth[7:].strip() if auth.lower().startswith('bearer ') else ''
 

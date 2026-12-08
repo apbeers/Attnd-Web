@@ -61,7 +61,8 @@ class RunApi:
         self.base, self.key = server.rstrip('/') + '/journey/api/runs/', key
 
     def call(self, method, path='', body=None):
-        status, data, _ = http(method, self.base + path, body=body, headers={'Authorization': f'Bearer {self.key}'})
+        status, data, _ = http(method, self.base + path, body=body, headers={'Authorization': f'Bearer {self.key}',
+                                                                        'X-Journey-Key': self.key})
         if status >= 400:
             raise RuntimeError(f'run API {method} {path or "/"}: HTTP {status} {data}')
         return data

@@ -55,7 +55,8 @@ superuser's email. The runner signs in with a fresh TOTP code (`lib.fresh_totp`:
 
 ## The run API
 
-`/journey/api/runs/…`, JSON in and out, `Authorization: Bearer <JOURNEY_CI_KEY>`: 404 while the app is off, 401 with
+`/journey/api/runs/…`, JSON in and out, `Authorization: Bearer <JOURNEY_CI_KEY>` or `X-Journey-Key: <JOURNEY_CI_KEY>` (for
+clients behind a proxy that sets `Authorization` for the host itself): 404 while the app is off, 401 with
 a wrong key, 405 for a wrong method, 404 for an unknown run. A run touches only what it made (below).
 
 | Method | Path | What |

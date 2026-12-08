@@ -95,6 +95,13 @@ class ApiTests(TestCase):
         self.assertEqual(job.status, JobRun.OK)
         self.assertIn('artifacts: https://github.com/', job.detail)
 
+    def test_the_key_header_works_beside_authorization(self):
+        resp = self.client.post('/journey/api/runs/', '{}', content_type='application/json',
+                                HTTP_X_JOURNEY_KEY=KEY, HTTP_AUTHORIZATION='Bearer some-other-api-key')
+        self.assertEqual(resp.status_code, 201)
+        resp = self.client.post('/journey/api/runs/', '{}', content_type='application/json', HTTP_X_JOURNEY_KEY='nope')
+        self.assertEqual(resp.status_code, 401)
+
     def test_unknown_run_is_404(self):
         self.assertEqual(self.client.get('/journey/api/runs/nope/', **auth()).status_code, 404)
 
