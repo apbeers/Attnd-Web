@@ -207,7 +207,9 @@ An app participant (the Android emulator, the iOS simulator) joins a run the web
 `API_KEY` becomes the debug build's static key, the APK never leaves the runner), builds `assembleDebug` (dev server,
 `com.arcu.attnd.debug`, no Maps key, no Firebase config), boots a headless `google_apis` API 37 emulator on the runner's
 KVM with plain `sdkmanager` / `avdmanager` (`scripts/journey/emulator.sh` there, no third-party action; `emulator.sh
-start` sets it up and boots it in the background while Gradle builds) and runs
+start` sets it up and boots it in the background while Gradle builds; the emulator and its system image are kept in
+the Actions cache, key `journey-android-sdk-v1-37.0-google_apis-x86_64`, restored before the boot and saved after a
+run that missed it) and runs
 `scripts/journey/run.py`, a host-side adb driver (`uiautomator dump`, `input`, `screencap`; the run key stays on the
 runner). Artifacts `journey-android-<run>` (14 days): screenshots per step, results.json, summary.md, logcat,
 emulator log.
@@ -216,7 +218,7 @@ emulator log.
 |---|---|
 | join | `app.join.universal` (must resolve to the app: the debug build's dev.attnd.app filter, approved with `pm set-app-links-user-selection`), `app.join.open_in_app` (the intent:// link, package swapped for the debug one), `app.join.scheme` (skipped: Android registers no `attnd://`), `app.join.qr` (the QR's payload in the code field), `app.join.preview` ("Instant updates on"); each from a first launch with device id `<device_prefix>android-<way>` |
 | app | `app.join` (`<device_prefix>android`), `app.home`, `app.map`, `app.places`, `app.place_detail`, `app.schedule`, `app.heart`, `app.my_schedule`, `app.updates`, `app.push` (skipped: no FCM in the build and no pushes to CI devices; live pushes are phase 4), `app.ready` |
-| console | the 14 `console.*` steps of `lib.APP_CHECKED`, after a pull to refresh (120 s each); the theme is read from the screenshot's pixels and only ever skipped when not seen |
+| console | the 14 `console.*` steps of `lib.APP_CHECKED`, each look after a pull to refresh (every 2 s within 120 s; lists without search swiped until they end); the theme is read from the screenshot's pixels and only ever skipped when not seen |
 | end | `participant.done` |
 
 Without an emulator (a cloud sandbox has no KVM) `JOURNEY_DRY=1` runs the same flow against a real run with a
@@ -231,7 +233,8 @@ billed), checks out attnd-ios at `ios_ref` next to this repo, takes the keys fro
 (`journey_env.sh`: dev's `API_KEY` becomes the simulator build's static key; the build never leaves the runner) and
 runs attnd-ios `scripts/ci/journey.sh`: a Debug simulator build (unsigned, `ATTND_SERVER` = dev, the App Clip
 embedded) on the newest `iPhone NN Pro` simulator, then `scripts/ci/journey.py` drives it with simctl. No UI test
-target: the app is steered by launch arguments and reports what it shows itself (`JourneyProbe`, Debug / Dev only,
+target: the app is steered by launch arguments (and, while it runs, screen commands in a file in its data container:
+`simctl openurl` doesn't deliver the app's own URLs on a simulator) and reports what it shows itself (`JourneyProbe`, Debug / Dev only,
 active only with the run's device prefix: device ids `<device_prefix>ios-…`, `…ios-clip-…` from the App Clip,
 `…ios-check` for the runner's own bundle reads). Artifacts `journey-ios-<run>` (14 days): screenshots per step,
 results.json, summary.md. Xcode's compilation cache is kept between runs (`actions/cache`, key

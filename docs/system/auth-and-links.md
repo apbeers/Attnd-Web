@@ -52,6 +52,12 @@ testing-only event (and a new app join of one) also counts on the prospect ("the
 
 Link origin (`attnd/links.py`, Nov 20, 2026): join and shared-plan links (QR codes, posters, `join_url` in the API, share pages) are `https://attnd.app/...`, except on the dev server (`SITE_URL` https://dev.attnd.app), which makes `https://dev.attnd.app/...` links so a dev event opened in a browser reaches the dev server instead of production's 404. iOS lists both domains as associated domains; Android's release build takes attnd.app links only, and its debug and dev builds (which talk to dev) also take dev.attnd.app's (attnd-android `docs/api-and-push.md` → Dev links).
 
+**Join links in the apps** (both apps, same unit-test cases: attnd-android `JoinLinksTest`, attnd-ios
+`testDeepLink_LinksInAnyCase`): a scanned QR code or a link typed / pasted into the launch screen's field joins by the
+code after `/join/`, reading the scheme, the host and the `join` segment in any case (an all-caps QR code; Android's
+code field capitalises what is typed); the code is sent as written and the lookup matches it in any case
+(`lookup_event`, `event_code__iexact`). Anything else typed is looked up as a code or an exact event name.
+
 **Open in Attnd**: on phones the console's QR card (`live_on_phone`, page and chat) shows an **Open in
 Attnd** button (people can't scan their own screen); the code and QR stay as they are. `attnd.links.open_in_app_links`:
 iPhone → `https://www.attnd.app/join/<code>/` (`ios_open_url`; Nov 26, 2026: iOS doesn't open a Universal Link to
