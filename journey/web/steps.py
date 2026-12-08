@@ -596,6 +596,9 @@ def stripe_checkout(page, card, email, J=None):
     if country.count() and country.first.is_visible():
         country.first.select_option('US')
     _fill_if(page, '#billingAddressLine1', '420 Main St')
+    # Checkout's address suggestions open under the field and cover the form below it (the Link box once could not
+    # be clicked for 30 s): closed before going on.
+    page.keyboard.press('Escape')
     _fill_if(page, '#billingLocality', 'Fort Worth')
     _fill_if(page, '#billingPostalCode', '76102')
     state = page.locator('#billingAdministrativeArea')
@@ -603,7 +606,12 @@ def stripe_checkout(page, card, email, J=None):
         state.first.select_option('TX')
     phone_box = page.locator('#enableStripePass, input[name=enableStripePass]')
     if phone_box.count() and phone_box.first.is_checked():
-        phone_box.first.uncheck()
+        try:
+            phone_box.first.uncheck(timeout=8000)
+        except Exception as exc:  # something still covers it (a suggestion list): a forced click, it's Stripe's own box
+            print(f'  (Link box: {str(exc).splitlines()[0][:120]}; forced)', flush=True)
+            page.keyboard.press('Escape')
+            phone_box.first.uncheck(force=True, timeout=8000)
     # The address fills in the tax: Pay is busy until that has been worked out.
     page.wait_for_timeout(1500)
     if J is not None:
