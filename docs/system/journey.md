@@ -185,7 +185,8 @@ An app participant (the Android emulator, the iOS simulator) joins a run the web
    change and `done` after it is published and in the bundle; its `detail` names what to look for (`place`, `item`,
    `local_start` as event-local `HH:MM`, `words`, `title`, `primary`, `hidden_tab`). Check that the app shows it and
    post the step's own mark: the web participant waits up to 180 s for every phone's mark on each step a phone
-   checks (`lib.APP_CHECKED`; facts `android: done|failed|skipped|timeout` on the web's step), so a place is seen
+   checks (`lib.APP_CHECKED`; facts `android: done|failed|skipped|timeout` and `apps_wait_s`, the wait, which the
+   step's own time leaves out, on the web's step), so a place is seen
    before the next step hides it; after two missed steps in a row it stops waiting for that phone.
 5. Post the app's own marks as participant `ios` or `android` with the same step names (`done` when the app shows
    it, `failed` with a `detail`), plus app-only steps (`app.join.*`, `app.ready`, `app.push`…), and

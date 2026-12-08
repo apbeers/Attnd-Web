@@ -275,7 +275,10 @@ class Journey:
                                                     if isinstance(v, (int, float, str, bool))}})
         if record['status'] == 'passed' and name in APP_CHECKED:
             # Each phone checks this edit before the next one changes it (a place added, then edited, then hidden).
+            waited = time.monotonic()
             record['facts'].update(self.wait_apps(name, APP_STEP_TIMEOUT))
+            # The step's own time excludes this wait: the phones' share of the run shows here (results, summary).
+            record['facts']['apps_wait_s'] = round(time.monotonic() - waited, 1)
 
     # -- the app participants ------------------------------------------------
     def _poll_app_marks(self):
