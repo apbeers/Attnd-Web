@@ -384,10 +384,13 @@ jobs:
           print(status, deleted)
           PY
       - name: Commit status for the release gate
-        if: ${{ steps.close.outputs.status == 'passed' && inputs.web_ref == '' && inputs.only == '' && needs.setup.outputs.web_sha != '' }}
+        # On the commit the jobs checked out: dev's own commit when GitHub has it, else (heroku_deploy.sh ships a
+        # throwaway commit only Heroku sees; a status on it is a 422) the develop commit dispatched, which the
+        # release's merge brings in.
+        if: ${{ steps.close.outputs.status == 'passed' && inputs.web_ref == '' && inputs.only == '' && needs.setup.outputs.checkout != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ needs.setup.outputs.web_sha }}
+          SHA: ${{ needs.setup.outputs.checkout }}
           URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
