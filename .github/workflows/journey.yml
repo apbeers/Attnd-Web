@@ -136,8 +136,9 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
-      - name: Cache the Playwright browser
-        uses: actions/cache@v6
+      - name: Cached Playwright browser
+        id: pw-cache
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
           key: playwright-${{ runner.os }}-1.63.0-chromium
@@ -145,6 +146,14 @@ jobs:
         run: |
           pip install playwright==1.63.0
           python -m playwright install --with-deps chromium
+      - name: Keep the Playwright browser
+        # Saved right away (actions/cache saves only after a passing job, and a journey often fails).
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.63.0-chromium
       - name: Keys (dev only)
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
