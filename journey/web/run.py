@@ -12,6 +12,10 @@ Environment:
   JOURNEY_OUT            where screenshots, trace.zip, results.json and summary.md go (default journey-out)
   JOURNEY_ONLY           comma-separated phases to run (public,import,links,claim,payments,edits,health)
   JOURNEY_CLEANUP        1 to clean up and finish the run here too (local runs; the workflow's teardown does it)
+  JOURNEY_APPS           comma-separated app participants in this run (android, ios): the web participant waits for
+                         each one's `app.ready` before the console edits (JOURNEY_APP_READY_TIMEOUT, default 1800 s),
+                         its mark on every edit a phone checks (180 s) and its `participant.done` before the health
+                         step (JOURNEY_APP_DONE_TIMEOUT, default 600 s)
 
 Exit code 1 when a step failed, 0 otherwise (blocked and skipped steps are reported, not failures).
 """
@@ -51,7 +55,8 @@ def main():
                                                    refs={}, ci_url=os.getenv('JOURNEY_CI_URL', ''))
     print(f'Run {run["run"]} against {host}; site {run["site_url"]}; Stripe {run["stripe_mode"]}; '
           f'Places searches left {run["places"].get("searches_left")}')
-    J = Journey(server=server, out=out, api=api, run=run,
+    apps = [a.strip() for a in (os.getenv('JOURNEY_APPS') or '').split(',') if a.strip() in ('android', 'ios')]
+    J = Journey(server=server, out=out, api=api, run=run, apps=apps,
                 attendee=AttendeeApi(server, api_key, f'{run["device_prefix"]}web'))
     J.preview = AttendeeApi(server, api_key, f'{run["device_prefix"]}preview')
     J.contexts, J.org_page, J.staff_page, J.health = [], None, None, None
@@ -83,6 +88,8 @@ def main():
                 steps.payments(J, browser, skip_payments=skip_payments)
             if 'edits' in only:
                 steps.console_edits(J, browser, skip_ai=skip_ai)
+            if J.apps:
+                steps.apps_done(J)
             if 'health' in only:
                 steps.health(J)
         finally:

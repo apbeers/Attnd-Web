@@ -98,6 +98,8 @@ class TokenTests(PitchBase):
         self.assertGreaterEqual(len(page.token), 24)
         self.assertRegex(page.token, pages.TOKEN_RE)
         for derived in (self.event.event_code, str(self.event.pk), str(self.prospect.pk), 'riverside'):
+            if len(derived) < 4:
+                continue  # a one-to-three-digit test pk turns up in a random token by chance (flaky, Dec 8, 2026)
             self.assertNotIn(derived.lower(), page.token.lower())
         self.assertEqual(len({pages.new_token() for _ in range(200)}), 200)
         # The event code, the prospect id or a near miss find nothing

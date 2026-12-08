@@ -29,8 +29,10 @@ Do these steps once, in order. Each step says which values go where. For any sin
 - [ ] Customer journey workflow: GitHub offers `journey.yml` for "Run workflow" only once it is on main, so after the
       next develop → main merge, run **Customer journey** once with Stripe on (the web journey passed 41/41 against
       dev from a cloud session on Dec 8, 2026, with payments skipped: that sandbox can't reach checkout.stripe.com).
-      The release gate stays off until you set the repository variable `JOURNEY_GATE` = `true`.
-- [ ] Customer journey keys for the apps (phases 2–3, when they start): the two `gh secret set JOURNEY_CI_KEY` lines under 2. Heroku → Dev.
+      The release gate stays off until you set the repository variable `JOURNEY_GATE` = `true`. That first run also
+      starts phase 2's **Android (emulator)** job (`android_ref` = `develop`; empty leaves it out): it has only run
+      as a dry run from a cloud session (no KVM there), so its first real run is on GitHub; likewise phase 3's
+      **iOS (simulator)** job (`ios_ref` = `develop`, a Mac runner; dry runs only so far).
 - [ ] MCP on production (step 23): after merging develop → main, add the **Attnd** connector in Claude with `https://attnd.app/mcp` and connect (production's `MCP_ENABLED=1` is already set).
 - [x] IndexNow on production (step 22): `INDEXNOW_KEY` set on attnd-web by Claude (Nov 22, 2026, release v122; `/<key>.txt` answers 200).
 - [x] Google Workspace protection (owner, Nov 23, 2026): 2-Step Verification enforced with a passkey on
@@ -251,12 +253,9 @@ Requests with the old key now get `401`. Once this release is on `main`, the ser
 - ✅ Customer journey (Dec 8, 2026, [docs/system/journey.md](docs/system/journey.md)): Claude set `JOURNEY_CI_KEY` and the CI
   staff account's `JOURNEY_STAFF_EMAIL` / `JOURNEY_STAFF_PASSWORD` / `JOURNEY_STAFF_TOTP` on attnd-dev (never production)
   and created the account (`heroku run -a attnd-dev python manage.py journey_staff_account`). The workflow reads them
-  from attnd-dev with the `dev` environment's `HEROKU_API_KEY`, so no GitHub secret is needed. For phases 2–3 (the apps'
-  workflows join the run) give the iOS and Android repos the run key without showing it:
-  ```bash
-  heroku config:get JOURNEY_CI_KEY -a attnd-dev | gh secret set JOURNEY_CI_KEY -R apbeers/Attnd-iOS
-  heroku config:get JOURNEY_CI_KEY -a attnd-dev | gh secret set JOURNEY_CI_KEY -R apbeers/Attnd-Android
-  ```
+  from attnd-dev with the `dev` environment's `HEROKU_API_KEY`, so no GitHub secret is needed. The app participants run
+  as jobs of the same workflow in this repo (phase 2: Android, phase 3: iOS, Dec 8, 2026), so the app repos need no journey secret
+  either.
 - The dev `API_KEY` is what goes in the `ATTND_API_KEY` GitHub secrets and in your local dev config. These commands send it straight to GitHub without showing it:
   ```bash
   heroku config:get API_KEY -a attnd-dev | gh secret set ATTND_API_KEY -R apbeers/Attnd-iOS

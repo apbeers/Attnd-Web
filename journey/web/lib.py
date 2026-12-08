@@ -28,6 +28,19 @@ class Blocked(Exception):
     """The step can't run for a reason outside the code (a missing secret, the quota): recorded as blocked."""
 
 
+# The app participants (docs/system/journey.md → Participant protocol): the console steps a phone checks, how long the
+# web participant waits for each phone's mark on one (then for `app.ready` before the edits and `participant.done`
+# before the health step), and after how many missed steps it stops waiting for that phone.
+APP_CHECKED = frozenset({
+    'console.place_add_draft', 'console.place_publish', 'console.place_edit_and_pin', 'console.place_hide',
+    'console.place_delete', 'console.item_add_edit', 'console.item_hide_delete', 'console.existing_item_time',
+    'console.theme', 'console.tabs', 'console.ask_attnd', 'console.notify_now', 'console.notify_scheduled',
+    'console.notify_urgent'})
+APP_STEP_TIMEOUT = 180
+APP_MISSES = 2
+FINISHED = ('done', 'failed', 'skipped')
+
+
 def env_flag(name):
     return (os.getenv(name) or '').strip().lower() in ('1', 'true', 'yes', 'on')
 
@@ -151,9 +164,12 @@ def slug(text):
 
 
 class Journey:
-    def __init__(self, *, server, out, api, run, attendee=None):
+    def __init__(self, *, server, out, api, run, attendee=None, apps=()):
         self.server, self.out, self.api, self.run = server.rstrip('/'), out, api, run
         self.token = run['run']
+        # The phones in this run ('android', 'ios') and whether the web participant still waits for each.
+        self.apps = {app: {'active': True, 'misses': 0} for app in apps}
+        self.app_marks, self.app_seq = {}, 0
         self.attendee = attendee
         self.results, self.state = [], {}
         self.page = None  # the page whose screenshot each step takes (set by the steps)
@@ -204,6 +220,44 @@ class Journey:
         self.api.mark(self.token, name, status, {'seconds': record['seconds'], 'detail': record['detail'][:300],
                                                  **{k: v for k, v in record['facts'].items()
                                                     if isinstance(v, (int, float, str, bool))}})
+        if record['status'] == 'passed' and name in APP_CHECKED:
+            # Each phone checks this edit before the next one changes it (a place added, then edited, then hidden).
+            record['facts'].update(self.wait_apps(name, APP_STEP_TIMEOUT))
+
+    # -- the app participants ------------------------------------------------
+    def _poll_app_marks(self):
+        try:
+            for m in self.api.call('GET', f'{self.token}/marks/?since={self.app_seq}')['marks']:
+                self.app_seq = max(self.app_seq, m['seq'])
+                if m['participant'] in self.apps:
+                    self.app_marks[(m['participant'], m['step'])] = m
+        except Exception as exc:  # a lost poll is retried by the caller's loop
+            print(f'  (marks not read: {exc})')
+
+    def wait_apps(self, step, timeout, *, only_active=True):
+        """Wait until every phone posted `step` (done, failed or skipped); {app: its status, or 'timeout'}."""
+        waiting = [a for a, s in self.apps.items() if s['active'] or not only_active]
+        started, out = time.monotonic(), {}
+        while waiting:
+            self._poll_app_marks()
+            for app in list(waiting):
+                m = self.app_marks.get((app, step))
+                if m and m['status'] in FINISHED:
+                    out[app] = m['status']
+                    self.apps[app]['misses'] = 0
+                    waiting.remove(app)
+            if not waiting:
+                break
+            if time.monotonic() - started > timeout:
+                for app in waiting:
+                    out[app] = 'timeout'
+                    self.apps[app]['misses'] += 1
+                    if self.apps[app]['misses'] >= APP_MISSES:
+                        self.apps[app]['active'] = False
+                        print(f'  ({app} missed {APP_MISSES} steps in a row: not waiting for it any more)')
+                break
+            time.sleep(3)
+        return out
 
     def totals(self):
         out = {'passed': 0, 'failed': 0, 'skipped': 0, 'blocked': 0}

@@ -3,7 +3,13 @@
 #   web      → Playwright: public site, sign-up + real AI import of the run's test festival site, join links, the claim
 #              path (CI staff account + a second organizer), Stripe test payments, console edits checked through the
 #              attendees' API, health
-#   (ios, android: phases 2–3 join the same run as attendees)
+#   android  → the Android participant (phase 2): attnd-android at android_ref, the debug build (dev server) on a
+#              headless emulator (KVM, plain sdkmanager/avdmanager): joins the run's event every way, walks the app,
+#              checks each console edit after the web participant makes it (the web waits for its marks)
+#   ios      → the iOS participant (phase 3): attnd-ios at ios_ref, a Debug simulator build (unsigned, dev server, never
+#              uploaded) on the Mac runner attnd-ios uses (xcode-27, Xcode 27.2), driven with simctl: joins the run's
+#              event (QR payload, scheme, universal link and the App Clip where a simulator can), walks the app,
+#              simctl pushes, checks each console edit after the web participant makes it (the web waits for its marks)
 #   teardown → always: delete what the run made, close the run (JobRun `journey`), and on a pass set the commit
 #              status `journey` on the dev commit (the release gate in web.yml reads it when JOURNEY_GATE is 'true')
 # Never deploys and never touches production: the keys come from the dev environment, and journey_env.sh refuses any
@@ -18,11 +24,11 @@ on:
         type: string
         default: ''
       ios_ref:
-        description: 'attnd-ios ref (phase 2; unused for now)'
+        description: 'attnd-ios ref for the simulator participant (empty: no iOS job)'
         type: string
         default: develop
       android_ref:
-        description: 'attnd-android ref (phase 3; unused for now)'
+        description: 'attnd-android ref for the emulator participant (empty: no Android job)'
         type: string
         default: develop
       skip_payments:
@@ -54,6 +60,7 @@ jobs:
     outputs:
       run: ${{ steps.run.outputs.run }}
       web_sha: ${{ steps.run.outputs.web_sha }}
+      checkout: ${{ steps.checkout.outputs.sha }}
     steps:
       - uses: actions/checkout@v7
       - name: Keys (dev only)
@@ -74,7 +81,7 @@ jobs:
           python3 - <<'PY'
           import json, os, urllib.request
           inputs = json.loads(os.environ['REFS'])
-          body = {'refs': {k: inputs.get(k) for k in ('web_ref', 'ios_ref', 'android_ref')},
+          body = {'refs': {k[:-4]: inputs.get(k) for k in ('web_ref', 'ios_ref', 'android_ref')},  # {web, ios, android}
                   'options': {'skip_ai': bool(inputs.get('skip_ai')), 'skip_payments': bool(inputs.get('skip_payments'))},
                   'ci_url': os.environ['CI_URL']}
           req = urllib.request.Request(os.environ['JOURNEY_SERVER'] + '/journey/api/runs/', method='POST',
@@ -89,17 +96,30 @@ jobs:
                       f"Places searches left today {run['places'].get('searches_left')}\n")
           print(f"run {run['run']} · dev {run['web_sha'][:9]} · Stripe {run['stripe_mode']} · places {run['places']}")
           PY
+      - name: The commit the jobs check out
+        id: checkout
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.run.outputs.web_sha }}
+        run: |
+          # dev's slug commit, when GitHub has it; heroku_deploy.sh ships a throwaway commit (the platform graph) that
+          # only Heroku sees, and checking that out fails ("not our ref"): then the dispatched commit.
+          sha="$GITHUB_SHA"
+          if [ -n "$SHA" ] && curl -fsS -o /dev/null -H "Authorization: Bearer $GH_TOKEN" \
+               "https://api.github.com/repos/$GITHUB_REPOSITORY/commits/$SHA"; then sha="$SHA"
+          else echo "::notice::dev runs ${SHA:0:9}, which GitHub doesn't have: the jobs check out ${GITHUB_SHA:0:9}"; fi
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
   web:
     name: Web (Playwright)
     needs: setup
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 100  # 60 on its own; the phones' joins (up to 30 min) and their check of each edit add to it
     environment: dev
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.web_ref || needs.setup.outputs.web_sha || github.sha }}
+          ref: ${{ inputs.web_ref || needs.setup.outputs.checkout || github.sha }}
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
@@ -121,6 +141,7 @@ jobs:
           JOURNEY_RUN: ${{ needs.setup.outputs.run }}
           JOURNEY_SKIP_PAYMENTS: ${{ inputs.skip_payments }}
           JOURNEY_SKIP_AI: ${{ inputs.skip_ai }}
+          JOURNEY_APPS: ${{ format('{0},{1}', inputs.android_ref != '' && 'android' || '', inputs.ios_ref != '' && 'ios' || '') }}
           JOURNEY_OUT: journey-out
         run: python journey/web/run.py
       - name: Step summary
@@ -134,9 +155,109 @@ jobs:
           path: journey-out/
           retention-days: 14
 
+  android:
+    name: Android (emulator)
+    needs: setup
+    if: ${{ inputs.android_ref != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    environment: dev
+    steps:
+      - uses: actions/checkout@v7  # this repo: the key loader
+        with:
+          ref: ${{ inputs.web_ref || needs.setup.outputs.checkout || github.sha }}
+      - uses: actions/checkout@v7
+        with:
+          repository: apbeers/Attnd-Android
+          ref: ${{ inputs.android_ref }}
+          path: android
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: gradle
+      - name: Keys (dev only)
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP }}
+          JOURNEY_CI_KEY: ${{ secrets.JOURNEY_CI_KEY }}
+        run: bash scripts/ci/journey_env.sh
+      - name: Build the debug app (dev server)
+        working-directory: android
+        env:
+          ATTND_SERVER: dev.attnd.app  # ATTND_API_KEY (dev's static key) comes from the key loader; the APK stays here
+          GRADLE_OPTS: -Dorg.gradle.daemon=false
+        run: |
+          yes 2> /dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          ./gradlew assembleDebug
+      - name: The Android participant (emulator)
+        working-directory: android
+        env:
+          JOURNEY_RUN: ${{ needs.setup.outputs.run }}
+          JOURNEY_OUT: ${{ github.workspace }}/journey-android
+        run: scripts/journey/emulator.sh python3 scripts/journey/run.py app/build/outputs/apk/debug/app-debug.apk
+      - name: Step summary
+        if: ${{ !cancelled() }}
+        run: cat journey-android/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Screenshots, results, logcat
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: journey-android-${{ needs.setup.outputs.run }}
+          path: journey-android/
+          retention-days: 14
+
+  ios:
+    name: iOS (simulator)
+    needs: setup
+    if: ${{ inputs.ios_ref != '' }}
+    runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}  # attnd-ios's Mac runner (public repos: no Mac minutes billed)
+    timeout-minutes: 100
+    environment: dev
+    steps:
+      - uses: actions/checkout@v7  # this repo: the key loader
+        with:
+          ref: ${{ inputs.web_ref || needs.setup.outputs.checkout || github.sha }}
+      - uses: actions/checkout@v7
+        with:
+          repository: apbeers/Attnd-iOS
+          ref: ${{ inputs.ios_ref }}
+          path: ios
+      - name: Select Xcode ${{ vars.XCODE_VERSION || '27.2' }}
+        working-directory: ios
+        env:
+          XCODE_VERSION: ${{ vars.XCODE_VERSION || '27.2' }}
+        run: bash scripts/ci/select_xcode.sh
+      - name: Keys (dev only)
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP }}
+          JOURNEY_CI_KEY: ${{ secrets.JOURNEY_CI_KEY }}
+        run: bash scripts/ci/journey_env.sh
+      - name: The iOS participant (simulator)
+        working-directory: ios
+        env:
+          # ATTND_API_KEY (dev's static key) comes from the key loader and goes into the simulator build only.
+          JOURNEY_RUN: ${{ needs.setup.outputs.run }}
+          JOURNEY_OUT: ${{ github.workspace }}/journey-ios
+        run: bash scripts/ci/journey.sh
+      - name: Step summary
+        if: ${{ !cancelled() }}
+        run: cat journey-ios/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Screenshots, results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: journey-ios-${{ needs.setup.outputs.run }}
+          path: journey-ios/
+          retention-days: 14
+      - name: Shut down simulators
+        if: always()
+        run: xcrun simctl shutdown all || true
+
   teardown:
     name: Teardown (cleanup, close the run)
-    needs: [setup, web]
+    needs: [setup, web, android, ios]
     if: ${{ always() && needs.setup.outputs.run != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -154,6 +275,8 @@ jobs:
         env:
           RUN: ${{ needs.setup.outputs.run }}
           WEB: ${{ needs.web.result }}
+          ANDROID: ${{ needs.android.result }}
+          IOS: ${{ needs.ios.result }}
           ARTIFACTS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts
         run: |
           python3 - <<'PY'
@@ -166,8 +289,11 @@ jobs:
                   'User-Agent': 'attnd-ci journey/1'})
               return json.load(urllib.request.urlopen(req, timeout=120))
           deleted = call('cleanup/', {})['deleted']
-          status = {'success': 'passed', 'cancelled': 'cancelled'}.get(os.environ['WEB'], 'failed')
-          call('finish/', {'status': status, 'summary': {'web': os.environ['WEB'], 'artifacts': os.environ['ARTIFACTS']}})
+          jobs = {'web': os.environ['WEB'], 'android': os.environ['ANDROID'], 'ios': os.environ['IOS']}  # 'skipped': not in this run
+          ran = [r for r in jobs.values() if r != 'skipped']
+          status = ('cancelled' if 'cancelled' in ran else 'passed' if ran and all(r == 'success' for r in ran)
+                    else 'failed')
+          call('finish/', {'status': status, 'summary': {**jobs, 'artifacts': os.environ['ARTIFACTS']}})
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as s:
               s.write(f"Run `{os.environ['RUN']}` {status}. Cleaned up: `{json.dumps(deleted)}`\n")
           with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
