@@ -14,6 +14,8 @@ from datetime import datetime, timedelta
 from urllib.parse import urlsplit
 from zoneinfo import ZoneInfo
 
+from playwright.sync_api import Error as PlaywrightError
+
 from lib import Blocked, Skip, chat_default_off, csrf_post, fresh_totp, sign_in, sign_up
 
 TZ = ZoneInfo('America/Chicago')
@@ -477,17 +479,30 @@ def _fill_if(page, selector, value):
 
 
 def stripe_checkout(page, card, email):
-    """Fill Stripe's hosted Checkout (test mode) and press Pay. Tolerant of its layouts (accordion, address)."""
+    """Fill Stripe's hosted Checkout (test mode) and press Pay. Tolerant of its layouts (accordion, address).
+
+    Checkout never goes network-idle (it keeps polling), so this waits for its Pay button instead. In the accordion
+    layout the card radio is a decorative span under the "Pay with card" button, so the button is what gets pressed.
+    """
     page.wait_for_url(re.compile(r'checkout\.stripe\.com'), timeout=60_000)
-    page.wait_for_load_state('networkidle')
+    page.wait_for_load_state('load')
+    page.locator('[data-testid=hosted-payment-submit-button], button.SubmitButton').first.wait_for(
+        state='visible', timeout=60_000)
     _fill_if(page, '#email', email)
-    for opener in ('[data-testid=card-accordion-item-button]', '#payment-method-accordion-item-title-card',
-                   'button:has-text("Card")'):
-        el = page.locator(opener)
-        if el.count() and el.first.is_visible():
-            el.first.click()
+    number = page.locator('#cardNumber')
+    for opener in ('[data-testid=card-accordion-item-button]', 'button[aria-label="Pay with card"]',
+                   'input[type=radio][value=card]', 'button:has-text("Card")'):
+        if number.is_visible():
             break
-    page.locator('#cardNumber').wait_for(state='visible', timeout=30_000)
+        el = page.locator(opener)
+        if not el.count():
+            continue
+        try:
+            el.first.click(force=True, timeout=10_000)
+            number.wait_for(state='visible', timeout=5_000)
+        except PlaywrightError:  # Not logged: this layout's opener didn't open the card form; the next one may
+            continue
+    number.wait_for(state='visible', timeout=30_000)
     page.fill('#cardNumber', card)
     page.fill('#cardExpiry', '12 / 34')
     page.fill('#cardCvc', '123')
@@ -600,7 +615,7 @@ def payments(J, browser, *, skip_payments):
         assert form.count(), 'no customer portal button on Billing'
         form.first.locator('button').first.click()
         page.wait_for_url(re.compile(r'billing\.stripe\.com'), timeout=60_000)
-        page.wait_for_load_state('networkidle')
+        page.wait_for_load_state('load')  # not networkidle: Stripe's pages keep polling
         facts['portal'] = page.url.split('?')[0][:60]
     with J.step('stripe.emails', group='stripe') as facts:
         J.need('paid')
