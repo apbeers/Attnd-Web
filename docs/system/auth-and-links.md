@@ -50,7 +50,7 @@ payload → the plain join page; unknown event → the join 404; opens count as 
 testing-only event (and a new app join of one) also counts on the prospect ("the organizer looked",
 `prospects/looked.py`; not bots, `attnd-ci`, signed-in staff or CI devices).
 
-Link origin (`attnd/links.py`, Nov 20, 2026): join and shared-plan links (QR codes, posters, `join_url` in the API, share pages) are `https://attnd.app/...`, except on the dev server (`SITE_URL` https://dev.attnd.app), which makes `https://dev.attnd.app/...` links so a dev event opened in a browser reaches the dev server instead of production's 404. iOS lists both domains as associated domains; Android App Links are verified for attnd.app only, so dev links open in the browser on Android.
+Link origin (`attnd/links.py`, Nov 20, 2026): join and shared-plan links (QR codes, posters, `join_url` in the API, share pages) are `https://attnd.app/...`, except on the dev server (`SITE_URL` https://dev.attnd.app), which makes `https://dev.attnd.app/...` links so a dev event opened in a browser reaches the dev server instead of production's 404. iOS lists both domains as associated domains; Android's release build takes attnd.app links only, and its debug and dev builds (which talk to dev) also take dev.attnd.app's (attnd-android `docs/api-and-push.md` → Dev links).
 
 **Open in Attnd**: on phones the console's QR card (`live_on_phone`, page and chat) shows an **Open in
 Attnd** button (people can't scan their own screen); the code and QR stay as they are. `attnd.links.open_in_app_links`:

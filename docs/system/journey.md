@@ -11,7 +11,7 @@ One workflow, **Customer journey** (`.github/workflows/journey.yml`, run by hand
 end to end against **dev.attnd.app** and nothing else: the public site, an organizer who signs up from the home
 composer and imports a festival website with the real AI, the join links, a prospect claimed through a pitch page,
 Stripe test payments, and console edits checked the way a phone sees them (the API v2 bundle). Phase 1 is the web
-participant; phases 2–3 add the Android emulator and the iOS simulator as attendees of the same run.
+participant; phase 2 adds the Android emulator as an attendee of the same run (below); phase 3 adds the iOS simulator.
 
 It never deploys, never runs on a schedule and never touches production: every endpoint answers 404 unless
 `JOURNEY_CI_KEY` is set, and always on production whatever its config (`journey.runs.enabled`), and the workflow's
@@ -26,6 +26,7 @@ key loader refuses any Heroku app but `attnd-dev`.
 | CI staff account | `journey/management/commands/journey_staff_account.py` |
 | Web participant (Playwright, Python) | `journey/web/run.py` (entry), `journey/web/steps.py` (steps), `journey/web/lib.py` (run API, attendee API, TOTP, step recorder) |
 | Workflow, keys, release gate | `.github/workflows/journey.yml`, `scripts/ci/journey_env.sh`, `scripts/ci/journey_gate.sh`, web.yml's `journey-gate` job |
+| Android participant | attnd-android `scripts/journey/` (`run.py`, `device.py`, `runapi.py`, `emulator.sh`; its `docs/ci-and-store.md` → Customer journey) |
 
 `journey/web/` is stdlib + Playwright only (installed by the workflow: `pip install playwright==1.63.0`), never a
 project dependency and never collected by `manage.py test`. The architecture check treats it like `live_tests/` (CI code: `print`, `urllib` and
@@ -106,13 +107,16 @@ marker (`Bluebonnet-7731`) in an HTML comment and in the prospect's staff notes 
 ## Running it
 
 - **The workflow**: Actions → Customer journey → Run workflow (or `gh api -X POST
-  repos/apbeers/Attnd-Web/actions/workflows/journey.yml/dispatches -f ref=develop`). GitHub offers a workflow for
+  repos/apbeers/Attnd-Web/actions/workflows/journey.yml/dispatches -f ref=develop`). `android_ref` (default
+  `develop`) adds the Android job; empty leaves it out. GitHub offers a workflow for
   dispatch only once its file is on the default branch, so it can be started from the develop → main merge that
   brings `journey.yml` to main onwards; it still runs develop's copy with `ref=develop`.
 - **From a shell** (a cloud session included): the env in `journey/web/run.py`'s docstring with `JOURNEY_CLEANUP=1`.
   Behind an egress proxy the browser uses `HTTPS_PROXY`, and the run key goes in `X-Journey-Key` (the proxy may own
   `Authorization` for dev.attnd.app; it then supplies the apps' API key itself). Stripe Checkout needs
-  `checkout.stripe.com` and Stripe's frames to be reachable; otherwise run with `JOURNEY_SKIP_PAYMENTS=1`.
+  `checkout.stripe.com` and Stripe's frames to be reachable; otherwise run with `JOURNEY_SKIP_PAYMENTS=1`. With a
+  phone alongside, set `JOURNEY_APPS=android` here and start attnd-android's `scripts/journey/run.py` with the same
+  `JOURNEY_RUN` (`JOURNEY_DRY=1` without an emulator).
 
 ## The web participant: steps
 
@@ -129,13 +133,15 @@ detail and exact where our code does.
 | claim | `staff.signin` (password + TOTP), `staff.prospect` (with staff notes), `staff.test_event` (AI import), `staff.test_event_text` (no staff marker in the bundle), `staff.pitch_link`, `claimer.pitch_page` (pricing, noindex, Claim link), `claimer.signup_and_claim`, `staff.approve_claim` (owner = claimer, no longer testing-only, prospect claimed), `claimer.owns_event` |
 | stripe | `stripe.test_mode` (blocked unless the key is a test key), `stripe.declined` (4000 0000 0000 0002: an error, nothing paid), `stripe.pay` (4242: webhook → paid), `stripe.three_d_secure` (4000 0027 6000 3184 completes), `stripe.portal`, `stripe.emails` (invoice and receipt in the Emails log) |
 | console | `console.preview_join` (the preview phone), `console.place_add_draft` (seen by the preview phone, not attendees), `console.place_publish`, `console.place_edit_and_pin`, `console.place_hide`, `console.place_delete`, `console.item_add_edit`, `console.item_hide_delete`, `console.existing_item_time`, `console.theme`, `console.tabs`, `console.ask_attnd` (one chat edit), `console.notify_now`, `console.notify_scheduled` (not in the bundle early), `console.notify_urgent` (priority urgent) |
+| apps | only with `JOURNEY_APPS`: `apps.ready` (before the console group: each phone's `app.ready`, 30 min; a late phone is left behind and the step is skipped) and `apps.done` (before `after.health`: each phone's `participant.done`, 10 min, 2 if every phone fell behind; skipped if late). Neither ever fails the web job |
 | after | `after.health` (no new error groups, failed jobs or crash reports in the window) |
 
 A step that needs an earlier one's result is **skipped** with the reason; one that can't run for a reason outside
 the code (missing staff secrets, a live Stripe key) is **blocked**. The job fails only on a **failed** step.
 
 Timeouts: a console change must reach the attendees' bundle within 90 s (polled every 3 s, as a phone's refresh
-would), an AI import 15 min, the webhook marking an event paid 2 min, each browser action 30 s; the web job 60 min.
+would), an AI import 15 min, the webhook marking an event paid 2 min, each browser action 30 s; the web job 100 min
+(60 on its own; the phones' joins and their check of each edit add to it).
 The Places quota guard: with fewer than 60 Text Search calls left today (dev's counter; production shares Google's
 400-a-day project quota but keeps its own count) the imports are made by hand instead.
 
@@ -151,15 +157,42 @@ An app participant (the Android emulator, the iOS simulator) joins a run the web
 2. Open `event.links.universal` (or scan `event.links.qr`) as an attendee; for the owner's preview phone, the
    `preview` link. Device ids start with the run's `device_prefix` (`ci-journey-<run>-`) so the server never counts
    or pushes to them.
-3. Follow the web participant's marks with `GET …/marks/?since=<seq>`: each console step is `reached` before the
-   change and `done` after it is published and in the bundle; check that the app shows it (a place, an item's time,
-   the theme, the tabs, each notification and its priority).
-4. Post the app's own marks as participant `ios` or `android` with the same step names (`done` when the app shows
-   it, `failed` with a `detail`), plus app-only steps (`app.join`, `app.offline`, `app.live_update`…).
-5. Never clean up; the teardown job does, after every participant has finished.
+3. Join, walk the app, then post `app.ready`: the web participant (`JOURNEY_APPS`) waits for it before the console
+   edits (`apps.ready`, 30 min; a phone that misses it is left behind, and seeing `apps.ready` skipped it skips its
+   console checks).
+4. Follow the web participant's marks with `GET …/marks/?since=<seq>`: each console step is `reached` before the
+   change and `done` after it is published and in the bundle; its `detail` names what to look for (`place`, `item`,
+   `local_start` as event-local `HH:MM`, `words`, `title`, `primary`, `hidden_tab`). Check that the app shows it and
+   post the step's own mark: the web participant waits up to 180 s for every phone's mark on each step a phone
+   checks (`lib.APP_CHECKED`; facts `android: done|failed|skipped|timeout` on the web's step), so a place is seen
+   before the next step hides it; after two missed steps in a row it stops waiting for that phone.
+5. Post the app's own marks as participant `ios` or `android` with the same step names (`done` when the app shows
+   it, `failed` with a `detail`), plus app-only steps (`app.join.*`, `app.ready`, `app.push`…), and
+   `participant.done` last, whatever happened: the web participant waits for it before `after.health` (`apps.done`).
+6. Never clean up; the teardown job does, after every participant has finished. The run's status is `passed` only
+   when every job that ran succeeded.
 
-What phases 2–3 need next from this contract: a participant-done mark the web participant waits for before
-`after.health`, and the workflow's `ios_ref` / `android_ref` inputs wired to jobs that check out those repos.
+## The Android participant (phase 2)
+
+`journey.yml`'s **Android (emulator)** job (when `android_ref` isn't empty; 100 min) checks out attnd-android at
+`android_ref` next to this repo, takes the keys from the dev environment like the others (`journey_env.sh`: dev's
+`API_KEY` becomes the debug build's static key, the APK never leaves the runner), builds `assembleDebug` (dev server,
+`com.arcu.attnd.debug`, no Maps key, no Firebase config), boots a headless `google_apis` API 37 emulator on the runner's
+KVM with plain `sdkmanager` / `avdmanager` (`scripts/journey/emulator.sh` there, no third-party action) and runs
+`scripts/journey/run.py`, a host-side adb driver (`uiautomator dump`, `input`, `screencap`; the run key stays on the
+runner). Artifacts `journey-android-<run>` (14 days): screenshots per step, results.json, summary.md, logcat,
+emulator log.
+
+| Group | Steps (participant `android`) |
+|---|---|
+| join | `app.join.universal` (must resolve to the app: the debug build's dev.attnd.app filter, approved with `pm set-app-links-user-selection`), `app.join.open_in_app` (the intent:// link, package swapped for the debug one), `app.join.scheme` (skipped: Android registers no `attnd://`), `app.join.qr` (the QR's payload in the code field), `app.join.preview` ("Instant updates on"); each from a first launch with device id `<device_prefix>android-<way>` |
+| app | `app.join` (`<device_prefix>android`), `app.home`, `app.map`, `app.places`, `app.place_detail`, `app.schedule`, `app.heart`, `app.my_schedule`, `app.updates`, `app.push` (skipped: no FCM in the build and no pushes to CI devices; live pushes are phase 4), `app.ready` |
+| console | the 14 `console.*` steps of `lib.APP_CHECKED`, after a pull to refresh (120 s each); the theme is read from the screenshot's pixels and only ever skipped when not seen |
+| end | `participant.done` |
+
+Without an emulator (a cloud sandbox has no KVM) `JOURNEY_DRY=1` runs the same flow against a real run with a
+stand-in phone that joins through the attendees' API and shows the bundle's texts: it checks the protocol and the
+checks' logic, not the app's screens.
 
 ## The release gate
 
@@ -172,6 +205,7 @@ it on: Settings → Secrets and variables → Actions → Variables → `JOURNEY
 
 ## Cost per run
 
-Recorded in each run's `results.json` → `cost` and the step summary: minutes (about 15–25 with AI imports), the AI
+Recorded in each run's `results.json` → `cost` and the step summary: minutes (about 15–25 with AI imports; the
+Android job about 30–45 more runner minutes: Gradle, the emulator's boot, the joins), the AI
 credit the run's accounts and events spent (`health.ai`, read before cleanup) and Places searches used (dev's counter,
 before and after). With `skip_ai` there is no AI and no Places search.

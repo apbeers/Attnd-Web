@@ -7,6 +7,7 @@ Each step is `with J.step(name) as facts:`; assertions are tolerant where an AI 
 text), exact where our own code decides it.
 """
 import math
+import os
 import re
 import time
 from datetime import datetime, timedelta
@@ -646,6 +647,11 @@ def console_edits(J, browser, *, skip_ai):
         seconds, b = att.wait_for(eid, check, what, timeout=timeout)
         return seconds
 
+    # The phones (JOURNEY_APPS) join while the claim and payment steps run; the edits wait until they are in the
+    # event, so each phone sees every change before the next one (the facts below name what to look for).
+    if J.apps:
+        apps_ready(J)
+
     with J.step('console.preview_join', group='console') as facts:
         token = (J.state.get('links') or {}).get('preview', '').split('?preview=')[-1]
         if not token:
@@ -656,6 +662,7 @@ def console_edits(J, browser, *, skip_ai):
         assert answer.get('preview') is True, f'the preview join was not a preview: {answer}'
         J.state['preview'] = True
     with J.step('console.place_add_draft', group='console') as facts:
+        facts['place'] = place
         page.goto(J.url(f'/console/events/{eid}/locations/new/'))
         page.fill('input[name=name]', place)
         page.fill('input[name=category]', 'Info')
@@ -671,10 +678,12 @@ def console_edits(J, browser, *, skip_ai):
         J.state['place'] = True
     with J.step('console.place_publish', group='console') as facts:
         J.need('place')
+        facts['place'] = place
         facts['via'] = publish_changes(J, page, eid)
         facts['seconds'] = timed('the new place', lambda b: _loc(b, place))
     with J.step('console.place_edit_and_pin', group='console') as facts:
         J.need('place')
+        facts.update(place=place, words='lantern kits')
         loc_id = _loc(att.bundle(eid), place)['id']
         page.goto(J.url(f'/console/events/{eid}/locations/{loc_id}/'))
         page.fill('textarea[name=description]', 'Maps, lost and found, and lantern kits.')
@@ -689,6 +698,7 @@ def console_edits(J, browser, *, skip_ai):
             and abs((loc.get('latitude') or 0) - 32.7551) < 1e-4))
     with J.step('console.place_hide', group='console') as facts:
         J.need('place')
+        facts['place'] = place
         resp = csrf_post(page, f'/console/events/{eid}/locations/{_loc(att.bundle(eid), place)["id"]}/action/',
                          {'action': 'toggle_hidden'}, server=J.server)
         assert resp.status in (200, 302), f'hide: HTTP {resp.status}'
@@ -697,6 +707,7 @@ def console_edits(J, browser, *, skip_ai):
         J.state['place_hidden_id'] = True
     with J.step('console.place_delete', group='console') as facts:
         J.need('place')
+        facts['place'] = place
         page.goto(J.url(f'/console/events/{eid}/locations/'))
         row = page.locator('a', has_text=place)
         assert row.count(), 'the hidden place isn\'t listed in the console'
@@ -711,6 +722,7 @@ def console_edits(J, browser, *, skip_ai):
         facts['seconds'] = timed('the place gone', lambda b: not _loc(b, place))
     with J.step('console.item_add_edit', group='console') as facts:
         start = (datetime.now(TZ) + timedelta(hours=2)).replace(second=0, microsecond=0)
+        facts['item'] = item
         page.goto(J.url(f'/console/events/{eid}/schedule/new/'))
         page.fill('input[name=name]', item)
         page.fill('input[name=start_time]', start.strftime('%Y-%m-%dT%H:%M'))
@@ -721,6 +733,7 @@ def console_edits(J, browser, *, skip_ai):
         facts['add_seconds'] = timed('the new item', lambda b: _item(b, item))
         item_id = _item(att.bundle(eid), item)['id']
         moved = start + timedelta(minutes=45)
+        facts['local_start'] = moved.strftime('%H:%M')  # event-local, what the phones show
         page.goto(J.url(f'/console/events/{eid}/schedule/{item_id}/'))
         page.fill('input[name=start_time]', moved.strftime('%Y-%m-%dT%H:%M'))
         page.fill('textarea[name=description]', 'Moved 45 minutes later by the journey.')
@@ -735,6 +748,7 @@ def console_edits(J, browser, *, skip_ai):
     with J.step('console.item_hide_delete', group='console') as facts:
         J.need('item_id')
         item_id = J.state['item_id']
+        facts['item'] = item
         resp = csrf_post(page, f'/console/events/{eid}/schedule/{item_id}/action/', {'action': 'toggle_hidden'},
                          server=J.server)
         assert resp.status in (200, 302), f'hide: HTTP {resp.status}'
@@ -753,6 +767,7 @@ def console_edits(J, browser, *, skip_ai):
         field = page.locator('input[name=start_time]')
         old = datetime.fromisoformat(field.input_value())
         new = old + timedelta(minutes=15)
+        facts.update(item=target['name'], local_start=new.strftime('%H:%M'))  # the field is event-local
         field.fill(new.strftime('%Y-%m-%dT%H:%M'))
         page.locator(f'form[action$="/schedule/{target["id"]}/"] button:not([type=button]):not([type=reset])').filter(
             has_text=re.compile('^Save', re.I)).first.click()
@@ -763,6 +778,7 @@ def console_edits(J, browser, *, skip_ai):
         facts['seconds'] = timed('the moved time', lambda bb: any(
             i['id'] == target['id'] and i['start_time'].startswith(want) for i in bb['schedule']))
     with J.step('console.theme', group='console') as facts:
+        facts['primary'] = '#1B5E20'
         page.goto(J.url(f'/console/events/{eid}/theme/'))
         page.fill('input[name=light_primary]', '#1B5E20')
         page.fill('input[name=dark_primary]', '#81C784')
@@ -773,6 +789,7 @@ def console_edits(J, browser, *, skip_ai):
         facts['seconds'] = timed('the theme colour', lambda b: (
             ((b['event'].get('theme') or {}).get('light') or {}).get('primary', '').upper() == '#1B5E20'))
     with J.step('console.tabs', group='console') as facts:
+        facts.update(hidden_tab='locations', default_tab='schedule')
         page.goto(J.url(f'/console/events/{eid}/display/'))
         form = page.locator('form[action$="/display/"]').first
         custom = form.locator('input[name=customize_tabs]')
@@ -798,6 +815,7 @@ def console_edits(J, browser, *, skip_ai):
         if not target:
             raise Skip('no place for the chat to edit')
         words = f'Lantern kits {stamp}'
+        facts.update(place=target['name'], words=words)
         page.goto(J.url(f'/console/assistant/?event={eid}'))
         box = page.locator('textarea[name=goal]').first
         box.fill(f'Change the short description (snippet) of the place "{target["name"]}" to exactly: {words}. '
@@ -824,6 +842,7 @@ def console_edits(J, browser, *, skip_ai):
             for loc in bb['locations']))
     note = f'Journey update {stamp}'
     with J.step('console.notify_now', group='console') as facts:
+        facts['title'] = note
         page.goto(J.url(f'/console/events/{eid}/notifications/'))
         form = page.locator(f'form[action$="/events/{eid}/notifications/"]').first
         form.locator('input[name=title]').fill(note)
@@ -832,6 +851,7 @@ def console_edits(J, browser, *, skip_ai):
         confirm_click(page, form.locator('button:not([type=button]):not([type=reset])').first)
         facts['seconds'] = timed('the sent update', lambda b: any(n['title'] == note for n in b['notifications']))
     with J.step('console.notify_scheduled', group='console') as facts:
+        facts['title'] = note + ' (scheduled)'
         later = datetime.now(TZ).replace(second=0, microsecond=0) + timedelta(hours=3)
         later += timedelta(minutes=-later.minute % 10)  # the field's step is 10 minutes
         page.goto(J.url(f'/console/events/{eid}/notifications/'))
@@ -849,6 +869,7 @@ def console_edits(J, browser, *, skip_ai):
         assert not any(n['title'].endswith('(scheduled)') for n in att.bundle(eid)['notifications']), \
             'a scheduled update reached attendees early'
     with J.step('console.notify_urgent', group='console') as facts:
+        facts['title'] = note + ' (urgent)'
         page.goto(J.url(f'/console/events/{eid}/notifications/'))
         form = page.locator(f'form[action$="/events/{eid}/notifications/"]').first
         form.locator('input[name=title]').fill(note + ' (urgent)')
@@ -863,6 +884,34 @@ def console_edits(J, browser, *, skip_ai):
 # ---------------------------------------------------------------------------
 # 7. Afterwards
 # ---------------------------------------------------------------------------
+
+def apps_ready(J):
+    """Before the console edits: every phone has joined and walked the app (its `app.ready` mark)."""
+    timeout = int(os.getenv('JOURNEY_APP_READY_TIMEOUT') or 1800)
+    with J.step('apps.ready', group='apps') as facts:
+        got = J.wait_apps('app.ready', timeout)
+        facts.update(got)
+        late = [app for app, status in got.items() if status == 'timeout']
+        for app in late:
+            J.apps[app]['active'] = False
+        if late:
+            # Skipped, not failed: the phone's own job reports why; the phones read this mark and stand down.
+            raise Skip(f'{", ".join(late)} not ready within {timeout} s: the edits go ahead without them')
+
+
+def apps_done(J):
+    """Before the health step: every phone has finished (its `participant.done` mark), so the health window holds
+    their requests too. Never fails the web job: each phone's job reports its own result."""
+    timeout = int(os.getenv('JOURNEY_APP_DONE_TIMEOUT') or 600)
+    if not any(state['active'] for state in J.apps.values()):
+        timeout = min(timeout, 120)  # the phones already fell behind: a short last look
+    with J.step('apps.done', group='apps') as facts:
+        got = J.wait_apps('participant.done', timeout, only_active=False)
+        facts.update(got)
+        late = [app for app, status in got.items() if status == 'timeout']
+        if late:
+            raise Skip(f'{", ".join(late)} not finished within {timeout} s')
+
 
 def health(J):
     with J.step('after.health', group='after') as facts:
