@@ -15,7 +15,8 @@ Environment:
   JOURNEY_APPS           comma-separated app participants in this run (android, ios): the web participant waits for
                          each one's `app.ready` before the console edits (JOURNEY_APP_READY_TIMEOUT, default 1800 s),
                          its mark on every edit a phone checks (180 s) and its `participant.done` before the health
-                         step (JOURNEY_APP_DONE_TIMEOUT, default 600 s)
+                         step (JOURNEY_APP_DONE_TIMEOUT, default 600 s); in Actions (GH_TOKEN) it stops waiting for a
+                         phone whose job ended or hasn't started within JOURNEY_APP_START_TIMEOUT (default 600 s)
 
 Exit code 1 when a step failed, 0 otherwise (blocked and skipped steps are reported, not failures).
 """
@@ -79,7 +80,9 @@ def main():
             if 'public' in only:
                 steps.public_site(J, browser)
             if 'import' in only:
-                steps.organizer_import(J, browser, skip_ai=skip_ai, password=password)
+                # The staff's test event import starts while the organizer's runs (both are AI imports).
+                steps.organizer_import(J, browser, skip_ai=skip_ai, password=password, meanwhile=(
+                    lambda: steps.claim_start(J, browser, staff=staff, skip_ai=skip_ai)) if 'claim' in only else None)
             if 'links' in only:
                 steps.join_links(J, browser)
             if 'claim' in only:
@@ -103,7 +106,10 @@ def main():
             browser.close()
 
     minutes = round((time.monotonic() - started) / 60, 1)
-    cost = {'minutes': minutes, 'places_searches_used': None, 'ai_usd': (J.health or {}).get('ai', {}).get('usd'),
+    groups = {}
+    for r in J.results:  # time per group of steps (public, org, claim, stripe, apps, console…), for the summary
+        groups[r['group']] = round(groups.get(r['group'], 0) + r['seconds'], 1)
+    cost = {'minutes': minutes, 'seconds_by_group': groups, 'places_searches_used': None, 'ai_usd': (J.health or {}).get('ai', {}).get('usd'),
             'ai_calls': (J.health or {}).get('ai', {}).get('calls')}
     try:
         after = api.get(J.token)

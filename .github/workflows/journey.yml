@@ -24,11 +24,11 @@ on:
         type: string
         default: ''
       ios_ref:
-        description: 'attnd-ios ref for the simulator participant (empty: no iOS job)'
+        description: 'attnd-ios ref for the simulator participant (skip: no iOS job)'
         type: string
         default: develop
       android_ref:
-        description: 'attnd-android ref for the emulator participant (empty: no Android job)'
+        description: 'attnd-android ref for the emulator participant (skip: no Android job)'
         type: string
         default: develop
       skip_payments:
@@ -39,14 +39,21 @@ on:
         description: 'Make the events by hand instead of the real AI import (no AI credit, no Places searches)'
         type: boolean
         default: false
+      only:
+        description: 'A partial web-only run: these phases (e.g. import,payments); no phones, no release-gate status, not queued behind other runs'
+        type: string
+        default: ''
 
 concurrency:
-  group: journey   # one journey at a time on dev
+  # One full journey at a time on dev. A partial run (`only`, web alone, a few minutes) has a group of its own: it
+  # neither waits behind a full run nor, queued, cancels another one waiting (GitHub keeps one pending run per group).
+  group: ${{ inputs.only != '' && format('journey-partial-{0}', github.run_id) || 'journey' }}
   cancel-in-progress: false
 
 permissions:
   contents: read
   statuses: write  # the `journey` commit status the release gate reads
+  actions: read    # the web participant reads the phones' jobs; setup waits for a running dev deploy (dev_lock.py)
 
 env:
   JOURNEY_SERVER: https://dev.attnd.app
@@ -55,7 +62,7 @@ jobs:
   setup:
     name: Setup (run record on dev)
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20  # up to 15 of them waiting for a dev deploy that is pushing (dev_lock.py)
     environment: dev
     outputs:
       run: ${{ steps.run.outputs.run }}
@@ -72,6 +79,10 @@ jobs:
           JOURNEY_STAFF_PASSWORD: ${{ secrets.JOURNEY_STAFF_PASSWORD }}
           JOURNEY_STAFF_TOTP: ${{ secrets.JOURNEY_STAFF_TOTP }}
         run: bash scripts/ci/journey_env.sh
+      - name: Wait while dev deploys
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/ci/dev_lock.py journey
       - name: Create the run
         id: run
         env:
@@ -81,7 +92,9 @@ jobs:
           python3 - <<'PY'
           import json, os, urllib.request
           inputs = json.loads(os.environ['REFS'])
-          body = {'refs': {k[:-4]: inputs.get(k) for k in ('web_ref', 'ios_ref', 'android_ref')},  # {web, ios, android}
+          skip = ('', 'skip', 'none', '-')
+          body = {'refs': {k[:-4]: (None if k != 'web_ref' and (inputs.get(k) or '') in skip else inputs.get(k))
+                           for k in ('web_ref', 'ios_ref', 'android_ref')},  # {web, ios, android}
                   'options': {'skip_ai': bool(inputs.get('skip_ai')), 'skip_payments': bool(inputs.get('skip_payments'))},
                   'ci_url': os.environ['CI_URL']}
           req = urllib.request.Request(os.environ['JOURNEY_SERVER'] + '/journey/api/runs/', method='POST',
@@ -123,10 +136,24 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: '3.13'
+      - name: Cached Playwright browser
+        id: pw-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.63.0-chromium
       - name: Playwright (CI only, never a project dependency)
         run: |
           pip install playwright==1.63.0
           python -m playwright install --with-deps chromium
+      - name: Keep the Playwright browser
+        # Saved right away (actions/cache saves only after a passing job, and a journey often fails).
+        if: steps.pw-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.63.0-chromium
       - name: Keys (dev only)
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
@@ -141,8 +168,11 @@ jobs:
           JOURNEY_RUN: ${{ needs.setup.outputs.run }}
           JOURNEY_SKIP_PAYMENTS: ${{ inputs.skip_payments }}
           JOURNEY_SKIP_AI: ${{ inputs.skip_ai }}
-          JOURNEY_APPS: ${{ format('{0},{1}', inputs.android_ref != '' && 'android' || '', inputs.ios_ref != '' && 'ios' || '') }}
+          JOURNEY_ONLY: ${{ inputs.only }}
+          JOURNEY_APPS: ${{ inputs.only == '' && format('{0},{1}', !contains(fromJSON('["", "skip", "none", "-"]'), inputs.android_ref) && 'android' || '', !contains(fromJSON('["", "skip", "none", "-"]'), inputs.ios_ref) && 'ios' || '') || '' }}
           JOURNEY_OUT: journey-out
+          GH_TOKEN: ${{ github.token }}  # the phones' jobs: stop waiting for one that ended or never started
+          PYTHONUNBUFFERED: '1'  # each step's line as it happens (piped stdout is block-buffered: timings read at the end)
         run: python journey/web/run.py
       - name: Step summary
         if: ${{ !cancelled() }}
@@ -158,7 +188,9 @@ jobs:
   android:
     name: Android (emulator)
     needs: setup
-    if: ${{ inputs.android_ref != '' }}
+    # A phone ref of skip, none, - or '' means no job for that phone (an empty input sent through the API falls back to
+    # develop, so skip is the way to leave a phone out of a dispatch).
+    if: ${{ inputs.only == '' && !contains(fromJSON('["", "skip", "none", "-"]'), inputs.android_ref) }}
     runs-on: ubuntu-latest
     timeout-minutes: 100
     environment: dev
@@ -210,7 +242,7 @@ jobs:
   ios:
     name: iOS (simulator)
     needs: setup
-    if: ${{ inputs.ios_ref != '' }}
+    if: ${{ inputs.only == '' && !contains(fromJSON('["", "skip", "none", "-"]'), inputs.ios_ref) }}  # as android
     runs-on: ${{ vars.MACOS_RUNNER || 'xcode-27' }}  # attnd-ios's Mac runner (public repos: no Mac minutes billed)
     timeout-minutes: 100
     environment: dev
@@ -228,6 +260,19 @@ jobs:
         env:
           XCODE_VERSION: ${{ vars.XCODE_VERSION || '27.2' }}
         run: bash scripts/ci/select_xcode.sh
+      # Xcode's compilation cache between journey runs, as attnd-ios's ios.yml keeps it (the cold build is ~10 min,
+      # and the web participant waits for this phone's app.ready). Code only: the dev key goes into Info.plist.
+      - name: Xcode build and iOS commit
+        id: xcode
+        run: |
+          echo "build=$(xcodebuild -version | tail -1 | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
+          echo "sha=$(git -C ios rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Restore compilation cache
+        uses: actions/cache/restore@v6
+        with:
+          path: ios/build/CompilationCache
+          key: journey-ios-cas-v1-${{ steps.xcode.outputs.build }}-${{ steps.xcode.outputs.sha }}
+          restore-keys: journey-ios-cas-v1-${{ steps.xcode.outputs.build }}-
       - name: Keys (dev only)
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
@@ -237,6 +282,7 @@ jobs:
       - name: The iOS participant (simulator)
         working-directory: ios
         env:
+          COMPILATION_CACHE_DIR: build/CompilationCache
           # ATTND_API_KEY (dev's static key) comes from the key loader and goes into the simulator build only.
           JOURNEY_RUN: ${{ needs.setup.outputs.run }}
           JOURNEY_OUT: ${{ github.workspace }}/journey-ios
@@ -251,6 +297,12 @@ jobs:
           name: journey-ios-${{ needs.setup.outputs.run }}
           path: journey-ios/
           retention-days: 14
+      - name: Save compilation cache
+        if: ${{ !cancelled() && hashFiles('ios/build/JourneyDerivedData/Build/Products/Debug-iphonesimulator/Attnd.app/Info.plist') != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: ios/build/CompilationCache
+          key: journey-ios-cas-v1-${{ steps.xcode.outputs.build }}-${{ steps.xcode.outputs.sha }}
       - name: Shut down simulators
         if: always()
         run: xcrun simctl shutdown all || true
@@ -301,7 +353,7 @@ jobs:
           print(status, deleted)
           PY
       - name: Commit status for the release gate
-        if: ${{ steps.close.outputs.status == 'passed' && inputs.web_ref == '' && needs.setup.outputs.web_sha != '' }}
+        if: ${{ steps.close.outputs.status == 'passed' && inputs.web_ref == '' && inputs.only == '' && needs.setup.outputs.web_sha != '' }}
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ needs.setup.outputs.web_sha }}

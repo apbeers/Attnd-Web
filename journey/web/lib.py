@@ -39,6 +39,10 @@ APP_CHECKED = frozenset({
 APP_STEP_TIMEOUT = 180
 APP_MISSES = 2
 FINISHED = ('done', 'failed', 'skipped')
+# Each phone's job in the workflow (journey.yml): when it has ended, or never started (no runner) within
+# JOURNEY_APP_START_TIMEOUT, the web participant stops waiting for that phone ("no participant").
+APP_JOBS = {'android': 'Android (emulator)', 'ios': 'iOS (simulator)'}
+APP_START_TIMEOUT = 600
 
 
 def env_flag(name):
@@ -65,6 +69,47 @@ def http(method, url, *, body=None, headers=None, timeout=60):
         except ValueError:  # an HTML error page: keep the start of it for the report
             payload = raw[:300].decode('utf-8', 'replace')
         return exc.code, payload, dict(exc.headers)
+
+
+class WorkflowJobs:
+    """The phones' jobs in this workflow run (the GitHub REST API with the job's token; `actions: read`). Off outside
+    Actions (no GH_TOKEN / GITHUB_RUN_ID): then only the timeouts end a wait."""
+
+    def __init__(self):
+        self.token, self.repo = os.getenv('GH_TOKEN', ''), os.getenv('GITHUB_REPOSITORY', '')
+        self.run_id = os.getenv('GITHUB_RUN_ID', '')
+        self.on = bool(self.token and self.repo and self.run_id)
+        self.created, self.checked, self.jobs = time.monotonic(), 0.0, {}
+
+    def state(self, app):
+        """None (unknown), 'waiting', 'running' or 'ended:<conclusion>' for the app's job; read at most every 20 s."""
+        if not self.on:
+            return None
+        if time.monotonic() - self.checked > 20:
+            self.checked = time.monotonic()
+            status, data, _ = http('GET', f'https://api.github.com/repos/{self.repo}/actions/runs/{self.run_id}/jobs'
+                                   '?per_page=50', headers={'Authorization': f'Bearer {self.token}',
+                                                            'Accept': 'application/vnd.github+json'})
+            if status == 200 and isinstance(data, dict):
+                self.jobs = {j['name']: j for j in data.get('jobs', [])}
+            else:
+                print(f'  (workflow jobs not read: HTTP {status})')
+        job = self.jobs.get(APP_JOBS.get(app, ''))
+        if not job:
+            return None
+        if job['status'] == 'completed':
+            return f'ended:{job.get("conclusion")}'
+        return 'running' if job['status'] == 'in_progress' else 'waiting'
+
+    def gone(self, app):
+        """Why the app's participant will never post another mark, or ''."""
+        state = self.state(app)
+        if state and state.startswith('ended:'):
+            return f'no participant: its job ended ({state[6:]})'
+        start_timeout = int(os.getenv('JOURNEY_APP_START_TIMEOUT') or APP_START_TIMEOUT)
+        if state == 'waiting' and time.monotonic() - self.created > start_timeout:
+            return f'no participant: its job has not started after {start_timeout} s (no runner)'
+        return ''
 
 
 class RunApi:
@@ -120,7 +165,7 @@ class AttendeeApi:
         data['_etag'] = headers.get('ETag', '')
         return data
 
-    def wait_for(self, event_id, check, what, timeout=90, every=3):
+    def wait_for(self, event_id, check, what, timeout=90, every=1):
         """Poll bundle/ until check(bundle) is truthy (as a phone's refresh would); the time it took is returned."""
         started, last = time.monotonic(), None
         while True:
@@ -168,7 +213,8 @@ class Journey:
         self.server, self.out, self.api, self.run = server.rstrip('/'), out, api, run
         self.token = run['run']
         # The phones in this run ('android', 'ios') and whether the web participant still waits for each.
-        self.apps = {app: {'active': True, 'misses': 0} for app in apps}
+        self.apps = {app: {'active': True, 'misses': 0, 'gone': ''} for app in apps}
+        self.jobs = WorkflowJobs()
         self.app_marks, self.app_seq = {}, 0
         self.attendee = attendee
         self.results, self.state = [], {}
@@ -216,13 +262,23 @@ class Journey:
         self.results.append(record)
         icon = {'passed': '✓', 'failed': '✗', 'skipped': '–', 'blocked': '!'}[record['status']]
         print(f'  {icon} {name} {record["status"]} in {record["seconds"]} s {record["detail"][:300]}')
+        # A step that failed on a page we can't see from here (Stripe's) leaves `diagnostics`: what the page showed.
+        # It goes to the job log, summary.md and the run's mark (readable through the run API without the artifact).
+        diagnostics = record['facts'].pop('diagnostics', '')
+        if diagnostics:
+            record['diagnostics'] = diagnostics
+            print(f'  diagnostics {name}: {diagnostics}')
         status = {'passed': 'done', 'failed': 'failed'}.get(record['status'], 'skipped')
         self.api.mark(self.token, name, status, {'seconds': record['seconds'], 'detail': record['detail'][:300],
+                                                 **({'diagnostics': diagnostics[:3500]} if diagnostics else {}),
                                                  **{k: v for k, v in record['facts'].items()
                                                     if isinstance(v, (int, float, str, bool))}})
         if record['status'] == 'passed' and name in APP_CHECKED:
             # Each phone checks this edit before the next one changes it (a place added, then edited, then hidden).
+            waited = time.monotonic()
             record['facts'].update(self.wait_apps(name, APP_STEP_TIMEOUT))
+            # The step's own time excludes this wait: the phones' share of the run shows here (results, summary).
+            record['facts']['apps_wait_s'] = round(time.monotonic() - waited, 1)
 
     # -- the app participants ------------------------------------------------
     def _poll_app_marks(self):
@@ -235,9 +291,11 @@ class Journey:
             print(f'  (marks not read: {exc})')
 
     def wait_apps(self, step, timeout, *, only_active=True):
-        """Wait until every phone posted `step` (done, failed or skipped); {app: its status, or 'timeout'}."""
-        waiting = [a for a, s in self.apps.items() if s['active'] or not only_active]
-        started, out = time.monotonic(), {}
+        """Wait until every phone posted `step` (done, failed or skipped); {app: its status, 'timeout', or
+        'no participant: …' when its job ended or never started (then it is not waited for again)."""
+        waiting = [a for a, s in self.apps.items() if (s['active'] or not only_active) and not s['gone']]
+        out = {a: s['gone'] for a, s in self.apps.items() if s['gone']}
+        started = time.monotonic()
         while waiting:
             self._poll_app_marks()
             for app in list(waiting):
@@ -245,6 +303,16 @@ class Journey:
                 if m and m['status'] in FINISHED:
                     out[app] = m['status']
                     self.apps[app]['misses'] = 0
+                    waiting.remove(app)
+                elif why := self.jobs.gone(app):
+                    self._poll_app_marks()  # a last mark it posted just before its job ended
+                    m = self.app_marks.get((app, step))
+                    if m and m['status'] in FINISHED:
+                        out[app] = m['status']
+                    else:
+                        out[app] = why
+                        self.apps[app].update(active=False, gone=why)
+                        print(f'  ({app}: {why}; not waiting for it any more)')
                     waiting.remove(app)
             if not waiting:
                 break
@@ -256,7 +324,7 @@ class Journey:
                         self.apps[app]['active'] = False
                         print(f'  ({app} missed {APP_MISSES} steps in a row: not waiting for it any more)')
                 break
-            time.sleep(3)
+            time.sleep(2)
         return out
 
     def totals(self):
@@ -282,6 +350,9 @@ class Journey:
             detail = (r['detail'] or ', '.join(f'{k} {v}' for k, v in r['facts'].items()
                                                 if isinstance(v, (int, float, str)) and len(str(v)) < 60))
             lines.append(f'| {icon} | `{r["step"]}` | {r["seconds"]} s | {detail[:200].replace("|", "/")} |')
+        for r in self.results:
+            if r.get('diagnostics'):
+                lines += ['', f'**Diagnostics `{r["step"]}`**:', '```', r['diagnostics'][:6000], '```']
         for key, value in (extra or {}).items():
             if key in ('health', 'cleanup', 'cost'):
                 lines += ['', f'**{key.title()}**: `{json.dumps(value, default=str)[:900]}`']

@@ -216,10 +216,14 @@ def complete_session(session):
     number = (session.get('metadata') or {}).get('invoice') or session.get('client_reference_id')
     # The session id must be the one this server made: dev and production may share a Stripe account (the sandbox)
     # and both number invoices ATT-2026-0001…, so the number alone could pay the other server's invoice.
+    # A number can also come back on this server once its invoice is deleted (the customer journey's cleanup on dev:
+    # the next invoice takes the highest number left + 1), so a session that isn't the invoice's own must name the
+    # invoice's event too: an older, paid session never pays a new invoice that reuses its number.
     meta = session.get('metadata') or {}
     invoice = Invoice.objects.filter(number=number).first()
-    if invoice is not None and invoice.stripe_session != session.get('id') and meta.get('server') != _server():
-        invoice = None  # another server's invoice with the same number
+    if invoice is not None and invoice.stripe_session != session.get('id') and (
+            meta.get('server') != _server() or str(meta.get('event_id') or invoice.event_id) != str(invoice.event_id)):
+        invoice = None  # another server's invoice, or an earlier invoice with the same number
     if invoice is None:
         logger.info('Stripe checkout %s for an invoice this server did not start (%s)', session.get('id'), number)
         return True

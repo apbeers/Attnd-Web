@@ -25,7 +25,7 @@ key loader refuses any Heroku app but `attnd-dev`.
 | Run API and the test festival site | `journey/views.py`, `journey/urls.py` (mounted at `/journey/`), `journey/site.py`, `journey/templates/journey/site.html` |
 | CI staff account | `journey/management/commands/journey_staff_account.py` |
 | Web participant (Playwright, Python) | `journey/web/run.py` (entry), `journey/web/steps.py` (steps), `journey/web/lib.py` (run API, attendee API, TOTP, step recorder) |
-| Workflow, keys, release gate | `.github/workflows/journey.yml`, `scripts/ci/journey_env.sh`, `scripts/ci/journey_gate.sh`, web.yml's `journey-gate` job |
+| Workflow, keys, release gate, dev lock | `.github/workflows/journey.yml`, `scripts/ci/journey_env.sh`, `scripts/ci/journey_gate.sh`, web.yml's `journey-gate` job, `scripts/ci/dev_lock.py` |
 | Android participant | attnd-android `scripts/journey/` (`run.py`, `device.py`, `runapi.py`, `emulator.sh`; its `docs/ci-and-store.md` → Customer journey) |
 | iOS participant | attnd-ios `scripts/ci/journey.sh` (build + simulator), `scripts/ci/journey.py` (the steps), `scripts/ci/journey_qr.swift`, the app's `JourneyProbe.swift` (its `docs/testing.md` → Customer journey) |
 
@@ -68,7 +68,7 @@ a wrong key, 405 for a wrong method, 404 for an unknown run. A run touches only 
 | POST | `/journey/api/runs/<run>/event/` | Name the attendees' event (`code` or `id`; one of the run's own, 404 otherwise) |
 | GET / POST | `/journey/api/runs/<run>/marks/` | GET `?since=<seq>`: marks after that sequence number. POST `{participant, step, status, detail}`: one mark per (participant, step), updated in place with a new `seq`; 409 once the run is closed |
 | GET | `/journey/api/runs/<run>/inspect/` | What the run made: accounts, events (status, owner, testing-only, paid, plan, dates, time zone, address, pin, places, items, invoices, claims), prospects, the Emails log rows to the run's addresses |
-| GET | `/journey/api/runs/<run>/health/` | Since the run started, server-wide (dev is quiet): new and recurring error groups, failed or lost JobRuns (not `journey`), crash reports, the Places quota, and `ai` (the run's AI credit: USD, calls, by feature) |
+| GET | `/journey/api/runs/<run>/health/` | Since the run started, server-wide (dev is quiet): new and recurring error groups, failed or lost JobRuns (not `journey`), crash reports, the Places quota, and `ai` (the run's AI credit: USD, calls, by feature). The job watchdog's alerts about the `journey` job itself (`task.job.failing` / `task.job.stuck` with domain `journey`: an earlier run failed, or this one runs long) are listed under `ignored`, not as errors |
 | GET | `/journey/api/runs/<run>/qr.png` | The attendees' event's join QR (PNG; it encodes `event.links.qr`) |
 | POST | `/journey/api/runs/<run>/cleanup/` | Delete what the run made (below); returns the counts |
 | POST | `/journey/api/runs/<run>/finish/` | Close the run: `status` (`passed`, `failed`, `blocked`, `cancelled`), `summary` (kept; the artifacts link goes on the JobRun) |
@@ -84,7 +84,9 @@ Ownership is decided on the server, never sent by CI: accounts `journey-<run>-<r
 started; prospects created after it whose website is the run's test site; events owned by those accounts or linked to
 those prospects (the claimed test event too). Cleanup, in order: Stripe test customers of those events' invoices
 (`platform_admin.billing.delete_test_customer`, refused for anything but an `sk_test_` / `rk_test_` key and a `cus_`
-id), CI devices of the events deleted and other devices detached, prospects, import jobs, events, accounts. It logs
+id), CI devices of the events deleted and other devices detached, prospects, import jobs, events, accounts (an event
+or account whose delete a row written meanwhile refuses, such as an import's follow-up task still recording its AI
+spend, is deleted again after a moment, up to four tries). It logs
 `server.journey.cleanup` with the counts and stores them on the run; running it twice is harmless.
 
 Each run is a JobRun of kind `journey` (Platform → Jobs, "Customer journey (dev CI)", stuck after 90 minutes) with
@@ -107,9 +109,14 @@ marker (`Bluebonnet-7731`) in an HTML comment and in the prospect's staff notes 
 
 ## Running it
 
-- **The workflow**: Actions → Customer journey → Run workflow (`ios_ref` / `android_ref` default to `develop`; empty leaves that phone out) (or `gh api -X POST
-  repos/apbeers/Attnd-Web/actions/workflows/journey.yml/dispatches -f ref=develop`). `android_ref` (default
-  `develop`) adds the Android job; empty leaves it out. The jobs check out the commit dev runs when GitHub has it
+- **The workflow**: Actions → Customer journey → Run workflow (`ios_ref` / `android_ref` default to `develop`;
+  `skip` leaves that phone out, as do `none`, `-` and empty in the form) (or `gh api -X POST
+  repos/apbeers/Attnd-Web/actions/workflows/journey.yml/dispatches -f ref=main -f 'inputs[android_ref]=skip'
+  -f 'inputs[ios_ref]=skip'` for the web participant alone: an empty input sent through the API falls back to
+  `develop`). **Partial runs**: `only` (comma-separated phases of `run.py`, e.g. `import,payments` with `skip_ai`)
+  runs the web participant alone for those phases, a few minutes: no phones, no health step unless named, no
+  release-gate status, and a concurrency group of its own, so it neither waits behind a full run nor cancels one
+  that is waiting (GitHub keeps a single pending run per group and cancels the older one). The jobs check out the commit dev runs when GitHub has it
   (setup's `checkout` output), else the dispatched commit: a deploy's slug commit is a throwaway one only Heroku
   sees (`heroku_deploy.sh` adds the platform graph). GitHub offers a workflow for
   dispatch only once its file is on the default branch, so it can be started from the develop → main merge that
@@ -133,24 +140,35 @@ detail and exact where our code does.
 | public | `public.home.{desktop,phone}-{light,dark}` (composer, gallery cards with QR, store badges = the run's `store`, no script errors), `public.legal.{privacy,bot,brand}`, `public.see_it_work` |
 | org | `org.composer` (the test site's URL in the home composer, or by hand with `skip_ai` / too few Places searches), `org.signup` (unique email), `org.chat_default_off`, `org.import` (the real AI import, up to 15 min) or `org.blank_event`, `org.review`, `org.publish` (event status + publish the draft; names the run's event), `org.import_result` (name has "Lantern Nights", dates today, ≥ 3 places pinned within 1 km of the venue, ≥ 6 timed items, no staff marker) |
 | join | `join.links` (iPhone: the page with the App Clip card and App Store link; Android: Play with the code; desktop page store links; the QR PNG; the AASA has `/join/` and the App Clip) |
-| claim | `staff.signin` (password + TOTP), `staff.prospect` (with staff notes), `staff.test_event` (AI import), `staff.test_event_text` (no staff marker in the bundle), `staff.pitch_link`, `claimer.pitch_page` (pricing, noindex, Claim link), `claimer.signup_and_claim`, `staff.approve_claim` (owner = claimer, no longer testing-only, prospect claimed), `claimer.owns_event` |
-| stripe | `stripe.test_mode` (blocked unless the key is a test key), `stripe.declined` (4000 0000 0000 0002: an error, nothing paid), `stripe.pay` (4242: webhook → paid), `stripe.three_d_secure` (4000 0027 6000 3184 completes), `stripe.portal`, `stripe.emails` (invoice and receipt in the Emails log) |
+| claim | `staff.signin` (password + TOTP), `staff.prospect` (with staff notes), `staff.test_event_start` (Create test event), `staff.test_event` (its AI import done), `staff.test_event_text` (no staff marker in the bundle), `staff.pitch_link`, `claimer.pitch_page` (pricing, noindex, Claim link), `claimer.signup_and_claim`, `staff.approve_claim` (owner = claimer, no longer testing-only, prospect claimed), `claimer.owns_event` |
+| stripe | `stripe.test_mode` (blocked unless the key is a test key), `stripe.declined` (4000 0000 0000 0002: an error, nothing paid), `stripe.pay` (4242: webhook → paid), `stripe.three_d_secure` (4000 0027 6000 3184 completes), `stripe.portal`, `stripe.emails` (invoice and receipt in the Emails log). A Checkout or portal step that fails leaves **diagnostics**: what Checkout showed just before Pay and at the failure (visible fields filled or empty and invalid, never their values; validation messages; buttons and whether they are disabled; frames; the start of the page text), in the job log, `summary.md`, `results.json` and the step's mark detail (`GET …/marks/`), so a failure can be read without the artifact |
 | console | `console.preview_join` (the preview phone), `console.place_add_draft` (seen by the preview phone, not attendees), `console.place_publish`, `console.place_edit_and_pin`, `console.place_hide`, `console.place_delete`, `console.item_add_edit`, `console.item_hide_delete`, `console.existing_item_time`, `console.theme`, `console.tabs`, `console.ask_attnd` (one chat edit), `console.notify_now`, `console.notify_scheduled` (not in the bundle early), `console.notify_urgent` (priority urgent) |
-| apps | only with `JOURNEY_APPS`: `apps.ready` (before the console group: each phone's `app.ready`, 30 min; a late phone is left behind and the step is skipped) and `apps.done` (before `after.health`: each phone's `participant.done`, 10 min, 2 if every phone fell behind; skipped if late). Neither ever fails the web job |
+| apps | only with `JOURNEY_APPS`: `apps.ready` (before the console group: each phone's `app.ready`, 30 min; a late phone is left behind; the step is done with the ready ones, skipped when none is ready) and `apps.done` (before `after.health`: each phone's `participant.done`, 10 min, 2 if every phone fell behind; skipped if late). In Actions the web participant also reads the phones' jobs (`GH_TOKEN`, `lib.WorkflowJobs`, every 20 s): a phone whose job has ended, or hasn't started after 10 min (`JOURNEY_APP_START_TIMEOUT`: no runner), is "no participant" at once, in these two steps and the per-edit waits. Neither ever fails the web job |
 | after | `after.health` (no new error groups, failed jobs or crash reports in the window) |
 
 A step that needs an earlier one's result is **skipped** with the reason; one that can't run for a reason outside
 the code (missing staff secrets, a live Stripe key) is **blocked**. The job fails only on a **failed** step.
 
-Timeouts: a console change must reach the attendees' bundle within 90 s (polled every 3 s, as a phone's refresh
-would), an AI import 15 min, the webhook marking an event paid 2 min, each browser action 30 s; the web job 100 min
+Timeouts: a console change must reach the attendees' bundle within 90 s (polled every second), an AI import 15 min, the webhook marking an event paid 2 min, each browser action 30 s; the web job 100 min
 (60 on its own; the phones' joins and their check of each edit add to it).
+The staff's test event import starts while the organizer's runs (`organizer_import(meanwhile=claim_start)`): dev
+runs up to three AI imports at once, so the two take about as long as one.
 The Places quota guard: with fewer than 60 Text Search calls left today (dev's counter; production shares Google's
 400-a-day project quota but keeps its own count) the imports are made by hand instead.
 
+The Playwright browser is cached between runs (`~/.cache/ms-playwright`, keyed on the Playwright version).
 Artifacts (`journey-web-<run>`, 14 days): `screens/`, `traces/trace-NN.zip` (one Playwright trace per browser
 context: `playwright show-trace`), `results.json` (every step, facts, health, cost) and `summary.md` (also the job's
 step summary).
+
+## Dev stays put while a journey runs
+
+A dev deploy (web.yml `deploy-dev`) first runs `scripts/ci/dev_lock.py deploy`: while a Customer journey run is in
+progress it waits (up to 110 min, then deploys with a warning), so dev doesn't restart or change under a journey. A
+journey's setup runs `dev_lock.py journey` before it makes the run: it waits (up to 15 min) only for a dev deploy
+already pushing to Heroku. Neither waits for the other's wait, so they can't deadlock; a newer push to develop still
+cancels a deploy that is waiting. Not a shared `concurrency` group: GitHub cancels a pending run in a group when a
+newer one queues, which would drop a dispatched journey on the next push.
 
 ## Participant protocol (phases 2–3)
 
@@ -161,13 +179,16 @@ An app participant (the Android emulator, the iOS simulator) joins a run the web
    `preview` link. Device ids start with the run's `device_prefix` (`ci-journey-<run>-`) so the server never counts
    or pushes to them.
 3. Join, walk the app, then post `app.ready`: the web participant (`JOURNEY_APPS`) waits for it before the console
-   edits (`apps.ready`, 30 min; a phone that misses it is left behind, and seeing `apps.ready` skipped it skips its
-   console checks).
+   edits (`apps.ready`, 30 min). A phone that misses it, or whose job ended, is left behind: the edits go ahead with
+   the ready phones (`apps.ready` done, its detail `<app>: done` for each of them and `behind` naming the rest), or
+   without any (`apps.ready` skipped). A phone that finds itself not `done` there, or the step skipped, skips its
+   console checks.
 4. Follow the web participant's marks with `GET …/marks/?since=<seq>`: each console step is `reached` before the
    change and `done` after it is published and in the bundle; its `detail` names what to look for (`place`, `item`,
    `local_start` as event-local `HH:MM`, `words`, `title`, `primary`, `hidden_tab`). Check that the app shows it and
    post the step's own mark: the web participant waits up to 180 s for every phone's mark on each step a phone
-   checks (`lib.APP_CHECKED`; facts `android: done|failed|skipped|timeout` on the web's step), so a place is seen
+   checks (`lib.APP_CHECKED`; facts `android: done|failed|skipped|timeout` and `apps_wait_s`, the wait, which the
+   step's own time leaves out, on the web's step), so a place is seen
    before the next step hides it; after two missed steps in a row it stops waiting for that phone.
 5. Post the app's own marks as participant `ios` or `android` with the same step names (`done` when the app shows
    it, `failed` with a `detail`), plus app-only steps (`app.join.*`, `app.ready`, `app.push`…), and
@@ -208,11 +229,14 @@ embedded) on the newest `iPhone NN Pro` simulator, then `scripts/ci/journey.py` 
 target: the app is steered by launch arguments and reports what it shows itself (`JourneyProbe`, Debug / Dev only,
 active only with the run's device prefix: device ids `<device_prefix>ios-…`, `…ios-clip-…` from the App Clip,
 `…ios-check` for the runner's own bundle reads). Artifacts `journey-ios-<run>` (14 days): screenshots per step,
-results.json, summary.md.
+results.json, summary.md. Xcode's compilation cache is kept between runs (`actions/cache`, key
+`journey-ios-cas-v1-<Xcode build>-<iOS commit>`, saved whenever the app was built): the cold build takes ~10 min, and
+the web participant waits for this phone's `app.ready` before the console edits, so the iOS build and joins are the
+run's critical path.
 
 | Group | Steps (participant `ios`) |
 |---|---|
-| join | `app.wait_event`, `app.qr_payload` (the run's QR decoded with Core Image = `links.qr`), `app.clip.invocation` (the App Clip with `_XCAppClipURL`; skipped when the simulator doesn't hand it over), `app.clip.join` (the App Clip joins from the QR payload), `app.join.universal` (`simctl openurl`; skipped when Safari gets it: an unsigned build has no associated domains), `app.join.qr`, `app.join.scheme` (`attnd://join/<CODE>`, must pass); each from a fresh install |
+| join | `app.wait_event`, `app.qr_payload` (the run's QR decoded with Core Image = `links.qr`), `app.clip.invocation` (the App Clip with `_XCAppClipURL`; skipped when the simulator doesn't hand it over), `app.clip.join` (the App Clip joins from the QR payload), `app.join.universal` (`simctl openurl`; skipped when Safari gets it: an unsigned build has no associated domains), `app.join.qr`, `app.join.scheme` (`attnd://join/<CODE>`, must pass: `simctl openurl`, or when iOS doesn't hand it over within 20 s, the simulator's "Open in Attnd?" confirmation, the same link through the app's own URL handler as a launch argument; fact `route`); each from a fresh install |
 | app | `app.home`, `app.map`, `app.places`, `app.schedule`, `app.updates`, `app.details.place`, `app.details.item`, `app.heart`, `app.my_schedule` (still there after a relaunch), `app.assistant` (skipped without the on-device model), `app.push.content_updated` (`simctl push`, must reach the app), `app.push.notification` (skipped when iOS doesn't hand an alert to an app without notification permission), `app.ready`; every screen must show what the attendees' bundle says |
 | console | the `console.*` steps of `lib.APP_CHECKED`: a `content_updated` push with the bundle's version (the relaunch's foreground refresh when it doesn't land), the step's screen, then the app equal to the bundle plus the step's own check from the web mark's detail |
 | end | `participant.done` |
@@ -232,7 +256,8 @@ it on: Settings → Secrets and variables → Actions → Variables → `JOURNEY
 
 ## Cost per run
 
-Recorded in each run's `results.json` → `cost` and the step summary: minutes (about 15–25 with AI imports; the
+Recorded in each run's `results.json` → `cost` and the step summary: seconds per step and per group
+(`seconds_by_group`), minutes (about 15–25 with AI imports; the
 Android job about 30–45 more runner minutes: Gradle, the emulator's boot, the joins), the AI
 credit the run's accounts and events spent (`health.ai`, read before cleanup) and Places searches used (dev's counter,
 before and after). With `skip_ai` there is no AI and no Places search.

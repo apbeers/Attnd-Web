@@ -249,12 +249,20 @@ def inspect(run):
 # ---------------------------------------------------------------------------
 
 def health(run):
-    """Errors and failed jobs since the run started (the whole server's: dev is quiet) plus the Places quota."""
+    """Errors and failed jobs since the run started (the whole server's: dev is quiet) plus the Places quota.
+
+    The job watchdog's alerts about the `journey` job itself (an earlier run failed, or this one runs long) are about
+    the journeys, not this run's server: they are listed under `ignored`, not as new or recurring errors."""
     from background.models import JobRun
-    from diagnostics.models import DiagnosticReport, ErrorGroup
+    from diagnostics.models import DiagnosticReport, ErrorGroup, LogRecord
     since = run.started_at
-    new = ErrorGroup.objects.filter(first_seen__gte=since).order_by('first_seen')
-    again = ErrorGroup.objects.filter(first_seen__lt=since, last_seen__gte=since).order_by('-last_seen')
+    watchdog = list(ErrorGroup.objects.filter(last_seen__gte=since, event__startswith='task.job.')
+                    .exclude(last_record=None).values_list('pk', 'last_record'))
+    domains = dict(LogRecord.objects.filter(pk__in=[r for _, r in watchdog]).values_list('pk', 'error'))
+    ignored = [pk for pk, record in watchdog if ((domains.get(record) or {}).get('domain') == 'journey')]
+    new = ErrorGroup.objects.filter(first_seen__gte=since).exclude(pk__in=ignored).order_by('first_seen')
+    again = ErrorGroup.objects.filter(first_seen__lt=since, last_seen__gte=since).exclude(pk__in=ignored) \
+        .order_by('-last_seen')
     failed = JobRun.objects.filter(started_at__gte=since, status__in=[JobRun.FAILED, JobRun.LOST]) \
         .exclude(name='journey').order_by('started_at')
     reports = DiagnosticReport.objects.filter(received_at__gte=since)
@@ -266,6 +274,7 @@ def health(run):
 
     return {'since': since.isoformat(), 'new_error_groups': [group(g) for g in new[:50]],
             'recurring_error_groups': [group(g) for g in again[:50]],
+            'ignored': [group(g) for g in ErrorGroup.objects.filter(pk__in=ignored)],
             'failed_jobs': [{'id': j.pk, 'name': j.name, 'status': j.status, 'detail': j.detail[:200],
                              'started_at': j.started_at.isoformat()} for j in failed[:50]],
             'crash_reports': [{'id': r.pk, 'platform': r.platform, 'kind': r.kind, 'app_version': r.app_version,
@@ -313,6 +322,24 @@ def finish(run, status, summary=None):
     return run
 
 
+def _delete(obj, tries=4):
+    """Delete one event or account, again after a moment when a row pointing at it arrived meanwhile: the imports'
+    follow-up tasks (place images, plan suggestions) can still be writing their AI spend while a short run cleans up,
+    and the deferred foreign key then refuses the commit."""
+    from django.db import IntegrityError
+    model, pk = type(obj), obj.pk
+    for attempt in range(tries):
+        try:
+            with transaction.atomic():
+                for row in model.objects.filter(pk=pk):  # fresh each time: a delete clears the instance's pk
+                    row.delete()
+            return
+        except IntegrityError:  # Not logged: retried; the last try raises (and the request logs it)
+            if attempt == tries - 1:
+                raise
+            time.sleep(2 * (attempt + 1))
+
+
 def cleanup(run):
     """Delete what the run made (module docstring), Stripe test customers first. Idempotent; logged."""
     from events.models import Device
@@ -341,10 +368,10 @@ def cleanup(run):
     report['jobs'] = IngestJob.objects.filter(Q(event_id__in=event_ids) | Q(created_by__in=users)).delete()[0]
     from events.models import Event
     for event in Event.objects.filter(pk__in=event_ids):
-        event.delete()
+        _delete(event)
         report['events'] += 1
     for user in users:
-        user.delete()
+        _delete(user)
         report['accounts'] += 1
     run.cleaned_at = timezone.now()
     run.summary = {**(run.summary or {}), 'cleanup': report}

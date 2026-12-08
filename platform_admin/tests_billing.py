@@ -101,6 +101,15 @@ class BillingTests(TestCase):
         self.assertEqual(ok.status_code, 200)
         invoice.refresh_from_db()
         self.assertEqual((invoice.status, invoice.method, invoice.stripe_customer), ('paid', 'stripe', 'cus_1'))
+        # Paid by card: Billing offers Stripe's customer portal, which opens for that customer.
+        page = self.client.get(reverse('console:event_billing', args=[self.event.pk]), secure=True)
+        self.assertContains(page, reverse('console:event_billing_portal', args=[self.event.pk]))
+        portal = mock.Mock(url='https://billing.stripe.com/p/session/x')
+        with mock.patch('stripe.billing_portal.Session.create', return_value=portal) as create:
+            opened = self.client.post(reverse('console:event_billing_portal', args=[self.event.pk]),
+                                      {'invoice': invoice.number}, secure=True)
+        self.assertRedirects(opened, portal.url, fetch_redirect_response=False)
+        self.assertEqual(create.call_args.kwargs['customer'], 'cus_1')
         with mock.patch('stripe.Webhook.construct_event', side_effect=ValueError('bad')):
             bad = self.client.post(reverse('console:stripe_webhook'), data=b'{}', content_type='application/json',
                                    secure=True)
@@ -161,6 +170,29 @@ class BillingTests(TestCase):
         self.assertEqual(response.status_code, 409)
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, 'paid')
+
+    @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x', SITE_URL='https://dev.attnd.app')
+    def test_a_reused_number_is_not_paid_by_an_older_events_session(self):
+        # An invoice deleted (the customer journey's cleanup) frees its number; the next invoice takes it again. The
+        # older, paid session names another event: Pay now still opens a new checkout.
+        invoice = billing.issue(self.event, 'standard', self.owner)
+        invoice.stripe_session = 'cs_x'  # a first checkout, declined
+        invoice.save()
+        listed = mock.Mock()
+        listed.to_dict.return_value = {'data': [{'id': 'cs_old', 'payment_status': 'paid', 'metadata': {
+            'invoice': invoice.number, 'server': 'dev.attnd.app', 'event_id': str(self.event.pk + 1000)}}]}
+        retrieved = mock.Mock()
+        retrieved.to_dict.return_value = {'id': 'cs_x', 'payment_status': 'unpaid', 'metadata': {}}
+        session = mock.Mock(id='cs_new', url='https://checkout.stripe.com/c/cs_new')
+        with mock.patch('stripe.checkout.Session.list', return_value=listed), \
+                mock.patch('stripe.checkout.Session.retrieve', return_value=retrieved), \
+                mock.patch('stripe.checkout.Session.create', return_value=session) as create:
+            response = self.client.post(reverse('console:event_pay', args=[self.event.pk]), {'plan': 'standard'},
+                                        secure=True, HTTP_ACCEPT='application/json')
+        create.assert_called_once()
+        self.assertEqual(response.json()['url'], session.url)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, 'open')
 
     @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x', SITE_URL='https://dev.attnd.app')
     def test_a_stripe_payment_emails_the_owner_every_reference(self):

@@ -8,9 +8,10 @@ from console.components.catalog import _tz, editable_event, fmt
 
 
 @component('event_billing', 'Billing', "An event's plan and payments: Pay now (Stripe, once set up) or Upgrade, every "
-           'invoice with its number, date, amount and PDF, Send a receipt (always asks) and the CSV export. Owner and '
-           'event admins.', actions=(('pay_invoice', 'Pay now'), ('request_upgrade', 'Upgrade'),
-                                     ('send_receipt', 'Send a receipt')),
+           'invoice with its number, date, amount and PDF, Send a receipt (always asks), Card and receipts (Stripe\'s '
+           'customer portal, once paid by card) and the CSV export. Owner and event admins.',
+           actions=(('pay_invoice', 'Pay now'), ('request_upgrade', 'Upgrade'), ('send_receipt', 'Send a receipt'),
+                    ('billing_portal', 'Card and receipts')),
            page=lambda ids: reverse('console:event_billing', args=[ids['event_id']]))
 def event_billing(user, event_id=None, event=None):
     from django.db.models import Sum
@@ -33,6 +34,12 @@ def event_billing(user, event_id=None, event=None):
     elif kind != plans.STUDIO:
         actions.append({'name': 'request_upgrade', 'style': 'outline', 'fields': {'kind': 'studio'},
                         'label': f'Upgrade to Studio · {plans.price_label("studio")}'})
+    card = event.invoices.filter(status='paid').exclude(stripe_customer='').order_by('-paid_at').first() \
+        if billing.stripe_enabled() else None
+    if card:
+        # Paid by card: Stripe's customer portal (the card, Stripe's own receipts) for that customer.
+        actions.append({'name': 'billing_portal', 'style': 'outline', 'fields': {'invoice': card.number},
+                        'label': 'Card and receipts'})
     invoices = []
     with timezone.override(_tz(event)):
         for inv in event.invoices.all()[:50]:

@@ -149,6 +149,42 @@ class ApiTests(TestCase):
         self.assertEqual([j['name'] for j in data['failed_jobs']], ['ingest'])
         self.assertIn('enough', data['places'])
 
+    def test_cleanup_deletes_again_when_a_late_row_blocks_the_commit(self):
+        from django.db import IntegrityError
+
+        from events.models import Event
+        run = JourneyRun.objects.create()
+        org = User.objects.create_user('late', email=runs.email_for(run, 'org'), password='x' * 20)
+        make_event(org, 'JRNYLATE')
+        real, calls = Event.delete, []
+
+        def flaky(self, *args, **kwargs):
+            calls.append(1)
+            if len(calls) == 1:  # the first try's commit: an AI spend row arrived meanwhile
+                raise IntegrityError('credit_aispend_event_id fk')
+            return real(self, *args, **kwargs)
+        with mock.patch.object(Event, 'delete', flaky), mock.patch.object(runs.time, 'sleep'):
+            report = runs.cleanup(run)
+        self.assertEqual(len(calls), 2)
+        self.assertEqual((report['events'], report['accounts']), (1, 1))
+        self.assertFalse(User.objects.filter(pk=org.pk).exists())
+
+    def test_health_ignores_the_watchdog_on_the_journey_job(self):
+        # An earlier run failed: the job watchdog's "Customer journey failed 3 times" during this run is not this run's.
+        from diagnostics.models import ErrorGroup, LogRecord
+        run = JourneyRun.objects.create()
+        now = timezone.now()
+        for fp, domain in (('a', 'journey'), ('b', 'ingest')):
+            g = ErrorGroup.objects.create(fingerprint=fp * 40, source='server', event='task.job.failing',
+                                          error_type='JobFailing', title=f'JobFailing: {domain}', first_seen=now,
+                                          last_seen=now, count=1)
+            r = LogRecord.objects.create(received_at=now, ts=now, level=4, cat='task', name='task.job.failing',
+                                         error={'type': 'JobFailing', 'domain': domain}, group=g)
+            ErrorGroup.objects.filter(pk=g.pk).update(last_record=r.pk)
+        data = self.client.get(f'/journey/api/runs/{run.token}/health/', **auth()).json()
+        self.assertEqual([g['title'] for g in data['new_error_groups']], ['JobFailing: ingest'])
+        self.assertEqual([g['title'] for g in data['ignored']], ['JobFailing: journey'])
+
 
 @override_settings(**ON)
 class SiteTests(TestCase):
