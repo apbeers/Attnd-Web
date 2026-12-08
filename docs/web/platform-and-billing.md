@@ -102,7 +102,8 @@ owns:
   sidenav **Billing**, owner + event admins): plan, total paid, invoices (sequential `ATT-2026-0001`, date, amount,
   Paid / Due, a hand-written PDF), **Send a receipt** (always asks; the PDF attached), CSV export. **Pay now** = Stripe
   Checkout for an open invoice; the webhook (`console:stripe_webhook`, public, Stripe's signature) marks it paid;
-  Customer Portal for card customers. `billing.delete_test_customer` deletes a Stripe customer only with a test key
+  **Card and receipts** (`billing_portal`, shown once an invoice was paid by card) opens Stripe's Customer Portal for
+  that invoice's customer (the button was missing until the customer journey's `stripe.portal` step found it). `billing.delete_test_customer` deletes a Stripe customer only with a test key
   (`sk_test_` / `rk_test_`) and a `cus_` id (the customer journey's cleanup on dev). Without `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`: "Payments aren't set up
   yet" and the upgrade requests as before. With them, every upgrade (Billing's Pay now / Upgrade to Studio, the Website tab's Upgrade
   to publish, Remove the limit) is a `pay_invoice` → Checkout, no request email; chat cards get JSON `{open}` and

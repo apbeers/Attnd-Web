@@ -101,6 +101,15 @@ class BillingTests(TestCase):
         self.assertEqual(ok.status_code, 200)
         invoice.refresh_from_db()
         self.assertEqual((invoice.status, invoice.method, invoice.stripe_customer), ('paid', 'stripe', 'cus_1'))
+        # Paid by card: Billing offers Stripe's customer portal, which opens for that customer.
+        page = self.client.get(reverse('console:event_billing', args=[self.event.pk]), secure=True)
+        self.assertContains(page, reverse('console:event_billing_portal', args=[self.event.pk]))
+        portal = mock.Mock(url='https://billing.stripe.com/p/session/x')
+        with mock.patch('stripe.billing_portal.Session.create', return_value=portal) as create:
+            opened = self.client.post(reverse('console:event_billing_portal', args=[self.event.pk]),
+                                      {'invoice': invoice.number}, secure=True)
+        self.assertRedirects(opened, portal.url, fetch_redirect_response=False)
+        self.assertEqual(create.call_args.kwargs['customer'], 'cus_1')
         with mock.patch('stripe.Webhook.construct_event', side_effect=ValueError('bad')):
             bad = self.client.post(reverse('console:stripe_webhook'), data=b'{}', content_type='application/json',
                                    secure=True)
