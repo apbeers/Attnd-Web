@@ -6,7 +6,7 @@
 # names are ever printed. Refuses unless HEROKU_APP is the dev app: the journey never touches production.
 set -euo pipefail
 
-: "${HEROKU_APP:?the dev environment's HEROKU_APP variable is not set}"
+: "${HEROKU_APP:?HEROKU_APP (the dev environment variable) is not set}"
 if [ "$HEROKU_APP" != "attnd-dev" ]; then
   echo "::error::Refused: the customer journey runs against attnd-dev only (HEROKU_APP is '$HEROKU_APP')."
   exit 1
