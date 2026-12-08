@@ -143,7 +143,7 @@ detail and exact where our code does.
 | claim | `staff.signin` (password + TOTP), `staff.prospect` (with staff notes), `staff.test_event_start` (Create test event), `staff.test_event` (its AI import done), `staff.test_event_text` (no staff marker in the bundle), `staff.pitch_link`, `claimer.pitch_page` (pricing, noindex, Claim link), `claimer.signup_and_claim`, `staff.approve_claim` (owner = claimer, no longer testing-only, prospect claimed), `claimer.owns_event` |
 | stripe | `stripe.test_mode` (blocked unless the key is a test key), `stripe.declined` (4000 0000 0000 0002: an error, nothing paid), `stripe.pay` (4242: webhook → paid), `stripe.three_d_secure` (4000 0027 6000 3184 completes), `stripe.portal`, `stripe.emails` (invoice and receipt in the Emails log). A Checkout or portal step that fails leaves **diagnostics**: what Checkout showed just before Pay and at the failure (visible fields filled or empty and invalid, never their values; validation messages; buttons and whether they are disabled; frames; the start of the page text), in the job log, `summary.md`, `results.json` and the step's mark detail (`GET …/marks/`), so a failure can be read without the artifact |
 | console | `console.preview_join` (the preview phone), `console.place_add_draft` (seen by the preview phone, not attendees), `console.place_publish`, `console.place_edit_and_pin`, `console.place_hide`, `console.place_delete`, `console.item_add_edit`, `console.item_hide_delete`, `console.existing_item_time`, `console.theme`, `console.tabs`, `console.ask_attnd` (one chat edit), `console.notify_now`, `console.notify_scheduled` (not in the bundle early), `console.notify_urgent` (priority urgent) |
-| apps | only with `JOURNEY_APPS`: `apps.ready` (before the console group: each phone's `app.ready`, 30 min; a late phone is left behind; the step is done with the ready ones, skipped when none is ready) and `apps.done` (before `after.health`: each phone's `participant.done`, 10 min, 2 if every phone fell behind; skipped if late). In Actions the web participant also reads the phones' jobs (`GH_TOKEN`, `lib.WorkflowJobs`, every 20 s): a phone whose job has ended, or hasn't started after 10 min (`JOURNEY_APP_START_TIMEOUT`: no runner), is "no participant" at once, in these two steps and the per-edit waits. Neither ever fails the web job |
+| apps | only with `JOURNEY_APPS`: `apps.ready` (before the console group: the **first** phone's `app.ready`, up to 30 min; the others are `late` and join in when ready; skipped when none is ready) and `apps.done` (before `after.health`: each phone's `participant.done`, up to 30 min while its job runs, 2 if every phone fell behind; skipped if late). In Actions the web participant also reads the phones' jobs (`GH_TOKEN`, `lib.WorkflowJobs`, every 20 s): a phone whose job has ended, or hasn't started after 7 min (`JOURNEY_APP_START_TIMEOUT`, 420 s: no runner), is "no participant" at once, in these two steps and the per-edit waits. Neither ever fails the web job |
 | after | `after.health` (no new error groups, failed jobs or crash reports in the window) |
 
 A step that needs an earlier one's result is **skipped** with the reason; one that can't run for a reason outside
@@ -157,9 +157,11 @@ The Places quota guard: with fewer than 60 Text Search calls left today (dev's c
 400-a-day project quota but keeps its own count) the imports are made by hand instead.
 
 The Playwright browser is cached between runs (`~/.cache/ms-playwright`, keyed on the Playwright version).
-Artifacts (`journey-web-<run>`, 14 days): `screens/`, `traces/trace-NN.zip` (one Playwright trace per browser
-context: `playwright show-trace`), `results.json` (every step, facts, health, cost) and `summary.md` (also the job's
-step summary).
+It installs the headless shell only (`--only-shell`, all the journey launches) within an 8-minute step timeout, and
+runs `install-deps` (apt) only when the browser doesn't start on the runner image as it is.
+Artifacts (`journey-web-<run>`, 14 days): `screens/`, `traces/NN-<step>-<i>.zip` (a failed step's Playwright trace
+chunk per browser context, `lib.Journey.trace_chunk`; passing steps keep none: `playwright show-trace`),
+`results.json` (every step, facts, health, cost) and `summary.md` (also the job's step summary).
 
 ## Dev stays put while a journey runs
 
@@ -178,11 +180,13 @@ An app participant (the Android emulator, the iOS simulator) joins a run the web
 2. Open `event.links.universal` (or scan `event.links.qr`) as an attendee; for the owner's preview phone, the
    `preview` link. Device ids start with the run's `device_prefix` (`ci-journey-<run>-`) so the server never counts
    or pushes to them.
-3. Join, walk the app, then post `app.ready`: the web participant (`JOURNEY_APPS`) waits for it before the console
-   edits (`apps.ready`, 30 min). A phone that misses it, or whose job ended, is left behind: the edits go ahead with
-   the ready phones (`apps.ready` done, its detail `<app>: done` for each of them and `behind` naming the rest), or
-   without any (`apps.ready` skipped). A phone that finds itself not `done` there, or the step skipped, skips its
-   console checks.
+3. Join, then post `app.ready` (iOS right after the joins and walks the app between the edits; Android after its
+   walk): the web participant (`JOURNEY_APPS`) starts the console edits as soon as the **first** phone is ready
+   (`apps.ready`, up to 30 min; detail `<app>: done` for it, `late` for the others, skipped when none is ready), so a
+   slow phone never holds the others. A late phone joins in when it posts `app.ready`: from the next edit on the web
+   waits for its mark too (`lib.Journey.promote_ready`). The edits made before its `app.ready` (their `done` mark's
+   `seq` is lower) it checks against the latest state (iOS: one refresh, then each step's check on the app and the
+   bundle, `late`, `superseded` when a later step changed it) or skips (Android); it still posts a mark for each.
 4. Follow the web participant's marks with `GET …/marks/?since=<seq>`: each console step is `reached` before the
    change and `done` after it is published and in the bundle; its `detail` names what to look for (`place`, `item`,
    `local_start` as event-local `HH:MM`, `words`, `title`, `primary`, `hidden_tab`). Check that the app shows it and
@@ -202,7 +206,8 @@ An app participant (the Android emulator, the iOS simulator) joins a run the web
 `android_ref` next to this repo, takes the keys from the dev environment like the others (`journey_env.sh`: dev's
 `API_KEY` becomes the debug build's static key, the APK never leaves the runner), builds `assembleDebug` (dev server,
 `com.arcu.attnd.debug`, no Maps key, no Firebase config), boots a headless `google_apis` API 37 emulator on the runner's
-KVM with plain `sdkmanager` / `avdmanager` (`scripts/journey/emulator.sh` there, no third-party action) and runs
+KVM with plain `sdkmanager` / `avdmanager` (`scripts/journey/emulator.sh` there, no third-party action; `emulator.sh
+start` sets it up and boots it in the background while Gradle builds) and runs
 `scripts/journey/run.py`, a host-side adb driver (`uiautomator dump`, `input`, `screencap`; the run key stays on the
 runner). Artifacts `journey-android-<run>` (14 days): screenshots per step, results.json, summary.md, logcat,
 emulator log.
@@ -236,8 +241,8 @@ run's critical path.
 
 | Group | Steps (participant `ios`) |
 |---|---|
-| join | `app.wait_event`, `app.qr_payload` (the run's QR decoded with Core Image = `links.qr`), `app.clip.invocation` (the App Clip with `_XCAppClipURL`; skipped when the simulator doesn't hand it over), `app.clip.join` (the App Clip joins from the QR payload), `app.join.universal` (`simctl openurl`; skipped when Safari gets it: an unsigned build has no associated domains), `app.join.qr`, `app.join.scheme` (`attnd://join/<CODE>`, must pass: `simctl openurl`, or when iOS doesn't hand it over within 20 s, the simulator's "Open in Attnd?" confirmation, the same link through the app's own URL handler as a launch argument; fact `route`); each from a fresh install |
-| app | `app.home`, `app.map`, `app.places`, `app.schedule`, `app.updates`, `app.details.place`, `app.details.item`, `app.heart`, `app.my_schedule` (still there after a relaunch), `app.assistant` (skipped without the on-device model), `app.push.content_updated` (`simctl push`, must reach the app), `app.push.notification` (skipped when iOS doesn't hand an alert to an app without notification permission), `app.ready`; every screen must show what the attendees' bundle says |
+| join | `app.wait_event`, `app.qr_payload` (the run's QR decoded with Core Image = `links.qr`), `app.clip.invocation` and `app.join.universal` (skipped at once: a simulator never hands the App Clip its invocation URL, and an unsigned build has no associated domains; `JOURNEY_TRY_SIMULATOR_LINKS=1` tries them), `app.clip.join` (the App Clip joins from the QR payload), `app.join.qr`, `app.join.scheme` (`attnd://join/<CODE>`, must pass: `simctl openurl`, or when iOS doesn't hand it over within 10 s, the simulator's "Open in Attnd?" confirmation, the same link through the app's own URL handler as a launch argument; fact `route`); each from a fresh install; the simulator's location is set once, `app.ready` right after |
+| app | between the console checks, while the web has nothing for this phone: `app.home`, `app.map`, `app.places`, `app.schedule`, `app.updates`, `app.details.place`, `app.details.item`, `app.heart` and `app.my_schedule` back to back (still there after a relaunch), `app.assistant` (skipped without the on-device model), `app.push.content_updated` (`simctl push`, must reach the app; skipped when simctl refuses it, then the console checks refresh by relaunch), `app.push.notification` (skipped at once: simctl can't grant notification permission; `JOURNEY_TRY_SIMULATOR_LINKS=1` tries it); every screen must show what the attendees' bundle says |
 | console | the `console.*` steps of `lib.APP_CHECKED`: a `content_updated` push with the bundle's version (the relaunch's foreground refresh when it doesn't land), the step's screen, then the app equal to the bundle plus the step's own check from the web mark's detail |
 | end | `participant.done` |
 
