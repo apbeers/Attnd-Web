@@ -60,7 +60,8 @@ def main():
     started = time.monotonic()
 
     with sync_playwright() as pw:
-        browser = pw.chromium.launch()
+        proxy = os.getenv('HTTPS_PROXY') or os.getenv('https_proxy')  # a sandbox's egress proxy (none in Actions)
+        browser = pw.chromium.launch(proxy={'server': proxy} if proxy else None)
         # Tracing is per context: every context the steps open records one (traces/trace-NN.zip).
         orig_new_context = browser.new_context
 

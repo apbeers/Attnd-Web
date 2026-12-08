@@ -325,7 +325,7 @@ def join_links(J, browser):
         assert resp.status == 200, f'desktop join page: HTTP {resp.status}'
         body = page.content()
         assert 'apps.apple.com' in body and 'play.google.com' in body, 'the join page lacks a store link'
-        qr = page.request.get(links['qr_png'], headers={'Authorization': f'Bearer {J.api.key}'})
+        qr = page.request.get(links['qr_png'], headers={'X-Journey-Key': J.api.key})
         assert qr.status == 200 and qr.body()[:4] == b'\x89PNG', f'QR: HTTP {qr.status}'
         aasa = page.request.get(J.url('/.well-known/apple-app-site-association')).text()
         assert '/join/' in aasa and 'appclips' in aasa, 'AASA lacks /join/ or the App Clip'

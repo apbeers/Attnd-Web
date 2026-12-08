@@ -103,6 +103,17 @@ the plaza" (takes the venue's pin), amenities with only the city or several spot
 formats, an item "after midnight", workshops only in the PDF, the map only as an image, an FAQ, and a staff-only
 marker (`Bluebonnet-7731`) in an HTML comment and in the prospect's staff notes that must never reach attendees.
 
+## Running it
+
+- **The workflow**: Actions → Customer journey → Run workflow (or `gh api -X POST
+  repos/apbeers/Attnd-Web/actions/workflows/journey.yml/dispatches -f ref=develop`). GitHub offers a workflow for
+  dispatch only once its file is on the default branch, so it can be started from the develop → main merge that
+  brings `journey.yml` to main onwards; it still runs develop's copy with `ref=develop`.
+- **From a shell** (a cloud session included): the env in `journey/web/run.py`'s docstring with `JOURNEY_CLEANUP=1`.
+  Behind an egress proxy the browser uses `HTTPS_PROXY`, and the run key goes in `X-Journey-Key` (the proxy may own
+  `Authorization` for dev.attnd.app; it then supplies the apps' API key itself). Stripe Checkout needs
+  `checkout.stripe.com` and Stripe's frames to be reachable; otherwise run with `JOURNEY_SKIP_PAYMENTS=1`.
+
 ## The web participant: steps
 
 `python journey/web/run.py` (env in its docstring; `JOURNEY_ONLY` picks phases, `JOURNEY_CLEANUP=1` cleans up for a
