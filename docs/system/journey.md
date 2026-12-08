@@ -11,7 +11,7 @@ One workflow, **Customer journey** (`.github/workflows/journey.yml`, run by hand
 end to end against **dev.attnd.app** and nothing else: the public site, an organizer who signs up from the home
 composer and imports a festival website with the real AI, the join links, a prospect claimed through a pitch page,
 Stripe test payments, and console edits checked the way a phone sees them (the API v2 bundle). Phase 1 is the web
-participant; phase 2 adds the Android emulator as an attendee of the same run (below); phase 3 adds the iOS simulator.
+participant; phase 2 adds the Android emulator and phase 3 the iOS simulator as attendees of the same run (below).
 
 It never deploys, never runs on a schedule and never touches production: every endpoint answers 404 unless
 `JOURNEY_CI_KEY` is set, and always on production whatever its config (`journey.runs.enabled`), and the workflow's
@@ -27,6 +27,7 @@ key loader refuses any Heroku app but `attnd-dev`.
 | Web participant (Playwright, Python) | `journey/web/run.py` (entry), `journey/web/steps.py` (steps), `journey/web/lib.py` (run API, attendee API, TOTP, step recorder) |
 | Workflow, keys, release gate | `.github/workflows/journey.yml`, `scripts/ci/journey_env.sh`, `scripts/ci/journey_gate.sh`, web.yml's `journey-gate` job |
 | Android participant | attnd-android `scripts/journey/` (`run.py`, `device.py`, `runapi.py`, `emulator.sh`; its `docs/ci-and-store.md` → Customer journey) |
+| iOS participant | attnd-ios `scripts/ci/journey.sh` (build + simulator), `scripts/ci/journey.py` (the steps), `scripts/ci/journey_qr.swift`, the app's `JourneyProbe.swift` (its `docs/testing.md` → Customer journey) |
 
 `journey/web/` is stdlib + Playwright only (installed by the workflow: `pip install playwright==1.63.0`), never a
 project dependency and never collected by `manage.py test`. The architecture check treats it like `live_tests/` (CI code: `print`, `urllib` and
@@ -68,7 +69,7 @@ a wrong key, 405 for a wrong method, 404 for an unknown run. A run touches only 
 | GET / POST | `/journey/api/runs/<run>/marks/` | GET `?since=<seq>`: marks after that sequence number. POST `{participant, step, status, detail}`: one mark per (participant, step), updated in place with a new `seq`; 409 once the run is closed |
 | GET | `/journey/api/runs/<run>/inspect/` | What the run made: accounts, events (status, owner, testing-only, paid, plan, dates, time zone, address, pin, places, items, invoices, claims), prospects, the Emails log rows to the run's addresses |
 | GET | `/journey/api/runs/<run>/health/` | Since the run started, server-wide (dev is quiet): new and recurring error groups, failed or lost JobRuns (not `journey`), crash reports, the Places quota, and `ai` (the run's AI credit: USD, calls, by feature) |
-| GET | `/journey/api/runs/<run>/qr/` | The attendees' event's join QR (PNG) |
+| GET | `/journey/api/runs/<run>/qr.png` | The attendees' event's join QR (PNG; it encodes `event.links.qr`) |
 | POST | `/journey/api/runs/<run>/cleanup/` | Delete what the run made (below); returns the counts |
 | POST | `/journey/api/runs/<run>/finish/` | Close the run: `status` (`passed`, `failed`, `blocked`, `cancelled`), `summary` (kept; the artifacts link goes on the JobRun) |
 
@@ -106,7 +107,7 @@ marker (`Bluebonnet-7731`) in an HTML comment and in the prospect's staff notes 
 
 ## Running it
 
-- **The workflow**: Actions → Customer journey → Run workflow (or `gh api -X POST
+- **The workflow**: Actions → Customer journey → Run workflow (`ios_ref` / `android_ref` default to `develop`; empty leaves that phone out) (or `gh api -X POST
   repos/apbeers/Attnd-Web/actions/workflows/journey.yml/dispatches -f ref=develop`). `android_ref` (default
   `develop`) adds the Android job; empty leaves it out. GitHub offers a workflow for
   dispatch only once its file is on the default branch, so it can be started from the develop → main merge that
@@ -193,6 +194,30 @@ emulator log.
 Without an emulator (a cloud sandbox has no KVM) `JOURNEY_DRY=1` runs the same flow against a real run with a
 stand-in phone that joins through the attendees' API and shows the bundle's texts: it checks the protocol and the
 checks' logic, not the app's screens.
+
+## The iOS participant (phase 3)
+
+`journey.yml`'s **iOS (simulator)** job (when `ios_ref` isn't empty; 100 min) runs on attnd-ios's Mac runner
+(`vars.MACOS_RUNNER` or `xcode-27`, Xcode `vars.XCODE_VERSION` or 27.2; the repos are public, so no Mac minutes are
+billed), checks out attnd-ios at `ios_ref` next to this repo, takes the keys from the dev environment
+(`journey_env.sh`: dev's `API_KEY` becomes the simulator build's static key; the build never leaves the runner) and
+runs attnd-ios `scripts/ci/journey.sh`: a Debug simulator build (unsigned, `ATTND_SERVER` = dev, the App Clip
+embedded) on the newest `iPhone NN Pro` simulator, then `scripts/ci/journey.py` drives it with simctl. No UI test
+target: the app is steered by launch arguments and reports what it shows itself (`JourneyProbe`, Debug / Dev only,
+active only with the run's device prefix: device ids `<device_prefix>ios-…`, `…ios-clip-…` from the App Clip,
+`…ios-check` for the runner's own bundle reads). Artifacts `journey-ios-<run>` (14 days): screenshots per step,
+results.json, summary.md.
+
+| Group | Steps (participant `ios`) |
+|---|---|
+| join | `app.wait_event`, `app.qr_payload` (the run's QR decoded with Core Image = `links.qr`), `app.clip.invocation` (the App Clip with `_XCAppClipURL`; skipped when the simulator doesn't hand it over), `app.clip.join` (the App Clip joins from the QR payload), `app.join.universal` (`simctl openurl`; skipped when Safari gets it: an unsigned build has no associated domains), `app.join.qr`, `app.join.scheme` (`attnd://join/<CODE>`, must pass); each from a fresh install |
+| app | `app.home`, `app.map`, `app.places`, `app.schedule`, `app.updates`, `app.details.place`, `app.details.item`, `app.heart`, `app.my_schedule` (still there after a relaunch), `app.assistant` (skipped without the on-device model), `app.push.content_updated` (`simctl push`, must reach the app), `app.push.notification` (skipped when iOS doesn't hand an alert to an app without notification permission), `app.ready`; every screen must show what the attendees' bundle says |
+| console | the `console.*` steps of `lib.APP_CHECKED`: a `content_updated` push with the bundle's version (the relaunch's foreground refresh when it doesn't land), the step's screen, then the app equal to the bundle plus the step's own check from the web mark's detail |
+| end | `participant.done` |
+
+Without a Mac `JOURNEY_DRY_RUN=1 python3 scripts/ci/journey.py` (in attnd-ios) runs the same flow against a real run
+with a stand-in app made from the attendees' API: it checks the protocol and the checks' logic, not the app. Real APNs,
+Universal Links, the App Clip card and the Live Activity need a signed build on a device (phase 4).
 
 ## The release gate
 

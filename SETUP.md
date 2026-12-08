@@ -31,7 +31,8 @@ Do these steps once, in order. Each step says which values go where. For any sin
       dev from a cloud session on Dec 8, 2026, with payments skipped: that sandbox can't reach checkout.stripe.com).
       The release gate stays off until you set the repository variable `JOURNEY_GATE` = `true`. That first run also
       starts phase 2's **Android (emulator)** job (`android_ref` = `develop`; empty leaves it out): it has only run
-      as a dry run from a cloud session (no KVM there), so its first real run is on GitHub.
+      as a dry run from a cloud session (no KVM there), so its first real run is on GitHub; likewise phase 3's
+      **iOS (simulator)** job (`ios_ref` = `develop`, a Mac runner; dry runs only so far).
 - [ ] MCP on production (step 23): after merging develop → main, add the **Attnd** connector in Claude with `https://attnd.app/mcp` and connect (production's `MCP_ENABLED=1` is already set).
 - [x] IndexNow on production (step 22): `INDEXNOW_KEY` set on attnd-web by Claude (Nov 22, 2026, release v122; `/<key>.txt` answers 200).
 - [x] Google Workspace protection (owner, Nov 23, 2026): 2-Step Verification enforced with a passkey on
@@ -253,7 +254,7 @@ Requests with the old key now get `401`. Once this release is on `main`, the ser
   staff account's `JOURNEY_STAFF_EMAIL` / `JOURNEY_STAFF_PASSWORD` / `JOURNEY_STAFF_TOTP` on attnd-dev (never production)
   and created the account (`heroku run -a attnd-dev python manage.py journey_staff_account`). The workflow reads them
   from attnd-dev with the `dev` environment's `HEROKU_API_KEY`, so no GitHub secret is needed. The app participants run
-  as jobs of the same workflow in this repo (phase 2: Android, Dec 8, 2026), so the app repos need no journey secret
+  as jobs of the same workflow in this repo (phase 2: Android, phase 3: iOS, Dec 8, 2026), so the app repos need no journey secret
   either.
 - The dev `API_KEY` is what goes in the `ATTND_API_KEY` GitHub secrets and in your local dev config. These commands send it straight to GitHub without showing it:
   ```bash
