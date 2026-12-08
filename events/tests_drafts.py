@@ -265,3 +265,53 @@ class PreviewTabsTests(DraftTestCase):
         html = C.render('app_layout', C.load(self.owner, 'app_layout', {'event_id': self.event.pk}))
         self.assertIn('left out automatically, shown again once there is something in it', html)
         self.assertIn('<input type="hidden" name="tabs" value="flyer">', html)
+
+
+class UpdatesTabTests(DraftTestCase):
+    """Owner bug (journey, Dec 8, 2026): the Updates tab reached attendees 2–5 min after the first update, with a
+    later Publish. The published copy left it out while nothing was sent; a sent update bypasses the draft, so the
+    attendees' bundle adds the tab back from live data, without a Publish."""
+
+    def send(self, title='Gates open'):
+        Notification.objects.create(event=self.event, title=title, body='Now', send_time=timezone.now(),
+                                    sent=True, sent_at=timezone.now())
+        drafts.sync(self.event.pk)
+
+    def tabs(self, **kw):
+        return self.bundle(**kw).json()['display']['tabs']
+
+    def test_the_first_update_brings_the_tab_without_a_publish(self):
+        self.assertNotIn('notifications', self.tabs(HTTP_X_ATTND_SECTIONS='2'))
+        self.assertNotIn('notifications', self.tabs())
+        self.send()
+        self.assertEqual(self.tabs(HTTP_X_ATTND_SECTIONS='2'), ['home', 'locations', 'notifications'])
+        self.assertEqual(self.tabs(), ['locations', 'notifications'])  # apps without sections: no Home
+
+    def test_an_organizer_list_keeps_its_order_and_its_choice(self):
+        Event.objects.filter(pk=self.event.pk).update(display_config={'tabs': ['notifications', 'locations']})
+        self.event.refresh_from_db()
+        drafts.publish(self.event, push=False)
+        self.send()
+        self.assertEqual(self.tabs(HTTP_X_ATTND_SECTIONS='2'), ['home', 'notifications', 'locations'])
+        Event.objects.filter(pk=self.event.pk).update(display_config={'tabs': ['locations']})
+        self.event.refresh_from_db()
+        drafts.publish(self.event, push=False)
+        self.send('Second')
+        self.assertNotIn('notifications', self.tabs(HTTP_X_ATTND_SECTIONS='2'))  # the organizer left it out
+
+    def test_the_tab_never_pushes_past_five(self):
+        from events.display import restore_updates_tab
+        display = {'tabs': ['home', 'map', 'locations', 'schedule', 'flyer'], 'default_tab': 'flyer',
+                   'resolved_preset': 'standard'}
+        restore_updates_tab(display, {}, True)
+        # Five at most (fit_tabs): the flyer goes first, Updates stays; the default follows.
+        self.assertEqual(display['tabs'], ['home', 'map', 'locations', 'schedule', 'notifications'])
+        self.assertEqual(display['default_tab'], 'home')
+
+    def test_app_layout_lets_the_organizer_keep_updates_before_the_first(self):
+        from console import components as C
+        html = C.render('app_layout', C.load(self.owner, 'app_layout', {'event_id': self.event.pk}))
+        box = next(line for line in html.split('<li') if 'value="notifications"' in line)
+        self.assertNotIn('disabled', box)
+        self.assertIn('checked', box)
+        self.assertIn('the apps show it after the first one', box)
