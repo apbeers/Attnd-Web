@@ -29,9 +29,13 @@ def api(path):
 
 
 def journeys():
-    """Customer journey runs in progress (the workflow allows one at a time: concurrency group `journey`)."""
-    runs = api('actions/workflows/journey.yml/runs?status=in_progress&per_page=10')['workflow_runs']
-    return [f'journey run {r["id"]}' for r in runs]
+    """Customer journey runs under way (the workflow allows one at a time: concurrency group `journey`). GitHub calls
+    a run `queued` while any of its jobs waits for a runner (the iOS job for the Mac), even with the others running;
+    a run held back by the concurrency group is `pending` and doesn't count."""
+    runs = []
+    for status in ('in_progress', 'queued'):
+        runs += api(f'actions/workflows/journey.yml/runs?status={status}&per_page=10')['workflow_runs']
+    return [f'journey run {r["id"]} ({r["status"]})' for r in runs]
 
 
 def deploys():
