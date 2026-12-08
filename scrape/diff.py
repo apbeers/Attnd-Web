@@ -17,6 +17,7 @@ Rules:
   onto the current one key by key (keys the AI left empty keep their value), and the review shows what changed.
 """
 
+import re
 from datetime import datetime
 from decimal import Decimal
 from difflib import SequenceMatcher
@@ -73,6 +74,144 @@ def parse_local(raw, tz):
         except ValueError:  # Not logged: an unreadable date from the source is no date
             return None
     return dt if dt.tzinfo else dt.replace(tzinfo=tz)
+
+
+TIME_TBC = 'Time to be confirmed (the website gives only the day).'
+
+
+def _clock(value):
+    """(hour, minute) from 'HH:MM' / '7:30 PM', or None."""
+    m = re.match(r'^\s*(\d{1,2})(?::(\d{2}))?\s*([ap]\.?m\.?)?\s*$', str(value or ''), re.I)
+    if not m:
+        return None
+    hour, minute = int(m.group(1)), int(m.group(2) or 0)
+    if m.group(3):
+        hour = hour % 12 + (12 if m.group(3).lower().startswith('p') else 0)
+    return (hour, minute) if hour < 24 and minute < 60 else None
+
+
+def daily_hours(data, tz):
+    """[(opens, closes)] aware datetimes (either may be None) from the extraction's daily_hours, by day."""
+    out = []
+    for row in data.get('daily_hours') or []:
+        try:
+            day = datetime.strptime(str(row.get('date'))[:10], '%Y-%m-%d')
+        except ValueError:  # Not logged: a malformed day from the model is skipped
+            continue
+        opens, closes = _clock(row.get('opens')), _clock(row.get('closes'))
+        if not opens and not closes:
+            continue  # a day the model listed without times (MAIN ST's Saturday) says nothing
+        at = lambda hm: day.replace(hour=hm[0], minute=hm[1], tzinfo=tz) if hm else None  # noqa: E731
+        out.append((at(opens), at(closes)))
+    return sorted(out, key=lambda r: r[0] or r[1])
+
+
+DAY_FORMATS = ('%Y-%m-%d', '%B %d, %Y', '%b %d, %Y', '%b. %d, %Y', '%A, %B %d, %Y', '%a, %b %d, %Y', '%m/%d/%Y')
+
+
+def parse_day(raw):
+    """A day the model wrote as ISO or in words ("December 2, 2027", "Dec 7, 2027", "Thursday, December 2, 2027"):
+    a date, else None (Christmas Capital's items were dropped at save, Dec 4, 2026)."""
+    text = ' '.join(str(raw or '').replace('Sept.', 'Sep.').replace('Sept ', 'Sep ').split())
+    if not text:
+        return None
+    text = re.sub(r'(\d)(?:st|nd|rd|th)\b', r'\1', text)
+    for fmt in DAY_FORMATS:
+        try:
+            return datetime.strptime(text[:10] if fmt == '%Y-%m-%d' else text, fmt).date()
+        except ValueError:  # Not logged: the next format is tried, and an unreadable day is no day
+            continue
+    return None
+
+
+WEEKDAYS = ('mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun')
+
+
+def days_in_span(raw, first, last):
+    """The days a day without a year names within the event's days (`first`..`last`): weekdays ("Friday", "Fri &
+    Sat", "Saturday and Sunday") or a month and day ("April 17", "4/17"); [] when it names none of them (MAIN ST
+    round 4: 12 of 19 items with "Friday" / "Fri and Sat" dropped as "without a readable day")."""
+    from datetime import timedelta
+    text = ' '.join(str(raw or '').lower().split())
+    if not text or first is None:
+        return []
+    last = last if last and last >= first else first
+    span = [first + timedelta(days=n) for n in range((last - first).days + 1)][:31]
+    out = []
+    month_day = re.search(r'\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})\b', text)
+    numeric = re.search(r'(?<![\d/])(\d{1,2})/(\d{1,2})(?![\d/])', text)
+    if month_day:
+        month = ('jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec').index(
+            month_day.group(1)) + 1
+        out = [d for d in span if (d.month, d.day) == (month, int(month_day.group(2)))]
+    elif numeric:
+        out = [d for d in span if (d.month, d.day) == (int(numeric.group(1)), int(numeric.group(2)))]
+    if out:
+        return out
+    named = [i for i, w in enumerate(WEEKDAYS) if re.search(rf'\b{w}(?:[a-z]*)\b', text)]
+    if re.search(r'\b(daily|every day|each day|all days)\b', text):
+        named = list(range(7))
+    return [d for d in span if d.weekday() in named]
+
+
+def _on_day(raw, day, tz):
+    """A time-only value ('10:00', '6:00 AM', '7 PM') on `day`, else None."""
+    clock = _clock(raw)
+    if clock is None or day is None:
+        return None
+    return datetime(day.year, day.month, day.day, clock[0], clock[1], tzinfo=tz)
+
+
+def item_start(item, tz, hours=()):
+    """(start, time_tbc) of an extracted item: its start_time (a full date-time, or a time with the item's `day`:
+    Cowtown's expo came as day + '10:00' and was saved as 'time to be confirmed'), else its day (a race on Sunday
+    with no time) at that day's opening hour (else midnight), flagged as time to be confirmed; (None, False)
+    without either. The day may be written in words."""
+    start = parse_local(item.get('start_time'), tz)
+    if start is not None:
+        return start, False
+    day = parse_day(item.get('day'))
+    if day is None:
+        return None, False
+    timed = _on_day(item.get('start_time'), day, tz)
+    if timed is not None:
+        return timed, False
+    opening = next((o for o, _ in hours if o is not None and o.date() == day), None)
+    return (opening or datetime(day.year, day.month, day.day, tzinfo=tz)), True
+
+
+def item_end(item, tz, start):
+    """The item's end: a full date-time, or a time on its start's day (the next day when it is earlier: a set to
+    1 AM)."""
+    end = parse_local(item.get('end_time'), tz)
+    if end is not None or start is None:
+        return end
+    end = _on_day(item.get('end_time'), start.astimezone(tz).date(), tz)
+    if end is not None and end <= start:
+        from datetime import timedelta
+        end += timedelta(days=1)
+    return end
+
+
+def am_pm_fix(start, end, hours):
+    """(start, end) moved 12 hours when the start is a morning time before its day's opening and 12 hours later is
+    inside the day's hours: Art in the Square's DJ read as 06:00 on a day that opens at 16:00 ("6:00-8:00" on an
+    evening stage). None when the times stand."""
+    from datetime import timedelta
+    if start is None or start.hour >= 12:
+        return None
+    opens, closes = next(((o, c) for o, c in hours if o is not None and o.date() == start.date()), (None, None))
+    if opens is None or start >= opens:
+        return None
+    later = start + timedelta(hours=12)
+    if later < opens or (closes is not None and closes > opens and later >= closes):
+        return None
+    return later, (end + timedelta(hours=12) if end is not None and end < opens else end)
+
+
+def tbc_description(description):
+    text = (description or '').strip()
+    return text if TIME_TBC in text else (f'{TIME_TBC} {text}'.strip())
 
 
 def norm(text):
@@ -318,11 +457,15 @@ def compute_changes(event, data):
         start = parse_local(item.get('start_time'), tz)
         loc_target = resolve_location(item.get('location_name'))
         target = match_item(item, start)
+        tbc = False
+        if start is None and target is None:  # a new item with a day (and maybe a time-only start): kept
+            start, tbc = item_start(item, tz, daily_hours(data, tz))
         proposed = {
             'name': _clip('name', item.get('name')),
-            'description': _clip('description', item.get('description')),
+            'description': _clip('description', tbc_description(item.get('description')) if tbc
+                                 else item.get('description')),
             'start_time': start,
-            'end_time': parse_local(item.get('end_time'), tz),
+            'end_time': None if tbc else item_end(item, tz, start),
             'tags': normalize_tags(item.get('tags')),
         }
         if target is not None:
@@ -562,6 +705,17 @@ def _apply_one(event, owner, ch, fields, ref_ids):
 # Create a brand-new event from an extraction
 # ---------------------------------------------------------------------------
 
+def _date_only_end(end, start, hours=()):
+    """A 00:00 end is a date-only end (the sources gave the last day, not a time): it means the end of that day, at
+    the day's closing hour when the site lists one, else 23:59 (West Main's "May 3" ended the event at the start of
+    May 3)."""
+    if end is None or (end.hour, end.minute, end.second) != (0, 0, 0) or (start is not None and end <= start
+                                                                         and end.date() < start.date()):
+        return end
+    closing = next((c for o, c in hours if c is not None and c.date() == end.date()), None)
+    return closing or end.replace(hour=23, minute=59)
+
+
 def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UTC', source_urls=(),
                                  source_text=''):
     from events.models import generate_event_code
@@ -569,13 +723,33 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
     tz_name = data.get('timezone') or fallback_tz
     tz = tz_or_utc(tz_name)
     start = parse_local(data.get('start_time'), tz)
+    end = parse_local(data.get('end_time'), tz)
+    hours = daily_hours(data, tz)
+    if hours:
+        # The site's daily opening hours: start at the first day's opening and end at the last day's closing, not at
+        # 00:00 / 23:59 placeholders (Stock Show, GrapeFest, Mayfest).
+        first_open = next((o for o, _ in hours if o is not None), None)
+        last_close = next((c for _, c in reversed(hours) if c is not None), None)
+        if first_open and (start is None or (start.date() == first_open.date() and (start.hour, start.minute) == (0, 0))):
+            start = first_open
+        if last_close and (end is None or end.date() == last_close.date() and (end.hour, end.minute) in ((0, 0), (23, 59))):
+            end = last_close if last_close > (start or last_close) else end
+    end = _date_only_end(end, start, hours)
     notes = []
     dates_unknown = False
+    if start is not None and not hours and (start.hour, start.minute) == (0, 0):
+        # A date-only start opens with the first day's first timed item (Red Steagall round 4: 00:00, not noon).
+        timed = [s for s, tbc in (item_start(i, tz) for i in data.get('schedule', [])) if s and not tbc
+                 and s.astimezone(tz).date() == start.date() and (s.hour, s.minute) != (0, 0)]
+        if timed and (end is None or min(timed) < end):
+            start = min(timed)
+            notes.append(f'The sources give the first day without a time: the event opens with its first item, '
+                         f'{start:%H:%M}.')
     if start is None:
         # Fall back to the first schedule item (a date the sources state, even a past one). Never invent a date: with
         # none at all, the start is a placeholder (midnight at the start of the import's day, in the event's zone) and
         # the event is marked dates_unknown, which keeps it off nearby search and the home page until dates are set.
-        item_starts = [parse_local(i.get('start_time'), tz) for i in data.get('schedule', [])]
+        item_starts = [item_start(i, tz, hours)[0] for i in data.get('schedule', [])]
         item_starts = [s for s in item_starts if s]
         if item_starts:
             start = min(item_starts)
@@ -595,7 +769,7 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
             latitude=data.get('latitude'),
             longitude=data.get('longitude'),
             start_time=start,
-            end_time=None if dates_unknown else parse_local(data.get('end_time'), tz),
+            end_time=None if dates_unknown or (end is not None and end <= start) else end,
             dates_unknown=dates_unknown,
             timezone=tz.key,
             status=status,
@@ -619,22 +793,48 @@ def create_event_from_extraction(data, owner, *, status, public, fallback_tz='UT
                 context=ctx.normalize(ctx.LOCATION, loc.get('context')),
             )
             name_to_loc[norm(obj.name)] = obj
+        dropped = []
+        first_day = start.astimezone(tz).date() if start else None
+        last_day = end.astimezone(tz).date() if end else first_day
+        schedule = []
         for item in data.get('schedule', []):
-            start_i = parse_local(item.get('start_time'), tz)
+            if item.get('name') and item_start(item, tz, hours)[0] is None and not dates_unknown:
+                # A day without a year ("Friday", "Fri and Sat", "April 17"): on those of the event's days.
+                days = days_in_span(item.get('day'), first_day, last_day)
+                schedule += [{**item, 'day': d.isoformat()} for d in days] or [item]
+            else:
+                schedule.append(item)
+        for item in schedule:
+            start_i, tbc = item_start(item, tz, hours)
             if not item.get('name') or start_i is None:
+                if item.get('name'):
+                    dropped.append(str(item['name'])[:80])
                 continue
             loc = name_to_loc.get(norm(item.get('location_name')))
             if loc is None and item.get('location_name'):
                 loc = next((l for k, l in name_to_loc.items() if similar(k, item['location_name']) >= 0.9), None)
+            end_i = None if tbc else item_end(item, tz, start_i)
+            fixed = None if tbc else am_pm_fix(start_i, end_i, hours)
+            if fixed:
+                notes.append(f'Read “{str(item["name"])[:60]}” at {fixed[0]:%H:%M}, not {start_i:%H:%M}: the day '
+                             f'opens later. Check it.')
+                start_i, end_i = fixed
             ScheduledItem.objects.create(
                 event=event, user=owner, location=loc,
                 name=_clip('name', item['name']),
-                description=_clip('description', item.get('description') or ''),
+                description=_clip('description', tbc_description(item.get('description')) if tbc
+                                  else item.get('description') or ''),
                 start_time=start_i,
-                end_time=parse_local(item.get('end_time'), tz),
+                end_time=end_i,
                 tags=normalize_tags(item.get('tags')),
                 context=ctx.normalize(ctx.ITEM, item.get('context')),
             )
+        if dropped:
+            from diagnostics import log
+            log.info('task.ingest.items_dropped', f'{len(dropped)} schedule items without a readable day',
+                     dropped=len(dropped), names=dropped[:10], event_id=event.pk)
+            notes.append(f'Left out {len(dropped)} schedule item{"s" if len(dropped) != 1 else ""} with no readable '
+                         f'day: {", ".join(dropped[:5])}{"…" if len(dropped) > 5 else ""}.')
         # API-018: the event's context last, so its amenities can point at the new locations (no version bump).
         event_context = ctx.resolve_named(ctx.EVENT, ctx.normalize_named(ctx.EVENT, data.get('context')),
                                           find_location(event))

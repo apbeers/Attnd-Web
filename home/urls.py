@@ -8,7 +8,8 @@ urlpatterns = [
     path('', views.home, name='homepage'),
     path('home/', views.home, name='home_page'),  # the attnd. logo: always the home page, signed in or not
     path('privacy/', views.privacy, name='privacy'),
-    path('brand/', views.brand_public, name='brand'),  # the public brand center (batch 7)
+    path('brand/', views.brand_public, name='brand'),
+    path('bot/', views.bot, name='bot'),  # who AttndBot is (the AI import's crawler user agent links here)  # the public brand center (batch 7)
     # Onboarding (Nov 21, 2026): the composer, the page's anonymous counts, "Happening near you", Claim it
     path('start/', views.start, name='start'),
     path('home/m/', views.metric, name='metric'),

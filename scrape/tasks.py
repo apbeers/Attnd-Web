@@ -43,6 +43,8 @@ def task_json(job):
                    else reverse('console:event', args=[job.event_id]))
         else:
             summary = f"{result.get('location_count', 0)} locations, {result.get('item_count', 0)} schedule items"
+            if result.get('unread'):  # the event's own site couldn't be read: said first (event-creator round 3)
+                summary = f"{result['unread']} {summary}"
             if result.get('dates_note'):  # a prospect's import: dates moved, past or unknown (prospects.testing)
                 summary += f". {result['dates_note']}"
             url = reverse('console:event', args=[job.event_id]) if job.event_id else None

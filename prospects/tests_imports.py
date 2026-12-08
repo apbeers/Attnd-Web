@@ -272,7 +272,9 @@ class SourcesAndDatesTests(TestCase):
         self.assertEqual(job.urls, [])
         self.assertEqual(scrape.call_args.kwargs['urls'], [])
         self.assertIn('City: Dallas', scrape.call_args.kwargs['text'])
-        self.assertIn('Owner likes QR codes.', job.text)
+        # Staff notes are never import content (round 2): only the guard's hint.
+        self.assertNotIn('Owner likes QR codes.', job.text)
+        self.assertEqual(job.result['hints']['internal'], ['Owner likes QR codes.'])
         self.assertEqual(job.status, IngestJob.DONE)
 
     def test_pasted_text_and_another_url(self):

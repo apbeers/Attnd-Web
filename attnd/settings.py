@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     'platform_admin.apps.PlatformAdminConfig',  # superusers: prices, customers, upgrades, overrides (D2)
     'oauth2_provider',  # django-oauth-toolkit: the MCP server's OAuth authorization server (docs/web/mcp-design.md)
     'mcp_server.apps.McpServerConfig',  # the MCP server for Claude and other assistants (staff)
+    'journey.apps.JourneyConfig',  # the customer journey's run records and test site (dev only: JOURNEY_CI_KEY)
 ]
 
 MIDDLEWARE = [
@@ -214,7 +215,8 @@ PERMISSIONS_POLICY = os.getenv('PERMISSIONS_POLICY', 'accelerometer=(), camera=(
                                'magnetometer=(), microphone=(self), payment=(), usb=(), interest-cohort=(), '
                                'browsing-topics=()')
 
-TESTING = len(sys.argv) > 1 and sys.argv[1] == 'test'
+# `import_eval` (the AI import's offline scorecard) runs in a throwaway test database like the tests.
+TESTING = len(sys.argv) > 1 and sys.argv[1] in ('test', 'import_eval')
 if TESTING:
     PASSWORD_HASHERS = ['django.contrib.auth.hashers.MD5PasswordHasher'] + PASSWORD_HASHERS  # fast tests
     STORAGES['staticfiles']['BACKEND'] = 'django.contrib.staticfiles.storage.StaticFilesStorage'
@@ -705,6 +707,9 @@ LOGGING = {
             "level": "WARNING",
             "propagate": False,
         },
+        # httpx logs every request's full URL at INFO: the Geocoding API's key is in its query string.
+        "httpx": {"handlers": ["console", "capture"], "level": "WARNING", "propagate": False},
+        "httpcore": {"handlers": ["console", "capture"], "level": "WARNING", "propagate": False},
         "scrape": {
             "handlers": ["console", "capture"],
             "level": "DEBUG",
@@ -731,6 +736,7 @@ GOOGLE_PLACES_API_KEY = os.getenv('GOOGLE_PLACES_API_KEY', '')
 INDEXNOW_KEY = os.getenv('INDEXNOW_KEY', '')
 GOOGLE_PLACE_PHOTOS = os.getenv('GOOGLE_PLACE_PHOTOS', '1') not in ('0', 'false', '')
 GOOGLE_PHOTOS_DAILY_MAX = int(os.getenv('GOOGLE_PHOTOS_DAILY_MAX', '2000'))  # loads per Pacific day (2 calls each)
+GOOGLE_PLACES_TEXT_DAILY = 400  # the Google Cloud daily SearchText quota (SETUP.md): place images leave the last 150 to imports
 
 # ---------------------------------------------------------------------------
 # Apple App Attest
@@ -799,6 +805,10 @@ ANDROID_SIGNING_CERT_SHA256 = os.getenv('ANDROID_SIGNING_CERT_SHA256', '') or os
 # SEE_IT_WORK=1 (owner, Dec 3, 2026: on for dev.attnd.app, hidden on production until it's ready). The embed widget
 # and pitch pages work either way. docs/web/home-and-onboarding.md → See it work behind SEE_IT_WORK.
 SEE_IT_WORK = _env_bool('SEE_IT_WORK', False)
+
+# The customer journey pipeline (docs/system/journey.md): set on attnd-dev only. Without it every /journey/ URL is a
+# 404; on production (SITE_URL attnd.app) it stays off whatever this says (journey.runs.enabled).
+JOURNEY_CI_KEY = os.getenv('JOURNEY_CI_KEY', '')
 
 
 # Billing (batch 7): Stripe Checkout + Customer Portal + webhooks, off until both are set (platform_admin/billing.py).

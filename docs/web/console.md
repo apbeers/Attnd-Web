@@ -21,7 +21,7 @@ shared:
   actions (`resolve_actions` adds url, fixed POST values and `confirm` from `agent/registry.py`). The set:
   `event_tile` (Your events; tap → `event_overview`), `event_header` (every event page's header; base.html),
   `event_stats` (timing, numbers, most liked), `live_on_phone`, `needs_review`, `event_overview` (a composite of those
-  four), `location_row` / `location_form`, `schedule_item_row` / `schedule_item_form`, `notification_row` /
+  four; under it a test event whose import couldn't read its site says so, `_import_unread`, and one still on the prospect's guessed dates says "Dates not announced yet (estimated)", `import_dates`), `location_row` / `location_form`, `schedule_item_row` / `schedule_item_form`, `notification_row` /
   `notification_form`, `event_form` (an event's details), `event_new_form` (no ids: the AI import as a background
   task, or an empty draft) and `object_history` (an event's or one item's history, see History). The **generic form
   component** (`form_json` + `_form.html`, `_form_rows.html`, `_field.html`,

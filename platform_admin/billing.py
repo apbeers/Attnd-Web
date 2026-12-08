@@ -36,6 +36,28 @@ def _stripe():
     return stripe
 
 
+def delete_test_customer(customer_id):
+    """Delete a Stripe customer, only with a test-mode key (the customer journey's cleanup on dev,
+    docs/system/journey.md). True when deleted or already gone; False (logged) otherwise."""
+    key = getattr(settings, 'STRIPE_SECRET_KEY', '') or ''
+    if not key.startswith(('sk_test_', 'rk_test_')) or not str(customer_id or '').startswith('cus_'):
+        return False
+    stripe = _stripe()
+    try:
+        stripe.Customer.delete(customer_id)
+    except stripe.InvalidRequestError as exc:
+        if getattr(exc, 'code', '') == 'resource_missing':
+            return True  # Not logged: already deleted (a cleanup run twice)
+        log.warning('server.journey.stripe_cleanup_failed', 'Could not delete a Stripe test customer',
+                    error=exc, type=type(exc).__name__)
+        return False
+    except Exception as exc:
+        log.warning('server.journey.stripe_cleanup_failed', 'Could not delete a Stripe test customer',
+                    error=exc, type=type(exc).__name__)
+        return False
+    return True
+
+
 def next_number(now=None):
     from platform_admin.models import Invoice
     year = (now or timezone.now()).year

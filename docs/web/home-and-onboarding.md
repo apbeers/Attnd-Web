@@ -204,6 +204,12 @@ Tests: `home/tests_see_it_work.py` `SeeItWorkOffTests`, `home/tests_pitch.py` `S
   staff), the QR shown (once a visit; Open in Attnd on a phone), a CTA clicked, each prototype tap. No identifier,
   IP or text is kept.
 
+## The AttndBot page (`/bot/`, Dec 4, 2026)
+- `home.views.bot` (public, `home/templates/home/bot.html`): who reads event websites for Attnd (the AI import and
+  website watching, `attnd/fetch.py`), its user agent (`AttndBot/1.0` with this page's URL), that it keeps
+  `robots.txt` rules for `AttndBot` and `*`, reads public pages only and never gets round a bot check, how to keep
+  it out, and the legal name and contact address. Not in the sitemap.
+
 ## Older
 - The old home page's anonymous trial import (`POST /scrape/`, `scrape:job_status`, sign-up `?claim=` for `trialuser`
   events, `TRIAL_IMPORT_OPEN`) is gone; `expire_trial_events` still clears leftover trial events.

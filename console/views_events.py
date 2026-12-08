@@ -262,6 +262,8 @@ def job_detail(request, job_id):
                                 else reverse('console:event', args=[job.event_id]))
         return JsonResponse(data)
     if job.status == IngestJob.DONE and job.event_id and job.kind == IngestJob.KIND_CREATE:
+        if job.result.get('unread'):  # the website couldn't be read: said first, apart from the other notes
+            messages.warning(request, job.result['unread'])
         if job.result.get('notes'):
             messages.info(request, f"AI notes: {job.result['notes']}")
         return redirect('console:event', event_id=job.event_id)

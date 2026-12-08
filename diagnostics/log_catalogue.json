@@ -2296,6 +2296,71 @@
     "server"
    ]
   },
+  "server.journey.started": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "run"
+   ],
+   "optional": [
+    "web_sha"
+   ],
+   "fields_doc": "**`run`** (the run's token), `web_sha` (the commit dev runs)",
+   "when": "a customer journey run started on dev (journey.yml's setup job; docs/system/journey.md)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.journey.finished": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "run",
+    "status"
+   ],
+   "optional": [],
+   "fields_doc": "**`run`**, **`status`** (`passed` / `failed` / `blocked` / `cancelled`)",
+   "when": "a customer journey run ended (journey.yml's teardown job)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.journey.cleanup": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "run"
+   ],
+   "optional": [
+    "ms",
+    "stripe_customers",
+    "stripe_errors",
+    "devices_deleted",
+    "devices_left",
+    "events",
+    "prospects",
+    "jobs",
+    "accounts"
+   ],
+   "fields_doc": "**`run`**, `ms`, and how many of each the run made were deleted: `stripe_customers` (`stripe_errors` not deleted), `devices_deleted` (its CI devices), `devices_left` (real phones that left its events), `events`, `prospects`, `jobs` (AI imports), `accounts`",
+   "when": "a customer journey run's teardown deleted what the run made (only its own rows)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.journey.stripe_cleanup_failed": {
+   "category": "server",
+   "level": "warning",
+   "required": [
+    "type"
+   ],
+   "optional": [],
+   "fields_doc": "**`type`** (the exception's type)",
+   "when": "a customer journey cleanup couldn't delete a Stripe test-mode customer (it stays in Stripe's sandbox)",
+   "sources": [
+    "server"
+   ]
+  },
   "server.pitch_page.created": {
    "category": "server",
    "level": "info",
@@ -2515,10 +2580,117 @@
    ],
    "optional": [
     "job_id",
-    "pages"
+    "pages",
+    "statuses"
    ],
    "fields_doc": "",
    "when": "an AI import, refresh or Fill in details got no text from its sources (a site that blocks readers, needs a sign-in or is down): an expected outcome, not an error. The job ends with a message saying what to do (another page, pasted text, a flyer); its task run is `skipped`; a watched refresh backs off those pages",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.ingest.pages": {
+   "category": "task",
+   "level": "info",
+   "required": [
+    "used"
+   ],
+   "optional": [
+    "job_id",
+    "refused",
+    "errors",
+    "robots",
+    "followed",
+    "alternate"
+   ],
+   "fields_doc": "refused: {HTTP status: count}; followed: the event's own site found from a listing page; alternate: a public page about the same edition, used because the event's own site refuses AttndBot",
+   "when": "an AI import or refresh read its websites: how many pages were used, refused (by HTTP status), failed or skipped for robots.txt (the job keeps every page's status, time and bytes; jobs(job_id) shows them)",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.ingest.schedule_retry": {
+   "category": "task",
+   "level": "info",
+   "required": [
+    "before",
+    "after"
+   ],
+   "optional": [
+    "job_id",
+    "previous",
+    "sources",
+    "kept"
+   ],
+   "fields_doc": "before / after: schedule items of the first extraction and of the schedule-only second look; previous: items in the last import of the same prospect; sources: schedule pages and files read again; kept: which result was kept (first / retry)",
+   "when": "an AI import read schedule sources but its extraction returned no items or far fewer than the prospect's last import: the schedule sources alone were read again (Claude Haiku) and the better result kept",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.ingest.image_dropped": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "images"
+   ],
+   "optional": [
+    "job_id",
+    "reason"
+   ],
+   "fields_doc": "images: how many images were left out of the retried call; reason: the API's error, shortened",
+   "when": "Claude refused an image the AI import sent (its dimensions or size, after Attnd downscaled it): the call was retried once without it",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.ingest.unread": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "hosts"
+   ],
+   "optional": [
+    "job_id",
+    "reasons",
+    "alternate",
+    "rejected"
+   ],
+   "fields_doc": "hosts: the sites that gave nothing (their host names); reasons: why, one per host (refused with HTTP 403, closed the connection, not there...); alternate: the other page used instead, when one named the edition; rejected: alternate pages turned down because they did not name the event and its edition",
+   "when": "a prospect's AI import couldn't read the event's own website: the event was built from another page that names this edition, or from the prospect's details only, and the job says so up front",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.ingest.places_refused": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "refused"
+   ],
+   "optional": [
+    "job_id",
+    "unpinned",
+    "alternate_search"
+   ],
+   "fields_doc": "refused: Google place searches and geocodes answered \"nothing\" because a Google quota ran out (attnd/google.py); unpinned: the import's places left without a pin; alternate_search: true when the search for another public page about the edition was the one refused",
+   "when": "an AI import's Google lookups were refused for a quota (a per-day or per-minute limit): the pins or the other-page search it needed were not made, and the job says so instead of reporting the places as not found",
+   "sources": [
+    "server"
+   ]
+  },
+  "task.ingest.items_dropped": {
+   "category": "task",
+   "level": "info",
+   "required": [
+    "dropped"
+   ],
+   "optional": [
+    "event_id",
+    "names"
+   ],
+   "fields_doc": "dropped: schedule items the extraction gave that had no day or time to save; names: the first few item names",
+   "when": "an AI import created an event and left out schedule items that had neither a day nor a time (the job says which)",
    "sources": [
     "server"
    ]

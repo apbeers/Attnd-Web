@@ -6,7 +6,7 @@ from django.urls import URLPattern, URLResolver, get_resolver, reverse
 PUBLIC = {
     # site
     'health', 'place_photo', 'manifest', 'service_worker', 'stripe_webhook',  # the console's web app manifest (browsers fetch it without cookies)
-    'indexnow_key', 'django.contrib.sitemaps.views.sitemap', 'homepage', 'home_page', 'privacy', 'brand', 'csp_report',
+    'indexnow_key', 'django.contrib.sitemaps.views.sitemap', 'homepage', 'home_page', 'privacy', 'brand', 'bot', 'csp_report',
     'email_unsubscribe', 'mailgun_webhook',  # one-click unsubscribe (RFC 8058, a signed token), Mailgun's signed events
     # the apps' API (API keys / attestation, never a session)
     'nearby', 'lookup', 'bundle', 'join', 'changes', 'download', 'download_app', 'download_get', 'leave', 'usage', 'device', 'diagnostics_logs', 'diagnostics_reports',
@@ -24,6 +24,11 @@ PUBLIC = {
     # the clickable prototype (the shipped screens capture) and per-prospect pitch pages (an unguessable token,
     # noindex; revoked / expired links answer 404) with their anonymous counts (Dec 3, 2026)
     'try_prototype', 'try_image', 'pitch_page', 'pitch_metric',
+    # the customer journey on dev (docs/system/journey.md): 404 unless JOURNEY_CI_KEY is set (never on production);
+    # the run API needs that key as a bearer token, the test festival site is open while its run is
+    'journey_runs', 'journey_run', 'journey_run_event', 'journey_marks', 'journey_inspect', 'journey_health',
+    'journey_finish', 'journey_cleanup', 'journey_qr', 'journey_site', 'journey_site_schedule', 'journey_site_map',
+    'journey_site_faq', 'journey_site_pdf', 'journey_site_map_image',
     # signing in, signing up, passwords (the passkey registration endpoints answer their own JSON 403)
     'login', 'signup', 'passkey_auth_options', 'passkey_auth', 'passkey_register_options', 'passkey_register', 'password_reset', 'password_reset_done',
     'password_reset_confirm', 'password_reset_complete',

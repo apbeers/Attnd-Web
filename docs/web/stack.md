@@ -58,6 +58,11 @@ Upgrade Python packages with `uv run python scripts/upgrade_deps.py` (also runs 
   process; essential-0 allows 20 connections in all); **database cache** (`django_cache` table `attnd_cache`, made by
   `createcachetable` in the release phase) for rate limits and shared caches, `caches['local']` (LocMemCache) for
   per-process rebuildable ones (the bundle, the diagnostics size)
+- **Outside web pages** (`attnd/fetch.py`, the standard library's `urllib`): one SSRF-guarded fetcher for the AI
+  import's crawl and place images (public hosts only, every redirect checked, size caps), sending the honest
+  `AttndBot/1.0 (+https://attnd.app/bot)` user agent, browser `Accept` / `Accept-Language` / gzip headers and 20 s
+  timeouts; an HTTP error keeps its status (`FetchError.status`) for the crawl's log. Website watching
+  (`scrape/watch.py`, httpx) sends the same headers.
 - **Heroku** (Cedar generation, `heroku-26` stack, Basic dynos) deployment via `Procfile`
 
 ## Project Structure
@@ -76,6 +81,7 @@ studio/         # Attnd Studio (admins only): AI-designed event websites hosted 
 prospects/      # Staff only: sales pipeline (web-search discovery of events that suit the app, organizer contacts, test events)
 agent/          # Ask Attnd: the console's AI agent (registry of console views, internal requests, run loop, panel)
 background/     # django.tasks on our own Postgres queue (F5): DatabaseBackend, QueuedTask, run_tasks
+journey/        # Dev only: the customer journey's run API, test festival site and Playwright runner (journey/web/, CI only); docs/system/journey.md
 public/         # Files served at root by Whitenoise (robots.txt, favicon.ico + icons + site.webmanifest from scripts/make_icons.py)
 brand/          # app-icon-1024.png: the source of every website icon (scripts/make_icons.py)
 ```

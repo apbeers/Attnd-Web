@@ -145,9 +145,12 @@ def _bulk(request):
         started, problems = 0, []
         for prospect in chosen:
             try:
-                testing.create_test_event(prospect, request.user, tz,
-                                          from_prospect_fields=bool(request.POST.get('from_prospect_fields')))
+                job = testing.create_test_event(prospect, request.user, tz,
+                                                from_prospect_fields=bool(request.POST.get('from_prospect_fields')))
                 started += 1
+                warned = testing.unread_before(prospect, job)
+                if warned:
+                    problems.append(f'{prospect.name}: {warned}')
             except testing.CannotCreate as exc:  # Not logged: each prospect's reason is listed on the page
                 problems.append(str(exc))
         if started:
@@ -266,7 +269,8 @@ def prospect_detail(request, pk):
                     source_url=request.POST.get('source_url', ''), source_text=request.POST.get('source_text', ''),
                     from_prospect_fields=bool(request.POST.get('from_prospect_fields')),
                     replace=bool(request.POST.get('replace')))
-                messages.success(request, f'Test event import started (task {job.pk}).')
+                warned = testing.unread_before(prospect, job)
+                messages.success(request, f'Test event import started (task {job.pk}).' + (f' {warned}' if warned else ''))
                 return redirect('console:job', job_id=job.pk)
             except testing.CannotCreate as exc:
                 messages.error(request, str(exc))

@@ -2,7 +2,7 @@
 AppConfig.ready, so `scrape` never imports them.
 
 Providers:
-- `test_import_dates(job, event)`: after a prospect's import (trigger `prospect`), the prospect's next dates win over
+- `test_import_dates(job, event, data)`: after a prospect's import (trigger `prospect`), the prospect's next dates win over
   the edition the website showed; returns the note for the result ('' = nothing to say)
   (prospects.testing.align_job_dates).
 

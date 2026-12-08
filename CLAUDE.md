@@ -99,6 +99,7 @@ Read before working on:
 - `docs/system/auth-and-links.md`: changing API authentication, attestation, join links or app links
 - `docs/system/ci-pipelines.md`: changing CI workflows in any repo
 - `docs/system/coordination.md`: changing anything the apps consume, or working across repos
+- `docs/system/journey.md`: changing the customer journey, its run API or test site, adding a participant (iOS, Android), or the release gate
 - `docs/system/legal-entity.md`: adding a customer-facing surface (page, email, invoice, store text)
 - `docs/system/overview.md`: starting work in any of the three repos, or on anything that crosses them
 - `docs/system/platform-graph.md`: changing the graph builder, its scanners, layout or views, annotating an app screen or element, capturing the screens, comparing releases, checking whether an API field can go, or reading a trace

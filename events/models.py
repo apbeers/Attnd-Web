@@ -254,6 +254,9 @@ class Event(CoordinatesMixin, models.Model):
         return 'now' if now <= self.effective_end else 'ended'
 
     def bump_version(self, save=True):
+        from events.content import deferring
+        if deferring(self.pk):
+            return  # an AI import: one bump (and one push) when it's done (events.content.deferred_bumps)
         Event.objects.filter(pk=self.pk).update(
             content_version=models.F('content_version') + 1,
             content_updated_at=dj_tz.now(),

@@ -253,7 +253,8 @@ def structured(*, system, content, schema, model=None, effort='low', max_tokens=
                 _remember_too_large(key)
                 response = run(with_tool)
     except anthropic.APIError as exc:
-        logger.warning('Claude call failed: %s (request %s)', exc.__class__.__name__, getattr(exc, 'request_id', ''))
+        logger.warning('Claude call failed: %s: %s (request %s)', exc.__class__.__name__,
+                       str(getattr(exc, 'message', exc))[:300], getattr(exc, 'request_id', ''))
         raise ClaudeError(f'Claude: {exc.__class__.__name__}: {getattr(exc, "message", exc)}'[:300]) from exc
 
     rid = _request_id(response)

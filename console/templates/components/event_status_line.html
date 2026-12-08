@@ -1,4 +1,4 @@
-{% load console_tags %}{# event_status_line: status, the free limit with its next step, the one next thing to do. #}<div class="component component--event_status_line" role="region" aria-label="Status"><div class="status-line">
+{% load console_tags %}{# event_status_line: status, the free limit with its next step, the one next thing to do. #}<div class="component component--event_status_line" role="region" aria-label="Status">{% if d.import_unread %}<p class="notice notice--warning" data-import-unread>{{ d.import_unread }}</p>{% endif %}{% if d.import_dates %}<p class="notice notice--warning" data-import-dates>{{ d.import_dates }}</p>{% endif %}<div class="status-line">
   <div class="status-line__main">
     <span class="badge {% if d.draft %}badge--neutral{% else %}badge--success{% endif %}">{{ d.status }}</span>
     <span class="badge badge--neutral">{{ d.plan }}</span>

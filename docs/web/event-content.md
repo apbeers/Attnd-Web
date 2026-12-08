@@ -52,7 +52,9 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
   count them as changed only beyond 1e-6° (`console.forms.event_forms.CoordinateField`), so a re-submitted form
   keeps the stored pin and a new address alone is looked up on the map.
 - `dates_unknown`: an AI import found no date; `start_time` is a placeholder, so the event is never in nearby search
-  or the home page gallery until its dates are set (`docs/web/content-pipeline.md`). Not in the API.
+  or the home page gallery until its dates are set (`docs/web/content-pipeline.md`). Not in the API. A prospect's
+  test event on the prospect's guessed dates has no field either: its import's `result.dates_estimated` and the
+  description's "2027 dates aren't announced yet" say so (content-pipeline → Since round 5).
 - Times are stored in UTC; `Event.timezone` is the IANA zone used for entry and display.
 - **Context** (API-018): `context` JSON on events, locations and items holds what the on-device assistants answer from
   offline (about, FAQ, amenities, policies, getting there, weather plan; menus, hours, age limits; performers with bios

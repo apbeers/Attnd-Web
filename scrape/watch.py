@@ -188,8 +188,8 @@ def check_event(event, now=None, client=None):
     now = now or timezone.now()
     sync_pages(event)
     own_client = client is None
-    client = client or httpx.Client(headers={'User-Agent': 'Mozilla/5.0 (compatible; AttndBot/1.0; +https://attnd.app)'},
-                                    timeout=10, follow_redirects=True)
+    from attnd.fetch import headers
+    client = client or httpx.Client(headers=headers(), timeout=20, follow_redirects=True)  # the honest AttndBot headers
     try:
         results = {page.url: check_page(client, page, now) for page in event.source_pages.all() if page_due(page, now)}
     finally:

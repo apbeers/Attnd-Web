@@ -12,6 +12,8 @@ Jobs are rows in IngestJob. They are picked up either by
 
 import collections
 import logging
+import os
+import re
 import threading
 from datetime import datetime, timedelta
 
@@ -249,7 +251,7 @@ def restart(job, user, **changes):
     follows the new job. Returns the new job."""
     if job.status in (IngestJob.QUEUED, IngestJob.RUNNING):
         _fail(job, f'Stopped by {user.get_username() if user else "Attnd"} and started again.', force=True)
-    keep = {k: v for k, v in (job.result or {}).items() if k in ('fallback_text', 'replaces_event_id')}
+    keep = {k: v for k, v in (job.result or {}).items() if k in ('fallback_text', 'replaces_event_id', 'hints')}
     again = IngestJob.objects.create(
         kind=job.kind, trigger=job.trigger if job.trigger != IngestJob.TRIGGER_WATCH else IngestJob.TRIGGER_CONSOLE,
         event=job.event, created_by=job.created_by or user,
@@ -325,6 +327,14 @@ class Steps:
             return self(text, done)
         self._save()
 
+    def lead(self, text):
+        """A done step first, ahead of the others ("Couldn't read <host>: …; built from …"), in place of the
+        generic "Couldn't read any web pages" ones it explains. The running step stays running."""
+        rest = [s for s in self.job.steps if not (s['state'] != 'running' and s['text'].startswith('Couldn’t read'))
+                and s['text'] != text[:200]]
+        self.job.steps = [{'text': text[:200], 'state': 'done', 'at': timezone.now().isoformat()}, *rest][-20:]
+        self._save()
+
     def finish(self, text='', state='done'):
         """Close the running step and add a last one (done, or `waiting` for the person)."""
         self._close()
@@ -377,16 +387,36 @@ def _run_job_traced(job_id, already_claimed, task):
     exempt = job.trigger == IngestJob.TRIGGER_PROSPECT  # staff prospect test copies
     with ledger.spend_context(user=job.created_by, event=job.event, feature=feature, background=background,
                               exempt=exempt):
-        job = _run_job(job)
+        job = _run_job(job, task)
     task.detail = f'{job.kind} · {job.trigger}'
     if job.status == IngestJob.FAILED and (job.result or {}).get('no_content'):
         task.skip(f'{job.kind}: the sources gave no text')  # an expected outcome (_no_content), not an error
     elif job.status == IngestJob.FAILED:
-        task.fail(f'{job.kind}: {(job.error or "")[:200]}')
+        failure = (job.result or {}).get('failure') or {}
+        task.fail(f'{job.kind}: {(job.error or "")[:200]}', code=failure.get('code') or job.kind)
     return job
 
 
-def _run_job(job):
+def failure_code(exc):
+    """A stable code for a failure the job caught: its type and the start of its message without numbers or quoted
+    text ('ValueError: The AI couldn't read those sources'), so each kind of failure gets its own error group."""
+    text = re.sub(r"\(.*|\s[\"“'‘«].*|\d+", '', str(exc).split('\n')[0])[:60].strip(' .:')
+    return f'{type(exc).__name__}: {text}' if text else type(exc).__name__
+
+
+def failure_result(exc):
+    """What a failed job keeps of its exception (job.result['failure'], shown by jobs(job_id)): type, message, our own
+    frames (where it was raised) and the code its error group is keyed on, plus the fetch block when the crawl ran."""
+    import traceback
+    frames = [f for f in traceback.extract_tb(exc.__traceback__) if '/site-packages/' not in f.filename]
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    where = [f'{os.path.relpath(f.filename, root)}:{f.lineno} {f.name}' for f in frames[-6:]]
+    return {'failure': {'type': type(exc).__name__, 'message': str(exc)[:1000], 'where': where,
+                        'code': failure_code(exc)},
+            **fetch_result(getattr(exc, 'fetch', None) or {})}
+
+
+def _run_job(job, task=None):
     try:
         if job.kind == IngestJob.KIND_CREATE:
             _run_create(job)
@@ -400,14 +430,18 @@ def _run_job(job):
             raise ValueError('This kind of job is no longer supported.')
     except Abandoned:
         logger.warning('Ingest job %s was stopped while it ran: its result is dropped', job.pk)
-    except NoContent:  # Not logged here: _no_content logs task.ingest.no_content (an expected outcome)
-        _no_content(job)
+    except NoContent as exc:  # Not logged here: _no_content logs task.ingest.no_content (an expected outcome)
+        _no_content(job, exc)
     except ValueError as exc:
         logger.warning('Ingest job %s failed: %s', job.pk, exc)
+        job.result = {**(job.result or {}), **failure_result(exc)}
         _fail(job, str(exc))
     except Exception as exc:
         logger.exception('Ingest job %s crashed', job.pk)
+        job.result = {**(job.result or {}), **failure_result(exc)}
         _fail(job, f'Something went wrong while reading your event: {exc}')
+        if task is not None:
+            task.fail(exc=exc)  # a crash groups by where it was raised (its stack), not with every failed import
     return IngestJob.objects.get(pk=job.pk)
 
 
@@ -429,19 +463,34 @@ def no_content_message(job):
             f'schedule or event page), paste the event’s details as text, or upload a flyer or PDF.{prospect}')
 
 
-def _no_content(job):
+def _no_content(job, exc=None):
     """The sources gave no text (NoContent): an expected outcome, not an error. The job ends failed with a message
     saying what to do, its task run is `skipped` and `task.ingest.no_content` (warning) is logged, so no error group
     opens; a watched refresh backs those pages off (scrape.watch.read_failed). Exceptions in our own code still go
     through the error path."""
     from diagnostics import log
+    report = getattr(exc, 'fetch', None) or {}
     log.warning('task.ingest.no_content', f'{job.kind} ({job.trigger}): the sources gave no text', kind=job.kind,
-                trigger=job.trigger, job_id=job.pk, pages=len(job.urls or []))
+                trigger=job.trigger, job_id=job.pk, pages=len(job.urls or []),
+                statuses=sorted({str(r.get('status') or r.get('why', '')[:40]) for r in report.get('fetch_log') or []})[:10])
     if job.kind == IngestJob.KIND_REFRESH and job.trigger == IngestJob.TRIGGER_WATCH and job.event_id:
         from scrape import watch
         watch.read_failed(job.event, job.urls or [])
-    job.result = {**(job.result or {}), 'no_content': True}
+    job.result = {**(job.result or {}), 'no_content': True, **fetch_result(report)}
     _fail(job, no_content_message(job))
+
+
+def fetch_result(report):
+    """The crawl's report as the job keeps it (job.result['fetch'], shown by jobs(job_id)): every page asked for with
+    its HTTP status, time, bytes and whether it was used (and why not), the summary and the site followed."""
+    if not report or not report.get('fetch_log'):
+        return {}
+    return {'fetch': {'pages': report.get('fetch_log') or [], 'summary': report.get('summary') or {},
+                      **({'followed': report['followed']} if report.get('followed') else {}),
+                      **({'alternate': report['alternate']} if report.get('alternate') else {}),
+                      **({'alternates_rejected': report['alternates_rejected']}
+                         if report.get('alternates_rejected') else {}),
+                      **({'tried_fallbacks': True} if report.get('fell_back') else {})}}
 
 
 def _attachments(job):
@@ -458,22 +507,91 @@ def _run_create(job):
     steps = Steps(job)
     key = getattr(settings, 'GOOGLE_PLACES_API_KEY', '')
     fallback = (job.result or {}).get('fallback_text') or ''
-    used_fallback = False
+    hints = (job.result or {}).get('hints') or {}
+    used_fallback, fetched, why_fallback = False, {}, ''
     try:
         data = scrape_event(urls=job.urls, text=job.text, attachments=_attachments(job),
-                            instructions=job.instructions, google_api_key=key, progress=steps)
+                            instructions=job.instructions, google_api_key=key, progress=steps, hints=hints)
+        fetched = data.get('fetch') or {}
     except ValueError as exc:
         # A prospect's website that refuses the crawler (or shows no event): import from what Attnd knows about the
         # prospect instead (prospects.testing.facts). An AI outage is not retried this way.
         if not fallback or str(exc).startswith("The AI couldn't read"):
             raise
+        fetched, why_fallback = getattr(exc, 'fetch', None) or {}, str(exc)[:300]
+        from scrape.service import unread_note
+        fetched['unread'] = unread_note(fetched, job.urls) or (
+            f'Couldn’t read {", ".join(job.urls[:2])}: it gave nothing to read; built from the prospect’s details only.')
         logger.warning('Ingest job %s: the website gave nothing (%s); importing from the prospect\'s details', job.pk, exc)
-        steps('Couldn’t read the website: using the prospect’s details instead…',
-              done='Couldn’t read the website: used the prospect’s details instead')
+        steps(fetched['unread'], done=fetched['unread'])
         data = scrape_event(text='\n\n'.join(filter(None, [job.text, fallback])), instructions=job.instructions,
-                            google_api_key=key, progress=steps)
+                            google_api_key=key, progress=steps, hints=hints)
         used_fallback = True
+    if fetched.get('unread'):
+        _log_unread(job, fetched)
+        steps.lead(fetched['unread'])  # the first thing the job says (round 4: GrapeFest's was its 4th step)
+    from scrape.internal import drop_dead_links
+    if drop_dead_links(data, fetched, job.urls):
+        logger.info('Ingest job %s: dropped links the import found dead or refusing', job.pk)
     _still_ours(job)  # stopped or restarted meanwhile: don't create a second event
+    # Every row the import writes would bump the version and schedule a push (35-100 "joins the follow-up" lines):
+    # one bump and one push when the event is made (events.content.deferred_bumps).
+    from events.content import deferred_bumps
+    try:
+        with deferred_bumps():
+            _create_from(job, steps, data, used_fallback, fetched, why_fallback)
+    except Exception as exc:  # Not logged here: re-raised; _run_job logs it and keeps the fetch block with it
+        if not getattr(exc, 'fetch', None):
+            exc.fetch = fetched
+        raise
+
+
+def _made_by(event):
+    """The finished import that made a prospect's test event (None for other events: no query)."""
+    if not event.testing_only:
+        return None
+    if not hasattr(event, '_made_by'):
+        event._made_by = event.ingest_jobs.filter(kind=IngestJob.KIND_CREATE, status=IngestJob.DONE) \
+            .order_by('-created_at').first()
+    return event._made_by
+
+
+def import_unread(event):
+    """The import that made the event couldn't read its website ("Couldn't read <host>: <reason>; built from …"):
+    said at the top of the overview's status line, in the console and in MCP's show_event_overview, where the event
+    is reviewed (event-creator rounds 3-4). Only prospects' test imports read another site or fall back, so other
+    events cost no query. '' otherwise."""
+    job = _made_by(event)
+    return ((job.result or {}).get('unread') or '') if job else ''
+
+
+def import_dates_estimated(event):
+    """"Dates not announced yet (estimated): … ; usually late October." while a test event is still on the
+    prospect's guessed dates its import kept (`result.dates_estimated`, round 5): on the overview's status line next
+    to the unread line. '' once someone set other dates, or for any other event."""
+    from attnd.zones import tz_or_utc
+    job = _made_by(event)
+    estimate = ((job.result or {}).get('dates_estimated') or {}) if job else {}
+    if not estimate.get('label') or event.dates_unknown or not event.start_time:
+        return ''
+    if event.start_time.astimezone(tz_or_utc(event.timezone)).date().isoformat() != estimate.get('start'):
+        return ''  # someone set the dates since
+    return estimate['label']
+
+
+def _log_unread(job, fetched):
+    """task.ingest.unread: the event's own site gave nothing (said up front in the job; event-creator round 3)."""
+    from diagnostics import log
+    from scrape.service import unread_hosts
+    hosts = unread_hosts(fetched, job.urls)
+    log.warning('task.ingest.unread', fetched['unread'][:500], hosts=[h for h, _ in hosts][:5],
+                reasons=[r for _, r in hosts][:5], job_id=job.pk,
+                **({'alternate': fetched['alternate'][:200]} if fetched.get('alternate') else {}),
+                **({'rejected': [r['url'] for r in fetched['alternates_rejected']][:3]}
+                   if fetched.get('alternates_rejected') else {}))
+
+
+def _create_from(job, steps, data, used_fallback, fetched, why_fallback):
     n_loc, n_items = len(data.get('locations') or []), len(data.get('schedule') or [])
     steps(f'Saving {_plural(n_loc, "location")} and {_plural(n_items, "schedule item")}…',
           done=f'Found {_plural(n_loc, "location")} and {_plural(n_items, "schedule item")}')
@@ -499,7 +617,9 @@ def _run_create(job):
         # The prospect's dates are the next edition: a website still showing last year's never leaves it in the past.
         # Without them nothing is invented: a past or unknown date is said (prospects.testing.align_job_dates).
         from scrape import hooks
-        dates_note = hooks.test_import_dates(job, event)
+        # Built from the prospect's own details: any date in it is the prospect's, not a page's (round 5).
+        data['_from_facts'] = bool(used_fallback)
+        dates_note = hooks.test_import_dates(job, event, data)
         if dates_note:
             notes.append(dates_note)
     from scrape import watch
@@ -519,11 +639,19 @@ def _run_create(job):
         'event_name': event.name,
         'location_count': event.location_set.count(),
         'item_count': event.scheduleditem_set.count(),
-        'notes': ' '.join(filter(None, [data.get('notes', '')] + notes)),
+        'notes': ' '.join(filter(None, [fetched.get('unread', ''), data.get('notes', '')] + notes
+                                 + (data.get('geo_notes') or []))),
+        **({'unread': fetched['unread']} if fetched.get('unread') else {}),
         **({'source': 'prospect_details'} if used_fallback else {}),
+        **({'fallback_reason': why_fallback} if why_fallback else {}),
+        **fetch_result(fetched),
         **({'dates_note': dates_note} if dates_note else {}),
+        **({'schedule_retry': data['schedule_retry']} if data.get('schedule_retry') else {}),
         **({'dates_unknown': True} if event.dates_unknown else {}),
-        **{k: v for k, v in (job.result or {}).items() if k == 'replaces_event_id'},
+        # The prospect's guessed dates, announced by no page (prospects.testing.mark_estimated): said on the job page
+        # and the overview, "Dates not announced yet (estimated)" (round 5).
+        **({'dates_estimated': event.dates_estimated} if getattr(event, 'dates_estimated', None) else {}),
+        **{k: v for k, v in (job.result or {}).items() if k in ('replaces_event_id', 'hints')},
     }
     job.save()
     if job.created_by_id and job.trigger == IngestJob.TRIGGER_CONSOLE and not job.testing_only:

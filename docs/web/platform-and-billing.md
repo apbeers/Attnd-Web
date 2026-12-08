@@ -59,7 +59,8 @@ owns:
   The page: alerts (scheduler not run for 25 min or steps overdue, the month's AI spend on course past the platform
   alert, connections ≥ 80 % of the limit), four numbers (running now; jobs, failures and failure rate in 24 h; their
   AI cost and time; AI this month with the straight-line projection), **Running now** (stuck ones flagged past their
-  kind's limit: scheduler steps 15 min, AI imports 20, Studio / Ask Attnd their own cap + 5, discovery 45, tasks 30),
+  kind's limit: scheduler steps 15 min, AI imports 20, Studio / Ask Attnd their own cap + 5, discovery 45, tasks 30, the customer
+  journey `journey` 90 ([`system/journey.md`](../system/journey.md)),
   **Recent jobs** (100, filters kind / status / `?event=`; scheduler steps that went fine only with "Scheduler steps
   that went fine", `?scheduler=1`, as 15 of them run every 10 minutes): started, kind and detail, who or what it ran
   for (person → their customer page, event → its overview, the event's owner when someone else ran it, else
@@ -70,7 +71,9 @@ owns:
   database by state vs `max_connections`, the per-process pool size). A job's page (`platform:job`): who / when /
   took + CPU / peak memory / AI calls and tokens, its result (the task card's title, summary and link for imports and
   Studio runs, the change set, the Ask Attnd goal and summary, discovery's counts, a task's return value or
-  traceback), its error group and TaskRun (DB time), a **timeline** (start, the job's own steps, outside calls from its
+  traceback), for an AI import whose site gave nothing a warning first ("Couldn’t read <host>: <reason>; built from
+  …", `result.unread`) and one that kept a prospect's guessed dates a warning too ("Dates not announced yet
+  (estimated): …", `result.dates_estimated`), **Pages read** (every page the crawl asked for: URL, HTTP status, ms, bytes, used or why not, image pixel sizes and PDF pages; the one-hop follow, another public page read when the site refused, and the fall back to the prospect's details; `result.fetch`), for a failed import **Failure** (the exception's type, message and our own frames, `result.failure`, kept with the pages read), its error group and TaskRun (DB time), a **timeline** (start, the job's own steps, outside calls from its
   spans, the end), **What it changed** (the History entries it wrote, old → new, Undo for the person who can still
   undo them; the event's History), its **AI calls** (`AiSpend.job_run`) and **log lines** (the context's lines while
   it ran; Open in Logs). **Stop** (running AI imports: `scrape.jobs.stop`; Ask Attnd runs: `agent.loop.stop`) and
@@ -99,7 +102,8 @@ owns:
   sidenav **Billing**, owner + event admins): plan, total paid, invoices (sequential `ATT-2026-0001`, date, amount,
   Paid / Due, a hand-written PDF), **Send a receipt** (always asks; the PDF attached), CSV export. **Pay now** = Stripe
   Checkout for an open invoice; the webhook (`console:stripe_webhook`, public, Stripe's signature) marks it paid;
-  Customer Portal for card customers. Without `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`: "Payments aren't set up
+  Customer Portal for card customers. `billing.delete_test_customer` deletes a Stripe customer only with a test key
+  (`sk_test_` / `rk_test_`) and a `cus_` id (the customer journey's cleanup on dev). Without `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`: "Payments aren't set up
   yet" and the upgrade requests as before. With them, every upgrade (Billing's Pay now / Upgrade to Studio, the Website tab's Upgrade
   to publish, Remove the limit) is a `pay_invoice` → Checkout, no request email; chat cards get JSON `{open}` and
   go to Stripe. Line items carry `STRIPE_TAX_CODE` (default `txcd_10103001`, SaaS business use): Stripe **Managed

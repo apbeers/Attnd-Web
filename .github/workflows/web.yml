@@ -2,7 +2,9 @@
 #   push to develop/main, or a PR      → checks + tests (against Postgres, like production)
 #   push to develop      → deploy to the Heroku dev app        (environment: dev)
 #                          → then "Integration · dev": live tests (live_tests/) against the new dev deploy
-#   push to main         → deploy to the Heroku production app (environment: production)
+#   push to main         → deploy to the Heroku production app (environment: production); with the repository
+#                          variable JOURNEY_GATE = 'true', only after a passing Customer journey (journey.yml) on the
+#                          develop commit it merges (off by default; docs/system/journey.md)
 #   run by hand with screens: true → first the console screenshots for the platform graph (screens-web)
 #   every push           → "Integration · prod": live tests against attnd.app with the DEMO-only CI key
 #                          (API-008), in parallel with the tests; informational, never gates anything
@@ -229,10 +231,28 @@ jobs:
           HEALTH_URL: https://dev.attnd.app/health/
         run: bash scripts/ci/heroku_deploy.sh
 
+  journey-gate:
+    name: Release gate (customer journey)
+    # Off unless the repository variable JOURNEY_GATE is 'true' (docs/system/journey.md → The release gate): then a
+    # push to main deploys only when the Customer journey workflow passed on this commit or the develop commit it merges.
+    if: ${{ vars.JOURNEY_GATE == 'true' && github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      statuses: read
+    steps:
+      - uses: actions/checkout@v7
+      - name: A passing journey on the develop commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/journey_gate.sh
+
   deploy-prod:
     name: Deploy → Heroku production
-    if: ${{ !cancelled() && needs.test.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
-    needs: test
+    # needs.journey-gate is skipped while the gate is off (JOURNEY_GATE), which lets the deploy through.
+    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.journey-gate.result == 'success' || needs.journey-gate.result == 'skipped') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    needs: [test, journey-gate]
     runs-on: ubuntu-latest
     environment:
       name: production

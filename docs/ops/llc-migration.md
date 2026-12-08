@@ -80,6 +80,11 @@ Accounts and services:
 - Google Workspace on `attnd.app` (admin `andrew@attnd.app`, access recovered Nov 16, 2026; no active subscription).
 - Namecheap: `attnd.app` (DNS: Heroku `attnd.app`, `dev.attnd.app`, Mailgun `mg.attnd.app`).
 - GitHub: `apbeers/Attnd-Web`, `apbeers/Attnd-iOS`, `apbeers/Attnd-Android` (+ environments, secrets, variables, rulesets).
+  Customer journey (Dec 8, 2026; [`system/journey.md`](../system/journey.md)): attnd-dev config vars `JOURNEY_CI_KEY`,
+  `JOURNEY_STAFF_EMAIL` / `_PASSWORD` / `_TOTP` and the **CI staff account** on dev they describe (Staff group,
+  authenticator app; `journey-ci-staff@…` on `example.com`, no mailbox); optional GitHub secrets of the same names on
+  Attnd-Web; repository variable `JOURNEY_GATE` (the release gate, off). Recreate on a new dev app with
+  `manage.py journey_staff_account`.
 - Heroku: `attnd-web` (prod), `attnd-dev` (dev); Postgres essential-0 ×2, Scheduler ×2, Mailgun ×2, Cloudinary
   starter ×2 (`cloudinary-metric-01769`, `cloudinary-fluffy-65757`); ACM certificates.
 - Google Cloud `attnd-df28e`: Firebase (FCM), Maps SDK key (Android, `af7cec96-…`), browser Maps key, Places key,

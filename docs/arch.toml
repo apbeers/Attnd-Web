@@ -23,7 +23,7 @@ description = "Django apps import only the apps below them: kit → events (core
 doc = "docs/system/architecture-checks.md#the-layering-graph"
 hint = "Move the shared piece down (into events, attnd or a service module), let the lower app declare a hook the higher one registers in AppConfig.ready (attnd/hooks.py, events/hooks.py, scrape/hooks.py), or call it through Ask Attnd's dispatch; if the edge is intended, add it to `allow` in docs/arch.toml with the reason."
 packages = ["attnd", "attestation", "background", "credit", "design", "diagnostics", "events", "scrape", "studio",
-            "prospects", "home", "join", "console", "agent", "platform_admin", "mcp_server"]
+            "prospects", "home", "join", "console", "agent", "platform_admin", "mcp_server", "journey"]
 # Any app may import these: the project kit, logging, background tasks, the AI ledger, the one mail sender, Ask
 # Attnd's @agent_action decorator and confirm summaries, and the shared paging helper.
 shared = ["attnd", "diagnostics.log", "background", "credit.ledger", "credit.decorators", "console.mail",
@@ -58,6 +58,7 @@ platform_admin = ["events", "scrape", "studio", "prospects", "console", "agent",
 mcp_server = ["agent", "events", "console.components", "console.recent_auth", "console.twofactor", "design", "diagnostics",
               "prospects", "scrape", "studio.models", "studio.access", "studio.tasks", "platform_admin.models",
               "platform_admin.hooks", "home.onboarding"]  # reads only: writes go through Ask Attnd's dispatch (deny)
+journey = ["events", "scrape", "prospects", "console", "platform_admin", "diagnostics", "credit"]  # the dev-only CI journey (docs/system/journey.md): reads and cleans up what a run made; nothing imports it
 
 # --- permissions ----------------------------------------------------------------------------------------------------
 
@@ -175,7 +176,7 @@ description = "Server-side Google Maps Platform calls (Places, Geocoding, Routes
 doc = "docs/web/google-and-images.md"
 hint = "Call google.text_search / place_website / geocode (caching, quotas and counters live there)."
 paths = ["**/*.py"]
-exclude = ["**/tests*.py", "live_tests/**", "scripts/**", "**/migrations/**"]
+exclude = ["**/tests*.py", "live_tests/**", "journey/web/**", "scripts/**", "**/migrations/**"]
 pattern = '(?:places|maps|geocoding|routes|roads|addressvalidation)\.googleapis\.com'
 message = "a Google Maps Platform host outside attnd/google.py: {match}"
 [rule.allow]
@@ -191,7 +192,7 @@ description = "The Anthropic and OpenAI SDKs are imported only by the shared AI 
 doc = "docs/web/ai-credit.md"
 hint = "Call attnd.claude (or attnd.ai / Studio's studio.ai) inside a spend_context instead of the SDK."
 paths = ["**/*.py"]
-exclude = ["**/tests*.py", "live_tests/**", "scripts/**"]
+exclude = ["**/tests*.py", "live_tests/**", "journey/web/**", "scripts/**"]
 imports = ["anthropic", "openai"]
 message = "{name} outside the shared AI helpers"
 [rule.allow]
@@ -209,7 +210,7 @@ description = "Email goes only through console.mail.send (kinds, unsubscribe, th
 doc = "docs/web/emails.md"
 hint = "Call console.mail.send(kind, to, subject, …)."
 paths = ["**/*.py"]
-exclude = ["**/tests*.py", "live_tests/**", "scripts/**", "**/migrations/**"]
+exclude = ["**/tests*.py", "live_tests/**", "journey/web/**", "scripts/**", "**/migrations/**"]
 imports = ["django.core.mail.send_mail", "django.core.mail.send_mass_mail", "django.core.mail.EmailMessage",
            "django.core.mail.EmailMultiAlternatives", "django.core.mail.mail_admins", "django.core.mail.mail_managers",
            "smtplib"]
@@ -227,7 +228,7 @@ description = "Raw HTTP clients (httpx, urllib.request, http.client, requests) o
 doc = "docs/system/architecture-checks.md#web-rules"
 hint = "Call the module that owns the service (attnd.google, the crawler, attnd.fetch's SSRF-guarded fetcher), or add a new client module to `allow` with the service it talks to (and docs/system/architecture.toml)."
 paths = ["**/*.py"]
-exclude = ["**/tests*.py", "live_tests/**", "scripts/**"]
+exclude = ["**/tests*.py", "live_tests/**", "journey/web/**", "scripts/**"]
 imports = ["httpx", "requests", "urllib.request", "urllib3", "http.client", "aiohttp"]
 message = "{name} outside the allowed client modules"
 [rule.allow]
@@ -474,7 +475,7 @@ description = "JavaScript asks window.attndScreen for the width; no matchMedia w
 doc = "docs/web/console.md"
 hint = "Use window.attndScreen.is('phone' | 'medium' | 'wide' | 'ultra')."
 paths = ["**/*.js"]
-exclude = ["**/site_static/**", "scripts/**", "live_tests/**", "node_modules/**"]
+exclude = ["**/site_static/**", "scripts/**", "live_tests/**", "journey/web/**", "node_modules/**"]
 pattern = 'matchMedia\([^)]*width|\binnerWidth\b|screen\.width'
 [rule.allow]
 "console/static/console/screen.js" = "the one shared helper"
@@ -488,7 +489,7 @@ description = "No user-agent checks for layout; only where the OS decides a capa
 doc = "docs/web/console.md"
 hint = "Follow the width (CSS / attndScreen); a real OS capability check goes on the allow-list with its reason."
 paths = ["**/*.py", "**/*.js", "**/*.html"]
-exclude = ["**/site_static/**", "scripts/**", "live_tests/**", "**/tests*.py", "**/migrations/**"]
+exclude = ["**/site_static/**", "scripts/**", "live_tests/**", "journey/web/**", "**/tests*.py", "**/migrations/**"]
 pattern = 'navigator\.userAgent|navigator\.platform|HTTP_USER_AGENT|headers\.get\([\x27"]User-Agent'
 once_per_file = true
 [rule.allow]
@@ -644,7 +645,7 @@ description = "Every except logs, re-raises or says why not (`# Not logged: <why
 doc = "docs/shared/logging.md"
 hint = "Log it (diagnostics.log / the module's logger), re-raise, or add `# Not logged: <why>` on the except line."
 paths = ["**/*.py"]
-exclude = ["**/tests*.py", "**/testing.py", "**/migrations/**", "live_tests/**", "scripts/**"]
+exclude = ["**/tests*.py", "**/testing.py", "**/migrations/**", "live_tests/**", "journey/web/**", "scripts/**"]
 marker = "Not logged"
 
 [[rule]]
@@ -656,7 +657,7 @@ description = "Events passed to diagnostics.log are in the catalogue (diagnostic
 doc = "docs/shared/logging.md"
 hint = "Add the event to diagnostics/log_catalogue.json and run python3 scripts/logging/gen.py."
 paths = ["**/*.py"]
-exclude = ["**/tests*.py", "live_tests/**", "scripts/**"]
+exclude = ["**/tests*.py", "live_tests/**", "journey/web/**", "scripts/**"]
 catalogue = "diagnostics/log_catalogue.json"
 module = "diagnostics"
 logger = "log"
@@ -670,7 +671,7 @@ description = "No print() in app code: log through diagnostics.log, or write to 
 doc = "docs/shared/logging.md"
 hint = "Use diagnostics.log (or the module's logger); management commands write to self.stdout."
 paths = ["**/*.py"]
-exclude = ["**/tests*.py", "live_tests/**", "scripts/**", "manage.py", "**/migrations/**"]
+exclude = ["**/tests*.py", "live_tests/**", "journey/web/**", "scripts/**", "manage.py", "**/migrations/**"]
 calls = ["print"]
 message = "{name} in app code"
 

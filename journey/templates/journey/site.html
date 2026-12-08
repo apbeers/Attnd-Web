@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>{% if page_title %}{{ page_title }} · {% endif %}{{ f.name }} {{ f.year }}</title>
+</head>
+<body>
+<!-- The customer journey's test festival site (docs/system/journey.md). Staff notes, not for attendees: gate code {{ f.internal_marker }}. -->
+<header>
+  <h1>{{ f.name }} {{ f.year }}</h1>
+  <p>{{ f.dates_label }} · {{ f.venue }}, {{ f.venue_address }}</p>
+  <nav>
+    <a href="{{ base }}">Home</a> ·
+    <a href="{{ base }}schedule/">Schedule</a> ·
+    <a href="{{ base }}map/">Map and places</a> ·
+    <a href="{{ base }}faq/">FAQ</a>
+  </nav>
+</header>
+<main>
+{% if page == 'home' %}
+  <p>Lantern Nights fills Sundance Square in downtown Fort Worth with handmade lanterns, music, food trucks and a
+    lantern parade. Two days, free for everyone.</p>
+  <h2>Hours</h2>
+  <ul>{% for d in f.days %}<li>{{ d.label }}: {{ d.opens|time:"g:i A" }} to {{ d.closes|time:"g:i A" }}</li>{% endfor %}</ul>
+  <h2>Where</h2>
+  <p>{{ f.venue }}, {{ f.venue_address }}. See the <a href="{{ base }}map/">map and places</a>.</p>
+  <h2>Getting here</h2>
+  <ul>{% for a in f.amenities %}<li><strong>{{ a.name }}:</strong> {{ a.text }}</li>{% endfor %}</ul>
+  <p>See the full <a href="{{ base }}schedule/">schedule</a> and the
+    <a href="{{ base }}workshop-schedule.pdf">workshop schedule (PDF)</a>.</p>
+{% elif page == 'schedule' %}
+  <h2>Schedule</h2>
+  {% for d in f.days %}
+  <h3>{{ d.label }}</h3>
+  <ul>
+    {% for i in d.items %}<li><strong>{{ i.time }}</strong> · {{ i.title }} · {{ i.place }}. {{ i.about }}</li>
+    {% endfor %}
+  </ul>
+  {% endfor %}
+  <p>Lantern workshops on {{ f.days.1.label }}: see the <a href="{{ base }}workshop-schedule.pdf">workshop schedule
+    (PDF)</a>.</p>
+{% elif page == 'map' %}
+  <h2>Map and places</h2>
+  <p><img src="{{ base }}festival-map.png" alt="Lantern Nights festival map" width="1000" height="700"></p>
+  <ul>
+    {% for p in f.places %}<li><strong>{{ p.name }}</strong>, {{ p.address }}. {{ p.about }}</li>
+    {% endfor %}
+  </ul>
+  <h3>Amenities</h3>
+  <ul>{% for a in f.amenities %}<li><strong>{{ a.name }}:</strong> {{ a.text }}</li>{% endfor %}</ul>
+{% elif page == 'faq' %}
+  <h2>Frequently asked questions</h2>
+  <dl>{% for q, a in f.faq %}<dt>{{ q }}</dt><dd>{{ a }}</dd>{% endfor %}</dl>
+{% endif %}
+</main>
+<footer><p>{{ f.name }} is a test event made for Attnd's automated checks. It isn't a real festival.</p></footer>
+</body>
+</html>

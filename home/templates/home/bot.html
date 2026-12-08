@@ -1,0 +1,46 @@
+{% load static design %}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  {% include 'home/_icons.html' %}
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="AttndBot reads public event websites when an organizer imports their event into Attnd.">
+  <title>AttndBot | Attnd</title>
+  <link rel="canonical" href="{{ site_url }}/bot/">
+  {% stylesheets "site" %}
+</head>
+<body class="site">
+<nav class="site-nav"><div class="gutter site-nav__bar">
+  <a class="brand" href="{% url 'home:home_page' %}">attnd<span>.</span></a>
+  <div class="site-nav__links site-nav__links--always"><a href="/">Home</a><a href="{% url 'home:privacy' %}">Privacy</a></div>
+</div></nav>
+<main class="page" data-reading>
+<div class="text-page">
+<article class="prose">
+  <h1>AttndBot</h1>
+
+  <p>AttndBot is the web reader of Attnd, a service of <strong>{{ LEGAL_NAME }}</strong>. When an event organizer (or the
+  Attnd team, preparing a preview for an organizer) imports an event into Attnd, AttndBot reads that event's public
+  web pages once, so the event's places, schedule and visitor information can appear in the Attnd app.</p>
+
+  <h2>How it reads</h2>
+  <ul>
+    <li>It identifies itself with this user agent: <code>{{ user_agent }}</code></li>
+    <li>It reads public pages only: no sign-ins, no forms, and it never tries to get round a bot check or a CAPTCHA.</li>
+    <li>It follows <code>robots.txt</code> rules for <code>AttndBot</code> (and for <code>*</code>).</li>
+    <li>It reads a few dozen pages of a site at most per import, one at a time.</li>
+    <li>When an organizer asks Attnd to keep their event up to date, it checks those pages again from time to time and
+      re-reads only the ones that changed.</li>
+  </ul>
+
+  <h2>Stopping it</h2>
+  <p>To keep AttndBot out of your site, add this to your <code>robots.txt</code>:</p>
+  <pre><code>User-agent: AttndBot
+Disallow: /</code></pre>
+  <p>Questions or a problem with how it reads your site: write to
+  <a href="mailto:{{ LEGAL_EMAIL }}">{{ LEGAL_EMAIL }}</a>.</p>
+</article>
+</div>
+</main>
+</body>
+</html>

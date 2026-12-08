@@ -329,7 +329,10 @@ def _stripe():
 
 @component('event_status_line', 'Status', "The top of an event's Overview (batch 7): its status, the free limit "
            '("14 of 20 free phones · Remove the limit ($299)") and the one next thing to do (the first problem of '
-           'the readiness check, or Publish for a ready draft).', actions=(('publish_event', 'Publish'),),
+           'the readiness check, or Publish for a ready draft); first, when the import that made a test event '
+           "couldn't read its website, which site and why (\"Couldn't read <host>: <reason>; built from …\"), and "
+           'while it is on the prospect\'s guessed dates, "Dates not announced yet (estimated)".',
+           actions=(('publish_event', 'Publish'),),
            page=lambda ids: reverse('console:event', args=[ids['event_id']]))
 def event_status_line(user, event_id=None, event=None):
     from events import free_limit
@@ -348,8 +351,9 @@ def event_status_line(user, event_id=None, event=None):
         asked = UpgradeRequest.objects.filter(event=event, kind='standard', status='pending').exists()
     with timezone.override(_tz(event)):
         when = fmt(event.start_time, 'D M j') if event.start_time else ''
+    from scrape.jobs import import_dates_estimated, import_unread
     return {'event_id': event.pk, 'name': event.name, 'status': event.get_status_display(), 'draft': event.status == 'draft',
-            'when': when, 'plan': plans.LABELS[plans.plan_of(event)],
+            'import_unread': import_unread(event), 'import_dates': import_dates_estimated(event), 'when': when, 'plan': plans.LABELS[plans.plan_of(event)],
             'limit': limit, 'limit_price': plans.price_label('standard') if limit.get('limited') else '',
             'limit_url': reverse('console:event_billing', args=[event.pk]) if _stripe() else
                          reverse('console:event', args=[event.pk]) + '#free-limit', 'limit_asked': asked,

@@ -167,6 +167,16 @@ code = ["home/"]
 env = ["SEE_IT_WORK"]
 
 [[node]]
+id = "journey"
+label = "journey"
+layer = "apps"
+tags = ["web"]
+description = "The customer journey on dev only (docs/system/journey.md): the run API CI participants call, the test festival site the run's import reads, cleanup. 404 without JOURNEY_CI_KEY and always on production."
+code = ["journey/", ".github/workflows/journey.yml"]
+env = ["JOURNEY_CI_KEY"]
+edges = [{ to = "github_actions", label = "journey.yml drives it (run API, Playwright)", protocol = "HTTPS JSON", auth = "JOURNEY_CI_KEY bearer" }]
+
+[[node]]
 id = "join"
 label = "join"
 layer = "apps"
@@ -511,6 +521,35 @@ content_updated = "silent: refetch bundle/ (jitter_ms, preview phones 0)"
 "example.org" = "demo data"
 "example.com" = "examples"
 "yourevent.com" = "a form placeholder"
+"fwfoodandwinefestival.com" = "a saved-page fixture of the offline import scorecard (prospects/eval_fixtures.py), never fetched"
+"www.grapevinetexasusa.com" = "a saved-page fixture of the offline import scorecard, never fetched"
+"fwada.com" = "a saved-page fixture of the offline import scorecard, never fetched"
+"drive.google.com" = "a link inside a saved-page fixture of the offline import scorecard, never fetched"
+"dentonjazzfest.com" = "a saved-page fixture of the offline import scorecard, never fetched"
+"www.mainstreetartsfest.org" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"artsgoggle.org" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.grapevinetexas.gov" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"createarlington.com" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.fwssr.com" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.fortworthtexas.gov" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.mayfest.org" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.dentonjazzfest.com" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.redsteagallcowboygathering.com" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"www.artinthesquare.com" = "a saved-page fixture of the offline import scorecard (round 2), never fetched"
+"fwfwf.org" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"galleryofdreams.org" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"granburyart.org" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"granburysquare.com" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"grapevinespringswinery.com" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"thinlinefest.org" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"www.cowtownmarathon.org" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"www.dentonartsandjazz.com" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"www.dentondayofthedead.com" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"www.fortworksart.com" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"www.lonestarfilmfestival.com" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"www.parkercountypeachfestival.org" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"www.visitgranbury.com" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
+"www.granburyharvestmoon.com" = "a saved-page fixture of the offline import scorecard (round 5), never fetched"
 
 # Flows: drawn step by step on the diagram (Reduce Motion: a numbered list).
 [[flow]]

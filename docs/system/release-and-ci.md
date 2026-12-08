@@ -12,6 +12,12 @@ owns:
 
 CI/CD for all three repos (develop → dev, main → production) is documented in `SETUP.md`.
 
+**Release gate (off by default).** With the repository variable `JOURNEY_GATE` = `true`, web.yml's
+`journey-gate` job makes the production deploy wait for a passing customer journey (commit status `journey` on the
+commit being deployed or the develop commit it merges; `scripts/ci/journey_gate.sh`). Unset, the job is skipped and
+the deploy goes ahead as before. Run **Customer journey** on develop before merging to main when it is on
+([`journey.md`](journey.md) → The release gate).
+
 Heroku `Procfile`:
 ```
 release: python manage.py migrate --noinput && python manage.py createcachetable && python manage.py collectstatic --noinput && python manage.py seed_test_data && python manage.py load_showcase_events --if-enabled && python manage.py publish_snapshots && (python manage.py store_graph || true)

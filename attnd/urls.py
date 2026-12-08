@@ -60,6 +60,7 @@ urlpatterns = [
     # versions, JSON 404 otherwise.
     re_path(r'^api/v(?P<version>\d+)/', public(retired_api_view)),
     path('join/', public_include('join.urls')),
+    path('journey/', public_include('journey.urls')),  # the customer journey on dev only (404 without JOURNEY_CI_KEY)
     path('download/', public(join_views.download), name='download'),  # old app-download links (Search Console)
     path('app/', public(join_views.download), name='download_app'),
     path('get/', public(join_views.download), name='download_get'),
