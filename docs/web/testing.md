@@ -40,4 +40,10 @@ warnings until a rule is flipped to `error`.
 
 Test settings (`TESTING` in `attnd/settings.py`): WhiteNoise uses the finders (no `staticfiles/` needed), `django.request` logs only errors (tests hit 4xx on purpose), and a 32+ byte test JWT secret. CI also runs `manage.py check` with `-W error::DeprecationWarning`; run the whole suite that way when upgrading Django/Python.
 
+**Customer journey** (`journey/web/`, Playwright, dev only): the workflow **Customer journey** (`journey.yml`, by
+hand) walks a customer's path end to end against dev.attnd.app; locally, against `runserver` with
+`JOURNEY_CI_KEY=<any>` and `SITE_URL=http://localhost:8000` on the server and
+`JOURNEY_SERVER=http://localhost:8000 JOURNEY_CI_KEY=<same> ATTND_API_KEY=<API_KEY> JOURNEY_SKIP_AI=1 JOURNEY_SKIP_PAYMENTS=1 JOURNEY_CLEANUP=1 python journey/web/run.py`
+(`pip install playwright` in a venv of its own). Server side: `journey/tests.py`. [`system/journey.md`](../system/journey.md).
+
 **Live integration tests** (`live_tests/`, stdlib only, not collected by `manage.py test`): `ATTND_IT_SERVER=<host> ATTND_IT_KEY=<key> python3 live_tests/run.py` checks a deployed server: the v2 edge cases (status codes per `API_V2.md`), the DEMO facts shared with the iOS/Android suites, `/join/` per user agent, well-known files, `/health/`, security headers, `/admin/` 404. Skipped without both variables. CI: "Integration · dev" after the dev deploy (`ATTND_DEV_API_KEY`), "Integration · prod" alongside the tests (`ATTND_PROD_CI_KEY`, informational). Device ids `ci-web-…`; user agent contains `attnd-ci`.

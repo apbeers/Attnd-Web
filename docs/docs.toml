@@ -13,7 +13,7 @@ exclude = ["docs/**", "CLAUDE.md", "LICENSE.md", "README.md", "SETUP.md", "ROADM
 
 [paths]
 # Backticked names that aren't files in any repo on purpose (runtime files, files kept out of git).
-allow_missing = ["sitemap.xml", "platform-graph.json", "mapping.txt", "index.html", "info-parking.html", "_attnd/qr.svg", "assistant-eval-ios-model.json", "icon-32/96/192/512.png", "raw/iphone-63/1-map.png", "4-locations.png"]
+allow_missing = ["sitemap.xml", "festival-map.png", "results.json", "summary.md", "platform-graph.json", "mapping.txt", "index.html", "info-parking.html", "_attnd/qr.svg", "assistant-eval-ios-model.json", "icon-32/96/192/512.png", "raw/iphone-63/1-map.png", "4-locations.png"]
 
 [env]
 doc = "docs/web/env-vars.md"

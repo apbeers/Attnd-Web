@@ -31,6 +31,7 @@ owns:
 | `SIGNUPS_OPEN` | No | Default on: anyone signs up and makes demo events (20 phones each, API-025). `0` = invited emails only (console.signups) |
 | `FREE_DEVICE_LIMIT` / `NEW_ACCOUNT_DAILY_IMPORTS` | No | API-025 phones per unpaid event (20) / AI imports a day for accounts under a week old (3) |
 | `SHOWCASE_EVENTS` | No | The home page's showcase events: unset = dev.attnd.app and DEBUG only; `1` / `0` overrides |
+| `JOURNEY_CI_KEY` | No | Dev only: turns on the customer journey (`/journey/`: the run API's bearer key, the test festival site, `AttndBot` allowed on `/journey/site/` in robots.txt). Unset = every journey URL answers 404; production always 404 whatever its config. The CI staff account's `JOURNEY_STAFF_EMAIL` / `_PASSWORD` / `_TOTP` sit beside it on attnd-dev, read by `manage.py journey_staff_account` and the workflow ([system/journey.md](../system/journey.md)) |
 | `SEE_IT_WORK` | No | Default off: See it work (`/see-it-work/`, `/see-it-work/try/`, the story-build polling, the remote-control sandbox) answers 404, has no home-page nav link, is out of the sitemap and the scheduler skips its sandbox step. `1` on dev.attnd.app; the embed widget and pitch pages work either way ([home-and-onboarding.md](home-and-onboarding.md)) |
 | `CHAT_DEFAULT_ON` | No | Default on: new accounts open the console in the full-screen chat (off in tests) |
 | `ADMIN_EMAILS` | No | Comma-separated; get server error emails |

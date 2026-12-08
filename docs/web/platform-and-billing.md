@@ -59,7 +59,8 @@ owns:
   The page: alerts (scheduler not run for 25 min or steps overdue, the month's AI spend on course past the platform
   alert, connections ≥ 80 % of the limit), four numbers (running now; jobs, failures and failure rate in 24 h; their
   AI cost and time; AI this month with the straight-line projection), **Running now** (stuck ones flagged past their
-  kind's limit: scheduler steps 15 min, AI imports 20, Studio / Ask Attnd their own cap + 5, discovery 45, tasks 30),
+  kind's limit: scheduler steps 15 min, AI imports 20, Studio / Ask Attnd their own cap + 5, discovery 45, tasks 30, the customer
+  journey `journey` 90 ([`system/journey.md`](../system/journey.md)),
   **Recent jobs** (100, filters kind / status / `?event=`; scheduler steps that went fine only with "Scheduler steps
   that went fine", `?scheduler=1`, as 15 of them run every 10 minutes): started, kind and detail, who or what it ran
   for (person → their customer page, event → its overview, the event's owner when someone else ran it, else
@@ -101,7 +102,8 @@ owns:
   sidenav **Billing**, owner + event admins): plan, total paid, invoices (sequential `ATT-2026-0001`, date, amount,
   Paid / Due, a hand-written PDF), **Send a receipt** (always asks; the PDF attached), CSV export. **Pay now** = Stripe
   Checkout for an open invoice; the webhook (`console:stripe_webhook`, public, Stripe's signature) marks it paid;
-  Customer Portal for card customers. Without `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`: "Payments aren't set up
+  Customer Portal for card customers. `billing.delete_test_customer` deletes a Stripe customer only with a test key
+  (`sk_test_` / `rk_test_`) and a `cus_` id (the customer journey's cleanup on dev). Without `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`: "Payments aren't set up
   yet" and the upgrade requests as before. With them, every upgrade (Billing's Pay now / Upgrade to Studio, the Website tab's Upgrade
   to publish, Remove the limit) is a `pay_invoice` → Checkout, no request email; chat cards get JSON `{open}` and
   go to Stripe. Line items carry `STRIPE_TAX_CODE` (default `txcd_10103001`, SaaS business use): Stripe **Managed

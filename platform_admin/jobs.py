@@ -43,6 +43,8 @@ def stuck_after(name):
         return settings.AGENT_RUN_MAX_MINUTES + 5
     if name.startswith('prospects:'):
         return 45
+    if name == 'journey':
+        return 90  # a customer journey run on dev (docs/system/journey.md): the workflow's own timeout
     return 30  # queued tasks: background.backend requeues RUNNING ones after 30 minutes
 
 
@@ -55,6 +57,8 @@ def kind_label(name):
         return 'Ask Attnd run' + (' (resumed)' if name == 'agent:resume' else '')
     if name.startswith('prospects:'):
         return 'Prospect discovery'
+    if name == 'journey':
+        return 'Customer journey (dev CI)'
     if name.startswith('scheduler:'):
         return 'Scheduler · ' + name.split(':', 1)[1].replace('_', ' ')
     if name.startswith('task:'):

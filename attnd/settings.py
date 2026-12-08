@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     'platform_admin.apps.PlatformAdminConfig',  # superusers: prices, customers, upgrades, overrides (D2)
     'oauth2_provider',  # django-oauth-toolkit: the MCP server's OAuth authorization server (docs/web/mcp-design.md)
     'mcp_server.apps.McpServerConfig',  # the MCP server for Claude and other assistants (staff)
+    'journey.apps.JourneyConfig',  # the customer journey's run records and test site (dev only: JOURNEY_CI_KEY)
 ]
 
 MIDDLEWARE = [
@@ -804,6 +805,10 @@ ANDROID_SIGNING_CERT_SHA256 = os.getenv('ANDROID_SIGNING_CERT_SHA256', '') or os
 # SEE_IT_WORK=1 (owner, Dec 3, 2026: on for dev.attnd.app, hidden on production until it's ready). The embed widget
 # and pitch pages work either way. docs/web/home-and-onboarding.md → See it work behind SEE_IT_WORK.
 SEE_IT_WORK = _env_bool('SEE_IT_WORK', False)
+
+# The customer journey pipeline (docs/system/journey.md): set on attnd-dev only. Without it every /journey/ URL is a
+# 404; on production (SITE_URL attnd.app) it stays off whatever this says (journey.runs.enabled).
+JOURNEY_CI_KEY = os.getenv('JOURNEY_CI_KEY', '')
 
 
 # Billing (batch 7): Stripe Checkout + Customer Portal + webhooks, off until both are set (platform_admin/billing.py).

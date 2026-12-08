@@ -2296,6 +2296,71 @@
     "server"
    ]
   },
+  "server.journey.started": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "run"
+   ],
+   "optional": [
+    "web_sha"
+   ],
+   "fields_doc": "**`run`** (the run's token), `web_sha` (the commit dev runs)",
+   "when": "a customer journey run started on dev (journey.yml's setup job; docs/system/journey.md)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.journey.finished": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "run",
+    "status"
+   ],
+   "optional": [],
+   "fields_doc": "**`run`**, **`status`** (`passed` / `failed` / `blocked` / `cancelled`)",
+   "when": "a customer journey run ended (journey.yml's teardown job)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.journey.cleanup": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "run"
+   ],
+   "optional": [
+    "ms",
+    "stripe_customers",
+    "stripe_errors",
+    "devices_deleted",
+    "devices_left",
+    "events",
+    "prospects",
+    "jobs",
+    "accounts"
+   ],
+   "fields_doc": "**`run`**, `ms`, and how many of each the run made were deleted: `stripe_customers` (`stripe_errors` not deleted), `devices_deleted` (its CI devices), `devices_left` (real phones that left its events), `events`, `prospects`, `jobs` (AI imports), `accounts`",
+   "when": "a customer journey run's teardown deleted what the run made (only its own rows)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.journey.stripe_cleanup_failed": {
+   "category": "server",
+   "level": "warning",
+   "required": [
+    "type"
+   ],
+   "optional": [],
+   "fields_doc": "**`type`** (the exception's type)",
+   "when": "a customer journey cleanup couldn't delete a Stripe test-mode customer (it stays in Stripe's sandbox)",
+   "sources": [
+    "server"
+   ]
+  },
   "server.pitch_page.created": {
    "category": "server",
    "level": "info",

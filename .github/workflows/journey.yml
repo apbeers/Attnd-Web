@@ -1,0 +1,187 @@
+# Customer journey (docs/system/journey.md): a real customer's path end to end against dev (dev.attnd.app), by hand only.
+#   setup    → a run record on dev (the run API, JOURNEY_CI_KEY) and the commit dev is running
+#   web      → Playwright: public site, sign-up + real AI import of the run's test festival site, join links, the claim
+#              path (CI staff account + a second organizer), Stripe test payments, console edits checked through the
+#              attendees' API, health
+#   (ios, android: phases 2–3 join the same run as attendees)
+#   teardown → always: delete what the run made, close the run (JobRun `journey`), and on a pass set the commit
+#              status `journey` on the dev commit (the release gate in web.yml reads it when JOURNEY_GATE is 'true')
+# Never deploys and never touches production: the keys come from the dev environment, and journey_env.sh refuses any
+# Heroku app but attnd-dev.
+name: Customer journey
+
+on:
+  workflow_dispatch:
+    inputs:
+      web_ref:
+        description: 'attnd-web ref for the runner (default: the commit dev is running)'
+        type: string
+        default: ''
+      ios_ref:
+        description: 'attnd-ios ref (phase 2; unused for now)'
+        type: string
+        default: develop
+      android_ref:
+        description: 'attnd-android ref (phase 3; unused for now)'
+        type: string
+        default: develop
+      skip_payments:
+        description: 'Skip the Stripe test payments'
+        type: boolean
+        default: false
+      skip_ai:
+        description: 'Make the events by hand instead of the real AI import (no AI credit, no Places searches)'
+        type: boolean
+        default: false
+
+concurrency:
+  group: journey   # one journey at a time on dev
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  statuses: write  # the `journey` commit status the release gate reads
+
+env:
+  JOURNEY_SERVER: https://dev.attnd.app
+
+jobs:
+  setup:
+    name: Setup (run record on dev)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: dev
+    outputs:
+      run: ${{ steps.run.outputs.run }}
+      web_sha: ${{ steps.run.outputs.web_sha }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Keys (dev only)
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP }}
+          JOURNEY_CI_KEY: ${{ secrets.JOURNEY_CI_KEY }}
+          JOURNEY_STAFF_EMAIL: ${{ secrets.JOURNEY_STAFF_EMAIL }}
+          JOURNEY_STAFF_PASSWORD: ${{ secrets.JOURNEY_STAFF_PASSWORD }}
+          JOURNEY_STAFF_TOTP: ${{ secrets.JOURNEY_STAFF_TOTP }}
+        run: bash scripts/ci/journey_env.sh
+      - name: Create the run
+        id: run
+        env:
+          REFS: ${{ toJSON(inputs) }}
+          CI_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          inputs = json.loads(os.environ['REFS'])
+          body = {'refs': {k: inputs.get(k) for k in ('web_ref', 'ios_ref', 'android_ref')},
+                  'options': {'skip_ai': bool(inputs.get('skip_ai')), 'skip_payments': bool(inputs.get('skip_payments'))},
+                  'ci_url': os.environ['CI_URL']}
+          req = urllib.request.Request(os.environ['JOURNEY_SERVER'] + '/journey/api/runs/', method='POST',
+                                       data=json.dumps(body).encode(), headers={
+              'Authorization': 'Bearer ' + os.environ['JOURNEY_CI_KEY'], 'Content-Type': 'application/json',
+              'User-Agent': 'attnd-ci journey/1'})
+          run = json.load(urllib.request.urlopen(req, timeout=60))
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write(f"run={run['run']}\nweb_sha={run['web_sha']}\n")
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as s:
+              s.write(f"Run `{run['run']}` on dev `{run['web_sha'][:9]}` · Stripe {run['stripe_mode']} · "
+                      f"Places searches left today {run['places'].get('searches_left')}\n")
+          print(f"run {run['run']} · dev {run['web_sha'][:9]} · Stripe {run['stripe_mode']} · places {run['places']}")
+          PY
+
+  web:
+    name: Web (Playwright)
+    needs: setup
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: dev
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.web_ref || needs.setup.outputs.web_sha || github.sha }}
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+      - name: Playwright (CI only, never a project dependency)
+        run: |
+          pip install playwright==1.63.0
+          python -m playwright install --with-deps chromium
+      - name: Keys (dev only)
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP }}
+          JOURNEY_CI_KEY: ${{ secrets.JOURNEY_CI_KEY }}
+          JOURNEY_STAFF_EMAIL: ${{ secrets.JOURNEY_STAFF_EMAIL }}
+          JOURNEY_STAFF_PASSWORD: ${{ secrets.JOURNEY_STAFF_PASSWORD }}
+          JOURNEY_STAFF_TOTP: ${{ secrets.JOURNEY_STAFF_TOTP }}
+        run: bash scripts/ci/journey_env.sh
+      - name: The web journey
+        env:
+          JOURNEY_RUN: ${{ needs.setup.outputs.run }}
+          JOURNEY_SKIP_PAYMENTS: ${{ inputs.skip_payments }}
+          JOURNEY_SKIP_AI: ${{ inputs.skip_ai }}
+          JOURNEY_OUT: journey-out
+        run: python journey/web/run.py
+      - name: Step summary
+        if: ${{ !cancelled() }}
+        run: cat journey-out/summary.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Screenshots, traces, results
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: journey-web-${{ needs.setup.outputs.run }}
+          path: journey-out/
+          retention-days: 14
+
+  teardown:
+    name: Teardown (cleanup, close the run)
+    needs: [setup, web]
+    if: ${{ always() && needs.setup.outputs.run != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: dev
+    steps:
+      - uses: actions/checkout@v7
+      - name: Keys (dev only)
+        env:
+          HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+          HEROKU_APP: ${{ vars.HEROKU_APP }}
+          JOURNEY_CI_KEY: ${{ secrets.JOURNEY_CI_KEY }}
+        run: bash scripts/ci/journey_env.sh
+      - name: Clean up and close the run
+        id: close
+        env:
+          RUN: ${{ needs.setup.outputs.run }}
+          WEB: ${{ needs.web.result }}
+          ARTIFACTS: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}#artifacts
+        run: |
+          python3 - <<'PY'
+          import json, os, urllib.request
+          def call(path, body=None):
+              req = urllib.request.Request(f"{os.environ['JOURNEY_SERVER']}/journey/api/runs/{os.environ['RUN']}/{path}",
+                                           method='POST' if body is not None else 'GET',
+                                           data=json.dumps(body).encode() if body is not None else None, headers={
+                  'Authorization': 'Bearer ' + os.environ['JOURNEY_CI_KEY'], 'Content-Type': 'application/json',
+                  'User-Agent': 'attnd-ci journey/1'})
+              return json.load(urllib.request.urlopen(req, timeout=120))
+          deleted = call('cleanup/', {})['deleted']
+          status = {'success': 'passed', 'cancelled': 'cancelled'}.get(os.environ['WEB'], 'failed')
+          call('finish/', {'status': status, 'summary': {'web': os.environ['WEB'], 'artifacts': os.environ['ARTIFACTS']}})
+          with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as s:
+              s.write(f"Run `{os.environ['RUN']}` {status}. Cleaned up: `{json.dumps(deleted)}`\n")
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as out:
+              out.write(f'status={status}\n')
+          print(status, deleted)
+          PY
+      - name: Commit status for the release gate
+        if: ${{ steps.close.outputs.status == 'passed' && inputs.web_ref == '' && needs.setup.outputs.web_sha != '' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ needs.setup.outputs.web_sha }}
+          URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/$GITHUB_REPOSITORY/statuses/$SHA" \
+            -d "{\"state\":\"success\",\"context\":\"journey\",\"description\":\"Customer journey passed on dev\",\"target_url\":\"$URL\"}" >/dev/null
+          echo "journey = success on ${SHA:0:9}"

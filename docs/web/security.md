@@ -133,8 +133,9 @@ rest of the policy unchanged; only published, listed, non-test events; `noindex`
   password reset, passkey endpoints, well-known files, health, CSP reports, Studio's sites) and
   `attnd/tests_public.py` lists every one of them.
 - **Search engines**: off production (`SITE_URL` not `https://attnd.app`: dev.attnd.app and
-  dev.attnd.site) `attnd.middleware.NoIndexMiddleware` (first in MIDDLEWARE) answers robots.txt with `Disallow: /` and
-  sends `X-Robots-Tag: noindex, nofollow` on everything. Self-canonicals on the home page, privacy and join / shared
+  dev.attnd.site) `attnd.middleware.NoIndexMiddleware` (first in MIDDLEWARE) answers robots.txt with `Disallow: /` (with
+  `JOURNEY_CI_KEY` set, dev only, `AttndBot` may also read `/journey/site/`: the customer journey's import,
+  [`system/journey.md`](../system/journey.md)) and sends `X-Robots-Tag: noindex, nofollow` on everything. Self-canonicals on the home page, privacy and join / shared
   plan pages (`SITE_URL`-based, no query); join pages of events that aren't published + listed + paid (test, showcase,
   demo, shared plans) say `noindex`; `sitemap.xml` lists the static pages and those events' join pages
   (`home/sitemaps.py`); the sites host has its own `sitemap.xml` of published sites and each site page a canonical

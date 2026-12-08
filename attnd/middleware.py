@@ -78,8 +78,14 @@ class NoIndexMiddleware:
                 response['X-Robots-Tag'] = 'noindex, nofollow'
             return response
         if request.path == '/robots.txt':
+            from django.conf import settings
             from django.http import HttpResponse
-            response = HttpResponse('User-agent: *\nDisallow: /\n', content_type='text/plain')
+            text = 'User-agent: *\nDisallow: /\n'
+            if getattr(settings, 'JOURNEY_CI_KEY', ''):
+                # The customer journey's test site (docs/system/journey.md): the run's real AI import must read it,
+                # and the crawler keeps robots.txt. Only that path, only for AttndBot, only where the key is set (dev).
+                text = 'User-agent: AttndBot\nAllow: /journey/site/\nDisallow: /\n\n' + text
+            response = HttpResponse(text, content_type='text/plain')
         else:
             response = self.get_response(request)
         response['X-Robots-Tag'] = 'noindex, nofollow'

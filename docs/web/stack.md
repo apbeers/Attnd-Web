@@ -81,6 +81,7 @@ studio/         # Attnd Studio (admins only): AI-designed event websites hosted 
 prospects/      # Staff only: sales pipeline (web-search discovery of events that suit the app, organizer contacts, test events)
 agent/          # Ask Attnd: the console's AI agent (registry of console views, internal requests, run loop, panel)
 background/     # django.tasks on our own Postgres queue (F5): DatabaseBackend, QueuedTask, run_tasks
+journey/        # Dev only: the customer journey's run API, test festival site and Playwright runner (journey/web/, CI only); docs/system/journey.md
 public/         # Files served at root by Whitenoise (robots.txt, favicon.ico + icons + site.webmanifest from scripts/make_icons.py)
 brand/          # app-icon-1024.png: the source of every website icon (scripts/make_icons.py)
 ```

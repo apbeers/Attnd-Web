@@ -167,6 +167,16 @@ code = ["home/"]
 env = ["SEE_IT_WORK"]
 
 [[node]]
+id = "journey"
+label = "journey"
+layer = "apps"
+tags = ["web"]
+description = "The customer journey on dev only (docs/system/journey.md): the run API CI participants call, the test festival site the run's import reads, cleanup. 404 without JOURNEY_CI_KEY and always on production."
+code = ["journey/", ".github/workflows/journey.yml"]
+env = ["JOURNEY_CI_KEY"]
+edges = [{ to = "github_actions", label = "journey.yml drives it (run API, Playwright)", protocol = "HTTPS JSON", auth = "JOURNEY_CI_KEY bearer" }]
+
+[[node]]
 id = "join"
 label = "join"
 layer = "apps"
