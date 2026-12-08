@@ -1001,8 +1001,14 @@ def apps_ready(J):
         gone = {app: status for app, status in got.items() if status.startswith('no participant')}
         for app in [*late, *gone]:
             J.apps[app]['active'] = False
-        if late or gone:
-            # Skipped, not failed: the phone's own job reports why; the phones read this mark and stand down.
+        behind = [*late, *gone]
+        if behind and len(behind) < len(got):
+            # The ready phones check the edits; each one left behind finds itself here (`<app>` not `done`) and stands
+            # down. Its own job reports why.
+            facts['behind'] = ', '.join(behind)
+            print(f'  (going ahead with {", ".join(a for a in got if a not in behind)}; left behind: {facts["behind"]})')
+        elif behind:
+            # Skipped, not failed: no phone is ready; the phones read this mark and stand down.
             raise Skip('; '.join([f'{app}: {why}' for app, why in gone.items()] +
                                  ([f'{", ".join(late)} not ready within {timeout} s'] if late else [])) +
                        ': the edits go ahead without them')

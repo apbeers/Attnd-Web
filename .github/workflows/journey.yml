@@ -172,6 +172,7 @@ jobs:
           JOURNEY_APPS: ${{ inputs.only == '' && format('{0},{1}', !contains(fromJSON('["", "skip", "none", "-"]'), inputs.android_ref) && 'android' || '', !contains(fromJSON('["", "skip", "none", "-"]'), inputs.ios_ref) && 'ios' || '') || '' }}
           JOURNEY_OUT: journey-out
           GH_TOKEN: ${{ github.token }}  # the phones' jobs: stop waiting for one that ended or never started
+          PYTHONUNBUFFERED: '1'  # each step's line as it happens (piped stdout is block-buffered: timings read at the end)
         run: python journey/web/run.py
       - name: Step summary
         if: ${{ !cancelled() }}

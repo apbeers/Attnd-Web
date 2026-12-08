@@ -141,7 +141,7 @@ detail and exact where our code does.
 | claim | `staff.signin` (password + TOTP), `staff.prospect` (with staff notes), `staff.test_event_start` (Create test event), `staff.test_event` (its AI import done), `staff.test_event_text` (no staff marker in the bundle), `staff.pitch_link`, `claimer.pitch_page` (pricing, noindex, Claim link), `claimer.signup_and_claim`, `staff.approve_claim` (owner = claimer, no longer testing-only, prospect claimed), `claimer.owns_event` |
 | stripe | `stripe.test_mode` (blocked unless the key is a test key), `stripe.declined` (4000 0000 0000 0002: an error, nothing paid), `stripe.pay` (4242: webhook → paid), `stripe.three_d_secure` (4000 0027 6000 3184 completes), `stripe.portal`, `stripe.emails` (invoice and receipt in the Emails log). A Checkout or portal step that fails leaves **diagnostics**: what Checkout showed just before Pay and at the failure (visible fields filled or empty and invalid, never their values; validation messages; buttons and whether they are disabled; frames; the start of the page text), in the job log, `summary.md`, `results.json` and the step's mark detail (`GET …/marks/`), so a failure can be read without the artifact |
 | console | `console.preview_join` (the preview phone), `console.place_add_draft` (seen by the preview phone, not attendees), `console.place_publish`, `console.place_edit_and_pin`, `console.place_hide`, `console.place_delete`, `console.item_add_edit`, `console.item_hide_delete`, `console.existing_item_time`, `console.theme`, `console.tabs`, `console.ask_attnd` (one chat edit), `console.notify_now`, `console.notify_scheduled` (not in the bundle early), `console.notify_urgent` (priority urgent) |
-| apps | only with `JOURNEY_APPS`: `apps.ready` (before the console group: each phone's `app.ready`, 30 min; a late phone is left behind and the step is skipped) and `apps.done` (before `after.health`: each phone's `participant.done`, 10 min, 2 if every phone fell behind; skipped if late). In Actions the web participant also reads the phones' jobs (`GH_TOKEN`, `lib.WorkflowJobs`, every 20 s): a phone whose job has ended, or hasn't started after 10 min (`JOURNEY_APP_START_TIMEOUT`: no runner), is "no participant" at once, in these two steps and the per-edit waits. Neither ever fails the web job |
+| apps | only with `JOURNEY_APPS`: `apps.ready` (before the console group: each phone's `app.ready`, 30 min; a late phone is left behind; the step is done with the ready ones, skipped when none is ready) and `apps.done` (before `after.health`: each phone's `participant.done`, 10 min, 2 if every phone fell behind; skipped if late). In Actions the web participant also reads the phones' jobs (`GH_TOKEN`, `lib.WorkflowJobs`, every 20 s): a phone whose job has ended, or hasn't started after 10 min (`JOURNEY_APP_START_TIMEOUT`: no runner), is "no participant" at once, in these two steps and the per-edit waits. Neither ever fails the web job |
 | after | `after.health` (no new error groups, failed jobs or crash reports in the window) |
 
 A step that needs an earlier one's result is **skipped** with the reason; one that can't run for a reason outside
@@ -177,8 +177,10 @@ An app participant (the Android emulator, the iOS simulator) joins a run the web
    `preview` link. Device ids start with the run's `device_prefix` (`ci-journey-<run>-`) so the server never counts
    or pushes to them.
 3. Join, walk the app, then post `app.ready`: the web participant (`JOURNEY_APPS`) waits for it before the console
-   edits (`apps.ready`, 30 min; a phone that misses it is left behind, and seeing `apps.ready` skipped it skips its
-   console checks).
+   edits (`apps.ready`, 30 min). A phone that misses it, or whose job ended, is left behind: the edits go ahead with
+   the ready phones (`apps.ready` done, its detail `<app>: done` for each of them and `behind` naming the rest), or
+   without any (`apps.ready` skipped). A phone that finds itself not `done` there, or the step skipped, skips its
+   console checks.
 4. Follow the web participant's marks with `GET …/marks/?since=<seq>`: each console step is `reached` before the
    change and `done` after it is published and in the bundle; its `detail` names what to look for (`place`, `item`,
    `local_start` as event-local `HH:MM`, `words`, `title`, `primary`, `hidden_tab`). Check that the app shows it and
