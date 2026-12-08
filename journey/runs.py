@@ -322,6 +322,24 @@ def finish(run, status, summary=None):
     return run
 
 
+def _delete(obj, tries=4):
+    """Delete one event or account, again after a moment when a row pointing at it arrived meanwhile: the imports'
+    follow-up tasks (place images, plan suggestions) can still be writing their AI spend while a short run cleans up,
+    and the deferred foreign key then refuses the commit."""
+    from django.db import IntegrityError
+    model, pk = type(obj), obj.pk
+    for attempt in range(tries):
+        try:
+            with transaction.atomic():
+                for row in model.objects.filter(pk=pk):  # fresh each time: a delete clears the instance's pk
+                    row.delete()
+            return
+        except IntegrityError:  # Not logged: retried; the last try raises (and the request logs it)
+            if attempt == tries - 1:
+                raise
+            time.sleep(2 * (attempt + 1))
+
+
 def cleanup(run):
     """Delete what the run made (module docstring), Stripe test customers first. Idempotent; logged."""
     from events.models import Device
@@ -350,10 +368,10 @@ def cleanup(run):
     report['jobs'] = IngestJob.objects.filter(Q(event_id__in=event_ids) | Q(created_by__in=users)).delete()[0]
     from events.models import Event
     for event in Event.objects.filter(pk__in=event_ids):
-        event.delete()
+        _delete(event)
         report['events'] += 1
     for user in users:
-        user.delete()
+        _delete(user)
         report['accounts'] += 1
     run.cleaned_at = timezone.now()
     run.summary = {**(run.summary or {}), 'cleanup': report}

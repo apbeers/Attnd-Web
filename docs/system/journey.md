@@ -84,7 +84,9 @@ Ownership is decided on the server, never sent by CI: accounts `journey-<run>-<r
 started; prospects created after it whose website is the run's test site; events owned by those accounts or linked to
 those prospects (the claimed test event too). Cleanup, in order: Stripe test customers of those events' invoices
 (`platform_admin.billing.delete_test_customer`, refused for anything but an `sk_test_` / `rk_test_` key and a `cus_`
-id), CI devices of the events deleted and other devices detached, prospects, import jobs, events, accounts. It logs
+id), CI devices of the events deleted and other devices detached, prospects, import jobs, events, accounts (an event
+or account whose delete a row written meanwhile refuses, such as an import's follow-up task still recording its AI
+spend, is deleted again after a moment, up to four tries). It logs
 `server.journey.cleanup` with the counts and stores them on the run; running it twice is harmless.
 
 Each run is a JobRun of kind `journey` (Platform → Jobs, "Customer journey (dev CI)", stuck after 90 minutes) with
