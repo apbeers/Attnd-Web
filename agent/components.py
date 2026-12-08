@@ -469,10 +469,15 @@ def matching_events(event_ids, query):
 
 
 def events_json(user, query=''):
-    """The person's events as compact event_tile JSON lines (one query for all of them)."""
+    """The person's events as compact event_tile JSON lines (one query for all of them). A search also finds hidden
+    events (their section is "Hidden"), so one can be shown again; the plain list leaves them out."""
     found = C.instances(user, 'event_tile', [{}])
     query = (query or '').strip()
     if query:
+        from console.components.catalog import annotated_events, event_tile
+        tile = C.get('event_tile')
+        found += [({'event_id': e.pk}, C.finish(tile, {'event_id': e.pk}, event_tile(user, event=e)))
+                  for e in annotated_events(user, hidden='only')]
         order = {pk: i for i, pk in enumerate(matching_events([ids['event_id'] for ids, _ in found], query))}
         found = sorted((f for f in found if f[0]['event_id'] in order), key=lambda f: order[f[0]['event_id']])
     lines = [C.model_json(data, limit=600) for _, data in found]

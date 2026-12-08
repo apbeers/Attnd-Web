@@ -83,6 +83,8 @@ def status_badges(e):
                                                     '(code / QR only), never watched'))
     if e.user_id is None:
         out.append(badge('Unassigned', 'warning', "The owner's account was deleted"))
+    if getattr(e, 'hidden_at', None):
+        out.append(badge('Hidden', 'muted', 'Hidden from your event lists (Show hidden); Billing keeps its invoices'))
     return out
 
 
@@ -96,11 +98,17 @@ def _count(queryset, field='event'):
     return Coalesce(Subquery(rows, output_field=IntegerField()), 0)
 
 
-def annotated_events(user):
-    """The person's events with the dashboard's counts (one correlated subquery per number, no joins)."""
+def annotated_events(user, hidden=False):
+    """The person's events with the dashboard's counts (one correlated subquery per number, no joins). Hidden events
+    (Event.hidden_at) are left out unless `hidden` is True (all) or 'only'."""
     from events.models import Device, Location, ScheduledItem, events_for_user
     from scrape.models import ChangeSet
-    return (events_for_user(user)
+    events = events_for_user(user)
+    if hidden == 'only':
+        events = events.filter(hidden_at__isnull=False)
+    elif not hidden:
+        events = events.filter(hidden_at__isnull=True)
+    return (events
             .annotate(n_locations=_count(Location.objects.all()),
                       n_items=_count(ScheduledItem.objects.all()),
                       n_devices=_count(Device.objects.attendees()),
@@ -110,7 +118,8 @@ def annotated_events(user):
 
 # Your events in sections (owner, Nov 21, 2026): the dashboard, the canvas Events tab, the chat and the agent's
 # list_events use the same rules. Showcase events and DEMO go into a folded last section, for staff only.
-SECTIONS = [('now', 'Happening now'), ('upcoming', 'Upcoming'), ('past', 'Past'), ('showcase', 'Showcase & demo')]
+SECTIONS = [('now', 'Happening now'), ('upcoming', 'Upcoming'), ('past', 'Past'), ('showcase', 'Showcase & demo'),
+            ('hidden', 'Hidden')]
 SECTION_LABELS = dict(SECTIONS)
 PAST_SHOWN = 6  # past events folded after this many ("Show all past events")
 
@@ -122,7 +131,10 @@ def is_showcase(event):
 
 
 def event_section(event, user=None):
-    """'now', 'upcoming', 'past' or (staff only) 'showcase', by the event's own start and end."""
+    """'now', 'upcoming', 'past' or (staff only) 'showcase', by the event's own start and end; 'hidden' when hidden
+    (shown only with Show hidden)."""
+    if getattr(event, 'hidden_at', None):
+        return 'hidden'
     if user is not None and is_showcase(event) and user.has_perm('events.view_showcase'):
         return 'showcase'
     if not event.start_time:
@@ -141,6 +153,7 @@ def sectioned(events, user=None):
     groups['upcoming'].sort(key=lambda e: e.start_time or far)
     groups['past'].sort(key=lambda e: e.effective_end, reverse=True)
     groups['showcase'].sort(key=lambda e: e.name.lower())
+    groups['hidden'].sort(key=lambda e: e.hidden_at, reverse=True)
     return [(key, groups[key]) for key, _ in SECTIONS if groups[key]]
 
 
@@ -167,7 +180,7 @@ def _expand_events(user, **ids):
            'an event_id: all your events.', detail='event_overview', expand=_expand_events, page=event_url)
 def event_tile(user, event_id=None, event=None):
     if event is None or not hasattr(event, 'n_locations'):
-        event = annotated_events(user).filter(pk=event_id or event.pk).first()
+        event = annotated_events(user, hidden=True).filter(pk=event_id or event.pk).first()
         if event is None:
             raise Http404
     section = event_section(event, user)

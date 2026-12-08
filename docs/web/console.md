@@ -201,11 +201,11 @@ shared:
 - **Likes** (API-009 hearts; the apps say "like", the heart icon stays): net likes (hearts − unhearts, ≥ 0) from the anonymous usage counts, `events.usage_summary.net_hearts` / `most_hearted` (code and metric names keep "heart"; labels say "likes" / "liked"): Usage page, counts on the Locations and Schedule lists, "Most liked" on the overview. **Urgent** notifications: a checkbox with a warning on the Notifications form, red rows in the list.
 - **Status badges** (`_status_badges.html`): draft/live/archived, **Paid** on paid events (no "Demo" badge anywhere in
   the console since Nov 21, 2026: unpaid events keep their "14 of 20 free spots" line), happening now
-  (`Event.timing`), ended, watching, unassigned.
+  (`Event.timing`), ended, watching, unassigned, **Hidden** (event-content.md → `hidden_at`).
 - **Your events in sections** (`catalog.sectioned` / `event_section`): **Happening now**
   (started, not ended, soonest first), **Upcoming** (soonest first; drafts by their dates), **Past** (most recent first,
   6 then "Show all past events") and, for staff only, **Showcase & demo** (showcase events + DEMO); counts in
-  the headings, empty sections hidden. The same rules everywhere: the dashboard, the canvas Events tab and chat answers
+  the headings, empty sections hidden; hidden events only with Show hidden (a last **Hidden** section). The same rules everywhere: the dashboard, the canvas Events tab and chat answers
   (`event_tile` carries `group` / `section`; `agent/canvas.py` and agent.js `appendGrouped` draw one block per section,
   `.agent__groupsec`: its heading spanning the width, then its own cards in the grid's columns). **Every section starts
  open**; the heading's toggle folds one by hand and nothing remembers it. Also the agent's

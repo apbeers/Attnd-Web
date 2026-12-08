@@ -76,7 +76,8 @@ on Save does; there is no second copy of any business logic.
   someone outside Attnd or moves money**, is **security- or access-sensitive**, or **can't be undone**. Everything
   else that stays inside Attnd and Undo / History (or a new draft version) takes back runs at once. The set is pinned
   in `docs/arch.toml` (the `always-ask-pin` rule reports any difference), so moving an action is a deliberate diff:
-  - Public / customer-facing: `publish_event`, `unpublish_event`, `archive_event`, `list_event_nearby`,
+  - Public / customer-facing: `publish_event`, `unpublish_event`, `archive_event`, `hide_event` (ends a live
+    event; `unhide_event` runs at once), `list_event_nearby`,
     `publish_changes`, `send_notification` (also scheduling), `send_scheduled_notification`,
     `edit_scheduled_notification`, `publish_website`, `publish_website_version`, `unpublish_website`,
     `studio_site_settings` (the public address), `approve_held_site`, `reject_held_site`, `take_down_studio_site`,
@@ -234,7 +235,8 @@ on Save does; there is no second copy of any business logic.
   fails otherwise; the pages Team, AI review, App layout, History versions, Usage metrics + exports, Overview
   watching / visibility / sharing, Details, New event and the prospect detail now draw the components); cut-down
   event cards (`EventContextForm`, `EventFlyerForm`, POST `part`) save only their own fields; the agent's first
-  message, `list_events` and `search_events` read component JSON (`agent/components.events_json`, `page_json` via
+  message, `list_events` and `search_events` read component JSON (`agent/components.events_json`; hidden events only
+  in a search, section "Hidden"; `page_json` via
   `agent/canvas.py ROUTES`) instead of page HTML, after `internal.ensure_signed_in`; platform help is a tool
   (`platform_help`), the show tool's catalogue is a phrase per component, and staff-area write tools (Studio,
   Prospects, Diagnostics) load only when a request is about them (`loop.AREAS`): about 13.6K → 11.7K tokens for an

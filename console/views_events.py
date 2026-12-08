@@ -196,10 +196,14 @@ def dashboard(request):
     if (landing := _chat_landing(request)) is not None:
         return landing
     # Each event is the event_tile component (console/components); the counts are correlated subqueries.
+    # Hidden events (Event.hidden_at) only with ?hidden=1 ("Show hidden"), in their own last section.
+    show_hidden = request.GET.get('hidden') == '1'
     sections = [{'key': key, 'label': SECTION_LABELS[key], 'events': events, 'shown': events[:PAST_SHOWN] if key == 'past' else events,
                  'more': events[PAST_SHOWN:] if key == 'past' else [], 'folded': False}  # all open (owner)
-                for key, events in sectioned(list(annotated_events(request.user)), request.user)]
-    return render(request, 'console/dashboard.html', {'sections': sections, 'running_jobs': running})
+                for key, events in sectioned(list(annotated_events(request.user, hidden=show_hidden)), request.user)]
+    n_hidden = events_for_user(request.user).filter(hidden_at__isnull=False).count()
+    return render(request, 'console/dashboard.html', {'sections': sections, 'running_jobs': running,
+                                                      'show_hidden': show_hidden, 'n_hidden': n_hidden})
 
 
 @agent_action('create_event_with_ai', 'Create a new event with the AI import from its website(s), an attached '
@@ -558,7 +562,10 @@ def event_edit(request, event):
         form.save_m2m()
         messages.success(request, 'Event details saved.' + note)
         return redirect('console:event', event_id=event.pk)
-    return render(request, 'console/event_edit.html', _ctx(event, 'details', form=form))
+    from platform_admin.billing import delete_refusal
+    return render(request, 'console/event_edit.html', _ctx(event, 'details', form=form,
+                                                           delete_refusal=delete_refusal(event),
+                                                           can_hide=event.can_manage_team(request.user)))
 
 
 @agent_action('publish_event', 'Publish an event so attendees can join it.', confirm=True, summary=S.publish_event,
@@ -567,6 +574,12 @@ def event_edit(request, event):
               summary=S.unpublish_event, fixed={'action': 'unpublish'}, title='Moved the event to draft', mcp=True)
 @agent_action('archive_event', 'Archive an event (attendees see it as ended).', confirm=True,
               summary=S.archive_event, fixed={'action': 'archive'}, title='Archived the event', mcp=True)
+@agent_action('hide_event', 'Hide an event from your event lists (Show hidden brings it back; Billing keeps its '
+              'invoices). A published event is ended too (attendees see it as ended). The way to tidy away an event '
+              'that has invoices, which can\'t be deleted.', confirm=True, summary=S.hide_event,
+              fixed={'action': 'hide'}, title='Hid the event', mcp=True)
+@agent_action('unhide_event', 'Show a hidden event in your event lists again (its status stays as it is).',
+              summary=S.unhide_event, fixed={'action': 'unhide'}, title='Showed the event again', mcp=True)
 @agent_action('list_event_nearby', 'List an event publicly in "Find nearby events".', confirm=True,
               summary=S.list_event, fixed={'action': 'list'}, title='Listed the event nearby')
 @agent_action('unlist_event', 'Stop listing an event nearby (people can still join with the code).',
@@ -575,7 +588,7 @@ def event_edit(request, event):
 @require_POST
 def event_status(request, event):
     if not event.can_manage_team(request.user):
-        messages.error(request, 'Only the owner and event admins can publish, unpublish or archive the event.')
+        messages.error(request, 'Only the owner and event admins can publish, unpublish, archive or hide the event.')
         return redirect('console:event', event_id=event.pk)
     action = request.POST.get('action')
     if action == 'publish':
@@ -587,6 +600,10 @@ def event_status(request, event):
     elif action == 'archive':
         event.status = Event.STATUS_ARCHIVED
         messages.info(request, 'Archived. Attendees see it as ended.')
+    elif action == 'hide':
+        return _hide(request, event, hide=True)
+    elif action == 'unhide':
+        return _hide(request, event, hide=False)
     elif action == 'list':
         # Going live is invite-only (owner, Nov 21, 2026): only paid events are listed in nearby search.
         if not (event.paid or request.user.has_perm('events.mark_event_paid')):
@@ -600,6 +617,27 @@ def event_status(request, event):
     else:
         raise Http404
     event.save(update_fields=['status', 'public'])
+    return redirect('console:event', event_id=event.pk)
+
+
+def _hide(request, event, hide):
+    """Hide / show again (owner, Dec 8, 2026): off the organizer's lists, its billing kept; a published event ends."""
+    from diagnostics import log
+    if hide == (event.hidden_at is not None):
+        messages.info(request, 'Already hidden.' if hide else 'It isn’t hidden.')
+        return redirect('console:event', event_id=event.pk)
+    archived = hide and event.status == Event.STATUS_PUBLISHED
+    event.hidden_at = timezone.now() if hide else None
+    if archived:
+        event.status = Event.STATUS_ARCHIVED
+    event.save(update_fields=['hidden_at', 'status'])
+    log.info('server.event.hidden', f'Event {event.pk} {"hidden" if hide else "shown again"}', event_id=event.pk,
+             hidden=hide, archived=archived)
+    if hide:
+        messages.info(request, 'Hidden from your event lists' + (' and ended: attendees see it as ended.' if archived
+                               else '.') + ' Billing keeps its invoices; Show hidden on Your events brings it back.')
+    else:
+        messages.success(request, 'Shown in your event lists again.')
     return redirect('console:event', event_id=event.pk)
 
 
@@ -784,7 +822,8 @@ def event_import(request, event):
     return redirect('console:job', job_id=job.pk)
 
 
-@agent_action('delete_event', 'Delete an event permanently (owner only).', confirm=True, summary=S.delete_event,
+@agent_action('delete_event', 'Delete an event permanently (owner only). Refused for an event with a paid or open '
+              'invoice or a recorded payment: hide it instead (hide_event).', confirm=True, summary=S.delete_event,
               build=S.build_delete_event, title='Deleted the event')
 @event_view
 @require_POST
@@ -796,8 +835,20 @@ def event_delete(request, event):
     if request.POST.get('confirm_code', '').strip().upper() != event.event_code.upper():
         messages.error(request, 'Type the event code to confirm deletion.')
         return redirect('console:event_edit', event_id=event.pk)
+    from platform_admin.billing import delete_refusal
+    if refusal := delete_refusal(event):  # invoices and payments are kept (platform_admin.models.protect_billing)
+        from diagnostics import log
+        log.info('server.event.delete_refused', f'Delete refused for event {event.pk}: billing kept',
+                 event_id=event.pk, where='console')
+        messages.error(request, refusal)
+        return redirect('console:event', event_id=event.pk)
     name = event.name
-    event.delete()
+    from django.db.models import ProtectedError
+    try:
+        event.delete()
+    except ProtectedError:  # Not logged: an invoice arrived since the check; the same refusal as above
+        messages.error(request, delete_refusal(event) or 'This event can’t be deleted: its billing is kept.')
+        return redirect('console:event', event_id=event.pk)
     messages.success(request, f'Deleted “{name}”.')
     return redirect('console:dashboard')
 

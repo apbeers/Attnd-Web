@@ -283,3 +283,157 @@ class InvoiceNumberConcurrencyTests(TransactionTestCase):
         self.assertEqual(errors, [])
         self.assertEqual(sorted(numbers), [f'ATT-{year}-{n:04d}' for n in range(1, 9)])
         self.assertEqual(InvoiceCounter.objects.get(year=year).last, 8)
+
+
+class KeptBillingTests(TestCase):
+    """Owner, Dec 8, 2026: an event with a paid or open invoice (or a payment) can't be deleted anywhere; Hide instead.
+    Void invoices go with their event; dev's test cleanups delete their own inside deleting_test_billing()."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user('own', 'own@example.com', 'pw')
+        self.event = Event.objects.create(name='Kept Fest', event_code='KEPTF', user=self.owner,
+                                          start_time=timezone.now() - timedelta(days=3), timezone='America/Chicago')
+        self.client = TwoFactorClient()
+        self.client.force_login(self.owner)
+
+    def paid(self):
+        invoice = billing.issue(self.event, 'standard')
+        billing.mark_paid(invoice, Invoice.MANUAL)
+        return invoice
+
+    def delete(self):
+        return self.client.post(reverse('console:event_delete', args=[self.event.pk]),
+                                {'confirm_code': self.event.event_code}, secure=True, follow=True)
+
+    def test_paid_invoice_refuses_the_delete_and_offers_hide(self):
+        invoice = self.paid()
+        response = self.delete()
+        self.assertTrue(Event.objects.filter(pk=self.event.pk).exists())
+        self.assertContains(response, 'can’t be deleted')
+        self.assertContains(response, invoice.number)
+        self.assertContains(response, 'Hide it instead')
+        page = self.client.get(reverse('console:event_edit', args=[self.event.pk]), secure=True)
+        self.assertNotContains(page, 'Delete permanently')
+        self.assertContains(page, 'Hide from my lists')
+
+    def test_the_model_protects_paid_invoices_and_payments_whatever_deletes(self):
+        from django.db.models import ProtectedError
+        invoice = self.paid()
+        with self.assertRaises(ProtectedError):
+            self.event.delete()
+        with self.assertRaises(ProtectedError):
+            Event.objects.filter(pk=self.event.pk).delete()  # a queryset delete (commands, the admin) too
+        Invoice.objects.filter(pk=invoice.pk).update(status=Invoice.VOID)  # a payment alone is kept too
+        with self.assertRaises(ProtectedError):
+            Event.objects.filter(pk=self.event.pk).delete()
+        self.assertTrue(Invoice.objects.filter(pk=invoice.pk).exists())
+
+    def test_open_invoice_refuses_void_ones_go_with_the_event(self):
+        invoice = billing.issue(self.event, 'standard')
+        self.delete()
+        self.assertTrue(Event.objects.filter(pk=self.event.pk).exists())
+        self.assertIn('can still be paid', billing.delete_refusal(self.event))
+        Invoice.objects.filter(pk=invoice.pk).update(status=Invoice.VOID)
+        self.assertEqual(billing.delete_refusal(self.event), '')
+        self.delete()
+        self.assertFalse(Event.objects.filter(pk=self.event.pk).exists())
+        self.assertFalse(Invoice.objects.filter(pk=invoice.pk).exists())
+        self.assertEqual(billing.next_number(), f'ATT-{timezone.now().year}-0002')  # its number never comes back
+
+    def test_ask_attnd_says_so_before_asking(self):
+        from agent import summaries
+        from agent.registry import registry
+        from types import SimpleNamespace
+        self.paid()
+        text = summaries.delete_event(SimpleNamespace(event=self.event, args={}, action=registry()['writes']['delete_event']))
+        self.assertIn('can’t be deleted', text)
+
+    def test_test_cleanups_delete_their_own_billing_on_dev_only(self):
+        from platform_admin.models import deleting_test_billing
+        self.paid()
+        with override_settings(SITE_URL='https://attnd.app'), self.assertRaises(RuntimeError):
+            with deleting_test_billing():
+                pass
+        with override_settings(SITE_URL='https://dev.attnd.app'), deleting_test_billing():
+            self.event.delete()
+        self.assertFalse(Invoice.objects.exists())
+        self.assertFalse(PaymentRecord.objects.exists())
+
+    def test_trial_expiry_skips_events_with_kept_billing(self):
+        from django.core.management import call_command
+        import io
+        trial = User.objects.create_user('trialuser', 'trial@example.com', 'pw')
+        Event.objects.filter(pk=self.event.pk).update(user=trial, created_at=timezone.now() - timedelta(days=30))
+        other = Event.objects.create(name='Old trial', event_code='OLDTR', user=trial, start_time=timezone.now())
+        Event.objects.filter(pk=other.pk).update(created_at=timezone.now() - timedelta(days=30))
+        self.paid()
+        call_command('expire_trial_events', stdout=io.StringIO())
+        self.assertTrue(Event.objects.filter(pk=self.event.pk).exists())
+        self.assertFalse(Event.objects.filter(pk=other.pk).exists())
+
+
+class HideEventTests(TestCase):
+    """Hide (owner, Dec 8, 2026): off the organizer's lists (Show hidden), billing reachable, a live event ends."""
+
+    def setUp(self):
+        self.owner = User.objects.create_user('own', 'own@example.com', 'pw')
+        self.event = Event.objects.create(name='Hidden Fest', event_code='HIDEF', user=self.owner,
+                                          start_time=timezone.now() + timedelta(days=3), timezone='America/Chicago',
+                                          status=Event.STATUS_PUBLISHED)
+        self.other = Event.objects.create(name='Shown Fest', event_code='SHOWF', user=self.owner,
+                                          start_time=timezone.now() + timedelta(days=4), timezone='America/Chicago')
+        self.client = TwoFactorClient()
+        self.client.force_login(self.owner)
+        self.invoice = billing.issue(self.event, 'standard')
+        billing.mark_paid(self.invoice, Invoice.MANUAL)
+
+    def status(self, action):
+        return self.client.post(reverse('console:event_status', args=[self.event.pk]), {'action': action},
+                                secure=True, follow=True)
+
+    def test_hide_ends_a_live_event_and_leaves_the_lists(self):
+        self.status('hide')
+        self.event.refresh_from_db()
+        self.assertIsNotNone(self.event.hidden_at)
+        self.assertEqual(self.event.status, Event.STATUS_ARCHIVED)  # attendees see it as ended
+        page = self.client.get(reverse('console:dashboard') + '?page=1', secure=True)
+        self.assertNotContains(page, 'Hidden Fest')
+        self.assertContains(page, 'Shown Fest')
+        self.assertContains(page, 'Show hidden events (1)')
+        shown = self.client.get(reverse('console:dashboard') + '?hidden=1&page=1', secure=True)
+        self.assertContains(shown, 'Hidden Fest')
+        # Billing, the invoice PDF and the event's own pages stay reachable.
+        self.assertEqual(self.client.get(reverse('console:event_billing', args=[self.event.pk]), secure=True)
+                         .status_code, 200)
+        self.assertEqual(self.client.get(reverse('console:event', args=[self.event.pk]), secure=True).status_code, 200)
+        pdf = self.client.get(reverse('console:event_invoice_pdf', args=[self.event.pk, self.invoice.number]), secure=True)
+        self.assertEqual(pdf.status_code, 200)
+
+    def test_chat_lists_leave_it_out_and_search_finds_it(self):
+        from agent.components import events_json
+        self.status('hide')
+        self.assertNotIn('Hidden Fest', events_json(self.owner))
+        found = events_json(self.owner, 'Hidden')
+        self.assertIn('Hidden Fest', found)
+        self.assertIn('Hidden', found)
+
+    def test_show_again_keeps_the_status(self):
+        self.status('hide')
+        self.status('unhide')
+        self.event.refresh_from_db()
+        self.assertIsNone(self.event.hidden_at)
+        self.assertEqual(self.event.status, Event.STATUS_ARCHIVED)  # "Make live again" is Publish
+
+    def test_a_draft_stays_a_draft_and_contributors_cannot_hide(self):
+        Event.objects.filter(pk=self.event.pk).update(status=Event.STATUS_DRAFT)
+        helper = User.objects.create_user('help', 'help@example.com', 'pw')
+        EventMember.objects.create(event=self.event, user=helper, role='contributor')
+        self.client.force_login(helper)
+        self.status('hide')
+        self.event.refresh_from_db()
+        self.assertIsNone(self.event.hidden_at)
+        self.client.force_login(self.owner)
+        self.status('hide')
+        self.event.refresh_from_db()
+        self.assertIsNotNone(self.event.hidden_at)
+        self.assertEqual(self.event.status, Event.STATUS_DRAFT)

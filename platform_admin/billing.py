@@ -26,6 +26,30 @@ from django.utils import timezone
 logger = logging.getLogger(__name__)
 
 
+def delete_refusal(event):
+    """Why the event can't be deleted ('' when it can): its paid or open invoices and its payments are kept
+    (platform_admin.models.protect_billing). Void invoices don't stop a delete; they go with the event."""
+    from django.contrib.postgres.aggregates import ArrayAgg
+    from django.db.models import Exists, OuterRef, Q
+    from events.models import Event
+    from platform_admin.models import Invoice, PaymentRecord
+    row = (Event.objects.filter(pk=event.pk)  # one query (the event page shows Delete or why not)
+           .annotate(paid_numbers=ArrayAgg('invoices__number', filter=Q(invoices__status=Invoice.PAID),
+                                   order_by='invoices__issued_at', default=[]),
+                     due_numbers=ArrayAgg('invoices__number', filter=Q(invoices__status=Invoice.OPEN),
+                                  order_by='invoices__issued_at', default=[]),
+                     has_payment=Exists(PaymentRecord.objects.filter(event=OuterRef('pk'))))
+           .values_list('paid_numbers', 'due_numbers', 'has_payment').first())
+    paid, due, payment = row or ([], [], False)
+    if paid or (not due and payment):
+        what = f'a paid invoice ({", ".join(paid)})' if paid else 'a recorded payment'
+        return (f'This event can’t be deleted: it has {what}, and invoices and payments are kept. Hide it instead: it '
+                'leaves your event lists, and Billing keeps its invoices and receipts.')
+    if due:
+        return (f'This event can’t be deleted: its invoice {", ".join(due)} can still be paid. Hide it instead, or '
+                'ask us to void the invoice first.')
+    return ''
+
 
 def stripe_enabled():
     return bool(getattr(settings, 'STRIPE_SECRET_KEY', '') and getattr(settings, 'STRIPE_WEBHOOK_SECRET', ''))

@@ -307,10 +307,12 @@ def sharing_kit(user, event_id=None, event=None):
 
 
 @component('event_lifecycle', 'Status and visibility', "Publish, move back to draft, end (archive), list in nearby "
-           'events or unlist, transfer ownership, delete; each asks to confirm (unlisting doesn\'t).',
+           'events or unlist, hide from your lists or show again, transfer ownership, delete (not with kept '
+           'invoices: hide instead); each asks to confirm (unlisting and showing again don\'t).',
            actions=(('publish_event', 'Publish'), ('unpublish_event', 'Move back to draft'), ('archive_event', 'End (archive)'),
                     ('pay_invoice', 'Remove the limit'),
                     ('list_event_nearby', 'List in nearby events'), ('unlist_event', 'Unlist'),
+                    ('hide_event', 'Hide from my lists'), ('unhide_event', 'Show in my lists again'),
                     ('delete_event', 'Delete event'), ('mark_event_paid', 'Mark paid')),
            page=lambda ids: reverse('console:event', args=[ids['event_id']]))
 def event_lifecycle(user, event_id=None, event=None):
@@ -335,9 +337,22 @@ def event_lifecycle(user, event_id=None, event=None):
         actions.append({'name': 'mark_event_paid', 'style': 'outline', 'label': 'Mark unpaid' if event.paid else 'Mark paid',
                         'params': {'paid': '' if event.paid else '1'},
                         'confirm_text': 'Mark this event unpaid?' if event.paid else 'Mark this event paid? The free limit goes.'})
+    if manage:  # hide (owner, Dec 8, 2026): off the lists, billing kept; a live event ends
+        if event.hidden_at:
+            actions.append({'name': 'unhide_event', 'style': 'outline'})
+        else:
+            actions.append({'name': 'hide_event', 'style': 'outline', 'confirm_text':
+                            'Hide this event from your event lists? Show hidden brings it back; Billing keeps its '
+                            'invoices.' + (' It is live, so attendees will see it as ended.'
+                                           if event.status == Event.STATUS_PUBLISHED else '')})
     if role == 'owner':
-        actions.append({'name': 'delete_event', 'style': 'danger', 'fields': {'confirm_code': event.event_code},
-                        'confirm_text': 'Delete this event permanently? This can’t be undone.'})
+        from platform_admin.billing import delete_refusal
+        if delete_refusal(event):  # invoices and payments are kept: Hide is the way (the view refuses too)
+            actions.append({'name': 'delete_event', 'style': 'danger', 'disabled': True,
+                            'note': 'Kept for its invoices: hide it instead'})
+        else:
+            actions.append({'name': 'delete_event', 'style': 'danger', 'fields': {'confirm_code': event.event_code},
+                            'confirm_text': 'Delete this event permanently? This can’t be undone.'})
     from django.urls import reverse as _r
     from events import free_limit
     limit = free_limit.status(event)

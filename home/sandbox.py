@@ -354,7 +354,8 @@ def purge(now=None):
     events = [e for _, e, _ in old]
     Device.objects.filter(event_id__in=events).update(event=None, preview_until=None, preview_by=None,
                                                       live_activity_token='')
-    Event.objects.filter(pk__in=events, testing_only=True, sandbox__isnull=False).delete()
+    Event.objects.filter(pk__in=events, testing_only=True, sandbox__isnull=False).exclude(  # never kept billing
+        invoices__status__in=('open', 'paid')).exclude(payments__isnull=False).delete()
     Sandbox.objects.filter(pk__in=[pk for pk, _, _ in old]).delete()
     _log('info', 'server.sandbox.expired', f'{len(old)} remote-control demo(s) expired and deleted',
          sandboxes=len(old), actions=sum(a for _, _, a in old))

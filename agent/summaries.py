@@ -124,6 +124,19 @@ def archive_event(ctx):
 
 
 @safe
+def hide_event(ctx):
+    event = ctx.event
+    ends = ' It is live, so it ends too: attendees see it as ended.' if event and event.status == 'published' else ''
+    return (f'Hide {_name(ctx)} from your event lists (Show hidden brings it back; Billing keeps its invoices).'
+            + ends)
+
+
+@safe
+def unhide_event(ctx):
+    return f'Show {_name(ctx)} in your event lists again.'
+
+
+@safe
 def mark_paid(ctx):
     if ctx.args.get('paid'):
         return f'Mark {_name(ctx)} paid: the 20-phone free limit goes and it can be listed nearby.'
@@ -137,7 +150,10 @@ def list_event(ctx):
 
 @safe
 def delete_event(ctx):
+    from events.hooks import delete_refusal
     event = ctx.event
+    if refusal := delete_refusal(event):
+        return f'{refusal} (Confirming changes nothing.)'
     return (f'Permanently delete {_name(ctx)} ({event.event_code}) with its {_count(event.location_set.count(), "location")}, '
             f'{_count(event.scheduleditem_set.count(), "schedule item")} and updates. This can’t be undone.')
 

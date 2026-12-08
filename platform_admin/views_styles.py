@@ -14,7 +14,8 @@ from studio import styles
               '?event=<id>.', kind='read')
 @requires('platform_admin.view_platformsettings')
 def site_styles(request):
-    events = Event.objects.for_user(request.user, 'events.change_event').order_by('-start_time')[:50]
+    events = (Event.objects.for_user(request.user, 'events.change_event').filter(hidden_at__isnull=True)
+              .order_by('-start_time')[:50])
     chosen = request.GET.get('event', '')
     event = next((e for e in events if str(e.pk) == chosen), None)
     picked = styles.pick(event)['key'] if event is not None else ''

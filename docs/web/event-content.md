@@ -46,6 +46,15 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
 | `scrape.IngestJob` / `ChangeSet` / `Change` | AI runs and the reviewable edits they propose |
 
 - `status`: `draft` (invisible to every API) → `published` → `archived` (still viewable, apps show "ended").
+- `hidden_at`: hidden by its organizer, event admins or staff (console `event_status` hide / unhide; Ask Attnd and MCP
+  `hide_event`, always asks since a live event ends, and `unhide_event`; logged `server.event.hidden`). Hiding a
+  published event also archives it, so attendees see it as ended; a draft stays a draft; showing it again leaves the
+  status alone. Not in the API. A hidden event is off Your events, the canvas Events tab, the chat's `list_events` and
+  context, the chat briefing (`attention`), the staff Studio pickers and website watching; Your events shows **Show
+  hidden events (N)** (`?hidden=1`, a last Hidden section) and `search_events` still finds it. Its own pages,
+  Billing, invoice PDFs, receipts and the staff billing queue keep working. The way to tidy away an event whose
+  invoices are kept: it can't be deleted (docs/web/platform-and-billing.md → Billing); `events.hooks.delete_refusal`
+  says why (provided by `platform_admin`), and the Details page's Delete panel then shows a Hide button.
 - `paid=False` means demo/trial — mobile clients must show a "Demo Event" banner.
 - `public` = listed in nearby search. Prospect test events and showcase events are published but unlisted, reachable by code/QR.
 - Coordinates are nullable; `null` means unknown (never `0,0`). The console forms show them at 6 decimals and

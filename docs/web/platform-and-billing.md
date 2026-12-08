@@ -119,7 +119,17 @@ owns:
   (`billing.reconcile`), so an invoice is never charged twice. Dev and production
   both use the **sandbox** keys for now (two webhook destinations, `checkout.session.completed` only). Every payment lands in `billing.mark_paid` (a `PaymentRecord`, the plan
   applied, the invoice paid; idempotent): Stripe, approved upgrade requests and the Platform's **Record a payment**
-  (`record_payment`, always asks). Tests: `platform_admin/tests_billing.py`.
+  (`record_payment`, always asks). **Billing outlives its event**: an event with a paid or open
+  invoice or a `PaymentRecord` can't be deleted. `Invoice.event` and `PaymentRecord.event` use
+  `platform_admin.models.protect_billing` as `on_delete` (a `ProtectedError` for kept rows, whatever deletes: the
+  console, Ask Attnd, the admin, a queryset delete in a command); `billing.delete_refusal(event)` is the message the
+  console's delete, the Details page's Delete panel, `event_lifecycle` (Delete disabled: "Kept for its invoices: hide it
+  instead") and Ask Attnd's `delete_event` confirmation (through `events.hooks.delete_refusal`) show, offering **Hide**
+  (docs/web/event-content.md → `hidden_at`; logged `server.event.delete_refused`). Open invoices refuse too (one can still be paid by its link or Checkout; staff void it first);
+  void invoices are deleted with their event (their numbers never come back). `expire_trial_events` and See it work's
+  sandbox purge skip events with kept billing. Only dev's test cleanups (the customer journey) delete their own
+  invoices and payments, inside `deleting_test_billing()`, which raises on production (`SITE_URL` attnd.app).
+  Tests: `platform_admin/tests_billing.py` (`KeptBillingTests`, `HideEventTests`).
 - **Platform admin** (`/console/platform/`, `platform:home`; the page needs `platform_admin.view_platformsettings`
   (staff), its own tabs `change_platformsettings` (platform admins; others are sent to their first sub-tab)): tabs **Health** (health: AI spend
   vs the alert, events live now, sign-ups this week, failed AI jobs and push failures in 24 h, Google API counters),
