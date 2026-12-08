@@ -1,11 +1,15 @@
 """The owner's platform settings (D2, owner Nov 21, 2026): prices, the free phone limit, upgrade requests, manual
 payment records and per-event overrides. Every change through the Platform admin page always asks and is logged in
 History (credit.history)."""
+import contextvars
+from contextlib import contextmanager
 from decimal import Decimal
+from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
+from django.db.models.deletion import CASCADE, ProtectedError
 from django.utils import timezone
 
 from attnd.db import json_is
@@ -70,9 +74,50 @@ class UpgradeRequest(models.Model):
         return f'{self.get_kind_display()} for {self.event} ({self.status})'
 
 
+# Billing records outlive their event (owner, Dec 8, 2026): an event with a paid or still payable (open) invoice, or a
+# recorded payment, can't be deleted; the organizer hides it instead (console event_status → hide). Void invoices go
+# with their event (numbers never repeat: InvoiceCounter). Enforced here, on the foreign keys, so no path (the console,
+# Ask Attnd, the admin, a queryset delete in a command) can cascade them away. The customer journey's cleanup on dev
+# deletes its own test events and invoices inside `deleting_test_billing()`, which production refuses.
+_test_billing_delete = contextvars.ContextVar('test_billing_delete', default=False)
+
+
+def _production():
+    return (urlsplit(getattr(settings, 'SITE_URL', '') or '').hostname or '').lower() in ('attnd.app', 'www.attnd.app')
+
+
+@contextmanager
+def deleting_test_billing():
+    """Let deletes inside this block take invoices and payments with their events: dev's test cleanups only."""
+    if _production():
+        raise RuntimeError('Billing records are never deleted on production.')
+    token = _test_billing_delete.set(True)
+    try:
+        yield
+    finally:
+        _test_billing_delete.reset(token)
+
+
+def kept_billing(sub_objs):
+    """The rows of a deleted event's invoices / payments that must be kept (paid and open invoices, every payment)."""
+    if sub_objs.model.__name__ == 'Invoice':
+        return list(sub_objs.filter(status__in=('open', 'paid')))
+    return list(sub_objs)
+
+
+def protect_billing(collector, field, sub_objs, using):
+    """on_delete for Invoice.event and PaymentRecord.event: refuse (ProtectedError) when a kept row would go."""
+    kept = [] if _test_billing_delete.get() and not _production() else kept_billing(sub_objs)
+    if kept:
+        raise ProtectedError(
+            f'Can’t delete the event: it has {kept[0]._meta.verbose_name_plural} that are kept for billing '
+            '(hide the event instead).', set(kept))
+    CASCADE(collector, field, sub_objs, using)
+
+
 class PaymentRecord(models.Model):
     """A payment recorded by hand (no checkout yet; Stripe later)."""
-    event = models.ForeignKey('events.Event', on_delete=models.CASCADE, related_name='payments')
+    event = models.ForeignKey('events.Event', on_delete=protect_billing, related_name='payments')
     plan = models.CharField(max_length=10, choices=UpgradeRequest.KINDS)
     amount_usd = models.DecimalField(max_digits=8, decimal_places=2)
     paid_at = models.DateTimeField(default=timezone.now)
@@ -126,7 +171,7 @@ class Invoice(models.Model):
     MANUAL, STRIPE = 'manual', 'stripe'
     METHODS = [(MANUAL, 'Recorded by Attnd'), (STRIPE, 'Card (Stripe)')]
     number = models.CharField(max_length=20, unique=True)
-    event = models.ForeignKey('events.Event', on_delete=models.CASCADE, related_name='invoices')
+    event = models.ForeignKey('events.Event', on_delete=protect_billing, related_name='invoices')
     plan = models.CharField(max_length=10, choices=UpgradeRequest.KINDS)
     description = models.CharField(max_length=200)
     amount_usd = models.DecimalField(max_digits=8, decimal_places=2)

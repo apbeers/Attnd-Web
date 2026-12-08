@@ -166,7 +166,7 @@ def context_block(run):
         from events.models import events_for_user
         keys = ('id', 'name', 'code', 'time_zone', 'start', 'end', 'event_days')
         data['your_events'] = [{k: v for k, v in event_context(e, run.user, counts=False).items() if k in keys}
-                               for e in events_for_user(run.user).order_by('-start_time')[:8]]
+                               for e in events_for_user(run.user).filter(hidden_at__isnull=True).order_by('-start_time')[:8]]
     return 'CONTEXT (facts from the server):\n' + json.dumps(data, ensure_ascii=False, separators=(',', ':'))
 
 

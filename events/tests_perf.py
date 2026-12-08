@@ -215,7 +215,7 @@ class PagePerfTests(PerfBase):
         # +2 on pages with the top bar: the person's group / own permissions, once per request (attnd.permissions).
         # +1 on event pages: the header's plan / override badges (one query, batch 7).
         bounds = {'/console/': 10,
-                  f'/console/events/{self.event.id}/': 26,  # +1: the QR card's phones line (API-026), +1 the event's platform override (D2), +4 the status line's next step (readiness checks, batch 7)
+                  f'/console/events/{self.event.id}/': 27,  # +1: the QR card's phones line (API-026), +1 the event's platform override (D2), +4 the status line's next step (readiness checks, batch 7), +1 Visibility's Delete or why not (kept billing)
                   f'/console/events/{self.event.id}/locations/': 12,
                   f'/console/events/{self.event.id}/schedule/': 13,
                   f'/console/events/{self.event.id}/usage/': 22,

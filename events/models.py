@@ -147,6 +147,11 @@ class Event(CoordinatesMixin, models.Model):
     # Staff test copies of prospects' events (prospects/): published (joinable by code / QR) but never listed in
     # nearby search, never website-watched, never brought into Studio automatically. Not part of the API.
     testing_only = models.BooleanField(default=False, help_text='Staff test copy: never listed or watched')
+    # Hidden by its organizer or staff (owner, Dec 8, 2026): off Your events, the dashboard, the chat's and MCP's event
+    # lists and the pickers until "Show hidden"; its Billing, invoices and receipts stay reachable. Hiding also ends a
+    # published event (archived: attendees see it as ended). The way out for an event that can't be deleted because
+    # its invoices are kept (platform_admin.models.protect_billing). Not part of the API.
+    hidden_at = models.DateTimeField(null=True, blank=True, help_text='Hidden from the organizer\'s event lists')
     # An AI import found no date in its sources (Dec 1, 2026): start_time is only a placeholder (the import's day), so
     # the event stays off every "upcoming" surface (nearby search, the home page's "Happening near you") until someone
     # sets its dates (edit_event / the details form, align_test_event_dates clear it). Not part of the API.

@@ -17,10 +17,11 @@ FIXED_TOOLS = [
     {'name': 'list_pages', 'description': 'The console pages you can open (for one event, or all).',
      'parameters': {'type': 'object', 'additionalProperties': False, 'required': ['event_id'], 'properties': {
          'event_id': {'type': ['integer', 'null'], 'description': 'only this event\'s pages'}}}, 'strict': True},
-    {'name': 'list_events', 'description': 'The person\'s events (upcoming and past) with ids and codes.',
+    {'name': 'list_events', 'description': 'The person\'s events (upcoming and past) with ids and codes; hidden '
+                                          'events are left out (search_events finds them).',
      'parameters': {'type': 'object', 'additionalProperties': False, 'required': [], 'properties': {}},
      'strict': True},
-    {'name': 'search_events', 'description': 'Find the person\'s events by name or code.',
+    {'name': 'search_events', 'description': 'Find the person\'s events by name or code (hidden ones too).',
      'parameters': {'type': 'object', 'additionalProperties': False, 'required': ['query'], 'properties': {
          'query': {'type': 'string'}}}, 'strict': True},
     {'name': 'ask_user', 'description': 'Ask the person one short question and wait for the answer. Only when it '

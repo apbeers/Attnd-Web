@@ -135,7 +135,8 @@ merge them). `home/views_story.py`, `home/templates/home/see_it_work.html` (+ `_
   **Switch to the night theme**; each change is one version bump and a Publish. The page polls
   `home:sandbox_state` (has a phone joined, does it have the latest version: "Your phone has the latest change ✓").
   Limits: one sandbox per visitor, **deleted after an hour** (`purge`: the scheduler and before each new one; the
-  phones leave the event first, their device rows stay), **at most 50 live** (`SANDBOX_MAX_LIVE`), `sandbox_ip`
+  phones leave the event first, their device rows stay; an event with kept billing is never deleted:
+  platform_admin.models.protect_billing), **at most 50 live** (`SANDBOX_MAX_LIVE`), `sandbox_ip`
   4 / hour, `sandbox_action_ip` 60 / 10 min, 40 presses per sandbox, no text from the visitor anywhere, no AI (plan
   suggestions skip sandboxes), never in nearby search, the gallery, the sitemap or IndexNow, `noindex` on its
   endpoints. Refused (cap, rate limit, no DEMO, an error) → DEMO's own join QR. Logged: `server.sandbox.created`,

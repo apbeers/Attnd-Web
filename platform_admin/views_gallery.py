@@ -46,7 +46,8 @@ def gallery_entries(user, event):
               '360 px (chat, phone) and 768 / 1280 px (page, canvas). ?event=<id>.', kind='read')
 @requires('platform_admin.view_platformsettings')
 def components(request):
-    events = Event.objects.for_user(request.user, 'events.change_event').order_by('-start_time')[:50]
+    events = (Event.objects.for_user(request.user, 'events.change_event').filter(hidden_at__isnull=True)
+              .order_by('-start_time')[:50])
     chosen = request.GET.get('event', '')
     event = next((e for e in events if str(e.pk) == chosen), None) or (events[0] if events else None)
     entries = []

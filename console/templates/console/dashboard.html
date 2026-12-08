@@ -10,7 +10,7 @@
     <a href="{% url 'console:job' job.pk %}">View</a>
   </div>
 {% endfor %}
-{% if not sections %}
+{% if not sections and not n_hidden %}
   <div class="panel panel--empty stack">
     <div>{% icon "stars" "icon--xl tone-brand" %}</div>
     <h2 class="title-2">Create your first event</h2>
@@ -31,4 +31,8 @@ canvas and the chat): Happening now, Upcoming, Past (6, then "Show all past even
   {% endif %}
 </section>
 {% endfor %}
+{% if n_hidden %}{% comment %} Hidden events (owner, Dec 8, 2026): off the lists until Show hidden; Billing keeps their invoices. {% endcomment %}
+<p class="events-hidden-toggle">{% if show_hidden %}<a class="button button--ghost button--small" href="{% url 'console:dashboard' %}?page=1">Leave out hidden events</a>
+{% else %}<a class="button button--ghost button--small" href="{% url 'console:dashboard' %}?hidden=1&amp;page=1">Show hidden events ({{ n_hidden }})</a>{% endif %}</p>
+{% endif %}
 {% endblock %}

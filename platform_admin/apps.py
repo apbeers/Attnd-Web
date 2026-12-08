@@ -12,3 +12,5 @@ class PlatformAdminConfig(AppConfig):
         from platform_admin.models import EventOverride, PlatformSettings
         hooks.event_override.provide(lambda event: EventOverride.of(event))
         hooks.platform_settings.provide(lambda: PlatformSettings.load())
+        from platform_admin.billing import delete_refusal
+        hooks.delete_refusal.provide(delete_refusal)

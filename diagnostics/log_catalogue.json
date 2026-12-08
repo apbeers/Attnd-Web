@@ -2178,6 +2178,37 @@
     "android"
    ]
   },
+  "server.event.hidden": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "event_id",
+    "hidden"
+   ],
+   "optional": [
+    "archived"
+   ],
+   "fields_doc": "**`event_id`**, **`hidden`** (true = hidden, false = shown again), `archived` (hiding ended a published event)",
+   "when": "an organizer or staff hid an event from their event lists or showed it again (console event_status hide / unhide, Ask Attnd and MCP hide_event / unhide_event)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.event.delete_refused": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "event_id"
+   ],
+   "optional": [
+    "where"
+   ],
+   "fields_doc": "**`event_id`**, `where` (`console`)",
+   "when": "deleting an event was refused because its paid or open invoices or its payments are kept (platform_admin.models.protect_billing); the organizer is offered Hide",
+   "sources": [
+    "server"
+   ]
+  },
   "server.exception": {
    "category": "server",
    "level": "error",

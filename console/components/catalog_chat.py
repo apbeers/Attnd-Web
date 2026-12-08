@@ -155,7 +155,7 @@ def attention(user):
     from events.models import Event
     now = timezone.now()
     mine = Event.objects.for_user(user)
-    events = [e for e in mine.exclude(status='archived').order_by('start_time')
+    events = [e for e in mine.exclude(status='archived').filter(hidden_at__isnull=True).order_by('start_time')
               if not e.start_time or (e.end_time or e.start_time + timedelta(hours=12)) > now - timedelta(days=1)][:6]
     rows = []
     for event in events:

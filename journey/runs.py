@@ -367,12 +367,14 @@ def cleanup(run):
     report['prospects'] = Prospect.objects.filter(pk__in=prospect_ids).delete()[0] and len(prospect_ids)
     report['jobs'] = IngestJob.objects.filter(Q(event_id__in=event_ids) | Q(created_by__in=users)).delete()[0]
     from events.models import Event
-    for event in Event.objects.filter(pk__in=event_ids):
-        _delete(event)
-        report['events'] += 1
-    for user in users:
-        _delete(user)
-        report['accounts'] += 1
+    from platform_admin.models import deleting_test_billing
+    with deleting_test_billing():  # the run's own test invoices and payments go too (dev only; production refuses)
+        for event in Event.objects.filter(pk__in=event_ids):
+            _delete(event)
+            report['events'] += 1
+        for user in users:
+            _delete(user)
+            report['accounts'] += 1
     run.cleaned_at = timezone.now()
     run.summary = {**(run.summary or {}), 'cleanup': report}
     run.save(update_fields=['cleaned_at', 'summary'])

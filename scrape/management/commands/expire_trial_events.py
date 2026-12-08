@@ -34,7 +34,9 @@ class Command(BaseCommand):
             return
 
         cutoff = timezone.now() - timedelta(days=TRIAL_EXPIRY_DAYS)
-        expired = Event.objects.filter(user=trial_user, created_at__lt=cutoff)
+        # Never one with kept billing (paid / open invoices, payments: platform_admin.models.protect_billing).
+        expired = Event.objects.filter(user=trial_user, created_at__lt=cutoff).exclude(
+            invoices__status__in=('open', 'paid')).exclude(payments__isnull=False)
         count = expired.count()
 
         if count == 0:

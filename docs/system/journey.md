@@ -86,7 +86,9 @@ those prospects (the claimed test event too). Cleanup, in order: Stripe test cus
 (`platform_admin.billing.delete_test_customer`, refused for anything but an `sk_test_` / `rk_test_` key and a `cus_`
 id), CI devices of the events deleted and other devices detached, prospects, import jobs, events, accounts (an event
 or account whose delete a row written meanwhile refuses, such as an import's follow-up task still recording its AI
-spend, is deleted again after a moment, up to four tries). It logs
+spend, is deleted again after a moment, up to four tries). Events and accounts are deleted inside
+`platform_admin.models.deleting_test_billing()`, so their test invoices and payments go too (everywhere else an
+event with a paid or open invoice can't be deleted; the block raises on production). It logs
 `server.journey.cleanup` with the counts and stores them on the run; running it twice is harmless.
 
 Each run is a JobRun of kind `journey` (Platform → Jobs, "Customer journey (dev CI)", stuck after 90 minutes) with
@@ -259,7 +261,9 @@ web.yml's **Release gate (customer journey)** job runs on pushes to main only wh
 `JOURNEY_GATE` is `true` (**off by default**). It looks for the commit status `journey` = success on the commit
 being deployed or its parents (a develop → main merge commit's second parent is the develop head;
 `scripts/ci/journey_gate.sh`), and the production deploy waits for it. The journey's teardown sets that status on the
-dev commit it tested when the run passed (no failed step) and ran the commit dev was running (no `web_ref`). To turn
+commit its jobs checked out when the run passed (no failed step) and ran the commit dev was running (no `web_ref`):
+dev's own commit, or the dispatched develop commit when dev runs a deploy-only commit GitHub doesn't have
+(`heroku_deploy.sh`; a status on that one was refused with a 422). To turn
 it on: Settings → Secrets and variables → Actions → Variables → `JOURNEY_GATE` = `true`; delete it to turn it off.
 
 ## Cost per run

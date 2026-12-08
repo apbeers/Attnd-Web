@@ -107,7 +107,7 @@ def tools(user):
 
 # Writes that end in the same state however often they run with the same arguments (set a value, not add one).
 IDEMPOTENT_PREFIXES = ('edit_', 'save_', 'set_', 'align_', 'geocode_', 'mark_', 'dismiss_', 'publish_', 'unpublish_')
-IDEMPOTENT_TOOLS = {'feature_on_home', 'archive_event', 'list_event_nearby'}
+IDEMPOTENT_TOOLS = {'feature_on_home', 'archive_event', 'list_event_nearby', 'hide_event', 'unhide_event'}
 
 
 def annotate(user, defs):

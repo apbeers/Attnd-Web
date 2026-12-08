@@ -306,6 +306,7 @@ run_directly = ["create_test_event", "create_test_events", "delete_location", "d
 publish_event = "public"
 unpublish_event = "attendees lose the event"
 archive_event = "attendees see it ended"
+hide_event = "ends a live event (attendees see it ended); off the organizer's lists"
 list_event_nearby = "public listing"
 publish_changes = "goes to attendees' phones"
 send_notification = "reaches attendees"
