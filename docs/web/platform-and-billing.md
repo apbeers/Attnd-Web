@@ -111,7 +111,8 @@ owns:
  Payments** is on (Stripe handles sales tax) and refuses items without one. A completed Stripe payment stores what was charged (`tax_usd`, `total_paid_usd`, `paid_method`,
   `stripe_payment_intent`, `stripe_charge`) and emails the owner (and `billed_to`) **Payment received** with every
   reference and the receipt PDF (once, also on a retried webhook). Sessions carry `metadata.server` (this host): a
-  payment matches its invoice by number + server, and Pay now / Billing's `?paid=1` ask Stripe first
+  payment matches its invoice by number + server + event (a number comes back once its invoice is deleted, as the
+  customer journey's cleanup does on dev: an older paid session must not pay the new invoice), and Pay now / Billing's `?paid=1` ask Stripe first
   (`billing.reconcile`), so an invoice is never charged twice. Dev and production
   both use the **sandbox** keys for now (two webhook destinations, `checkout.session.completed` only). Every payment lands in `billing.mark_paid` (a `PaymentRecord`, the plan
   applied, the invoice paid; idempotent): Stripe, approved upgrade requests and the Platform's **Record a payment**

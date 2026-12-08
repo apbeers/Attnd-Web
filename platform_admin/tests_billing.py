@@ -172,6 +172,29 @@ class BillingTests(TestCase):
         self.assertEqual(invoice.status, 'paid')
 
     @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x', SITE_URL='https://dev.attnd.app')
+    def test_a_reused_number_is_not_paid_by_an_older_events_session(self):
+        # An invoice deleted (the customer journey's cleanup) frees its number; the next invoice takes it again. The
+        # older, paid session names another event: Pay now still opens a new checkout.
+        invoice = billing.issue(self.event, 'standard', self.owner)
+        invoice.stripe_session = 'cs_x'  # a first checkout, declined
+        invoice.save()
+        listed = mock.Mock()
+        listed.to_dict.return_value = {'data': [{'id': 'cs_old', 'payment_status': 'paid', 'metadata': {
+            'invoice': invoice.number, 'server': 'dev.attnd.app', 'event_id': str(self.event.pk + 1000)}}]}
+        retrieved = mock.Mock()
+        retrieved.to_dict.return_value = {'id': 'cs_x', 'payment_status': 'unpaid', 'metadata': {}}
+        session = mock.Mock(id='cs_new', url='https://checkout.stripe.com/c/cs_new')
+        with mock.patch('stripe.checkout.Session.list', return_value=listed), \
+                mock.patch('stripe.checkout.Session.retrieve', return_value=retrieved), \
+                mock.patch('stripe.checkout.Session.create', return_value=session) as create:
+            response = self.client.post(reverse('console:event_pay', args=[self.event.pk]), {'plan': 'standard'},
+                                        secure=True, HTTP_ACCEPT='application/json')
+        create.assert_called_once()
+        self.assertEqual(response.json()['url'], session.url)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, 'open')
+
+    @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x', SITE_URL='https://dev.attnd.app')
     def test_a_stripe_payment_emails_the_owner_every_reference(self):
         invoice = billing.issue(self.event, 'standard', self.owner)
         intent = mock.Mock()

@@ -564,6 +564,8 @@ def checkout_report(page, before=None):
 @contextmanager
 def diagnosed(page, facts, J=None):
     """On a failure inside, put checkout_report() into the step's diagnostics (then fail as before)."""
+    if J is not None:
+        J.state.pop('checkout_before', None)  # an earlier step's form is not this one's
     try:
         yield
     except Exception:
