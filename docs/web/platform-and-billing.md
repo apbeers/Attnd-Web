@@ -100,7 +100,10 @@ owns:
   (`mcp_server.manage_mcp`) see everyone's; anyone else's session is a 404.
 - **Billing** (`platform_admin/billing.py`, `Invoice`, `console/views_billing.py`, component `event_billing`,
   sidenav **Billing**, owner + event admins): plan, total paid, invoices (sequential `ATT-2026-0001`, date, amount,
-  Paid / Due, a hand-written PDF), **Send a receipt** (always asks; the PDF attached), CSV export. **Pay now** = Stripe
+  Paid / Due, a hand-written PDF; numbers never repeat: `billing.next_number` takes them from `InvoiceCounter`, one row
+  per year locked while a number is taken, which only goes up, so deleting an invoice or its event (the customer
+  journey's cleanup) never frees its number; never below the highest number still on an invoice; seeded by
+  migration 0008 from the invoices and the receipt / invoice email subjects in `EmailLog`), **Send a receipt** (always asks; the PDF attached), CSV export. **Pay now** = Stripe
   Checkout for an open invoice; the webhook (`console:stripe_webhook`, public, Stripe's signature) marks it paid;
   **Card and receipts** (`billing_portal`, shown once an invoice was paid by card) opens Stripe's Customer Portal for
   that invoice's customer (the button was missing until the customer journey's `stripe.portal` step found it). `billing.delete_test_customer` deletes a Stripe customer only with a test key
@@ -111,8 +114,8 @@ owns:
  Payments** is on (Stripe handles sales tax) and refuses items without one. A completed Stripe payment stores what was charged (`tax_usd`, `total_paid_usd`, `paid_method`,
   `stripe_payment_intent`, `stripe_charge`) and emails the owner (and `billed_to`) **Payment received** with every
   reference and the receipt PDF (once, also on a retried webhook). Sessions carry `metadata.server` (this host): a
-  payment matches its invoice by number + server + event (a number comes back once its invoice is deleted, as the
-  customer journey's cleanup does on dev: an older paid session must not pay the new invoice), and Pay now / Billing's `?paid=1` ask Stripe first
+  payment matches its invoice by number + server + event (before `InvoiceCounter` a number came back once its invoice
+  was deleted, as the customer journey's cleanup did on dev, and those older paid sessions still exist), and Pay now / Billing's `?paid=1` ask Stripe first
   (`billing.reconcile`), so an invoice is never charged twice. Dev and production
   both use the **sandbox** keys for now (two webhook destinations, `checkout.session.completed` only). Every payment lands in `billing.mark_paid` (a `PaymentRecord`, the plan
   applied, the invoice paid; idempotent): Stripe, approved upgrade requests and the Platform's **Record a payment**

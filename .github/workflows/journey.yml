@@ -209,6 +209,16 @@ jobs:
           repository: apbeers/Attnd-Android
           ref: ${{ inputs.android_ref }}
           path: android
+      # The emulator and its API 37 system image (~1.5 GB) from the Actions cache: sdkmanager then fetches only what's
+      # missing or newer, and the background setup (no longer downloading and unzipping the image) is done before Gradle.
+      - name: Cached emulator and system image
+        id: avd-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            /usr/local/lib/android/sdk/emulator
+            /usr/local/lib/android/sdk/system-images/android-37.0/google_apis/x86_64
+          key: journey-android-sdk-v1-37.0-google_apis-x86_64
       - name: Boot the emulator (in the background, while Gradle builds)
         working-directory: android
         env:
@@ -240,6 +250,15 @@ jobs:
           JOURNEY_RUN: ${{ needs.setup.outputs.run }}
           JOURNEY_OUT: ${{ github.workspace }}/journey-android
         run: scripts/journey/emulator.sh python3 scripts/journey/run.py app/build/outputs/apk/debug/app-debug.apk
+      - name: Keep the emulator and system image
+        if: ${{ !cancelled() && steps.avd-cache.outputs.cache-hit != 'true' && hashFiles('journey-android/emulator.pid') != '' }}
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            /usr/local/lib/android/sdk/emulator
+            /usr/local/lib/android/sdk/system-images/android-37.0/google_apis/x86_64
+          key: journey-android-sdk-v1-37.0-google_apis-x86_64
       - name: Step summary
         if: ${{ !cancelled() }}
         run: cat journey-android/summary.md >> "$GITHUB_STEP_SUMMARY" || true

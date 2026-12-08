@@ -15,6 +15,7 @@ import csv
 from decimal import Decimal
 import io
 import logging
+import re
 
 from diagnostics import log
 
@@ -58,22 +59,37 @@ def delete_test_customer(customer_id):
     return True
 
 
-def next_number(now=None):
+NUMBER = re.compile(r'ATT-(\d{4})-(\d{4,})')
+
+
+def _highest_left(year):
+    """The highest number of `year` still on an invoice: a floor for the counter (a row restored or added by hand)."""
     from platform_admin.models import Invoice
+    numbers = Invoice.objects.filter(number__startswith=f'ATT-{year}-').values_list('number', flat=True)
+    return max((int(m.group(2)) for m in map(NUMBER.fullmatch, numbers) if m), default=0)
+
+
+def next_number(now=None):
+    """The next invoice number of the year (ATT-2026-0001…), from `InvoiceCounter`: it only goes up, so a deleted
+    invoice's number never comes back. The year's row stays locked until the caller's transaction ends, so two
+    invoices at once wait for each other; a rolled-back invoice gives its number back (nobody saw it)."""
+    from platform_admin.models import InvoiceCounter
     year = (now or timezone.now()).year
-    last = (Invoice.objects.filter(number__startswith=f'ATT-{year}-').order_by('-number')
-            .values_list('number', flat=True).first())
-    n = int(last.rsplit('-', 1)[1]) + 1 if last else 1
-    return f'ATT-{year}-{n:04d}'
+    with transaction.atomic():
+        InvoiceCounter.objects.get_or_create(year=year)
+        counter = InvoiceCounter.objects.select_for_update().get(year=year)
+        counter.last = max(counter.last, _highest_left(year)) + 1
+        counter.save(update_fields=['last'])
+    return f'ATT-{year}-{counter.last:04d}'
 
 
 def _create(**fields):
     from platform_admin.models import Invoice
-    for _ in range(5):  # two invoices at once: the unique number decides, the loser takes the next one
+    for _ in range(5):  # the counter is locked, so a clash only comes from a number added by hand: take the next one
         try:
             with transaction.atomic():
                 return Invoice.objects.create(number=next_number(), **fields)
-        except IntegrityError:  # Not logged: two invoices at once: the loser takes the next number
+        except IntegrityError:  # Not logged: a number added by hand meanwhile; the next try takes the one after it
             continue
     raise RuntimeError('Could not number the invoice')
 
@@ -216,9 +232,9 @@ def complete_session(session):
     number = (session.get('metadata') or {}).get('invoice') or session.get('client_reference_id')
     # The session id must be the one this server made: dev and production may share a Stripe account (the sandbox)
     # and both number invoices ATT-2026-0001…, so the number alone could pay the other server's invoice.
-    # A number can also come back on this server once its invoice is deleted (the customer journey's cleanup on dev:
-    # the next invoice takes the highest number left + 1), so a session that isn't the invoice's own must name the
-    # invoice's event too: an older, paid session never pays a new invoice that reuses its number.
+    # Before InvoiceCounter (Dec 8, 2026) a number came back on this server once its invoice was deleted (the customer
+    # journey's cleanup on dev), and sessions for those older invoices still exist: a session that isn't the
+    # invoice's own must name the invoice's event too, so an older, paid session never pays a new invoice.
     meta = session.get('metadata') or {}
     invoice = Invoice.objects.filter(number=number).first()
     if invoice is not None and invoice.stripe_session != session.get('id') and (

@@ -5,14 +5,15 @@ from unittest import mock
 
 from django.contrib.auth.models import User
 from django.core import mail
-from django.test import TestCase, override_settings
+from django.db import connection
+from django.test import TestCase, TransactionTestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
 from console.testing import TwoFactorClient
 from events.models import Event, EventMember
 from platform_admin import billing, plans
-from platform_admin.models import Invoice, PaymentRecord, UpgradeRequest
+from platform_admin.models import EmailLog, Invoice, InvoiceCounter, PaymentRecord, UpgradeRequest
 
 
 class BillingTests(TestCase):
@@ -30,6 +31,44 @@ class BillingTests(TestCase):
         self.assertEqual((a.number, b.number), (f'ATT-{year}-0001', f'ATT-{year}-0002'))
         self.assertEqual(a.amount_usd, plans.prices()['standard'])
         self.assertEqual(a.billed_to, 'own@example.com')
+
+    def test_a_deleted_invoices_number_never_comes_back(self):
+        # The customer journey's cleanup (and deleting an event) deletes invoices: the counter keeps going.
+        year = timezone.now().year
+        a = billing.issue(self.event, 'standard')
+        b = billing.issue(self.event, 'studio')
+        b.delete()
+        self.assertEqual(billing.issue(self.event, 'studio').number, f'ATT-{year}-0003')
+        Invoice.objects.all().delete()
+        self.event.delete()
+        self.assertEqual(billing.next_number(), f'ATT-{year}-0004')
+        self.assertNotEqual(a.number, f'ATT-{year}-0004')
+
+    def test_each_year_counts_on_its_own_and_never_below_an_invoice_left(self):
+        when = timezone.now().replace(year=2031)
+        self.assertEqual(billing.next_number(when), 'ATT-2031-0001')
+        self.assertEqual(billing.next_number(when.replace(year=2032)), 'ATT-2032-0001')
+        Invoice.objects.create(number='ATT-2031-0040', event=self.event, plan='standard', description='by hand',
+                               amount_usd=Decimal('1'))  # a row restored or added by hand: the counter skips it
+        self.assertEqual(billing.next_number(when), 'ATT-2031-0041')
+        self.assertEqual(InvoiceCounter.objects.get(year=2031).last, 41)
+
+    def test_the_migration_starts_at_the_highest_number_ever_handed_out(self):
+        from importlib import import_module
+        from django.apps import apps
+        migration = import_module('platform_admin.migrations.0008_invoice_counter')
+        Invoice.objects.create(number='ATT-2030-0001', event=self.event, plan='standard', description='left',
+                               amount_usd=Decimal('1'))
+        Invoice.objects.create(number='ATT-2029-0007', event=self.event, plan='standard', description='left',
+                               amount_usd=Decimal('1'))
+        # ATT-2030-0003's invoice is gone (deleted), but its receipt email is still in the log.
+        EmailLog.objects.create(kind='receipt', to='a@example.com', subject='Payment received · ATT-2030-0003 · Fest',
+                                status=EmailLog.SENT)
+        EmailLog.objects.create(kind='receipt', to='a@example.com', subject='Receipt ATT-2030-0002 · Fest',
+                                status=EmailLog.SENT)
+        migration.seed(apps, None)
+        self.assertEqual(dict(InvoiceCounter.objects.values_list('year', 'last')), {2029: 7, 2030: 3})
+        self.assertEqual(billing.next_number(timezone.now().replace(year=2030)), 'ATT-2030-0004')
 
     def test_manual_payment_applies_the_plan_once(self):
         invoice = billing.record_manual(self.event, 'studio', Decimal('450'), None, note='cheque')
@@ -173,8 +212,8 @@ class BillingTests(TestCase):
 
     @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x', SITE_URL='https://dev.attnd.app')
     def test_a_reused_number_is_not_paid_by_an_older_events_session(self):
-        # An invoice deleted (the customer journey's cleanup) frees its number; the next invoice takes it again. The
-        # older, paid session names another event: Pay now still opens a new checkout.
+        # Before InvoiceCounter a deleted invoice's number came back (the customer journey's cleanup), and those older,
+        # paid sessions still exist. One naming another event never pays this invoice: Pay now opens a new checkout.
         invoice = billing.issue(self.event, 'standard', self.owner)
         invoice.stripe_session = 'cs_x'  # a first checkout, declined
         invoice.save()
@@ -214,3 +253,33 @@ class BillingTests(TestCase):
         for text in ('pi_123', 'ch_456', 'cs_9', '313.95', '14.95', invoice.number, 'Visa'):
             self.assertIn(text, sent[0].body)
         self.assertEqual(sent[0].attachments[0][2], 'application/pdf')
+
+
+class InvoiceNumberConcurrencyTests(TransactionTestCase):
+    """Real transactions on separate connections: invoices made at the same moment never share a number."""
+
+    def test_invoices_made_at_once_get_distinct_consecutive_numbers(self):
+        import threading
+        owner = User.objects.create_user('own', 'own@example.com', 'pw')
+        event = Event.objects.create(name='Bill Fest', event_code='BILLC', user=owner,
+                                     start_time=timezone.now() + timedelta(days=5), timezone='America/Chicago')
+        start, numbers, errors = threading.Barrier(8), [], []
+
+        def make():
+            try:
+                start.wait()
+                numbers.append(billing.issue(event, 'standard').number)
+            except Exception as exc:  # Not logged: collected and asserted below
+                errors.append(exc)
+            finally:
+                connection.close()
+
+        threads = [threading.Thread(target=make) for _ in range(8)]
+        for thread in threads:
+            thread.start()
+        for thread in threads:
+            thread.join()
+        year = timezone.now().year
+        self.assertEqual(errors, [])
+        self.assertEqual(sorted(numbers), [f'ATT-{year}-{n:04d}' for n in range(1, 9)])
+        self.assertEqual(InvoiceCounter.objects.get(year=year).last, 8)

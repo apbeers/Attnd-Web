@@ -109,6 +109,15 @@ class EventOverride(models.Model):
         return event._override_cache
 
 
+class InvoiceCounter(models.Model):
+    """The last invoice number of a year (billing.next_number, locked while one is taken): only goes up."""
+    year = models.PositiveSmallIntegerField(primary_key=True)
+    last = models.PositiveIntegerField(default=0)
+
+    def __str__(self):
+        return f'ATT-{self.year}-{self.last:04d}'
+
+
 class Invoice(models.Model):
     """One bill for an event (batch 7 billing): made when an upgrade is approved, a payment is recorded by hand, or
     Pay now starts a Stripe Checkout. Numbers are sequential per year (ATT-2026-0001) and never reused."""
