@@ -224,7 +224,7 @@ where it went before. What reaches a phone, per platform:
 | Push token | real FCM token when the build has the Firebase config (`GOOGLE_SERVICES_JSON_B64`, above); `app.push` checks dev has it | a real sandbox APNs token only for a signed build with `aps-environment` (see the iOS participant). The ad-hoc signed build (no team, no profile) builds and installs, but on GitHub's macOS runner APNs never answers its registration (no token, no error; run 48208626320): a token is bound to a team and app id, so this needs team signing with a development profile for `com.arcu.Attnd` on the runner (an owner step); until then `app.push.token` is skipped and pushes are `simctl push` (which refuses a silent push: `UNErrorDomain` 1401) |
 | `content_updated` | real FCM data message; `app.push.content_updated`: a live change seen on the Live Update without touching the app within 45 s | real when the simulator has a token, else `simctl push` (as phase 3) |
 | Urgent announcement | real FCM high-priority data message: the urgent notification in the shade (`dumpsys notification`) | real alert when there is a token, else the bundle's urgent block |
-| Live Update / Live Activity | the Live Update notification's text (`live_update` channel) after each live change | the app-side state the probe reports |
+| Live Update / Live Activity | the Live Update notification's text (`live_update` channel) after each live change; while the console's urgent announcement is still up it shows that instead of Now / Next (`live_follows: false`), so then only its text is reported | the app-side state the probe reports (`live_activity`; so far none starts on the CI simulator) |
 
 ## During the event (phase 4)
 
