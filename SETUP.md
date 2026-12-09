@@ -34,13 +34,16 @@ Do these steps once, in order. Each step says which values go where. For any sin
       environment's `dev.attnd.app` network secret (dev API answers 200).
 - [ ] Rebuild the debug builds on your phones (Dec 9, 2026): they have dev's old `API_KEY` built in and get 401 until
       then (Xcode Run; `./gradlew installDebug`). TestFlight, Play and store builds carry no static key.
-- [ ] Rotate `GOOGLE_PLACES_API_KEY` (Dec 9, 2026; you said you'd handle it): a diagnostic in early December printed a
-      Geocoding URL with the key into dyno output (the httpx / httpcore loggers are now at WARNING, so it can't happen
-      again). One key is shared by both apps: set on **attnd-web** and **attnd-dev**, server-side only (`attnd/google.py`:
-      Places API (New) and Geocoding API); neither phone app uses it. In Google Cloud (`attnd-df28e`) make a new key,
-      restrict its APIs to **Places API (New)** and **Geocoding API** (no application restriction: Heroku's IPs change),
-      set it on both apps (`read -s VALUE && heroku config:set -a attnd-web GOOGLE_PLACES_API_KEY="$VALUE" > /dev/null; unset VALUE`,
-      then the same with `-a attnd-dev`), check an import or place photo works, then delete the old key.
+- [x] `GOOGLE_PLACES_API_KEY` rotated (owner, Dec 9, 2026): the old key had been printed into dyno output by a
+      diagnostic (the httpx / httpcore loggers are now at WARNING). New key "Attnd server (Places + Geocoding) 2026-12"
+      in `attnd-df28e`, restricted to Places API (New) and Geocoding API, set on attnd-dev (release v326) and
+      attnd-web (release v156). Verified by Claude: both apps hold the same key (fingerprint `34009914`) and a real
+      Places Text Search and Geocoding call through `attnd/google.py` on attnd-dev both succeeded.
+- [ ] Delete the old Places key on or after Dec 17, 2026 (Google blocks deletion for 7 days after a key's last use):
+      `gcloud services api-keys list --project attnd-df28e --format="table(uid,displayName,createTime)"`, then
+      `gcloud services api-keys delete <uid> --project attnd-df28e` for the **old** server key only. Not the new
+      "Attnd server (Places + Geocoding) 2026-12" key, not the Android Maps key, not the Firebase / iOS keys, not
+      "Attnd web (browser)".
 - [ ] Customer journey workflow: GitHub offers `journey.yml` for "Run workflow" only once it is on main, so after the
       next develop → main merge, run **Customer journey** once with Stripe on (the web journey passed 41/41 against
       dev from a cloud session on Dec 8, 2026, with payments skipped: that sandbox can't reach checkout.stripe.com).
