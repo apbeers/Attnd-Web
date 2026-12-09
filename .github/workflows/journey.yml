@@ -43,6 +43,10 @@ on:
         description: 'A partial web-only run: these phases (e.g. import,payments); no phones, no release-gate status, not queued behind other runs'
         type: string
         default: ''
+      attended:
+        description: 'Attended: wait up to 15 min for your own phone to scan the run''s QR (the link is in the setup summary) and record its marks'
+        type: boolean
+        default: false
 
 concurrency:
   # One full journey at a time on dev. A partial run (`only`, web alone, a few minutes) has a group of its own: it
@@ -95,7 +99,8 @@ jobs:
           skip = ('', 'skip', 'none', '-')
           body = {'refs': {k[:-4]: (None if k != 'web_ref' and (inputs.get(k) or '') in skip else inputs.get(k))
                            for k in ('web_ref', 'ios_ref', 'android_ref')},  # {web, ios, android}
-                  'options': {'skip_ai': bool(inputs.get('skip_ai')), 'skip_payments': bool(inputs.get('skip_payments'))},
+                  'options': {'skip_ai': bool(inputs.get('skip_ai')), 'skip_payments': bool(inputs.get('skip_payments')),
+                              'attended': bool(inputs.get('attended'))},
                   'ci_url': os.environ['CI_URL']}
           req = urllib.request.Request(os.environ['JOURNEY_SERVER'] + '/journey/api/runs/', method='POST',
                                        data=json.dumps(body).encode(), headers={
@@ -107,6 +112,8 @@ jobs:
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as s:
               s.write(f"Run `{run['run']}` on dev `{run['web_sha'][:9]}` · Stripe {run['stripe_mode']} · "
                       f"Places searches left today {run['places'].get('searches_left')}\n")
+              if run.get('attend'):  # attended: the owner's page (its QR shows once the event is named)
+                  s.write(f"\n**Attended run**: open {run['attend']['page']} and scan its QR with your phone\n")
           print(f"run {run['run']} · dev {run['web_sha'][:9]} · Stripe {run['stripe_mode']} · places {run['places']}")
           PY
       - name: The commit the jobs check out
@@ -235,7 +242,22 @@ jobs:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
           HEROKU_APP: ${{ vars.HEROKU_APP }}
           JOURNEY_CI_KEY: ${{ secrets.JOURNEY_CI_KEY }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
         run: bash scripts/ci/journey_env.sh
+      - name: Firebase config (real FCM pushes)
+        # The Firebase app config (google-services.json, not a secret: it ships in every APK) as base64, from this
+        # repo's secret GOOGLE_SERVICES_JSON_B64 or dev's JOURNEY_GOOGLE_SERVICES_JSON_B64 (journey_env.sh). With it
+        # the debug build registers a real FCM token and dev pushes to the run's devices (docs/system/journey.md →
+        # Live pushes); without it the phone refreshes by pull and poll, as before.
+        working-directory: android
+        run: |
+          if [ -n "${GOOGLE_SERVICES_JSON_B64:-}" ] && echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > app/google-services.json \
+             && grep -q '"com.arcu.attnd.debug"' app/google-services.json; then
+            echo "JOURNEY_FCM=1" >> "$GITHUB_ENV"; echo "google-services.json written (FCM on)"
+          else
+            rm -f app/google-services.json
+            echo "::notice::No Firebase config for com.arcu.attnd.debug (GOOGLE_SERVICES_JSON_B64): no real FCM pushes this run"
+          fi
       - name: Build the debug app (dev server)
         working-directory: android
         env:

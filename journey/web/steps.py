@@ -999,6 +999,170 @@ def console_edits(J, browser, *, skip_ai):
 
 
 # ---------------------------------------------------------------------------
+# 6b. During the event: live changes, a real urgent push, offline (phase 4)
+# ---------------------------------------------------------------------------
+
+def _save_item(J, page, eid, name, start, end=None, item_id=None, description=None):
+    """Add (or edit) an item through the console form (event-local times), publish, return its id from the bundle."""
+    path = f'/console/events/{eid}/schedule/{item_id}/' if item_id else f'/console/events/{eid}/schedule/new/'
+    page.goto(J.url(path))
+    page.fill('input[name=name]', name)
+    page.fill('input[name=start_time]', start.strftime('%Y-%m-%dT%H:%M'))
+    if end is not None:
+        page.fill('input[name=end_time]', end.strftime('%Y-%m-%dT%H:%M'))
+    if description is not None:
+        page.fill('textarea[name=description]', description)
+    action = f'/schedule/{item_id}/' if item_id else '/schedule/new/'
+    page.locator(f'form[action$="{action}"] button:not([type=button]):not([type=reset])').filter(
+        has_text=re.compile('^(Save|Add)', re.I)).first.click()
+    page.wait_for_load_state()
+    publish_changes(J, page, eid)
+
+
+def send_now(J, page, eid, title, body, *, urgent=False):
+    page.goto(J.url(f'/console/events/{eid}/notifications/'))
+    form = page.locator(f'form[action$="/events/{eid}/notifications/"]').first
+    form.locator('input[name=title]').fill(title)
+    form.locator('textarea[name=body]').fill(body)
+    form.locator('input[name=when][value=now]').check()
+    if urgent:
+        form.locator('input[name=urgent]').check()
+    confirm_click(page, form.locator('button:not([type=button]):not([type=reset])').first)
+
+
+def live_event(J, browser):
+    """The event is live (its test site opens an hour before the run): an organizer changes it while attendees follow
+    (docs/system/journey.md → During the event). Two items around now that each phone puts in My schedule (so the Live
+    Update / Live Activity follows them and reminders are set), one moved, one cancelled, an urgent announcement (a
+    real push to the phones on dev: events/push.py `journey_pushes`), then each phone goes offline, the organizer
+    changes something meanwhile, and the phone catches up once back online."""
+    page = J.org_page
+    try:
+        J.need('event_id')
+    except Skip as exc:
+        with J.step('live.setup', group='live'):
+            raise exc
+        return
+    eid, att = J.state['event_id'], J.attendee
+    attended = attended_join(J)
+    stamp = datetime.now(TZ).strftime('%H%M%S')
+    now_item, soon_item = f'Journey live set {stamp}', f'Journey next set {stamp}'
+    timed = lambda what, check, timeout=90: att.wait_for(eid, check, what, timeout=timeout)[0]  # noqa: E731
+    with J.step('live.setup', group='live') as facts:
+        J.promote_ready()
+        base = datetime.now(TZ).replace(second=0, microsecond=0)
+        soon = base + timedelta(minutes=25)
+        _save_item(J, page, eid, now_item, base - timedelta(minutes=10), base + timedelta(minutes=50))
+        _save_item(J, page, eid, soon_item, soon, soon + timedelta(minutes=45))
+        facts.update(now_item=now_item, soon_item=soon_item, local_start=soon.strftime('%H:%M'),
+                     now_start=(base - timedelta(minutes=10)).strftime('%H:%M'))
+        facts['seconds'] = timed('both live items', lambda b: _item(b, now_item) and _item(b, soon_item))
+        b = att.bundle(eid)
+        J.state['live'] = {'now': _item(b, now_item)['id'], 'soon': _item(b, soon_item)['id'], 'soon_start': soon}
+    with J.step('live.item_move', group='live') as facts:
+        J.need('live')
+        live = J.state['live']
+        moved = live['soon_start'] + timedelta(minutes=30)
+        facts.update(item=soon_item, local_start=moved.strftime('%H:%M'))
+        _save_item(J, page, eid, soon_item, moved, moved + timedelta(minutes=45), item_id=live['soon'],
+                   description='Moved 30 minutes later during the event by the journey.')
+        want = moved.astimezone(ZoneInfo('UTC')).strftime('%Y-%m-%dT%H:%M')
+        facts['seconds'] = timed('the moved live item', lambda b: (
+            (i := _item(b, soon_item)) and i['start_time'].startswith(want)))
+    with J.step('live.item_cancel', group='live') as facts:
+        J.need('live')
+        facts['item'] = now_item
+        resp = csrf_post(page, f'/console/events/{eid}/schedule/{J.state["live"]["now"]}/action/',
+                         {'action': 'delete'}, server=J.server)
+        assert resp.status in (200, 302), f'delete: HTTP {resp.status}'
+        publish_changes(J, page, eid)
+        facts['seconds'] = timed('the cancelled item gone', lambda b: not _item(b, now_item))
+    note = f'Journey live {stamp}'
+    with J.step('live.urgent', group='live') as facts:
+        facts.update(title=note + ' (urgent)', urgent=True)
+        send_now(J, page, eid, note + ' (urgent)', 'The lantern parade now starts at the courthouse steps.',
+                 urgent=True)
+        facts['seconds'] = timed('the urgent announcement', lambda b: any(
+            n['title'] == note + ' (urgent)' and n.get('priority') == 'urgent' for n in b['notifications']))
+        facts['devices'] = journey_devices(J)
+        if attended:
+            facts['owner_phone'] = device_wait(J, ('device.urgent', 'device.push'), 120)
+    with J.step('live.offline', group='live') as facts:
+        # Each phone goes offline and opens the event from what it stored (its `app.offline` mark); then the organizer
+        # sends an update and renames an item; back online, each phone must catch up (its `live.offline` mark).
+        if J.apps:
+            got = J.wait_apps('app.offline', 240)
+            facts.update({f'{app}_offline': status for app, status in got.items()})
+        title = note + ' (while offline)'
+        renamed = soon_item + ' (moved)'
+        facts.update(title=title, item=renamed)
+        send_now(J, page, eid, title, 'Sent while your phone was offline.')
+        _save_item(J, page, eid, renamed, J.state.get('live', {}).get('soon_start', datetime.now(TZ))
+                   + timedelta(minutes=30), item_id=J.state.get('live', {}).get('soon'))
+        facts['seconds'] = timed('the offline edits', lambda b: _item(b, renamed) and any(
+            n['title'] == title for n in b['notifications']))
+    if attended:
+        attended_marks(J)
+
+
+ATTEND_TIMEOUT = int(os.getenv('JOURNEY_ATTEND_TIMEOUT') or 900)
+
+
+def _device_marks(J):
+    return {m['step']: m for m in J.api.call('GET', f'{J.token}/marks/')['marks'] if m['participant'] == 'device'}
+
+
+def device_wait(J, steps, timeout):
+    """Wait for the owner's phone to post one of `steps` (done); 'step: status' or 'not seen in N s'."""
+    started = time.monotonic()
+    while time.monotonic() - started < timeout:
+        got = _device_marks(J)
+        for step in steps:
+            if got.get(step, {}).get('status') in FINISHED:
+                return f'{step}: {got[step]["status"]} after {round(time.monotonic() - started)} s'
+        time.sleep(3)
+    return f'not seen in {timeout} s'
+
+
+def attended_join(J):
+    """An attended run (workflow input `attended`): the owner scans the run's QR with their own phone (a dev,
+    TestFlight or Play internal build) and the run waits for it (docs/system/journey.md → Attended runs). False when
+    the run isn't attended or no phone joined in time."""
+    run = J.api.get(J.token)
+    if not (run.get('options') or {}).get('attended'):
+        return False
+    with J.step('attended.join', group='attended') as facts:
+        links = run.get('attend') or {}
+        facts.update(page=links.get('page', ''))
+        print(f'  Attended run: open {links.get("page")} and scan its QR with your phone')
+        got = device_wait(J, ('device.joined',), ATTEND_TIMEOUT)
+        facts['joined'] = got
+        if got.startswith('not seen'):
+            raise Skip(f'no phone joined within {ATTEND_TIMEOUT} s: the run goes on without it')
+        J.state['attended'] = True
+    return bool(J.state.get('attended'))
+
+
+def attended_marks(J):
+    """What the owner's phone reported: it joined, got the urgent push and showed it on the Lock Screen follow."""
+    with J.step('attended.marks', group='attended') as facts:
+        got = _device_marks(J)
+        facts.update({step: m['status'] for step, m in got.items()})
+        missing = [s for s in ('device.joined', 'device.urgent') if got.get(s, {}).get('status') != 'done']
+        assert not missing, f'the phone didn\'t report {", ".join(missing)} (it reported {", ".join(got) or "nothing"})'
+
+
+def journey_devices(J):
+    """The run's phones as the server has them (inspect → devices): 'android:token', 'ios:no token'…, for the facts."""
+    try:
+        rows = J.api.call('GET', f'{J.token}/inspect/').get('devices', [])
+    except Exception as exc:  # informational
+        return f'not read: {exc}'[:120]
+    return ', '.join(f'{d["device"]}:{"token" if d["push_token"] else "no token"}'
+                     f'{"+la" if d.get("live_activity_token") else ""}' for d in rows if d.get('event'))[:300]
+
+
+# ---------------------------------------------------------------------------
 # 7. Afterwards
 # ---------------------------------------------------------------------------
 

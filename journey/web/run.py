@@ -10,7 +10,7 @@ Environment:
   JOURNEY_RUN            an existing run's token (the workflow's setup job made it); a new run otherwise
   JOURNEY_SKIP_PAYMENTS, JOURNEY_SKIP_AI   1 to skip Stripe / to import by hand instead of with AI
   JOURNEY_OUT            where screenshots, traces (failed steps), results.json and summary.md go (default journey-out)
-  JOURNEY_ONLY           comma-separated phases to run (public,import,links,claim,payments,edits,health)
+  JOURNEY_ONLY           comma-separated phases to run (public,import,links,claim,payments,edits,live,health)
   JOURNEY_CLEANUP        1 to clean up and finish the run here too (local runs; the workflow's teardown does it)
   JOURNEY_APPS           comma-separated app participants in this run (android, ios): the web participant waits for
                          the first `app.ready` before the console edits (JOURNEY_APP_READY_TIMEOUT, default 1800 s),
@@ -34,7 +34,7 @@ from playwright.sync_api import sync_playwright  # noqa: E402
 import steps  # noqa: E402
 from lib import AttendeeApi, Journey, RunApi, env_flag  # noqa: E402
 
-PHASES = ('public', 'import', 'links', 'claim', 'payments', 'edits', 'health')
+PHASES = ('public', 'import', 'links', 'claim', 'payments', 'edits', 'live', 'health')
 
 
 def main():
@@ -94,6 +94,8 @@ def main():
                 steps.payments(J, browser, skip_payments=skip_payments)
             if 'edits' in only:
                 steps.console_edits(J, browser, skip_ai=skip_ai)
+            if 'live' in only:
+                steps.live_event(J, browser)
             if J.apps:
                 steps.apps_done(J)
             if 'health' in only:

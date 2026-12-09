@@ -25,7 +25,9 @@ import json, os
 config = json.loads(os.environ['CONFIG'] or '{}')
 wanted = {'JOURNEY_CI_KEY': 'JOURNEY_CI_KEY', 'ATTND_API_KEY': 'API_KEY',
           'JOURNEY_STAFF_EMAIL': 'JOURNEY_STAFF_EMAIL', 'JOURNEY_STAFF_PASSWORD': 'JOURNEY_STAFF_PASSWORD',
-          'JOURNEY_STAFF_TOTP': 'JOURNEY_STAFF_TOTP'}
+          'JOURNEY_STAFF_TOTP': 'JOURNEY_STAFF_TOTP',
+          # The Android Firebase config, base64 (one line; the Android job's FCM pushes, phase 4).
+          'GOOGLE_SERVICES_JSON_B64': 'JOURNEY_GOOGLE_SERVICES_JSON_B64'}
 with open(os.environ['GITHUB_ENV'], 'a') as env:
     for name, heroku_name in wanted.items():
         value = os.environ.get(name) or config.get(heroku_name) or ''
