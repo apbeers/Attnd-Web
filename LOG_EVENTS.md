@@ -157,6 +157,7 @@ Fields in **bold** are required.
 | `lifecycle.background` | `lifecycle` | info | ios/android | `fg_s` | the app went to the background |
 | `lifecycle.crash` | `lifecycle` | fault | ios/android | **`kind`**, `report_id`, `reason` | the server stored a crash report (MetricKit / ApplicationExitInfo + the crash handler) from `diagnostics/reports/`; `error` holds the exception type and the top frames |
 | `lifecycle.deep_link` | `lifecycle` | info | ios/android | **`kind`** (`join`/`open`/`live`/`referrer`/`shortcut`), `target` (template, no code) | the app was opened by a link |
+| `lifecycle.journey_mark` | `lifecycle` | info | ios/android | **`step`** (`device.joined`/`device.push`/`device.urgent`/`device.live`), **`status`** (`sent`/`failed`), `http` (the answer's status), `error` (the request's failure kind) | an attended customer journey run (dev server builds only; attnd-web docs/system/journey.md → Attended runs): this phone posted, or failed to post, one of its marks |
 | `lifecycle.event.joined` | `lifecycle` | notice | ios/android | **`event_id`**, `via` (`qr`/`link`/`search`/`nearby`/`referrer`/`rejoin`) | an event was joined |
 | `lifecycle.event.left` | `lifecycle` | notice | ios/android | **`event_id`**, `reason` (`user`/`switch`/`404`) | the event was left or forgotten |
 | `lifecycle.exit_reason` | `lifecycle` | notice | ios/android | **`reason`** (Android `ApplicationExitInfo` reason name / iOS MetricKit kind), `status`, `importance` | the previous run's exit, read at launch |

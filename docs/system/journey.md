@@ -11,7 +11,9 @@ One workflow, **Customer journey** (`.github/workflows/journey.yml`, run by hand
 end to end against **dev.attnd.app** and nothing else: the public site, an organizer who signs up from the home
 composer and imports a festival website with the real AI, the join links, a prospect claimed through a pitch page,
 Stripe test payments, and console edits checked the way a phone sees them (the API v2 bundle). Phase 1 is the web
-participant; phase 2 adds the Android emulator and phase 3 the iOS simulator as attendees of the same run (below).
+participant; phase 2 adds the Android emulator and phase 3 the iOS simulator as attendees of the same run (below);
+phase 4 runs the event live: real pushes to the phones, changes during the event, offline and back, and an optional
+attended mode where the owner's own phone joins the run.
 
 It never deploys, never runs on a schedule and never touches production: every endpoint answers 404 unless
 `JOURNEY_CI_KEY` is set, and always on production whatever its config (`journey.runs.enabled`), and the workflow's
@@ -39,7 +41,8 @@ of the layering graph: it imports what it inspects and cleans up; nothing import
 | Name | Where | What |
 |---|---|---|
 | `JOURNEY_CI_KEY` | Heroku `attnd-dev` config (never production) | Turns the app on and is the run API's bearer key |
-| `API_KEY` | Heroku `attnd-dev` (already there) | The apps' static key: the runner's attendee checks (device ids `ci-journey-<run>-…`, never counted, never pushed) |
+| `API_KEY` | Heroku `attnd-dev` (already there) | The apps' static key: the runner's attendee checks (device ids `ci-journey-<run>-…`, never counted; pushed to on dev only, below) |
+| `GOOGLE_SERVICES_JSON_B64` | GitHub secret, or `JOURNEY_GOOGLE_SERVICES_JSON_B64` in attnd-dev's config (optional) | The Android app's Firebase config (its google-services.json, both packages), base64 on one line: the Android job's build registers a real FCM token. Not a secret (it ships in every APK); without it the Android phone has no FCM |
 | `JOURNEY_STAFF_EMAIL`, `JOURNEY_STAFF_PASSWORD`, `JOURNEY_STAFF_TOTP` | Heroku `attnd-dev` | The CI staff account (below) |
 
 `scripts/ci/journey_env.sh` takes each from a GitHub secret of the same name when the repository has one, otherwise
@@ -67,10 +70,12 @@ a wrong key, 405 for a wrong method, 404 for an unknown run. A run touches only 
 | GET | `/journey/api/runs/<run>/` | The run: `run`, `status`, `web_sha` (dev's `HEROKU_SLUG_COMMIT`), `site_url`, `emails` (`org`, `claimer`), `device_prefix`, `stripe_mode` (`test` / `live` / `none`, by the key's prefix only), `places` (Places quota: `searches_left`, `enough`), `store` (App Store / Play URLs), `event` (below, once named), `marks` |
 | POST | `/journey/api/runs/<run>/event/` | Name the attendees' event (`code` or `id`; one of the run's own, 404 otherwise) |
 | GET / POST | `/journey/api/runs/<run>/marks/` | GET `?since=<seq>`: marks after that sequence number. POST `{participant, step, status, detail}`: one mark per (participant, step), updated in place with a new `seq`; 409 once the run is closed |
-| GET | `/journey/api/runs/<run>/inspect/` | What the run made: accounts, events (status, owner, testing-only, paid, plan, dates, time zone, address, pin, places, items, invoices, claims), prospects, the Emails log rows to the run's addresses |
+| GET | `/journey/api/runs/<run>/inspect/` | What the run made: accounts, events (status, owner, testing-only, paid, plan, dates, time zone, address, pin, places, items, invoices, claims), prospects, the Emails log rows to the run's addresses, and `devices` (the run's phones: `device` without the prefix, platform, whether dev has a `push_token` / `live_activity_token` (never the tokens), `subscribed`, `app_clip`, `event`) |
 | GET | `/journey/api/runs/<run>/health/` | Since the run started, server-wide (dev is quiet): new and recurring error groups, failed or lost JobRuns (not `journey`), crash reports, the Places quota, and `ai` (the run's AI credit: USD, calls, by feature). The job watchdog's alerts about the `journey` job itself (`task.job.failing` / `task.job.stuck` with domain `journey`: an earlier run failed, or this one runs long) are listed under `ignored`, not as errors |
 | GET | `/journey/api/runs/<run>/qr.png` | The attendees' event's join QR (PNG; it encodes `event.links.qr`) |
 | POST | `/journey/api/runs/<run>/cleanup/` | Delete what the run made (below); returns the counts |
+| GET | `/journey/attend/<attend>/`, `…/qr.png` | Attended runs only (below): the owner's page (the QR, what the run saw), no key |
+| POST | `/journey/api/attend/<attend>/marks/` | Attended runs only: `{step, status, detail}` from the owner's phone, participant `device`, steps `device.…`; the attend token is the credential; 404 once the run is closed |
 | POST | `/journey/api/runs/<run>/finish/` | Close the run: `status` (`passed`, `failed`, `blocked`, `cancelled`), `summary` (kept; the artifacts link goes on the JobRun) |
 
 `event` in the description, once named: `id`, `code`, `name`, `time_zone` and `links`: `universal`
@@ -146,6 +151,8 @@ detail and exact where our code does.
 | stripe | `stripe.test_mode` (blocked unless the key is a test key), `stripe.declined` (4000 0000 0000 0002: an error, nothing paid), `stripe.pay` (4242: webhook → paid), `stripe.three_d_secure` (4000 0027 6000 3184 completes), `stripe.portal`, `stripe.emails` (invoice and receipt in the Emails log). A Checkout or portal step that fails leaves **diagnostics**: what Checkout showed just before Pay and at the failure (visible fields filled or empty and invalid, never their values; validation messages; buttons and whether they are disabled; frames; the start of the page text), in the job log, `summary.md`, `results.json` and the step's mark detail (`GET …/marks/`), so a failure can be read without the artifact |
 | console | `console.preview_join` (the preview phone), `console.place_add_draft` (seen by the preview phone, not attendees), `console.place_publish`, `console.place_edit_and_pin`, `console.place_hide`, `console.place_delete`, `console.item_add_edit`, `console.item_hide_delete`, `console.existing_item_time`, `console.theme`, `console.tabs`, `console.ask_attnd` (one chat edit), `console.notify_now`, `console.notify_scheduled` (not in the bundle early), `console.notify_urgent` (priority urgent) |
 | apps | only with `JOURNEY_APPS`: `apps.ready` (before the console group: the **first** phone's `app.ready`, up to 30 min; the others are `late` and join in when ready; skipped when none is ready) and `apps.done` (before `after.health`: each phone's `participant.done`, up to 30 min while its job runs, 2 if every phone fell behind; skipped if late). In Actions the web participant also reads the phones' jobs (`GH_TOKEN`, `lib.WorkflowJobs`, every 20 s): a phone whose job has ended, or hasn't started after 7 min (`JOURNEY_APP_START_TIMEOUT`, 420 s: no runner), is "no participant" at once, in these two steps and the per-edit waits. Neither ever fails the web job |
+| live | after the console group (phase 4, `JOURNEY_ONLY` phase `live`; each phone's mark is waited for as in the console group): `live.setup` (two items around now added: one running since 10 min ago, one in 25 min; each phone puts both in My schedule, and its Live Update / Live Activity follows them), `live.item_move` (the next item 30 min later), `live.item_cancel` (the running item deleted: My schedule says it was cancelled), `live.urgent` (an urgent announcement: a real push on dev; facts `devices`, which phones dev has a token for), `live.offline` (reached → waits up to 240 s for each phone's `app.offline`: network off, the event opens from what it stored; then an update sent and the next item renamed; done → the phones back online catch up) |
+| attended | only in an attended run (below): `attended.join` (before `live.setup`, up to `JOURNEY_ATTEND_TIMEOUT`, 900 s, for the owner's phone's `device.joined`; skipped when none came), `live.urgent`'s fact `owner_phone` (its `device.urgent` / `device.push`, 120 s), `attended.marks` (after `live.offline`: the phone reported `device.joined` and `device.urgent`) |
 | after | `after.health` (no new error groups, failed jobs or crash reports in the window) |
 
 A step that needs an earlier one's result is **skipped** with the reason; one that can't run for a reason outside
@@ -181,9 +188,9 @@ An app participant (the Android emulator, the iOS simulator) joins a run the web
 1. Poll `GET /journey/api/runs/<run>/` until `event` is set (the web participant names it after `org.publish`).
 2. Open `event.links.universal` (or scan `event.links.qr`) as an attendee; for the owner's preview phone, the
    `preview` link. Device ids start with the run's `device_prefix` (`ci-journey-<run>-`) so the server never counts
-   or pushes to them.
-3. Join, then post `app.ready` (iOS right after the joins and walks the app between the edits; Android after its
-   walk): the web participant (`JOURNEY_APPS`) starts the console edits as soon as the **first** phone is ready
+   them; on dev it pushes to them (Live pushes, below).
+3. Join, then post `app.ready` (both right after the joins; each walks the app between the edits): the web
+   participant (`JOURNEY_APPS`) starts the console edits as soon as the **first** phone is ready
    (`apps.ready`, up to 30 min; detail `<app>: done` for it, `late` for the others, skipped when none is ready), so a
    slow phone never holds the others. A late phone joins in when it posts `app.ready`: from the next edit on the web
    waits for its mark too (`lib.Journey.promote_ready`). The edits made before its `app.ready` (their `done` mark's
@@ -202,14 +209,61 @@ An app participant (the Android emulator, the iOS simulator) joins a run the web
 6. Never clean up; the teardown job does, after every participant has finished. The run's status is `passed` only
    when every job that ran succeeded.
 
+## Live pushes (phase 4)
+
+On dev the server pushes to the journey's devices like to real ones (`events/push.py` `journey_pushes` / `pushable`):
+`ci-journey-…` devices get the content pushes, notifications, urgent announcements and Live Activity updates their
+event sends, while `JOURNEY_CI_KEY` is set and never on production (the same rule as the run API: `SITE_URL` must not
+be attnd.app). They are still left out of every count (`Device.objects.real()`, reach, the jitter's size) and other
+`ci-` devices (the live integration suites) still get nothing. iOS tokens of journey devices come from simulators,
+so they go to APNs' sandbox host whatever `APNS_USE_SANDBOX` says (`_sandbox_tokens`); everything else on dev goes
+where it went before. What reaches a phone, per platform:
+
+| | Android (emulator, `google_apis` with Play services) | iOS (simulator on an Apple-silicon Mac) |
+|---|---|---|
+| Push token | real FCM token when the build has the Firebase config (`GOOGLE_SERVICES_JSON_B64`, above); `app.push` checks dev has it | a real sandbox APNs token only for a signed build with `aps-environment` (see the iOS participant). The ad-hoc signed build (no team, no profile) builds and installs, but on GitHub's macOS runner APNs never answers its registration (no token, no error; run 48208626320): a token is bound to a team and app id, so this needs team signing with a development profile for `com.arcu.Attnd` on the runner (an owner step); until then `app.push.token` is skipped and pushes are `simctl push` (which refuses a silent push: `UNErrorDomain` 1401) |
+| `content_updated` | real FCM data message; `app.push.content_updated`: a live change seen on the Live Update without touching the app within 45 s | real when the simulator has a token, else `simctl push` (as phase 3) |
+| Urgent announcement | real FCM high-priority data message: the urgent notification in the shade (`dumpsys notification`) | real alert when there is a token, else the bundle's urgent block |
+| Live Update / Live Activity | the Live Update notification's text (`live_update` channel) after each live change | the app-side state the probe reports |
+
+## During the event (phase 4)
+
+The test site's event is open while the run works (it opens an hour before the run started), so the `live` group's
+items are happening now: each phone hearts both, checks the Live Update / Live Activity follows them, sees "X moved
+to 8:30 PM." and "X was cancelled." in My schedule (`docs/shared/my-schedule.md` §3) and the urgent banner, then
+goes offline (Android: airplane mode, Wi-Fi and data off with adb; iOS: the app's own network layer refuses every
+request in a journey launch, `JourneyProbe` offline) and reopens the event from its stored copy before the web
+changes it again; back online it must catch up without a reinstall.
+
+## Attended runs (optional: the owner's own phone)
+
+Run the workflow with **attended** ticked (or `-f 'inputs[attended]=true'`). The setup job's summary links the run's
+attend page `https://dev.attnd.app/journey/attend/<attend>/` (open on a computer; it reloads every 15 s): once the
+organizer's import has made the event it shows a QR of the event's join link with `?journey=<attend>`. Scan it with
+the phone (a dev, TestFlight or Play internal testing build: the dev server). Dev and debug builds that open a join link with that parameter post
+marks to `/journey/api/attend/<attend>/marks/` as participant `device`: `device.joined` after the join,
+`device.push` for each push of that event, `device.urgent` when the urgent announcement arrives and `device.live` when the
+Lock Screen follow (Live Activity / Live Update) shows. Release builds never post them. The web participant waits for
+the phone at `attended.join` (15 min, then goes on without it) and checks its marks at the end (`attended.marks`).
+The attend token is derived from the run key (`runs.attend_token`), answers only while that attended run is open, and
+lets its holder do nothing but join the run's test event and post `device.…` marks. The phone is a real device: dev
+pushes to it as to any attendee (TestFlight and Play builds use APNs production / FCM, as dev always does).
+
 ## The Android participant (phase 2)
 
 `journey.yml`'s **Android (emulator)** job (when `android_ref` isn't empty; 100 min) checks out attnd-android at
 `android_ref` next to this repo, takes the keys from the dev environment like the others (`journey_env.sh`: dev's
-`API_KEY` becomes the debug build's static key, the APK never leaves the runner), builds `assembleDebug` (dev server,
-`com.arcu.attnd.debug`, no Maps key, no Firebase config), boots a headless `google_apis` API 37 emulator on the runner's
+`API_KEY` is the app's static key), builds `assembleDebug` (dev server, `com.arcu.attnd.debug`, no Maps key, no
+Firebase config) **without the key**: the participant writes it into the app's device file before each launch
+(attnd-android `DevicePrefs.journeyApiKey`, debug builds only), so the APK and Gradle's outputs hold none and are
+cached (this repo is public, and Actions caches are readable by its workflows): the APK per app source (key
+`journey-android-apk-v1-dev-fcm<0|1>-<hash of app/ (with google-services.json when written), gradle/, the build files>`; a change to `scripts/journey/` only skips
+Gradle and Java), Gradle's dependencies and build cache otherwise (`journey-gradle-v1-<build files>-<apk key>`,
+saved after a build that missed it). An `android_ref` from before the keyless build is built with the key and
+nothing is cached. It boots a headless `google_apis` API 37 emulator on the runner's
 KVM with plain `sdkmanager` / `avdmanager` (`scripts/journey/emulator.sh` there, no third-party action; `emulator.sh
-start` sets it up and boots it in the background while Gradle builds; the emulator and its system image are kept in
+prep` sets up KVM and the system libraries while the caches restore, `start` sets the emulator up and boots it in the
+background while Gradle builds; the emulator and its system image are kept in
 the Actions cache, key `journey-android-sdk-v1-37.0-google_apis-x86_64`, restored before the boot and saved after a
 run that missed it) and runs
 `scripts/journey/run.py`, a host-side adb driver (`uiautomator dump`, `input`, `screencap`; the run key stays on the
@@ -219,8 +273,9 @@ emulator log.
 | Group | Steps (participant `android`) |
 |---|---|
 | join | `app.join.universal` (must resolve to the app: the debug build's dev.attnd.app filter, approved with `pm set-app-links-user-selection`), `app.join.open_in_app` (the intent:// link, package swapped for the debug one), `app.join.scheme` (skipped: Android registers no `attnd://`), `app.join.qr` (the QR's payload in the code field), `app.join.preview` ("Instant updates on"); each from a first launch with device id `<device_prefix>android-<way>` |
-| app | `app.join` (`<device_prefix>android`), `app.home`, `app.map`, `app.places`, `app.place_detail`, `app.schedule`, `app.heart`, `app.my_schedule`, `app.updates`, `app.push` (skipped: no FCM in the build and no pushes to CI devices; live pushes are phase 4), `app.ready` |
+| app | `app.join` (`<device_prefix>android`), `app.ready`; then, between the console checks (when the web has no edit for this phone), `app.home`, `app.map`, `app.places` + `app.place_detail`, `app.schedule` + `app.heart` + `app.my_schedule`, `app.updates`, `app.push` (dev has an FCM token for the device; skipped without the Firebase config) |
 | console | the 14 `console.*` steps of `lib.APP_CHECKED`, each look after a pull to refresh (every 2 s within 120 s; lists without search swiped until they end); the theme is read from the screenshot's pixels and only ever skipped when not seen |
+| live | `live.setup`, `live.item_move`, `live.item_cancel`, `live.urgent` (with FCM: the notification in the shade within 60 s, then the banner on Home and the Live Update's urgent block), `app.offline` (when the web reaches `live.offline`), `live.offline` (back online: the update sent meanwhile within 60 s by its retry poll, `via: poll`, else after a pull), `app.push.content_updated` (FCM only: at least one live change reached the Live Update without a touch, `via: push`) |
 | end | `participant.done` |
 
 Without an emulator (a cloud sandbox has no KVM) `JOURNEY_DRY=1` runs the same flow against a real run with a
@@ -239,7 +294,8 @@ target: the app is steered by launch arguments (and, while it runs, screen comma
 `simctl openurl` doesn't deliver the app's own URLs on a simulator) and reports what it shows itself (`JourneyProbe`, Debug / Dev only,
 active only with the run's device prefix: device ids `<device_prefix>ios-…`, `…ios-clip-…` from the App Clip,
 `…ios-check` for the runner's own bundle reads). Artifacts `journey-ios-<run>` (14 days): screenshots per step,
-results.json, summary.md. Xcode's compilation cache is kept between runs (`actions/cache`, key
+results.json, summary.md. The build waits for the simulator's boot (~5 min on a fresh runner); building for the
+generic destination during the boot was slower (Dec 9: 8:00 vs ~6:20), the warm build needs the CPU the boot takes. Xcode's compilation cache is kept between runs (`actions/cache`, key
 `journey-ios-cas-v1-<Xcode build>-<iOS commit>`, saved whenever the app was built): the cold build takes ~10 min, and
 the web participant waits for this phone's `app.ready` before the console edits, so the iOS build and joins are the
 run's critical path.
@@ -249,11 +305,14 @@ run's critical path.
 | join | `app.wait_event`, `app.qr_payload` (the run's QR decoded with Core Image = `links.qr`), `app.clip.invocation` and `app.join.universal` (skipped at once: a simulator never hands the App Clip its invocation URL, and an unsigned build has no associated domains; `JOURNEY_TRY_SIMULATOR_LINKS=1` tries them), `app.clip.join` (the App Clip joins from the QR payload), `app.join.qr`, `app.join.scheme` (`attnd://join/<CODE>`, must pass: `simctl openurl`, or when iOS doesn't hand it over within 10 s, the simulator's "Open in Attnd?" confirmation, the same link through the app's own URL handler as a launch argument; fact `route`); each from a fresh install; the simulator's location is set once, `app.ready` right after |
 | app | between the console checks, while the web has nothing for this phone: `app.home`, `app.map`, `app.places`, `app.schedule`, `app.updates`, `app.details.place`, `app.details.item`, `app.heart` and `app.my_schedule` back to back (still there after a relaunch), `app.assistant` (skipped without the on-device model), `app.push.content_updated` (`simctl push`, must reach the app; skipped when simctl refuses it, then the console checks refresh by relaunch), `app.push.notification` (skipped at once: simctl can't grant notification permission; `JOURNEY_TRY_SIMULATOR_LINKS=1` tries it); every screen must show what the attendees' bundle says |
 | console | the `console.*` steps of `lib.APP_CHECKED`: a `content_updated` push with the bundle's version (the relaunch's foreground refresh when it doesn't land), the step's screen, then the app equal to the bundle plus the step's own check from the web mark's detail |
+| push (phase 4) | `app.push.token`: `journey.sh` first tries an ad-hoc signed simulator build (`CODE_SIGN_IDENTITY=-`, no team or profile, so the `aps-environment` entitlement is embedded; falls back to the unsigned build, `JOURNEY_SIGNED`); the probe's `push_registration` says whether APNs gave the simulator a token (`token`) or refused (`failed: …`); with a token dev must have it for the device (inspect → devices), and the console and live checks first wait 30 s for dev's own push (`refreshed_by: apns`) before sending `simctl push`; skipped without a token |
+| live (phase 4) | the `live.*` steps: a refresh as above, then `live.setup` both items hearted (`heart:<id>` screen command) and in My schedule, `live.item_move` / `live.item_cancel` My schedule's organizer change ("moved" at the event-local time, "cancelled"), `live.urgent` the urgent announcement in the app; each reports the Live Activity's state (`now · next · urgent`, from the app's live-follow controller) and the cancelled item must not be its Now; `app.offline` when the web reaches `live.offline`: a relaunch with `-AttndJourneyOffline 1` (Debug, the run's device prefix only: `APIClient` answers every request with "not connected", as with no network; a simulator can't drop its Mac's network) must open the event from storage with every item; `live.offline` done: a normal launch catches up (the update sent meanwhile, the renamed item) |
 | end | `participant.done` |
 
 Without a Mac `JOURNEY_DRY_RUN=1 python3 scripts/ci/journey.py` (in attnd-ios) runs the same flow against a real run
-with a stand-in app made from the attendees' API: it checks the protocol and the checks' logic, not the app. Real APNs,
-Universal Links, the App Clip card and the Live Activity need a signed build on a device (phase 4).
+with a stand-in app made from the attendees' API: it checks the protocol and the checks' logic, not the app. An alert
+push shown to the user, Universal Links, the App Clip card and the Live Activity on the Lock Screen need a signed build
+on a device: an attended run (above) covers them by hand.
 
 ## The release gate
 

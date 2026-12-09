@@ -28,7 +28,7 @@ from journey.models import JourneyMark, JourneyRun
 
 EMAIL_DOMAIN = 'example.com'  # RFC 2606: never delivered (dev's EMAIL_ALLOWED_RECIPIENTS blocks it too)
 ROLES = ('org', 'claimer')  # the organizer who imports, the one who claims the test event
-PARTICIPANTS = ('web', 'ios', 'android')
+PARTICIPANTS = ('web', 'ios', 'android', 'device')  # device: the owner's own phone (attended runs)
 MARK_STATUSES = {s for s, _ in JourneyMark.STATUSES}
 RUN_HOURS = 6  # a run's test site and marks stay open this long (the workflow's own timeout is shorter)
 PLACES_SEARCHES_NEEDED = 60  # the web journey's two imports and the console's place search, with room to spare
@@ -97,7 +97,7 @@ def create(*, refs=None, options=None, ci_url='', web_sha=''):
     from background import runs as job_runs
     run = JourneyRun.objects.create(
         refs={k: str(v)[:80] for k, v in (refs or {}).items() if k in PARTICIPANTS},
-        options={k: bool(v) for k, v in (options or {}).items() if k in ('skip_payments', 'skip_ai')},
+        options={k: bool(v) for k, v in (options or {}).items() if k in ('skip_payments', 'skip_ai', 'attended')},
         ci_url=(ci_url or '')[:300] if str(ci_url or '').startswith('https://github.com/') else '',
         web_sha=(os.getenv('HEROKU_SLUG_COMMIT') or web_sha or '')[:40])  # what dev runs wins
     job = job_runs.start('journey', f'journey:{run.token}', trigger='ci')
@@ -123,7 +123,57 @@ def describe(run):
     event = own_event(run, run.event_code) if run.event_code else None
     if event:
         data['event'] = event_links(run, event)
+    if run.options.get('attended'):
+        data['attend'] = attend_links(run, event)
     return data
+
+
+# ---------------------------------------------------------------------------
+# Attended runs: the owner's own phone joins and reports (docs/system/journey.md → Attended runs)
+# ---------------------------------------------------------------------------
+
+ATTEND_PARAM = 'journey'  # the join link's query parameter dev / debug builds read
+DEVICE_STEP_PREFIX = 'device.'
+
+
+def attend_token(run):
+    """The run's attend token: what the owner's phone posts its marks with (derived from the run key, so nothing is
+    stored; only an attended run that is still open accepts it)."""
+    key = (getattr(settings, 'JOURNEY_CI_KEY', '') or '').encode()
+    return hmac.new(key, f'attend:{run.token}'.encode(), 'sha256').hexdigest()[:24]
+
+
+def run_for_attend(token):
+    """The open attended run whose attend token this is, else None."""
+    token = str(token or '')
+    if len(token) != 24:
+        return None
+    for run in JourneyRun.objects.filter(status=JourneyRun.RUNNING, cleaned_at=None,
+                                         started_at__gte=timezone.now() - timedelta(hours=RUN_HOURS)):
+        if run.options.get('attended') and hmac.compare_digest(attend_token(run), token):
+            return run
+    return None
+
+
+def attend_links(run, event=None):
+    """The page the owner opens (its QR is the event's join link with ?journey=<attend token>) and that link."""
+    from attnd.links import join_url
+    token = attend_token(run)
+    base = settings.SITE_URL.rstrip('/')
+    return {'page': base + reverse('journey_attend', args=[token]),
+            'join': f'{join_url(event)}?{ATTEND_PARAM}={token}' if event else None,
+            'marks_url': base + reverse('journey_attend_marks', args=[token])}
+
+
+def device_mark(run, step, status, detail=None):
+    """A mark from the owner's phone: participant `device`, steps `device.…` only, never `reached`-only noise."""
+    step = str(step or '').strip()
+    if not step.startswith(DEVICE_STEP_PREFIX) or len(step) > 40:
+        raise ValueError(f'step must start with {DEVICE_STEP_PREFIX!r} (at most 40 characters)')
+    detail = {str(k)[:40]: v for k, v in (detail or {}).items()
+              if isinstance(v, (str, int, float, bool))} if isinstance(detail, dict) else {}
+    detail = {k: (v[:200] if isinstance(v, str) else v) for k, v in list(detail.items())[:12]}
+    return mark(run, 'device', step, status, detail)
 
 
 def event_links(run, event):
@@ -237,6 +287,14 @@ def inspect(run):
                        for c in ClaimRequest.objects.filter(event=e)]})
     for p in prospects(run):
         out['prospects'].append({'id': p.pk, 'name': p.name, 'status': p.status, 'event_id': p.event_id})
+    # The run's phones as the server has them (phase 4, live pushes): whether each has a push / Live Activity token
+    # (never the tokens), its opt-in and the event it is in.
+    from events.models import Device
+    prefix = device_prefix(run)
+    out['devices'] = [{'device': d.pk.removeprefix(prefix), 'platform': d.platform, 'push_token': bool(d.push_token),
+                       'live_activity_token': bool(d.live_activity_token), 'subscribed': d.subscribed,
+                       'app_clip': d.app_clip, 'event': d.event_id}
+                      for d in Device.objects.filter(id__startswith=prefix).order_by('pk')[:50]]
     if emails:
         rows = EmailLog.objects.filter(to__in=emails).order_by('pk')[:200]
         out['emails'] = [{'to': r.to, 'kind': r.kind, 'status': r.status, 'subject': r.subject,

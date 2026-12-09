@@ -35,7 +35,9 @@ APP_CHECKED = frozenset({
     'console.place_add_draft', 'console.place_publish', 'console.place_edit_and_pin', 'console.place_hide',
     'console.place_delete', 'console.item_add_edit', 'console.item_hide_delete', 'console.existing_item_time',
     'console.theme', 'console.tabs', 'console.ask_attnd', 'console.notify_now', 'console.notify_scheduled',
-    'console.notify_urgent'})
+    'console.notify_urgent',
+    # During the event (phase 4): live changes, a real urgent push, offline and catching up.
+    'live.setup', 'live.item_move', 'live.item_cancel', 'live.urgent', 'live.offline'})
 APP_STEP_TIMEOUT = 180
 APP_MISSES = 2
 FINISHED = ('done', 'failed', 'skipped')
@@ -361,7 +363,7 @@ class Journey:
                         self.apps[app]['active'] = False
                         print(f'  ({app} missed {APP_MISSES} steps in a row: not waiting for it any more)')
                 break
-            time.sleep(2)
+            time.sleep(1)  # the phones post a mark as soon as they have checked
         return out
 
     def totals(self):

@@ -187,6 +187,49 @@ class ApiTests(TestCase):
 
 
 @override_settings(**ON)
+class AttendedTests(TestCase):
+    """Attended runs (docs/system/journey.md → Attended runs): the owner's own phone joins with ?journey=<attend
+    token> and posts `device.…` marks with that token alone; the run's devices in inspect (live pushes)."""
+    def test_attend_token_page_qr_and_device_marks(self):
+        run = runs.create(options={'attended': True, 'skip_ai': True})
+        self.assertEqual(run.options, {'attended': True, 'skip_ai': True})
+        mine = User.objects.create_user('a', email=runs.email_for(run, 'org'), password='x' * 20)
+        make_event(mine, 'JRNYATT1')
+        run.event_code = 'JRNYATT1'
+        run.save()
+        data = self.client.get(f'/journey/api/runs/{run.token}/', **auth()).json()
+        token = runs.attend_token(run)
+        self.assertTrue(data['attend']['join'].endswith(f'/join/JRNYATT1/?journey={token}'))
+        self.assertEqual(self.client.get(f'/journey/attend/{token}/').status_code, 200)
+        self.assertEqual(self.client.get(f'/journey/attend/{token}/qr.png')['Content-Type'], 'image/png')
+        url = f'/journey/api/attend/{token}/marks/'
+        post = lambda body: self.client.post(url, json.dumps(body), content_type='application/json')  # noqa: E731
+        self.assertEqual(post({'step': 'device.joined', 'status': 'done', 'detail': {'platform': 'ios',
+                                                                                    'nested': {'x': 1}}}).status_code, 200)
+        self.assertEqual(post({'step': 'console.theme', 'status': 'done'}).status_code, 400)  # device.… only
+        mark = JourneyMark.objects.get(run=run, participant='device')
+        self.assertEqual((mark.step, mark.detail), ('device.joined', {'platform': 'ios'}))
+        # Wrong token, an unattended run, a closed run: 404.
+        self.assertEqual(self.client.post('/journey/api/attend/' + '0' * 24 + '/marks/', '{}',
+                                          content_type='application/json').status_code, 404)
+        plain = runs.create()
+        self.assertEqual(self.client.get(f'/journey/attend/{runs.attend_token(plain)}/').status_code, 404)
+        self.assertNotIn('attend', self.client.get(f'/journey/api/runs/{plain.token}/', **auth()).json())
+        runs.finish(run, 'passed')
+        self.assertEqual(post({'step': 'device.push', 'status': 'done'}).status_code, 404)
+
+    def test_inspect_lists_the_runs_devices_without_tokens(self):
+        from events.models import Device
+        run = runs.create()
+        Device.objects.create(id=f'{runs.device_prefix(run)}android', platform='android', push_token='secret-tok')
+        Device.objects.create(id='ci-journey-otherrun-android', platform='android', push_token='x')
+        devices = self.client.get(f'/journey/api/runs/{run.token}/inspect/', **auth()).json()['devices']
+        self.assertEqual(devices, [{'device': 'android', 'platform': 'android', 'push_token': True,
+                                    'live_activity_token': False, 'subscribed': True, 'app_clip': False,
+                                    'event': None}])
+
+
+@override_settings(**ON)
 class SiteTests(TestCase):
     def test_pages_files_and_noindex(self):
         run = JourneyRun.objects.create()

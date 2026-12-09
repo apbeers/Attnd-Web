@@ -43,6 +43,10 @@ on:
         description: 'A partial web-only run: these phases (e.g. import,payments); no phones, no release-gate status, not queued behind other runs'
         type: string
         default: ''
+      attended:
+        description: 'Attended: wait up to 15 min for your own phone to scan the run''s QR (the link is in the setup summary) and record its marks'
+        type: boolean
+        default: false
 
 concurrency:
   # One full journey at a time on dev. A partial run (`only`, web alone, a few minutes) has a group of its own: it
@@ -95,7 +99,8 @@ jobs:
           skip = ('', 'skip', 'none', '-')
           body = {'refs': {k[:-4]: (None if k != 'web_ref' and (inputs.get(k) or '') in skip else inputs.get(k))
                            for k in ('web_ref', 'ios_ref', 'android_ref')},  # {web, ios, android}
-                  'options': {'skip_ai': bool(inputs.get('skip_ai')), 'skip_payments': bool(inputs.get('skip_payments'))},
+                  'options': {'skip_ai': bool(inputs.get('skip_ai')), 'skip_payments': bool(inputs.get('skip_payments')),
+                              'attended': bool(inputs.get('attended'))},
                   'ci_url': os.environ['CI_URL']}
           req = urllib.request.Request(os.environ['JOURNEY_SERVER'] + '/journey/api/runs/', method='POST',
                                        data=json.dumps(body).encode(), headers={
@@ -107,6 +112,8 @@ jobs:
           with open(os.environ['GITHUB_STEP_SUMMARY'], 'a') as s:
               s.write(f"Run `{run['run']}` on dev `{run['web_sha'][:9]}` · Stripe {run['stripe_mode']} · "
                       f"Places searches left today {run['places'].get('searches_left')}\n")
+              if run.get('attend'):  # attended: the owner's page (its QR shows once the event is named)
+                  s.write(f"\n**Attended run**: open {run['attend']['page']} and scan its QR with your phone\n")
           print(f"run {run['run']} · dev {run['web_sha'][:9]} · Stripe {run['stripe_mode']} · places {run['places']}")
           PY
       - name: The commit the jobs check out
@@ -209,6 +216,12 @@ jobs:
           repository: apbeers/Attnd-Android
           ref: ${{ inputs.android_ref }}
           path: android
+      - name: KVM and the emulator's system libraries (in the background, while the caches restore)
+        working-directory: android
+        env:
+          JOURNEY_OUT: ${{ github.workspace }}/journey-android
+        # Older android_refs have no `prep`: then `start` does it.
+        run: if grep -q 'emulator.sh prep' scripts/journey/emulator.sh; then scripts/journey/emulator.sh prep; fi
       # The emulator and its API 37 system image (~1.5 GB) from the Actions cache: sdkmanager then fetches only what's
       # missing or newer, and the background setup (no longer downloading and unzipping the image) is done before Gradle.
       - name: Cached emulator and system image
@@ -225,25 +238,81 @@ jobs:
           JOURNEY_OUT: ${{ github.workspace }}/journey-android
         # Older android_refs have no `start`: then the participant step boots it as before.
         run: if grep -q 'emulator.sh start' scripts/journey/emulator.sh; then scripts/journey/emulator.sh start; fi
-      - uses: actions/setup-java@v6
-        with:
-          distribution: temurin
-          java-version: '21'
-          cache: gradle
       - name: Keys (dev only)
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
           HEROKU_APP: ${{ vars.HEROKU_APP }}
           JOURNEY_CI_KEY: ${{ secrets.JOURNEY_CI_KEY }}
+          GOOGLE_SERVICES_JSON_B64: ${{ secrets.GOOGLE_SERVICES_JSON_B64 }}
         run: bash scripts/ci/journey_env.sh
+      - name: Firebase config (real FCM pushes)
+        # The Firebase app config (google-services.json, not a secret: it ships in every APK) as base64, from this
+        # repo's secret GOOGLE_SERVICES_JSON_B64 or dev's JOURNEY_GOOGLE_SERVICES_JSON_B64 (journey_env.sh). With it
+        # the debug build registers a real FCM token and dev pushes to the run's devices (docs/system/journey.md →
+        # Live pushes); without it the phone refreshes by pull and poll, as before.
+        working-directory: android
+        run: |
+          if [ -n "${GOOGLE_SERVICES_JSON_B64:-}" ] && echo "$GOOGLE_SERVICES_JSON_B64" | base64 -d > app/google-services.json \
+             && grep -q '"com.arcu.attnd.debug"' app/google-services.json; then
+            echo "JOURNEY_FCM=1" >> "$GITHUB_ENV"; echo "google-services.json written (FCM on)"
+          else
+            rm -f app/google-services.json
+            echo "::notice::No Firebase config for com.arcu.attnd.debug (GOOGLE_SERVICES_JSON_B64): no real FCM pushes this run"
+          fi
+      # The debug app is built without dev's static key when the android_ref reads it at run time (the participant
+      # writes it into the app's device file: DevicePrefs.journeyApiKey). Then nothing cached holds the key (this repo
+      # is public): the APK is kept per app source (a change to scripts/journey only skips Gradle) and Gradle's caches
+      # (dependencies + build cache) between runs. An older android_ref is built with the key and nothing is cached.
+      - name: Keyless build?
+        id: keyless
+        env:  # hashed before the build (whose outputs land in android/app/build), with google-services.json or without
+          APP: ${{ hashFiles('android/app/**', 'android/gradle/**', 'android/*.gradle', 'android/gradle.properties', 'android/version.properties') }}
+          GRADLE: ${{ hashFiles('android/*.gradle', 'android/app/*.gradle', 'android/gradle/**', 'android/gradle.properties') }}
+        run: |
+          echo "apk=journey-android-apk-v1-dev-fcm${JOURNEY_FCM:-0}-$APP" >> "$GITHUB_OUTPUT"
+          echo "gradle=journey-gradle-v1-$GRADLE-" >> "$GITHUB_OUTPUT"
+          if grep -qs journeyApiKey android/app/src/main/java/com/arcu/attnd/data/prefs/DevicePrefs.kt; then
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          else echo "::notice::this android_ref reads no key at run time: built with the key, nothing cached"; fi
+      - name: Cached debug app (keyless)
+        id: apk-cache
+        if: steps.keyless.outputs.ok == 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          key: ${{ steps.keyless.outputs.apk }}
+      - uses: actions/setup-java@v6
+        if: steps.apk-cache.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Cached Gradle dependencies and build cache (keyless)
+        id: gradle-cache
+        if: steps.keyless.outputs.ok == 'true' && steps.apk-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.keyless.outputs.gradle }}${{ steps.keyless.outputs.apk }}
+          restore-keys: ${{ steps.keyless.outputs.gradle }}
       - name: Build the debug app (dev server)
+        if: steps.apk-cache.outputs.cache-hit != 'true'
         working-directory: android
         env:
           ATTND_SERVER: dev.attnd.app  # ATTND_API_KEY (dev's static key) comes from the key loader; the APK stays here
           GRADLE_OPTS: -Dorg.gradle.daemon=false
+          KEYLESS: ${{ steps.keyless.outputs.ok }}
         run: |
           yes 2> /dev/null | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
-          ./gradlew assembleDebug
+          if [ "$KEYLESS" = true ]; then ATTND_API_KEY= ./gradlew assembleDebug; else ./gradlew assembleDebug; fi
+      - name: Keep the debug app (keyless)
+        if: steps.keyless.outputs.ok == 'true' && steps.apk-cache.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          key: ${{ steps.keyless.outputs.apk }}
       - name: The Android participant (emulator)
         working-directory: android
         env:
@@ -259,6 +328,15 @@ jobs:
             /usr/local/lib/android/sdk/emulator
             /usr/local/lib/android/sdk/system-images/android-37.0/google_apis/x86_64
           key: journey-android-sdk-v1-37.0-google_apis-x86_64
+      - name: Keep Gradle's caches (keyless)
+        if: ${{ !cancelled() && steps.keyless.outputs.ok == 'true' && steps.apk-cache.outputs.cache-hit != 'true' && steps.gradle-cache.outputs.cache-hit != 'true' }}
+        continue-on-error: true
+        uses: actions/cache/save@v6
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.keyless.outputs.gradle }}${{ steps.keyless.outputs.apk }}
       - name: Step summary
         if: ${{ !cancelled() }}
         run: cat journey-android/summary.md >> "$GITHUB_STEP_SUMMARY" || true
@@ -278,14 +356,18 @@ jobs:
     timeout-minutes: 100
     environment: dev
     steps:
+      # No credentials left in the checkouts (nothing is pushed): their post steps, at the end of what is usually the
+      # run's last job, then take ~1 s instead of ~10.
       - uses: actions/checkout@v7  # this repo: the key loader
         with:
           ref: ${{ inputs.web_ref || needs.setup.outputs.checkout || github.sha }}
+          persist-credentials: false
       - uses: actions/checkout@v7
         with:
           repository: apbeers/Attnd-iOS
           ref: ${{ inputs.ios_ref }}
           path: ios
+          persist-credentials: false
       - name: Select Xcode ${{ vars.XCODE_VERSION || '27.2' }}
         working-directory: ios
         env:
@@ -299,6 +381,7 @@ jobs:
           echo "build=$(xcodebuild -version | tail -1 | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
           echo "sha=$(git -C ios rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Restore compilation cache
+        id: cas
         uses: actions/cache/restore@v6
         with:
           path: ios/build/CompilationCache
@@ -329,7 +412,8 @@ jobs:
           path: journey-ios/
           retention-days: 14
       - name: Save compilation cache
-        if: ${{ !cancelled() && hashFiles('ios/build/JourneyDerivedData/Build/Products/Debug-iphonesimulator/Attnd.app/Info.plist') != '' }}
+        # Only for an iOS commit not cached yet (a re-run of the same commit skipped ~10 s at the run's end).
+        if: ${{ !cancelled() && steps.cas.outputs.cache-hit != 'true' && hashFiles('ios/build/JourneyDerivedData/Build/Products/Debug-iphonesimulator/Attnd.app/Info.plist') != '' }}
         uses: actions/cache/save@v6
         with:
           path: ios/build/CompilationCache

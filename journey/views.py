@@ -138,6 +138,63 @@ def run_qr(request, body, run):
 
 
 # ---------------------------------------------------------------------------
+# Attended runs: the owner's own phone (docs/system/journey.md → Attended runs)
+# ---------------------------------------------------------------------------
+
+def _attend_run(attend):
+    _on()
+    run = runs.run_for_attend(attend)
+    if run is None:
+        raise Http404
+    return run
+
+
+@public
+@never_cache
+def attend_page(request, attend):
+    """The page the owner opens on a computer: the QR their phone scans (the event's join link with the attend token)
+    and what the phone has reported so far. No key: the attend token is the page's only secret, and only an open
+    attended run has one."""
+    run = _attend_run(attend)
+    event = runs.own_event(run, run.event_code) if run.event_code else None
+    links = runs.attend_links(run, event)
+    marks = [m for m in runs.marks(run) if m['participant'] in ('device', 'web')
+             and (m['participant'] == 'device' or m['step'].startswith(('live.', 'attended.')))]
+    response = render(request, 'journey/attend.html', {'run': run, 'event': event, 'links': links, 'marks': marks})
+    response['X-Robots-Tag'] = 'noindex, nofollow'
+    return response
+
+
+@public
+@never_cache
+def attend_qr(request, attend):
+    """The attended run's QR (PNG): the event's join link with the attend token; 404 until the event is named."""
+    from attnd.links import qr_png
+    run = _attend_run(attend)
+    event = runs.own_event(run, run.event_code) if run.event_code else None
+    if event is None:
+        raise Http404
+    return HttpResponse(qr_png(runs.attend_links(run, event)['join'], box_size=10), content_type='image/png')
+
+
+@public
+@csrf_exempt
+@never_cache
+def attend_marks(request, attend):
+    """POST {step, status, detail} from the owner's phone (dev / debug builds only post it): participant `device`,
+    steps `device.…`. The attend token in the URL is the credential; 404 once the run is closed."""
+    run = _attend_run(attend)
+    if request.method != 'POST':
+        return JsonResponse({'error': 'method not allowed'}, status=405)
+    try:
+        body = json.loads(request.body or b'{}')
+        seq = runs.device_mark(run, body.get('step'), body.get('status') or 'done', body.get('detail'))
+    except (ValueError, AttributeError) as exc:  # Not logged: a malformed mark from a test phone, answered 400
+        return JsonResponse({'error': str(exc)[:200]}, status=400)
+    return JsonResponse({'seq': seq})
+
+
+# ---------------------------------------------------------------------------
 # The test festival website
 # ---------------------------------------------------------------------------
 
