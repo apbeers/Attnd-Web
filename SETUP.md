@@ -26,27 +26,32 @@ Do these steps once, in order. Each step says which values go where. For any sin
 | 7. Production cleanup | ⏸ Deferred. Production still runs the old code, where deleting a user also deletes their events. After the first web release to `main`: list users and demo events, then delete them with a go-ahead (real events become unassigned). **Keep** DEMO and the App Review sample events FWFM2026, ATIS2026, DACN2026 (owner, Nov 19, 2026), and their owner account `fixtureuser`. |
 
 **Open owner tasks (remind the owner at the start of each working session until done):**
-- [ ] Delete the leaked Gradle caches (Dec 9, 2026; do this before rotating dev's key): Attnd-Web → Actions →
+- [ ] Delete the leaked Gradle caches (Dec 9, 2026): Attnd-Web → Actions →
       Caches, delete every `setup-java-…gradle…` entry. Some held dev's `API_KEY` (attnd-dev; debug and dev app builds
       use it) inside compiled build outputs, and the repo is public. The journey's Android build no longer contains the
       key (Attnd-Web 598d000, Attnd-Android 83dacf1), so new caches are clean; old ones also expire 7 days after last
       use. Or from the terminal:
       `gh cache list -R apbeers/Attnd-Web --key setup-java --limit 100 --json id,key --jq '.[] | select(.key | test("gradle")) | .id' | xargs -n1 gh cache delete -R apbeers/Attnd-Web`
-- [ ] Rotate dev's `API_KEY` (attnd-dev; Dec 9, 2026): it may have leaked through those caches. A new value, then the
-      same value everywhere that carries it:
-      1. attnd-dev: `heroku config:set -a attnd-dev API_KEY="$(openssl rand -hex 32)" > /dev/null`
-      2. GitHub secrets (the integration tests, screenshots and symbol uploads):
-         `heroku config:get API_KEY -a attnd-dev | gh secret set ATTND_API_KEY -R apbeers/Attnd-iOS`,
-         `heroku config:get API_KEY -a attnd-dev | gh secret set ATTND_API_KEY -R apbeers/Attnd-Android`,
-         `heroku config:get API_KEY -a attnd-dev | gh secret set ATTND_DEV_API_KEY -R apbeers/Attnd-Web`.
-      3. The customer journey needs nothing: `scripts/ci/journey_env.sh` reads `API_KEY` from attnd-dev's config
-         each run.
-      4. Your local dev config (gitignored): `ATTND_API_KEY` in `Attnd-iOS/Config/Secrets.xcconfig` (read by
-         `Config/Debug.xcconfig` / `Release.xcconfig` into Info.plist) and in `Attnd-Android/local.properties` (read
-         by `app/build.gradle` into `BuildConfig.ATTND_API_KEY`); `heroku config:get API_KEY -a attnd-dev` shows it.
-      5. Rebuild the Xcode / Android Studio debug builds on your phones: they have the old key built in and get 401
-         until then. TestFlight, Play internal-testing and store builds carry no static key (App Attest / Play
-         Integrity), so they keep working.
+- [ ] Finish rotating dev's `API_KEY` (attnd-dev; Dec 9, 2026): it may have leaked through those caches.
+      - [x] attnd-dev has a new value (Claude, Dec 9, 2026; release v325, fingerprint `94464ff0`, first 8 hex of
+            its SHA-256). The old key now gets 401. The server takes one static key, so there was no grace period.
+      - [ ] GitHub secrets (until then the integration tests, screenshots and symbol uploads against dev get 401):
+            `heroku config:get API_KEY -a attnd-dev | gh secret set ATTND_API_KEY -R apbeers/Attnd-iOS`,
+            `heroku config:get API_KEY -a attnd-dev | gh secret set ATTND_API_KEY -R apbeers/Attnd-Android`,
+            `heroku config:get API_KEY -a attnd-dev | gh secret set ATTND_DEV_API_KEY -R apbeers/Attnd-Web`.
+      - [ ] Your local dev config (gitignored): `ATTND_API_KEY` in `Attnd-iOS/Config/Secrets.xcconfig` (read by
+            `Config/Debug.xcconfig` / `Release.xcconfig` into Info.plist) and in `Attnd-Android/local.properties`
+            (read by `app/build.gradle` into `BuildConfig.ATTND_API_KEY`); `heroku config:get API_KEY -a attnd-dev`
+            shows it.
+      - [ ] Rebuild the Xcode / Android Studio debug builds on your phones: they have the old key built in and get 401
+            until then. TestFlight, Play internal-testing and store builds carry no static key (App Attest / Play
+            Integrity), so they keep working.
+      - [ ] This Claude environment's network secret for `dev.attnd.app` (claude.ai → Claude Code → the environment's
+            settings → network secrets): it still sends the old key, so Claude's API calls to dev get 401 until it
+            holds the new value.
+      - [ ] Delete the old Gradle caches (the item above).
+      - The customer journey needs nothing: `scripts/ci/journey_env.sh` reads `API_KEY` from attnd-dev's config
+        each run.
 - [ ] Rotate `GOOGLE_PLACES_API_KEY` (Dec 9, 2026; you said you'd handle it): a diagnostic in early December printed a
       Geocoding URL with the key into dyno output (the httpx / httpcore loggers are now at WARNING, so it can't happen
       again). One key is shared by both apps: set on **attnd-web** and **attnd-dev**, server-side only (`attnd/google.py`:
