@@ -29,6 +29,8 @@ PUBLIC = {
     'journey_runs', 'journey_run', 'journey_run_event', 'journey_marks', 'journey_inspect', 'journey_health',
     'journey_finish', 'journey_cleanup', 'journey_qr', 'journey_site', 'journey_site_schedule', 'journey_site_map',
     'journey_site_faq', 'journey_site_pdf', 'journey_site_map_image',
+    # an attended run's page, its QR and the owner's phone posting marks: 404 unless that run is open and attended
+    'journey_attend', 'journey_attend_qr', 'journey_attend_marks',
     # signing in, signing up, passwords (the passkey registration endpoints answer their own JSON 403)
     'login', 'signup', 'passkey_auth_options', 'passkey_auth', 'passkey_register_options', 'passkey_register', 'password_reset', 'password_reset_done',
     'password_reset_confirm', 'password_reset_complete',
