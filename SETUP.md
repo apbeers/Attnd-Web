@@ -97,10 +97,34 @@ Do these steps once, in order. Each step says which values go where. For any sin
       **Maps Static API**, then add it to the **browser key**'s API restrictions (the key behind
       `GOOGLE_MAPS_BROWSER_KEY`). The event map now starts as a static image; without the API the image fails and the
       interactive map loads at once (as before).
-- [ ] Stripe (when taking card payments; billing is built and off): create the account in the LLC's name, then
-      `heroku config:set -a attnd-dev STRIPE_SECRET_KEY=sk_test_… STRIPE_WEBHOOK_SECRET=whsec_…` (a webhook to
-      `https://dev.attnd.app/console/billing/stripe/webhook/`, event `checkout.session.completed`; turn on the Customer
-      Portal in Stripe's settings); production later with live keys and `https://attnd.app/...`.
+- [ ] Stripe go-live (when back at your computer; Dec 9, 2026): today dev **and production** both have
+      `STRIPE_SECRET_KEY` (an `sk_test_` key) and `STRIPE_WEBHOOK_SECRET`, so production's Pay now is Stripe **test
+      mode** (no real money; test cards work). To take real payments ([docs/web/platform-and-billing.md](docs/web/platform-and-billing.md),
+      `platform_admin/billing.py`):
+      1. Activate the Stripe account for live payments in the LLC's name: business details, the payout bank account,
+         identity verification.
+      2. In **live** mode (its settings are separate from test mode): turn on **Managed Payments** (each line item
+         carries `STRIPE_TAX_CODE`, default `txcd_10103001`, SaaS business use; Stripe refuses items without one) and
+         add any tax registrations Stripe asks for; turn on the **Customer Portal** (Billing's **Card and receipts**
+         opens it).
+      3. A live webhook endpoint `https://attnd.app/console/billing/stripe/webhook/` with the one event
+         `checkout.session.completed` (the only one the code handles; others are answered and ignored). Its signing
+         secret (`whsec_…`) is the live `STRIPE_WEBHOOK_SECRET`.
+      4. The live key: prefer a **restricted** key (`rk_live_…`) with **Checkout Sessions: Write** (create, list,
+         retrieve), **Customer portal: Write**, **PaymentIntents: Read** and **Charges: Read** (the paid card's brand
+         and last 4 come from the PaymentIntent's charge); the code makes no other live call. If Checkout or the
+         portal is refused with it, use the standard secret key (`sk_live_…`). Set both on **production only**:
+         `read -s K && heroku config:set -a attnd-web STRIPE_SECRET_KEY="$K" > /dev/null; unset K`, then
+         `read -s K && heroku config:set -a attnd-web STRIPE_WEBHOOK_SECRET="$K" > /dev/null; unset K`.
+         attnd-dev keeps its test keys (the customer journey deletes its Stripe customers only with a test key).
+      5. If Stripe should send its own receipts from `attnd.app`, add Stripe's SPF / DKIM records in Namecheap first:
+         DMARC is `p=reject`, so its mail is refused otherwise (step 11's note).
+      6. A live test: pick a production event you're happy to keep (a paid invoice makes it undeletable; hide it
+         instead), and note the payment applies that plan to it. Platform → the event → **Send invoice** to yourself,
+         amount `0.50` (Stripe's minimum; 1 cent is refused), then the event's Billing → **Pay now** with a real card.
+         Check: the invoice is Paid, the **Payment received** email arrives with the receipt PDF, and **Card and
+         receipts** opens the portal. Then refund it in Stripe. It takes production's next invoice number (the first
+         is `ATT-2026-0001`; numbers never repeat), and the refund isn't reflected in Attnd (the invoice stays Paid).
 - [x] Mailgun events in the Emails log (batch 7; done by Claude Nov 22, 2026 through the Mailgun and Heroku APIs):
       each app's `MAILGUN_WEBHOOK_SIGNING_KEY` is its own Mailgun account's HTTP signing key (production: the
       `mg.attnd.app` account; dev: its sandbox account), and both domains (`mg.attnd.app`, dev's sandbox) send Delivered,
