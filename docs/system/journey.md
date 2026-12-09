@@ -31,7 +31,7 @@ key loader refuses any Heroku app but `attnd-dev`.
 | Android participant | attnd-android `scripts/journey/` (`run.py`, `device.py`, `runapi.py`, `emulator.sh`; its `docs/ci-and-store.md` → Customer journey) |
 | iOS participant | attnd-ios `scripts/ci/journey.sh` (build + simulator), `scripts/ci/journey.py` (the steps), `scripts/ci/journey_qr.swift`, the app's `JourneyProbe.swift` (its `docs/testing.md` → Customer journey) |
 
-`journey/web/` is stdlib + Playwright only (installed by the workflow: `pip install playwright==1.63.0`), never a
+`journey/web/` is stdlib + Playwright only (installed by the workflow: `pip install playwright==1.65.3`), never a
 project dependency and never collected by `manage.py test`. The architecture check treats it like `live_tests/` (CI code: `print`, `urllib` and
 broad `except` are fine there). The server side is a normal Django app (`journey`, top
 of the layering graph: it imports what it inspects and cleans up; nothing imports it).

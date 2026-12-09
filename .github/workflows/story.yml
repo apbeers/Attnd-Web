@@ -59,7 +59,7 @@ jobs:
       - name: ffmpeg and Playwright (Chromium)
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg > /dev/null
-          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --silent playwright@1.63.0
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --silent playwright@1.65.2
           npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
       - name: The app captures (newest story-ios / story-android)
         env:

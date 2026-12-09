@@ -148,13 +148,13 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-1.63.0-chromium-shell
+          key: playwright-${{ runner.os }}-1.65.3-chromium-shell
       - name: Playwright (CI only, never a project dependency)
         # The headless shell only (all the journey launches). The runner image already has Chromium's system
         # libraries; apt (`install-deps`, once 21 min on a slow mirror) runs only when the browser doesn't start.
         timeout-minutes: 8
         run: |
-          pip install playwright==1.63.0
+          pip install playwright==1.65.3
           python -m playwright install --only-shell chromium
           launch='from playwright.sync_api import sync_playwright as s
           with s() as p: p.chromium.launch().close()'
@@ -166,7 +166,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-1.63.0-chromium-shell
+          key: playwright-${{ runner.os }}-1.65.3-chromium-shell
       - name: Keys (dev only)
         env:
           HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
