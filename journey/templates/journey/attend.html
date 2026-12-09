@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta http-equiv="refresh" content="15">
+<title>Attended journey {{ run.token }}</title>
+</head>
+<body>
+<!-- The customer journey's attended mode (docs/system/journey.md → Attended runs): the owner's own phone joins the
+     run's event with a dev / TestFlight / Play internal build and reports what it saw. Dev only. -->
+<h1>Customer journey {{ run.token }}: your phone</h1>
+{% if event %}
+  <p>Scan with your phone (a dev, TestFlight or Play internal testing build of Attnd) to join <strong>{{ event.name }}</strong>
+    ({{ event.event_code }}) for this run.</p>
+  <p><img src="qr.png" width="330" height="330" alt="QR code: join {{ event.name }} for this run"></p>
+  <p>Or open on the phone: <a href="{{ links.join }}">{{ links.join }}</a></p>
+{% else %}
+  <p>The run's event isn't ready yet (the organizer's import is running). This page reloads every 15 seconds.</p>
+{% endif %}
+<h2>What the run saw</h2>
+<table>
+  <thead><tr><th>Who</th><th>Step</th><th>Status</th><th>When</th><th>Detail</th></tr></thead>
+  <tbody>
+  {% for m in marks %}<tr><td>{{ m.participant }}</td><td>{{ m.step }}</td><td>{{ m.status }}</td><td>{{ m.at }}</td>
+    <td>{% for k, v in m.detail.items %}{{ k }}={{ v }}{% if not forloop.last %}, {% endif %}{% endfor %}</td></tr>
+  {% empty %}<tr><td colspan="5">Nothing from your phone yet.</td></tr>{% endfor %}
+  </tbody>
+</table>
+</body>
+</html>
