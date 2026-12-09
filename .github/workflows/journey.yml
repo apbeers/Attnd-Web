@@ -356,14 +356,18 @@ jobs:
     timeout-minutes: 100
     environment: dev
     steps:
+      # No credentials left in the checkouts (nothing is pushed): their post steps, at the end of what is usually the
+      # run's last job, then take ~1 s instead of ~10.
       - uses: actions/checkout@v7  # this repo: the key loader
         with:
           ref: ${{ inputs.web_ref || needs.setup.outputs.checkout || github.sha }}
+          persist-credentials: false
       - uses: actions/checkout@v7
         with:
           repository: apbeers/Attnd-iOS
           ref: ${{ inputs.ios_ref }}
           path: ios
+          persist-credentials: false
       - name: Select Xcode ${{ vars.XCODE_VERSION || '27.2' }}
         working-directory: ios
         env:
@@ -377,6 +381,7 @@ jobs:
           echo "build=$(xcodebuild -version | tail -1 | awk '{print $NF}')" >> "$GITHUB_OUTPUT"
           echo "sha=$(git -C ios rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - name: Restore compilation cache
+        id: cas
         uses: actions/cache/restore@v6
         with:
           path: ios/build/CompilationCache
@@ -407,7 +412,8 @@ jobs:
           path: journey-ios/
           retention-days: 14
       - name: Save compilation cache
-        if: ${{ !cancelled() && hashFiles('ios/build/JourneyDerivedData/Build/Products/Debug-iphonesimulator/Attnd.app/Info.plist') != '' }}
+        # Only for an iOS commit not cached yet (a re-run of the same commit skipped ~10 s at the run's end).
+        if: ${{ !cancelled() && steps.cas.outputs.cache-hit != 'true' && hashFiles('ios/build/JourneyDerivedData/Build/Products/Debug-iphonesimulator/Attnd.app/Info.plist') != '' }}
         uses: actions/cache/save@v6
         with:
           path: ios/build/CompilationCache
