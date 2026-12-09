@@ -189,8 +189,8 @@ An app participant (the Android emulator, the iOS simulator) joins a run the web
 2. Open `event.links.universal` (or scan `event.links.qr`) as an attendee; for the owner's preview phone, the
    `preview` link. Device ids start with the run's `device_prefix` (`ci-journey-<run>-`) so the server never counts
    them; on dev it pushes to them (Live pushes, below).
-3. Join, then post `app.ready` (iOS right after the joins and walks the app between the edits; Android after its
-   walk): the web participant (`JOURNEY_APPS`) starts the console edits as soon as the **first** phone is ready
+3. Join, then post `app.ready` (both right after the joins; each walks the app between the edits): the web
+   participant (`JOURNEY_APPS`) starts the console edits as soon as the **first** phone is ready
    (`apps.ready`, up to 30 min; detail `<app>: done` for it, `late` for the others, skipped when none is ready), so a
    slow phone never holds the others. A late phone joins in when it posts `app.ready`: from the next edit on the web
    waits for its mark too (`lib.Journey.promote_ready`). The edits made before its `app.ready` (their `done` mark's
@@ -253,10 +253,17 @@ pushes to it as to any attendee (TestFlight and Play builds use APNs production 
 
 `journey.yml`'s **Android (emulator)** job (when `android_ref` isn't empty; 100 min) checks out attnd-android at
 `android_ref` next to this repo, takes the keys from the dev environment like the others (`journey_env.sh`: dev's
-`API_KEY` becomes the debug build's static key, the APK never leaves the runner), builds `assembleDebug` (dev server,
-`com.arcu.attnd.debug`, no Maps key, no Firebase config), boots a headless `google_apis` API 37 emulator on the runner's
+`API_KEY` is the app's static key), builds `assembleDebug` (dev server, `com.arcu.attnd.debug`, no Maps key, no
+Firebase config) **without the key**: the participant writes it into the app's device file before each launch
+(attnd-android `DevicePrefs.journeyApiKey`, debug builds only), so the APK and Gradle's outputs hold none and are
+cached (this repo is public, and Actions caches are readable by its workflows): the APK per app source (key
+`journey-android-apk-v1-dev-fcm<0|1>-<hash of app/ (with google-services.json when written), gradle/, the build files>`; a change to `scripts/journey/` only skips
+Gradle and Java), Gradle's dependencies and build cache otherwise (`journey-gradle-v1-<build files>-<apk key>`,
+saved after a build that missed it). An `android_ref` from before the keyless build is built with the key and
+nothing is cached. It boots a headless `google_apis` API 37 emulator on the runner's
 KVM with plain `sdkmanager` / `avdmanager` (`scripts/journey/emulator.sh` there, no third-party action; `emulator.sh
-start` sets it up and boots it in the background while Gradle builds; the emulator and its system image are kept in
+prep` sets up KVM and the system libraries while the caches restore, `start` sets the emulator up and boots it in the
+background while Gradle builds; the emulator and its system image are kept in
 the Actions cache, key `journey-android-sdk-v1-37.0-google_apis-x86_64`, restored before the boot and saved after a
 run that missed it) and runs
 `scripts/journey/run.py`, a host-side adb driver (`uiautomator dump`, `input`, `screencap`; the run key stays on the
@@ -266,7 +273,7 @@ emulator log.
 | Group | Steps (participant `android`) |
 |---|---|
 | join | `app.join.universal` (must resolve to the app: the debug build's dev.attnd.app filter, approved with `pm set-app-links-user-selection`), `app.join.open_in_app` (the intent:// link, package swapped for the debug one), `app.join.scheme` (skipped: Android registers no `attnd://`), `app.join.qr` (the QR's payload in the code field), `app.join.preview` ("Instant updates on"); each from a first launch with device id `<device_prefix>android-<way>` |
-| app | `app.join` (`<device_prefix>android`), `app.home`, `app.map`, `app.places`, `app.place_detail`, `app.schedule`, `app.heart`, `app.my_schedule`, `app.updates`, `app.push` (dev has an FCM token for the device; skipped without the Firebase config), `app.ready` |
+| app | `app.join` (`<device_prefix>android`), `app.ready`; then, between the console checks (when the web has no edit for this phone), `app.home`, `app.map`, `app.places` + `app.place_detail`, `app.schedule` + `app.heart` + `app.my_schedule`, `app.updates`, `app.push` (dev has an FCM token for the device; skipped without the Firebase config) |
 | console | the 14 `console.*` steps of `lib.APP_CHECKED`, each look after a pull to refresh (every 2 s within 120 s; lists without search swiped until they end); the theme is read from the screenshot's pixels and only ever skipped when not seen |
 | live | `live.setup`, `live.item_move`, `live.item_cancel`, `live.urgent` (with FCM: the notification in the shade within 60 s, then the banner on Home and the Live Update's urgent block), `app.offline` (when the web reaches `live.offline`), `live.offline` (back online: the update sent meanwhile within 60 s by its retry poll, `via: poll`, else after a pull), `app.push.content_updated` (FCM only: at least one live change reached the Live Update without a touch, `via: push`) |
 | end | `participant.done` |
@@ -287,7 +294,8 @@ target: the app is steered by launch arguments (and, while it runs, screen comma
 `simctl openurl` doesn't deliver the app's own URLs on a simulator) and reports what it shows itself (`JourneyProbe`, Debug / Dev only,
 active only with the run's device prefix: device ids `<device_prefix>ios-…`, `…ios-clip-…` from the App Clip,
 `…ios-check` for the runner's own bundle reads). Artifacts `journey-ios-<run>` (14 days): screenshots per step,
-results.json, summary.md. Xcode's compilation cache is kept between runs (`actions/cache`, key
+results.json, summary.md. The build targets the generic simulator destination, so it compiles while the simulator
+boots (a booted device as the destination made xcodebuild wait for the boot first). Xcode's compilation cache is kept between runs (`actions/cache`, key
 `journey-ios-cas-v1-<Xcode build>-<iOS commit>`, saved whenever the app was built): the cold build takes ~10 min, and
 the web participant waits for this phone's `app.ready` before the console edits, so the iOS build and joins are the
 run's critical path.

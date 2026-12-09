@@ -363,7 +363,7 @@ class Journey:
                         self.apps[app]['active'] = False
                         print(f'  ({app} missed {APP_MISSES} steps in a row: not waiting for it any more)')
                 break
-            time.sleep(2)
+            time.sleep(1)  # the phones post a mark as soon as they have checked
         return out
 
     def totals(self):
