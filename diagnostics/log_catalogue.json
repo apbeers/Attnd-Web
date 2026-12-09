@@ -819,6 +819,24 @@
     "android"
    ]
   },
+  "lifecycle.journey_mark": {
+   "category": "lifecycle",
+   "level": "info",
+   "required": [
+    "step",
+    "status"
+   ],
+   "optional": [
+    "http",
+    "error"
+   ],
+   "fields_doc": "**`step`** (`device.joined`/`device.push`/`device.urgent`/`device.live`), **`status`** (`sent`/`failed`), `http` (the answer's status), `error` (the request's failure kind)",
+   "when": "an attended customer journey run (dev server builds only; attnd-web docs/system/journey.md → Attended runs): this phone posted, or failed to post, one of its marks",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
   "lifecycle.event.joined": {
    "category": "lifecycle",
    "level": "notice",
