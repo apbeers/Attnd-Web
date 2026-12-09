@@ -61,6 +61,31 @@ Do these steps once, in order. Each step says which values go where. For any sin
       starts phase 2's **Android (emulator)** job (`android_ref` = `develop`; empty leaves it out): it has only run
       as a dry run from a cloud session (no KVM there), so its first real run is on GitHub; likewise phase 3's
       **iOS (simulator)** job (`ios_ref` = `develop`, a Mac runner; dry runs only so far).
+      Phase 4 (live pushes, attended runs; Dec 9, 2026, [docs/system/journey.md](docs/system/journey.md)) adds:
+      1. Real FCM pushes on the Android emulator: give the journey the Firebase config (its `google-services.json`
+         must include `com.arcu.attnd.debug`; not a secret, it ships in every APK):
+         `base64 -i <path>/Attnd-Android/app/google-services.json | gh secret set GOOGLE_SERVICES_JSON_B64 -R apbeers/Attnd-Web`
+         (or attnd-dev's config var `JOURNEY_GOOGLE_SERVICES_JSON_B64`). Dev already has the FCM server side. Then
+         run **Customer journey** and check that `app.push` and `app.push.content_updated` / `live.urgent`'s
+         notification run instead of being skipped (the build's notice "No Firebase config…" is gone).
+      2. A real APNs sandbox token on the iOS simulator: the ad-hoc signed build gets no token on GitHub's runner
+         (run 48208626320), so it needs team signing with an Apple Development certificate and a development
+         provisioning profile for `com.arcu.Attnd` with Push Notifications. `journey.yml` reads no signing secret
+         yet (the iOS job takes only `HEROKU_API_KEY` and `JOURNEY_CI_KEY`); Attnd-iOS's CI keeps only the
+         distribution set (`IOS_DIST_CERT_P12_BASE64`, `IOS_DIST_CERT_PASSWORD`, App Store profiles
+         `IOS_PROFILE_*_B64`, which allow only production APNs). Make the certificate (.p12 + password) and the
+         profile, tell Claude, and Claude wires new Attnd-Web secrets (e.g. `IOS_DEV_CERT_P12_BASE64`,
+         `IOS_DEV_CERT_PASSWORD`, `IOS_DEV_PROFILE_APP_B64`) into the iOS job; until then `app.push.token` is skipped
+         and pushes are `simctl push`.
+      3. Attended run with your own phone: install a dev or internal build yourself (Xcode / Android Studio debug,
+         TestFlight or Play internal testing; Claude doesn't upload to the stores for this), run **Customer journey**
+         with **attended** ticked, open the attend page the setup job's summary links
+         (`https://dev.attnd.app/journey/attend/<token>/`) on a computer and scan its QR with the phone. The run
+         records `device.joined`, `device.push`, `device.urgent` and `device.live` (the web participant waits 15 min
+         at `attended.join`). Check by eye what only a real device shows: the alert push, Universal Links, the App
+         Clip card, the Live Activity / Live Update on the Lock Screen.
+      4. Release gate, when you want it: repository variable `JOURNEY_GATE` = `true` (above; Settings → Secrets and
+         variables → Actions → Variables).
 - [ ] MCP on production (step 23): after merging develop → main, add the **Attnd** connector in Claude with `https://attnd.app/mcp` and connect (production's `MCP_ENABLED=1` is already set).
 - [x] IndexNow on production (step 22): `INDEXNOW_KEY` set on attnd-web by Claude (Nov 22, 2026, release v122; `/<key>.txt` answers 200).
 - [x] Google Workspace protection (owner, Nov 23, 2026): 2-Step Verification enforced with a passkey on
