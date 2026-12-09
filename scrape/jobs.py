@@ -442,7 +442,11 @@ def _run_job(job, task=None):
         _fail(job, f'Something went wrong while reading your event: {exc}')
         if task is not None:
             task.fail(exc=exc)  # a crash groups by where it was raised (its stack), not with every failed import
-    return IngestJob.objects.get(pk=job.pk)
+    fresh = IngestJob.objects.filter(pk=job.pk).first()
+    if fresh is None:  # deleted while it ran (its event deleted, e.g. a customer-journey run's cleanup): nothing to keep
+        logger.warning('Ingest job %s was deleted while it ran', job.pk)
+        return job
+    return fresh
 
 
 def no_content_message(job):

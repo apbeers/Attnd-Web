@@ -70,6 +70,19 @@ class NoContentJobTests(TestCase):
         self.assertIn('Nothing was changed', job.error)
         self.assertFalse(self.event.changesets.exists())
 
+    def test_a_job_deleted_while_it_runs_ends_quietly(self):
+        # A customer-journey cleanup deletes a run's event (and its jobs) while a job of it may still run.
+        job = IngestJob.objects.create(kind=IngestJob.KIND_REFRESH, event=self.event, created_by=self.user)
+
+        def deleted(*args, **kwargs):
+            IngestJob.objects.filter(pk=job.pk).delete()
+            raise jobs.Abandoned()
+        with patch('scrape.jobs.scrape_event', side_effect=deleted):
+            result = jobs.run_job(job.pk)
+        self.assertEqual(result.pk, job.pk)
+        self.assertFalse(IngestJob.objects.filter(pk=job.pk).exists())
+        self.assertFalse(ErrorGroup.objects.exists())
+
     def test_fill_in_details_from_a_silent_site(self):
         job = IngestJob.objects.create(kind=IngestJob.KIND_DETAILS, event=self.event, created_by=self.user)
         with patch('scrape.service.gather_sources', return_value=''):

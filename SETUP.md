@@ -26,6 +26,34 @@ Do these steps once, in order. Each step says which values go where. For any sin
 | 7. Production cleanup | ⏸ Deferred. Production still runs the old code, where deleting a user also deletes their events. After the first web release to `main`: list users and demo events, then delete them with a go-ahead (real events become unassigned). **Keep** DEMO and the App Review sample events FWFM2026, ATIS2026, DACN2026 (owner, Nov 19, 2026), and their owner account `fixtureuser`. |
 
 **Open owner tasks (remind the owner at the start of each working session until done):**
+- [ ] Delete the leaked Gradle caches (Dec 9, 2026; do this before rotating dev's key): Attnd-Web → Actions →
+      Caches, delete every `setup-java-…gradle…` entry. Some held dev's `API_KEY` (attnd-dev; debug and dev app builds
+      use it) inside compiled build outputs, and the repo is public. The journey's Android build no longer contains the
+      key (Attnd-Web 598d000, Attnd-Android 83dacf1), so new caches are clean; old ones also expire 7 days after last
+      use. Or from the terminal:
+      `gh cache list -R apbeers/Attnd-Web --key setup-java --limit 100 --json id,key --jq '.[] | select(.key | test("gradle")) | .id' | xargs -n1 gh cache delete -R apbeers/Attnd-Web`
+- [ ] Rotate dev's `API_KEY` (attnd-dev; Dec 9, 2026): it may have leaked through those caches. A new value, then the
+      same value everywhere that carries it:
+      1. attnd-dev: `heroku config:set -a attnd-dev API_KEY="$(openssl rand -hex 32)" > /dev/null`
+      2. GitHub secrets (the integration tests, screenshots and symbol uploads):
+         `heroku config:get API_KEY -a attnd-dev | gh secret set ATTND_API_KEY -R apbeers/Attnd-iOS`,
+         `heroku config:get API_KEY -a attnd-dev | gh secret set ATTND_API_KEY -R apbeers/Attnd-Android`,
+         `heroku config:get API_KEY -a attnd-dev | gh secret set ATTND_DEV_API_KEY -R apbeers/Attnd-Web`.
+      3. The customer journey needs nothing: `scripts/ci/journey_env.sh` reads `API_KEY` from attnd-dev's config
+         each run.
+      4. Your local dev config (gitignored): `ATTND_API_KEY` in `Attnd-iOS/Config/Secrets.xcconfig` (read by
+         `Config/Debug.xcconfig` / `Release.xcconfig` into Info.plist) and in `Attnd-Android/local.properties` (read
+         by `app/build.gradle` into `BuildConfig.ATTND_API_KEY`); `heroku config:get API_KEY -a attnd-dev` shows it.
+      5. Rebuild the Xcode / Android Studio debug builds on your phones: they have the old key built in and get 401
+         until then. TestFlight, Play internal-testing and store builds carry no static key (App Attest / Play
+         Integrity), so they keep working.
+- [ ] Rotate `GOOGLE_PLACES_API_KEY` (Dec 9, 2026; you said you'd handle it): a diagnostic in early December printed a
+      Geocoding URL with the key into dyno output (the httpx / httpcore loggers are now at WARNING, so it can't happen
+      again). One key is shared by both apps: set on **attnd-web** and **attnd-dev**, server-side only (`attnd/google.py`:
+      Places API (New) and Geocoding API); neither phone app uses it. In Google Cloud (`attnd-df28e`) make a new key,
+      restrict its APIs to **Places API (New)** and **Geocoding API** (no application restriction: Heroku's IPs change),
+      set it on both apps (`read -s VALUE && heroku config:set -a attnd-web GOOGLE_PLACES_API_KEY="$VALUE" > /dev/null; unset VALUE`,
+      then the same with `-a attnd-dev`), check an import or place photo works, then delete the old key.
 - [ ] Customer journey workflow: GitHub offers `journey.yml` for "Run workflow" only once it is on main, so after the
       next develop → main merge, run **Customer journey** once with Stripe on (the web journey passed 41/41 against
       dev from a cloud session on Dec 8, 2026, with payments skipped: that sandbox can't reach checkout.stripe.com).
@@ -33,6 +61,31 @@ Do these steps once, in order. Each step says which values go where. For any sin
       starts phase 2's **Android (emulator)** job (`android_ref` = `develop`; empty leaves it out): it has only run
       as a dry run from a cloud session (no KVM there), so its first real run is on GitHub; likewise phase 3's
       **iOS (simulator)** job (`ios_ref` = `develop`, a Mac runner; dry runs only so far).
+      Phase 4 (live pushes, attended runs; Dec 9, 2026, [docs/system/journey.md](docs/system/journey.md)) adds:
+      1. Real FCM pushes on the Android emulator: give the journey the Firebase config (its `google-services.json`
+         must include `com.arcu.attnd.debug`; not a secret, it ships in every APK):
+         `base64 -i <path>/Attnd-Android/app/google-services.json | gh secret set GOOGLE_SERVICES_JSON_B64 -R apbeers/Attnd-Web`
+         (or attnd-dev's config var `JOURNEY_GOOGLE_SERVICES_JSON_B64`). Dev already has the FCM server side. Then
+         run **Customer journey** and check that `app.push` and `app.push.content_updated` / `live.urgent`'s
+         notification run instead of being skipped (the build's notice "No Firebase config…" is gone).
+      2. A real APNs sandbox token on the iOS simulator: the ad-hoc signed build gets no token on GitHub's runner
+         (run 48208626320), so it needs team signing with an Apple Development certificate and a development
+         provisioning profile for `com.arcu.Attnd` with Push Notifications. `journey.yml` reads no signing secret
+         yet (the iOS job takes only `HEROKU_API_KEY` and `JOURNEY_CI_KEY`); Attnd-iOS's CI keeps only the
+         distribution set (`IOS_DIST_CERT_P12_BASE64`, `IOS_DIST_CERT_PASSWORD`, App Store profiles
+         `IOS_PROFILE_*_B64`, which allow only production APNs). Make the certificate (.p12 + password) and the
+         profile, tell Claude, and Claude wires new Attnd-Web secrets (e.g. `IOS_DEV_CERT_P12_BASE64`,
+         `IOS_DEV_CERT_PASSWORD`, `IOS_DEV_PROFILE_APP_B64`) into the iOS job; until then `app.push.token` is skipped
+         and pushes are `simctl push`.
+      3. Attended run with your own phone: install a dev or internal build yourself (Xcode / Android Studio debug,
+         TestFlight or Play internal testing; Claude doesn't upload to the stores for this), run **Customer journey**
+         with **attended** ticked, open the attend page the setup job's summary links
+         (`https://dev.attnd.app/journey/attend/<token>/`) on a computer and scan its QR with the phone. The run
+         records `device.joined`, `device.push`, `device.urgent` and `device.live` (the web participant waits 15 min
+         at `attended.join`). Check by eye what only a real device shows: the alert push, Universal Links, the App
+         Clip card, the Live Activity / Live Update on the Lock Screen.
+      4. Release gate, when you want it: repository variable `JOURNEY_GATE` = `true` (above; Settings → Secrets and
+         variables → Actions → Variables).
 - [ ] MCP on production (step 23): after merging develop → main, add the **Attnd** connector in Claude with `https://attnd.app/mcp` and connect (production's `MCP_ENABLED=1` is already set).
 - [x] IndexNow on production (step 22): `INDEXNOW_KEY` set on attnd-web by Claude (Nov 22, 2026, release v122; `/<key>.txt` answers 200).
 - [x] Google Workspace protection (owner, Nov 23, 2026): 2-Step Verification enforced with a passkey on
@@ -44,10 +97,34 @@ Do these steps once, in order. Each step says which values go where. For any sin
       **Maps Static API**, then add it to the **browser key**'s API restrictions (the key behind
       `GOOGLE_MAPS_BROWSER_KEY`). The event map now starts as a static image; without the API the image fails and the
       interactive map loads at once (as before).
-- [ ] Stripe (when taking card payments; billing is built and off): create the account in the LLC's name, then
-      `heroku config:set -a attnd-dev STRIPE_SECRET_KEY=sk_test_… STRIPE_WEBHOOK_SECRET=whsec_…` (a webhook to
-      `https://dev.attnd.app/console/billing/stripe/webhook/`, event `checkout.session.completed`; turn on the Customer
-      Portal in Stripe's settings); production later with live keys and `https://attnd.app/...`.
+- [ ] Stripe go-live (when back at your computer; Dec 9, 2026): today dev **and production** both have
+      `STRIPE_SECRET_KEY` (an `sk_test_` key) and `STRIPE_WEBHOOK_SECRET`, so production's Pay now is Stripe **test
+      mode** (no real money; test cards work). To take real payments ([docs/web/platform-and-billing.md](docs/web/platform-and-billing.md),
+      `platform_admin/billing.py`):
+      1. Activate the Stripe account for live payments in the LLC's name: business details, the payout bank account,
+         identity verification.
+      2. In **live** mode (its settings are separate from test mode): turn on **Managed Payments** (each line item
+         carries `STRIPE_TAX_CODE`, default `txcd_10103001`, SaaS business use; Stripe refuses items without one) and
+         add any tax registrations Stripe asks for; turn on the **Customer Portal** (Billing's **Card and receipts**
+         opens it).
+      3. A live webhook endpoint `https://attnd.app/console/billing/stripe/webhook/` with the one event
+         `checkout.session.completed` (the only one the code handles; others are answered and ignored). Its signing
+         secret (`whsec_…`) is the live `STRIPE_WEBHOOK_SECRET`.
+      4. The live key: prefer a **restricted** key (`rk_live_…`) with **Checkout Sessions: Write** (create, list,
+         retrieve), **Customer portal: Write**, **PaymentIntents: Read** and **Charges: Read** (the paid card's brand
+         and last 4 come from the PaymentIntent's charge); the code makes no other live call. If Checkout or the
+         portal is refused with it, use the standard secret key (`sk_live_…`). Set both on **production only**:
+         `read -s K && heroku config:set -a attnd-web STRIPE_SECRET_KEY="$K" > /dev/null; unset K`, then
+         `read -s K && heroku config:set -a attnd-web STRIPE_WEBHOOK_SECRET="$K" > /dev/null; unset K`.
+         attnd-dev keeps its test keys (the customer journey deletes its Stripe customers only with a test key).
+      5. If Stripe should send its own receipts from `attnd.app`, add Stripe's SPF / DKIM records in Namecheap first:
+         DMARC is `p=reject`, so its mail is refused otherwise (step 11's note).
+      6. A live test: pick a production event you're happy to keep (a paid invoice makes it undeletable; hide it
+         instead), and note the payment applies that plan to it. Platform → the event → **Send invoice** to yourself,
+         amount `0.50` (Stripe's minimum; 1 cent is refused), then the event's Billing → **Pay now** with a real card.
+         Check: the invoice is Paid, the **Payment received** email arrives with the receipt PDF, and **Card and
+         receipts** opens the portal. Then refund it in Stripe. It takes production's next invoice number (the first
+         is `ATT-2026-0001`; numbers never repeat), and the refund isn't reflected in Attnd (the invoice stays Paid).
 - [x] Mailgun events in the Emails log (batch 7; done by Claude Nov 22, 2026 through the Mailgun and Heroku APIs):
       each app's `MAILGUN_WEBHOOK_SIGNING_KEY` is its own Mailgun account's HTTP signing key (production: the
       `mg.attnd.app` account; dev: its sandbox account), and both domains (`mg.attnd.app`, dev's sandbox) send Delivered,

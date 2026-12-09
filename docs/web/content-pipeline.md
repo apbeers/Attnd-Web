@@ -9,7 +9,7 @@ owns:
 
 ## Platform model (the "full vision")
 
-1. **AI import** — an organizer (or a visitor through the home page's composer, after signing up) gives URLs / a PDF or image / pasted text. An `IngestJob` crawls + extracts with Claude Haiku structured output (`attnd/claude.py`) and creates the event (`scrape/jobs.py`, `scrape/service.py`). What the import asks of the features above it
+1. **AI import** — an organizer (or a visitor through the home page's composer, after signing up) gives URLs / a PDF or image / pasted text. An `IngestJob` crawls + extracts with Claude Haiku structured output (`attnd/claude.py`) and creates the event (`scrape/jobs.py`, `scrape/service.py`; a job deleted while it runs, with its event, ends with a warning, not an error). What the import asks of the features above it
    goes through `scrape/hooks.py` (`attnd/hooks.py`; `scrape` never imports them): Prospects provides
    `test_import_dates` (a prospect's next dates, `align_job_dates`) and receives `job_restarted` (the prospect follows
    the copy) and `test_import_done` (`job_finished`); Studio receives `studio_import_requested` (bring the website in,
