@@ -221,9 +221,11 @@ def _create_session(stripe, invoice, success_url, cancel_url):
         mode='payment', client_reference_id=invoice.number, customer_creation='always',
         customer_email=invoice.billed_to or None, success_url=success_url, cancel_url=cancel_url,
         metadata={'invoice': invoice.number, 'event_id': str(invoice.event_id), 'server': _server()},
+        # Stripe Managed Payments (merchant of record: Stripe works out, collects and files the sales tax), asked for
+        # on every session; it needs a product tax code on each line item: Attnd is business-use SaaS.
+        managed_payments={'enabled': True},
         line_items=[{'quantity': 1, 'price_data': {
             'currency': 'usd', 'unit_amount': int(round(invoice.amount_usd * 100)),
-            # Managed Payments (on by default) needs a product tax code: Attnd is business-use SaaS.
             'product_data': {'name': invoice.description[:250], 'tax_code': settings.STRIPE_TAX_CODE}}}])
 
 
