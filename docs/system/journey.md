@@ -294,8 +294,8 @@ target: the app is steered by launch arguments (and, while it runs, screen comma
 `simctl openurl` doesn't deliver the app's own URLs on a simulator) and reports what it shows itself (`JourneyProbe`, Debug / Dev only,
 active only with the run's device prefix: device ids `<device_prefix>ios-…`, `…ios-clip-…` from the App Clip,
 `…ios-check` for the runner's own bundle reads). Artifacts `journey-ios-<run>` (14 days): screenshots per step,
-results.json, summary.md. The build targets the generic simulator destination, so it compiles while the simulator
-boots (a booted device as the destination made xcodebuild wait for the boot first). Xcode's compilation cache is kept between runs (`actions/cache`, key
+results.json, summary.md. The build waits for the simulator's boot (~5 min on a fresh runner); building for the
+generic destination during the boot was slower (Dec 9: 8:00 vs ~6:20), the warm build needs the CPU the boot takes. Xcode's compilation cache is kept between runs (`actions/cache`, key
 `journey-ios-cas-v1-<Xcode build>-<iOS commit>`, saved whenever the app was built): the cold build takes ~10 min, and
 the web participant waits for this phone's `app.ready` before the console edits, so the iOS build and joins are the
 run's critical path.
