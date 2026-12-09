@@ -28,9 +28,48 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from events.models import Device, Event, Notification
+from events.models import CI_DEVICE_PREFIX, Device, Event, Notification
 
 logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# Who gets pushes: real devices, plus the customer journey's on dev
+# ---------------------------------------------------------------------------
+
+# The customer journey's devices (docs/system/journey.md → Live pushes): `ci-journey-<run>-…`. Like every `ci-` device
+# they are never counted, but on dev (JOURNEY_CI_KEY set, never production) they get real pushes, so a run sees FCM and
+# APNs end to end. Their iOS tokens come from simulators: APNs' sandbox, whatever APNS_USE_SANDBOX says.
+JOURNEY_DEVICE_PREFIX = 'ci-journey-'
+APNS_SANDBOX_HOST = 'https://api.sandbox.push.apple.com'
+
+
+def journey_pushes():
+    """True on dev while the customer journey is on (JOURNEY_CI_KEY set); never on production, whatever its config."""
+    from urllib.parse import urlsplit
+    host = (urlsplit(getattr(settings, 'SITE_URL', '') or '').hostname or '').lower()
+    return bool(getattr(settings, 'JOURNEY_CI_KEY', '')) and host not in ('attnd.app', 'www.attnd.app')
+
+
+def pushable(devices=None):
+    """The devices pushes may go to: real ones (no `ci-` ids), plus the journey's on dev (`journey_pushes`)."""
+    from django.db.models import Q
+    devices = Device.objects.all() if devices is None else devices
+    if journey_pushes():
+        return devices.filter(~Q(id__startswith=CI_DEVICE_PREFIX) | Q(id__startswith=JOURNEY_DEVICE_PREFIX))
+    return devices.exclude(id__startswith=CI_DEVICE_PREFIX)
+
+
+def _sandbox_tokens(tokens):
+    """Of these iOS tokens, the journey's (simulator tokens: APNs sandbox); none off dev."""
+    if not tokens or not journey_pushes():
+        return set()
+    from django.db.models import Q
+    rows = Device.objects.filter(Q(push_token__in=tokens) | Q(live_activity_token__in=tokens),
+                                 id__startswith=JOURNEY_DEVICE_PREFIX, platform='ios')
+    found = set()
+    for push_token, la_token in rows.values_list('push_token', 'live_activity_token'):
+        found.update({push_token, la_token})
+    return found & set(tokens)
 
 
 @dataclass
@@ -122,11 +161,13 @@ def send_apns(tokens, payload, push_type='alert', priority='10', collapse_id=Non
     if expiration is not None:
         headers['apns-expiration'] = str(int(expiration))
     body = json.dumps(payload)
+    sandbox = _sandbox_tokens(tokens)  # the journey's simulators on dev (journey_pushes)
     from diagnostics import log
     with log.span('apns', push_type, tokens=len(tokens)) as span, httpx.Client(http2=True, timeout=10) as client:
         for token in tokens:
+            host = APNS_SANDBOX_HOST if token in sandbox else cfg['host']
             try:
-                resp = client.post(f"{cfg['host']}/3/device/{token}", content=body, headers=headers)
+                resp = client.post(f"{host}/3/device/{token}", content=body, headers=headers)
             except httpx.HTTPError as exc:
                 logger.warning('APNs request failed: %s', exc)
                 result.failed += 1
@@ -284,7 +325,7 @@ def _recipients(event, silent=False, devices=None):
     """Push tokens: ``((iOS app, iOS App Clip), Android)`` (API-019). Visible alerts go only to devices that opted
     in (``subscribed``); silent ``content_updated`` pushes go to every device in the event with a token (API-007).
     `devices` narrows them (a queryset of the event's devices: attendees or preview phones, API-026)."""
-    base = devices if devices is not None else Device.objects.real()
+    base = pushable(devices)
     devices = list(base.filter(event=event).exclude(push_token='')
                    .filter(**({} if silent else {'subscribed': True})))
     android = [d.push_token for d in devices if d.platform == 'android']
@@ -409,7 +450,7 @@ def live_activity_payload(notification, now):
 def send_live_activity_urgent(event, notification, now=None):
     """Send the urgent announcement to every Live Activity token registered in the event (iOS)."""
     now = now or timezone.now()
-    groups = ios_token_groups(Device.objects.real().filter(event=event, platform='ios').exclude(live_activity_token=''),
+    groups = ios_token_groups(pushable().filter(event=event, platform='ios').exclude(live_activity_token=''),
                               field='live_activity_token')
     if not any(groups):
         return SendResult()
@@ -470,7 +511,7 @@ def reach(event):
 
 
 def _preview_devices(event):
-    return Device.objects.real().filter(event=event).exclude(preview_by__isnull=True, preview_until__isnull=True)
+    return pushable().filter(event=event).exclude(preview_by__isnull=True, preview_until__isnull=True)
 
 
 def _preview_results(devices, result):
@@ -492,8 +533,8 @@ def notify_previews(event):
 
 def notify_content_updated(event):
     """The silent `content_updated` push: attendees with `jitter_ms` scaled to the event, preview phones with 0."""
-    attendees = Device.objects.attendees()
-    n = attendees.filter(event=event).exclude(push_token='').count()
+    n = Device.objects.attendees().filter(event=event).exclude(push_token='').count()  # real phones only
+    attendees = pushable().filter(preview_by__isnull=True, preview_until__isnull=True)  # + the journey's on dev
     data = {'type': 'content_updated', 'content_version': event.content_version}
     result = deliver(event, data={**data, 'jitter_ms': jitter_ms(n)}, silent=True, devices=attendees)
     previews = list(_preview_devices(event).exclude(push_token=''))

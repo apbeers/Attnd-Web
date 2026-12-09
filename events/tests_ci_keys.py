@@ -116,6 +116,35 @@ class CiKeyTests(TestCase):
         (ios_app, ios_clip), android = _recipients(self.demo, silent=True)
         self.assertNotIn('ci-token', ios_app + ios_clip + android)
 
+    def test_journey_devices_get_pushes_on_dev_only(self):
+        """docs/system/journey.md → Live pushes: `ci-journey-` devices get real pushes on dev (JOURNEY_CI_KEY set),
+        never on production and never other `ci-` devices; their iOS tokens go to APNs' sandbox."""
+        from unittest.mock import MagicMock, patch
+
+        from events import push
+        Device.objects.create(id='ci-journey-r1-android', event=self.demo, platform='android', push_token='j-and')
+        Device.objects.create(id='ci-journey-r1-ios-ab', event=self.demo, platform='ios', push_token='j-ios',
+                              live_activity_token='j-la')
+        Device.objects.create(id='ci-ios-b', event=self.demo, platform='ios', push_token='ci-other')
+        tokens = lambda: (lambda g: g[0][0] + g[0][1] + g[1])(push._recipients(self.demo, silent=True))  # noqa: E731
+        self.assertFalse({'j-and', 'j-ios', 'ci-other'} & set(tokens()))  # no JOURNEY_CI_KEY
+        with self.settings(JOURNEY_CI_KEY='k' * 40, SITE_URL='https://attnd.app'):
+            self.assertFalse({'j-and', 'j-ios'} & set(tokens()))  # production, whatever its config
+        with self.settings(JOURNEY_CI_KEY='k' * 40, SITE_URL='https://dev.attnd.app'):
+            self.assertTrue({'j-and', 'j-ios'} <= set(tokens()))
+            self.assertNotIn('ci-other', tokens())
+            self.assertFalse(Device.objects.real().filter(id__startswith='ci-').exists())  # never counted
+            self.assertEqual(push._sandbox_tokens(['j-ios', 'j-la', 'real-tok']), {'j-ios', 'j-la'})
+            with self.settings(APNS_AUTH_KEY='k', APNS_KEY_ID='KID', APNS_TEAM_ID='TEAM', APNS_TOPIC='com.arcu.Attnd'), \
+                    patch('events.push._apns_token', return_value='jwt'), patch('events.push.httpx.Client') as cls:
+                client = cls.return_value.__enter__.return_value
+                client.post.return_value = MagicMock(status_code=200)
+                push.send_apns(['j-ios', 'real-tok'], {'aps': {}})
+                urls = [c.args[0] for c in client.post.call_args_list]
+            self.assertEqual(urls, ['https://api.sandbox.push.apple.com/3/device/j-ios',
+                                    'https://api.push.apple.com/3/device/real-tok'])
+        self.assertEqual(push._sandbox_tokens(['j-ios']), set())  # off dev: no lookup, no sandbox
+
     # -- refused ---------------------------------------------------------------------------------
 
     def test_other_events_are_404(self):
