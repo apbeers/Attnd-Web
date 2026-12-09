@@ -18,7 +18,7 @@ dependencies = [
     "pyjwt==2.15.1",
     "cbor2==6.3.0",
     "google-auth==2.63.4",
-    "cryptography==50.0.2",
+    "cryptography==51.0.1",
     "anthropic==2.19.0",
     "stripe==17.1.0",
     "mcp==2.3.0",
