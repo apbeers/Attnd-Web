@@ -8,12 +8,15 @@ stay off until the STRIPE_* keys exist ("Payments aren't set up yet").
 - Stripe (`stripe` SDK, the only third-party addition allowed for this): `stripe_enabled()` needs
   `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`; `checkout_url(invoice)` makes a Checkout Session for the invoice,
   `portal_url(invoice)` the Customer Portal of the customer Checkout created, `handle_webhook(payload, signature)`
-  verifies the signature and marks the invoice paid on `checkout.session.completed` (idempotent).
+  verifies the signature and marks the invoice paid when a Checkout Session completes (idempotent). It takes both
+  payload styles of an event destination: a snapshot event (`checkout.session.completed` carrying the session) and a
+  thin event notification (`v1.checkout.session.completed` naming it; the session is then retrieved).
 """
 
 import csv
 from decimal import Decimal
 import io
+import json
 import logging
 import re
 
@@ -152,12 +155,17 @@ def void_open_at_other_price(event, kind, amount):
 
 def mark_paid(invoice, method, user=None, note=''):
     """Record the payment, apply the plan, close the invoice. Safe to call twice (a webhook retried)."""
+    return _pay(invoice, method, user, note)[0]
+
+
+def _pay(invoice, method, user, note):
+    """mark_paid, and whether this call was the one that paid it (the row is locked, so of two at once, one is)."""
     from events.models import Event
     from platform_admin.models import Invoice, PaymentRecord
     with transaction.atomic():
         invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
         if invoice.status == Invoice.PAID:
-            return invoice
+            return invoice, False
         payment = PaymentRecord.objects.create(event=invoice.event, plan=invoice.plan, amount_usd=invoice.amount_usd,
                                                recorded_by=user, note=(note or f'Invoice {invoice.number}')[:200])
         invoice.status, invoice.method, invoice.paid_at, invoice.payment = Invoice.PAID, method, timezone.now(), payment
@@ -167,7 +175,7 @@ def mark_paid(invoice, method, user=None, note=''):
         if invoice.plan == 'studio':
             event.plan = Event.PLAN_STUDIO
         event.save(update_fields=['paid', 'plan'])
-    return invoice
+    return invoice, True
 
 
 def record_manual(event, kind, amount, user, note=''):
@@ -207,9 +215,7 @@ def reconcile(event):
                         if (s.get('metadata') or {}).get('invoice') == invoice.number
                         and ((s.get('metadata') or {}).get('server') == _server() or s.get('id') == invoice.stripe_session)]
             if not sessions:
-                with log.span('stripe', 'checkout.session.retrieve', ref=invoice.stripe_session):
-                    one = stripe.checkout.Session.retrieve(invoice.stripe_session)
-                sessions = [one.to_dict() if hasattr(one, 'to_dict') else one]
+                sessions = [retrieve_session(invoice.stripe_session)]
             for session in sessions:
                 complete_session(session)
                 invoice.refresh_from_db()
@@ -217,6 +223,15 @@ def reconcile(event):
                     break
         except Exception:
             logger.exception('Stripe reconcile failed for %s', invoice.number)
+
+
+def retrieve_session(session_id):
+    """One Checkout Session from Stripe, as plain data (the return path and a thin webhook both read it this way;
+    _record_stripe_details fetches the PaymentIntent's charge itself)."""
+    stripe = _stripe()
+    with log.span('stripe', 'checkout.session.retrieve', ref=session_id):
+        one = stripe.checkout.Session.retrieve(session_id)
+    return one.to_dict() if hasattr(one, 'to_dict') else one
 
 
 def checkout_url(invoice, success_url, cancel_url):
@@ -250,19 +265,85 @@ def portal_url(invoice, return_url):
         return stripe.billing_portal.Session.create(customer=invoice.stripe_customer, return_url=return_url).url
 
 
+class WebhookRejected(ValueError):
+    """A webhook answered 400: `BadSignature` or `MalformedPayload`. `detail` is safe to log (never the secret or
+    the payload)."""
+
+    def __init__(self, message, detail=''):
+        super().__init__(message)
+        self.detail = detail
+
+
+class BadSignature(WebhookRejected):
+    pass
+
+
+class MalformedPayload(WebhookRejected):
+    pass
+
+
+def _signature_detail(exc):
+    """Why Stripe's check failed, in a word (its message can name the secret's length and last characters)."""
+    text = str(exc).lower()
+    for needle, detail in (('no stripe-signature header', 'no_header'), ('unable to extract timestamp', 'bad_header'),
+                           ('outside the tolerance', 'too_old'), ('signing secret you provided', 'wrong_secret'),
+                           ('request body you passed', 'body_changed')):
+        if needle in text:
+            return detail
+    return 'no_match'
+
+
+def is_thin(body):
+    """A thin event notification (an event destination with payload "thin"): `v2.core.event`, a related object and
+    no data; a snapshot event is `object: event` with `data.object`."""
+    return body.get('object') == 'v2.core.event' or ('related_object' in body and 'data' not in body)
+
+
 def handle_webhook(payload, signature):
-    """True when handled (or ignored); raises ValueError on a bad signature."""
-    stripe = _stripe()
+    """True when handled (or ignored). Raises BadSignature or MalformedPayload (answered 400); anything else is
+    unexpected and propagates (the view logs it and answers 500, so Stripe retries)."""
+    import stripe
+    secret = settings.STRIPE_WEBHOOK_SECRET
     try:
-        event = stripe.Webhook.construct_event(payload, signature, settings.STRIPE_WEBHOOK_SECRET)
-    except Exception as exc:  # stripe.SignatureVerificationError, ValueError
-        raise ValueError('bad signature') from exc
-    # Newer stripe-python objects aren't dicts (no .get): read the event as plain data.
-    if hasattr(event, 'to_dict'):
-        event = event.to_dict()
-    if event['type'] != 'checkout.session.completed':
+        stripe.WebhookSignature.verify_header(payload, signature, secret)
+    except stripe.SignatureVerificationError as exc:
+        raise BadSignature('bad signature', _signature_detail(exc)) from exc
+    except UnicodeDecodeError as exc:
+        raise MalformedPayload('malformed payload', 'not_utf8') from exc
+    # Signed by Stripe from here on: which of the two styles it is decides how it's read.
+    try:
+        body = json.loads(payload)
+    except ValueError as exc:
+        raise MalformedPayload('malformed payload', 'not_json') from exc
+    if not isinstance(body, dict):
+        raise MalformedPayload('malformed payload', 'not_an_object')
+    if is_thin(body):
+        return _handle_thin(payload, signature, secret)
+    if body.get('type') != 'checkout.session.completed':
         return True
-    return complete_session(event['data']['object'])
+    session = (body.get('data') or {}).get('object')
+    if not isinstance(session, dict):
+        raise MalformedPayload('malformed payload', 'snapshot_without_object')
+    return complete_session(session)
+
+
+def _handle_thin(payload, signature, secret):
+    """A thin event notification names the session; Stripe is asked for it, as on the way back from Checkout."""
+    import stripe
+    client = stripe.StripeClient(settings.STRIPE_SECRET_KEY)
+    try:
+        notification = client.parse_event_notification(payload, signature, secret)
+    except stripe.SignatureVerificationError as exc:
+        raise BadSignature('bad signature', _signature_detail(exc)) from exc
+    except (KeyError, TypeError, ValueError) as exc:
+        raise MalformedPayload('malformed payload', 'thin_unreadable') from exc
+    if notification.type != 'v1.checkout.session.completed':
+        return True
+    related = getattr(notification, 'related_object', None)
+    session_id = getattr(related, 'id', '') or ''
+    if not session_id.startswith('cs_'):
+        raise MalformedPayload('malformed payload', 'thin_without_session')
+    return complete_session(retrieve_session(session_id))
 
 
 def complete_session(session):
@@ -284,10 +365,11 @@ def complete_session(session):
         return True
     if session.get('payment_status') not in ('paid', 'no_payment_required'):
         return True
-    was_open = invoice.status == Invoice.OPEN
     _record_stripe_details(invoice, session)
-    invoice = mark_paid(invoice, Invoice.STRIPE, None, note=f'Stripe {session.get("id", "")}'[:200])
-    if was_open and invoice.status == Invoice.PAID:
+    # The webhook (both payload styles, and its retries) and the return path can all complete one session: only the
+    # call that pays the invoice (under the row lock) sends the confirmation.
+    invoice, paid_now = _pay(invoice, Invoice.STRIPE, None, f'Stripe {session.get("id", "")}'[:200])
+    if paid_now:
         try:
             send_payment_confirmation(invoice)
         except Exception:

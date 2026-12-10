@@ -88,12 +88,14 @@ Do these steps once, in order. Each step says which values go where. For any sin
       `GOOGLE_MAPS_BROWSER_KEY`). The event map now starts as a static image; without the API the image fails and the
       interactive map loads at once (as before).
 - [x] Stripe go-live (done Dec 10, 2026): production has a live restricted key (`rk_live_…`, Checkout Sessions Write,
-      Customer portal Write, PaymentIntents Read, Charges Read) and the live webhook
-      `https://attnd.app/console/billing/stripe/webhook/` (`checkout.session.completed`) with its `STRIPE_WEBHOOK_SECRET`;
+      Customer portal Write, PaymentIntents Read, Charges Read) and a live Workbench **event destination** (webhook,
+      payload "thin", `v1.checkout.session.completed`) to `https://attnd.app/console/billing/stripe/webhook/` with its
+      signing secret as `STRIPE_WEBHOOK_SECRET` (a snapshot destination or a classic endpoint on
+      `checkout.session.completed` works too: the webhook reads both payload styles);
       Managed Payments and the Customer Portal are on in live mode. attnd-dev keeps its test keys (the customer journey
       deletes its Stripe customers only with a test key). Details: [docs/web/platform-and-billing.md](docs/web/platform-and-billing.md).
 - [ ] Roll the live Stripe webhook signing secret (Dec 10, 2026): it was printed into a Claude session transcript. Stripe
-      live → Developers → Webhooks → the attnd.app endpoint → **Roll secret**, then
+      live → Workbench → Webhooks → the attnd.app event destination → **Roll secret**, then
       `read -s W && heroku config:set -a attnd-web STRIPE_WEBHOOK_SECRET="$W" > /dev/null; unset W`.
 - [ ] Live payment test (after the roll): make an event you're happy to keep (a paid invoice makes it undeletable; hide
       it instead; the payment applies that plan to it): Platform → Event overrides → **New event** (or Duet:
