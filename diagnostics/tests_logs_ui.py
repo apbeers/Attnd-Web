@@ -153,29 +153,29 @@ class QueryAdditionTests(LogData):
 
 class McpLogToolsTests(LogData):
     def test_tools_are_staff_only_and_bounded(self):
-        from mcp_server import business
+        from agent import registry
         names = {'search_logs', 'get_request', 'list_error_groups', 'get_error_group', 'slow_endpoints',
                  'event_timeline', 'log_stats'}
-        self.assertTrue(names <= {t['name'] for t in business.definitions(self.staff)})
-        self.assertFalse(names & {t['name'] for t in business.definitions(self.organizer)})
-        self.assertEqual(business.run(self.organizer, 'search_logs', {}), {'error': 'Not available to you.'})
-        out = business.run(self.staff, 'search_logs', {'event': 'FAIR26', 'level': 'error', 'limit': 9999})
+        self.assertTrue(names <= {t['name'] for t in registry.function_definitions(self.staff)})
+        self.assertFalse(names & {t['name'] for t in registry.function_definitions(self.organizer)})
+        self.assertEqual(registry.call_function(self.organizer, 'search_logs', {}), {'error': 'Not available to you.'})
+        out = registry.call_function(self.staff, 'search_logs', {'event': 'FAIR26', 'level': 'error', 'limit': 9999})
         self.assertEqual(out['count'], 1)
         self.assertNotIn('received_at', out['records'][0])
-        self.assertIn('error', business.run(self.staff, 'search_logs', {'since': 'last tuesday'}))
-        self.assertEqual(business.run(self.staff, 'get_request', {'req_id': 'req-q1234567'})['request']['status'], 500)
-        self.assertIn('error', business.run(self.staff, 'get_request', {'req_id': 'nope'}))
-        self.assertEqual(business.run(self.staff, 'list_error_groups', {'status': 'new'})['count'], 1)
-        group = business.run(self.staff, 'get_error_group', {'group_id': self.group.pk})
+        self.assertIn('error', registry.call_function(self.staff, 'search_logs', {'since': 'last tuesday'}))
+        self.assertEqual(registry.call_function(self.staff, 'get_request', {'req_id': 'req-q1234567'})['request']['status'], 500)
+        self.assertIn('error', registry.call_function(self.staff, 'get_request', {'req_id': 'nope'}))
+        self.assertEqual(registry.call_function(self.staff, 'list_error_groups', {'status': 'new'})['count'], 1)
+        group = registry.call_function(self.staff, 'get_error_group', {'group_id': self.group.pk})
         self.assertEqual(len(group['occurrences']), 1)
-        self.assertIn('error', business.run(self.staff, 'get_error_group', {}))
-        self.assertIsInstance(business.run(self.staff, 'slow_endpoints', {})['routes'], list)
-        timeline = business.run(self.staff, 'event_timeline', {'event': 'FAIR26', 'around': self.now.isoformat()})
+        self.assertIn('error', registry.call_function(self.staff, 'get_error_group', {}))
+        self.assertIsInstance(registry.call_function(self.staff, 'slow_endpoints', {})['routes'], list)
+        timeline = registry.call_function(self.staff, 'event_timeline', {'event': 'FAIR26', 'around': self.now.isoformat()})
         self.assertTrue(timeline['items'])
-        self.assertIn('cap_bytes', business.run(self.staff, 'log_stats', {}))
+        self.assertIn('cap_bytes', registry.call_function(self.staff, 'log_stats', {}))
 
     def test_long_stacks_are_cut(self):
-        from mcp_server.logs_tools import compact
+        from diagnostics.reads import compact
         out = compact({'v': 2, 'error': {'type': 'X', 'stack': list(range(30))}})
         self.assertEqual((len(out['error']['stack']), out['error']['frames_cut'], 'v' in out), (6, 30, False))
 

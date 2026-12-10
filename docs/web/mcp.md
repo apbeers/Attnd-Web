@@ -138,7 +138,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   with performers / prices / links in the item's details, hide / show, `fill_in_details` (optional `source_url`, `source_text`; a test event
   falls back to its prospect's details), `find_music_links`), and
   `send_notification`, `edit_scheduled_notification`, `publish_changes`, `publish_event`, which always ask (approval
-  prompt or the confirmation link; that is the notification draft). Named card tools (`NAMED` in `service.py`):
+  prompt or the confirmation link; that is the notification draft). Named card sets (`cards()` in `agent/reads.py`, also drawn by the chat's `show`):
   `show_event_usage` (`event_metrics` + `usage_answer`), `show_event_billing` (`event_billing`) and
   `show_billing_queue` (`billing_queue`: pending upgrade / remove-the-limit requests and the latest payments; platform
   admins). No Stripe reads or writes over MCP (Stripe reads wait for the LLC's live account).
@@ -147,7 +147,9 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   details for those, `can_pitch`, organization, next follow-up, test event views, handover; filters `q`, `status`,
   `organizer`, `due`; `prospects/summary.py`); `delete_location` / `delete_schedule_item` run at once (Undo brings
   them back).
-- **Running the business** (`mcp_server/business.py`, read-only, per permission): `whats_new`
+- **Running the business** (function reads, `@capability` in `platform_admin/reads.py`, `agent/reads.py`,
+  `prospects/reads.py`, `home/reads.py`; read-only, per permission; the chat has them too,
+  [capabilities](capabilities.md)): `whats_new`
   (since a time: new organizers, upgrade / remove-the-limit requests, joins per event, claims, failed AI jobs; for
   staff with Prospects also `test_events_opened`, `handovers_accepted` and `follow_ups_due`), `sales_playbook`
   (`docs/ops/go-to-market.md` as deployed, staff), `prospect_follow_ups` (due today or overdue) and
@@ -176,7 +178,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   and `draft_event_recap`. Prospects by hand (`prospects/manual.py`, `docs/web/prospects.md`): `create_prospect`
   (refuses a duplicate by website or name and returns it; `allow_duplicate` overrides), `edit_prospect`,
   `add_prospect_contact`, `edit_prospect_contact`, `remove_prospect_contact` and `delete_prospect` (both always ask),
-  `dismiss_prospect`, and the read `find_prospect_duplicates` (business.py) to check first.
+  `dismiss_prospect`, and the read `find_prospect_duplicates` (`prospects/reads.py`) to check first.
 - **Pitch drafts** (`prospects/pitch.py`, `draft_prospect_pitch` = `prospects:pitch`, also Ask Attnd): an email to a
   prospect's organizer offering its test event with the join link and its public QR (`/join/<code>/qr.svg`), signed
   by the person, marked promotional, with an opt-out line and where the address was found; the postal address only

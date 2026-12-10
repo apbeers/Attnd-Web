@@ -181,13 +181,13 @@ class Command(BaseCommand):
             tracer.g.node(f'api:push:{push}', label=push)
 
     def mcp_tools(self, g, tracer, user):
-        """Every MCP tool: the registry's writes call their Ask Attnd action; the business tools are run (read-only)
-        and traced; the rest (read_page, list_events, cards…) are listed."""
+        """Every MCP tool: the registry's writes call their Ask Attnd action; the function reads (``@capability``)
+        are run (read-only) and traced; the rest (read_page, list_events, cards…) are listed."""
         from agent import registry
-        from mcp_server import business, service
+        from mcp_server import service
         from platform_admin.graph_server import where
         writes = registry.registry()['writes']
-        business_tools = {n: fn for n, _perm, _d, _s, fn in business.TOOLS}
+        business_tools = {n: r.fn for n, r in registry.function_reads().items() if r.fn is not None}
         for d in service.tools(user):
             name = d['name']
             tid = f'mcp:tool:{name}'
@@ -198,11 +198,11 @@ class Command(BaseCommand):
                 continue
             if name in business_tools:
                 path, line = where(business_tools[name])
-                tracer.code(tid, path=path or 'mcp_server/business.py', line=line, label=name,
+                tracer.code(tid, path=path or 'agent/registry.py', line=line, label=name,
                             summary=d['description'][:200], read_only=read_only)
                 with tracer.traced(tid) as found:
                     try:
-                        business.run(user, name, {})
+                        registry.call_function(user, name, {})
                     except Exception as exc:  # Not logged: a tool that needs arguments is listed, not traced
                         found.errors.append(type(exc).__name__)
                 continue

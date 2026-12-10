@@ -29,7 +29,7 @@ organizer-facing.
 | Fingerprints, groups, alerts | `diagnostics/errors.py`, `attnd/recipients.py` |
 | Uploads and crash reports | `diagnostics/api.py`, `diagnostics/ingest.py` |
 | Purge and the cap | `diagnostics/purge.py`, `diagnostics/storage.py` |
-| Reading | `diagnostics/query.py`, `manage.py logs`, Platform → Logs (`diagnostics/views_logs.py`), MCP (`mcp_server/logs_tools.py`) |
+| Reading | `diagnostics/query.py`, `manage.py logs`, Platform → Logs (`diagnostics/views_logs.py`), MCP and the chat (`diagnostics/reads.py`) |
 | The older panel: debug sessions, reports, endpoints, symbols | `diagnostics/views.py`, `diagnostics/symbolicate.py`, `diagnostics/retrace.py`, `diagnostics/summary.py` |
 
 ## Server logging
@@ -150,11 +150,12 @@ Runs inside `run_scheduled_tasks` (Heroku Scheduler, every 10 minutes), and by h
 The commands are in the shared doc (§7). Text output is one line per record (`ts LEVEL source event msg !error
 (crumb) ids fields flags`); `--json` prints the records. `logs error --mark fixed --release v240` sets a group's status.
 
-### MCP (staff, read-only)
+### MCP and the chat (staff, read-only)
 
 `search_logs`, `get_request`, `list_error_groups`, `get_error_group`, `slow_endpoints`, `event_timeline`,
-`log_stats`: the same query functions with the same parameters (`mcp_server/logs_tools.py`, appended to
-`mcp_server/business.TOOLS`, permission `diagnostics.view_diagnosticsession` = the Staff role). Output is compact and
+`log_stats`: the same query functions with the same parameters (`diagnostics/reads.py`, function reads declared with
+`@capability`, [capabilities](capabilities.md); permission `diagnostics.view_diagnosticsession` = the Staff role; the
+chat loads them when the request names logs or crashes). Output is compact and
 bounded: records without `v` / `received_at` / `mono_ms` / `seq` / `model` / `state` / `net`, stacks cut to 6 frames
 (`frames_cut`), `search_logs` ≤ 200 records (default 50), a request's server and app lines ≤ 200 each, an error group's
 occurrences ≤ 10 (default 5), an event timeline ≤ 300 items; a bad filter answers `{"error": …}`. Tests:

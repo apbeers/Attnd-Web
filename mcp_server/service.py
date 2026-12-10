@@ -10,8 +10,8 @@ only translates; nothing here knows about JSON-RPC.
 * **Always-ask actions** don't run until the person approves: in the chat (an elicitation prompt the client draws,
   where it supports one; server.py asks, ``answer_from_chat`` settles) or at ``/console/mcp/confirm/<step>/``. Both
   end in ``settle``; no tool or argument can approve.
-* **MCP Apps**: ``show_event_overview``, ``show_component`` and the named card tools return components (the same
-  templates the console and the chat draw) for the ``ui://attnd/card.html`` app, plus their data as text for clients
+* **MCP Apps**: ``show_component`` and the named card sets (``show_event_overview``…, agent/reads.py) return
+  components (the same templates the console and the chat draw) for the ``ui://attnd/card.html`` app, plus their data as text for clients
   without Apps. Their buttons and forms work through the host: the app calls ``card_action`` (app-only,
   mcp_server/card_tool.py), the same mapping as the chat's working cards (agent/card_actions.py).
 """
@@ -61,52 +61,38 @@ class ToolError(Exception):
     pass
 
 
-def _app_tool():
-    return {
-        'name': OVERVIEW_TOOL, 'title': 'Event overview',
-        'description': "An event's overview card: status, timing, phones, numbers, readiness and what needs "
-                       'attention. Shows as an interactive card where the client supports MCP Apps.',
-        'inputSchema': {'type': 'object', 'additionalProperties': False, 'required': ['event_id'],
-                        'properties': {'event_id': {'type': 'integer', 'description': 'The event id'}}},
-        '_meta': {'ui': {'resourceUri': CARD_URI}},
-    }
-
-
 def _card_names(user):
     from console import components as C
     return sorted(c.name for c in C.registry().values() if c.chat and C.allowed(c, user))
 
 
 def _component_tool(user):
-    names = _card_names(user)
-    return {
-        'name': COMPONENT_TOOL, 'title': 'Show Attnd cards',
-        'description': 'Show Attnd console components as cards (the same ones the console and Ask Attnd draw): e.g. '
-                       'event_tile for event tiles (items [{}] = every event), location_row / schedule_item_row '
-                       '(items [{"event_id": 3}] = all of them), notification_row, event_stats. Returns their data '
-                       'as text too. Read only: changes go through the other tools.',
-        'inputSchema': {'type': 'object', 'additionalProperties': False, 'required': ['component', 'items'],
-                        'properties': {
-                            'component': {'type': 'string', 'enum': names},
-                            'items': {'type': 'array', 'maxItems': MAX_CARDS, 'items': {
-                                'type': 'object', 'additionalProperties': {'type': 'integer'}},
-                                'description': 'One id set per card, e.g. [{"event_id": 3, "location_id": 12}]; a '
-                                               'list component with only its parent shows all of them'}}},
-        '_meta': {'ui': {'resourceUri': CARD_URI}},
-    }
+    from agent.capabilities import mcp_tool
+    tool = mcp_tool(COMPONENT_TOOL)
+    tool['inputSchema']['properties']['component']['enum'] = _card_names(user)
+    tool['_meta'] = {'ui': {'resourceUri': CARD_URI}}
+    return tool
+
+
+def _read_tool(read):
+    """A function read or a named card set (agent/registry.py ``Read``) as an MCP tool."""
+    tool = read.definition()
+    if read.cards:
+        tool = {'name': tool['name'], 'title': read.label(), **tool, '_meta': {'ui': {'resourceUri': CARD_URI}}}
+    return tool
 
 
 def tools(user):
     """MCP tool definitions for this person (name, description, inputSchema; the app tools carry their UI)."""
+    from agent import registry
     from agent.tools import mcp_tools_for
     out = [{'name': t['name'], 'description': t['description'], 'inputSchema': t['parameters']}
            for t in mcp_tools_for(user)]
     from mcp_server import card_tool
-    out += [_app_tool(), _component_tool(user)] + _named_tools(user) + [card_tool.definition()]
-    if user.has_perm('prospects.view_prospect'):
-        out.append(PROSPECTS_TOOL)
-    from mcp_server import business
-    return annotate(user, out + business.definitions(user))
+    out += [_component_tool(user), card_tool.definition()]
+    out += [_read_tool(r) for r in registry.function_reads().values()
+            if r.exposure.get('mcp') == 'core' and registry.allowed(r, user)]
+    return annotate(user, out)
 
 
 def annotate(user, defs):
@@ -186,25 +172,15 @@ def _call(principal, name, args):
     if limit.hit(principal.user.pk) > limit.limit:
         return {'text': 'Too many requests in a few minutes. Wait a moment and try again.', 'structured': None,
                 'is_error': True}
-    if name == OVERVIEW_TOOL:
-        return _overview(principal, args)
     if name == COMPONENT_TOOL:
         return _cards(principal, args)
     if name == CARD_TOOL:
         from mcp_server import card_tool
         return card_tool.run(principal, args)
-    if name == PROSPECTS_TOOL['name'] and principal.user.has_perm('prospects.view_prospect'):
-        from prospects import summary
-        limit = args.get('limit') if isinstance(args.get('limit'), int) else 50
-        data = summary.rows(principal.user, str(args.get('q') or '')[:100], str(args.get('status') or ''), limit,
-                            organizer=str(args.get('organizer') or '')[:100], due=args.get('due') is True)
-        return {'text': as_text(data), 'structured': data, 'is_error': False}
-    from mcp_server import business
-    data = business.run(principal.user, name, args)
-    if data is not None:
-        return {'text': as_text(data), 'structured': data, 'is_error': 'error' in data}
-    if name in NAMED and name in {t['name'] for t in _named_tools(principal.user)}:
-        return _named(principal, name, args)
+    from agent import registry
+    read = registry.function_reads().get(name)
+    if read is not None and read.exposure.get('mcp') == 'core':
+        return run_function(principal, read, args)
     if name not in {t['name'] for t in tools(principal.user)}:
         return {'text': f'Unknown tool “{name}”, or not available to you.', 'structured': None, 'is_error': True}
     run = _run(principal, name, args)
@@ -365,15 +341,24 @@ def _settled(step):
             'structured': None, 'is_error': True}
 
 
-def _overview(principal, args):
-    """The event overview component as the person: its data (text) and its HTML (for the MCP App)."""
-    event_id = args.get('event_id')
-    if not isinstance(event_id, int):
-        return {'text': 'event_id is required (an integer).', 'structured': None, 'is_error': True}
-    out = _cards(principal, {'component': 'event_overview', 'items': [{'event_id': event_id}]}, tool=OVERVIEW_TOOL)
-    if not out['is_error']:
-        out['structured']['event_id'] = event_id
-    return out
+def run_function(principal, read, args):
+    """A function read (its data as JSON text and structured content) or a named card set (its cards), as the
+    person (agent/registry.py ``Read``)."""
+    from agent import registry
+    if not registry.allowed(read, principal.user):
+        return {'text': f'Unknown tool “{read.name}”, or not available to you.', 'structured': None, 'is_error': True}
+    if read.cards:
+        required = read.params.get('required') or []
+        missing = [k for k in required if not isinstance(args.get(k), int)]
+        if missing:
+            return {'text': f'{missing[0]} is required (an integer).', 'structured': None, 'is_error': True}
+        out = _show(principal, read.cards(args), read.name, title='' if read.name == OVERVIEW_TOOL else read.label())
+        if not out['is_error'] and isinstance(args.get('event_id'), int):
+            out['structured']['event_id'] = args['event_id']
+        return out
+    data = registry.call_function(principal.user, read.name, args)
+    error = isinstance(data, dict) and 'error' in data
+    return {'text': as_text(data), 'structured': data if isinstance(data, dict) else None, 'is_error': error}
 
 
 def _cards(principal, args, tool=COMPONENT_TOOL):
@@ -411,65 +396,6 @@ def _show(principal, parts, tool, title=''):
     return {'text': text, 'is_error': False,
             'structured': {'component': first, 'title': title, 'count': len(found), 'html': html,
                            'console_url': page}}
-
-
-# Named card tools (owner, Nov 26, 2026): what people ask for often, each a fixed set of console components.
-EVENT_ID = {'type': 'object', 'additionalProperties': False, 'required': ['event_id'],
-            'properties': {'event_id': {'type': 'integer', 'description': 'The event id'}}}
-NAMED = {
-    'show_event_usage': {
-        'title': 'Event usage', 'schema': EVENT_ID, 'card': 'event_metrics',
-        'description': "An event's numbers from the apps (anonymous counts): phones joined, active phones, "
-                       'iPhone / Android, notification opt-ins and reach, most liked and most viewed places and '
-                       'items, interactions by hour. As cards, with the data as text.',
-        'parts': lambda a: [('event_metrics', [{'event_id': a['event_id']}]),
-                            ('usage_answer', [{'event_id': a['event_id']}])]},
-    'show_event_billing': {
-        'title': 'Event billing', 'schema': EVENT_ID, 'card': 'event_billing',
-        'description': "An event's plan (Free / Standard / Studio), payments and invoices. Read only: no charges or "
-                       'Stripe changes from here.',
-        'parts': lambda a: [('event_billing', [{'event_id': a['event_id']}])]},
-    'show_billing_queue': {
-        'title': 'Upgrade requests and payments', 'card': 'billing_queue',
-        'schema': {'type': 'object', 'additionalProperties': False, 'properties': {}},
-        'description': 'Platform admins: pending upgrade and "remove the limit" requests and the latest payments '
-                       '(recorded by hand in Platform, or through Stripe). Read only.',
-        'parts': lambda a: [('billing_queue', [{}])]},
-}
-
-
-PROSPECTS_TOOL = {
-    'name': 'list_prospects', 'title': 'Prospects',
-    'description': 'Staff: the prospects pipeline as data: each prospect\'s pk (what the prospect tools such as '
-                   'draft_prospect_pitch and save_prospect take), name, organizer, city, status, fit, its test event '
-                   'code and id (test_event_id: what feature_on_home takes), home_page (featured on the attnd.app '
-                   'home page, whether it can show there now and why not, card_city: the city its card shows and '
-                   'city_source; set_home_card_cities overrides it), contacts (id, name, role, email; do-not-contact ones without their details), can_pitch, '
-                   'organization, next follow-up, test event opens ("the organizer looked") and the handover.',
-    'inputSchema': {'type': 'object', 'additionalProperties': False, 'properties': {
-        'q': {'type': 'string', 'description': 'Search name, organizer, organization, city or contact'},
-        'organizer': {'type': 'string', 'description': 'Only this partner organization / organizer (all its events)'},
-        'due': {'type': 'boolean', 'description': 'Only prospects whose follow-up is due today or overdue'},
-        'status': {'type': 'string', 'description': 'A pipeline status, or "open" (not lost or dismissed)'},
-        'limit': {'type': 'integer', 'description': 'At most this many (default 50, max 200)'}}},
-}
-
-
-def _named_tools(user):
-    from console import components as C
-    out = []
-    for name, spec in NAMED.items():
-        if C.allowed(C.get(spec['card']), user):
-            out.append({'name': name, 'title': spec['title'], 'description': spec['description'],
-                        'inputSchema': spec['schema'], '_meta': {'ui': {'resourceUri': CARD_URI}}})
-    return out
-
-
-def _named(principal, name, args):
-    spec = NAMED[name]
-    if 'event_id' in spec['schema'].get('required', []) and not isinstance(args.get('event_id'), int):
-        return {'text': 'event_id is required (an integer).', 'structured': None, 'is_error': True}
-    return _show(principal, spec['parts'](args), name, title=spec['title'])
 
 
 @lru_cache(maxsize=1)

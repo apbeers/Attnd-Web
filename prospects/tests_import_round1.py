@@ -356,15 +356,14 @@ class McpReadTests(TestCase):
                                      start_time=self.event.start_time)
 
     def test_event_data_returns_the_whole_event_and_respects_permissions(self):
-        from mcp_server import business
-        out = business.event_data(self.staff, self.event.pk)
+        from agent import reads, registry
+        out = reads.event_data(self.staff, self.event.pk)
         self.assertEqual(out['event']['name'], 'Prairie Fest')
         self.assertEqual(out['places'][0]['name'], 'Main Stage')
         self.assertLess(out['places'][0]['km_from_event'], 1)
         self.assertEqual(out['items'][0]['place'], 'Main Stage')
-        self.assertIn('error', business.event_data(self.other, self.event.pk))
-        tool = next(t for t in business.TOOLS if t[0] == 'event_data')
-        self.assertEqual(tool[1], 'signed_in')
+        self.assertIn('error', reads.event_data(self.other, self.event.pk))
+        self.assertEqual(registry.function_reads()['event_data'].permission, 'signed_in')
 
     def test_both_reads_are_annotated_read_only(self):
         from mcp_server import service

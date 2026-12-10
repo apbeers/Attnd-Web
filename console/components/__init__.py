@@ -41,8 +41,9 @@ ENTITY = {'event_id': 'event', 'location_id': 'location', 'item_id': 'item', 'no
 class Component:
     name: str
     title: str
-    description: str
+    description: str  # at most 130 characters (what a model sees in lists); the rest goes in `help`
     data: object  # the data function
+    help: str = ''  # the longer text after `description` (the gallery, describe_action)
     ids: tuple = ('event_id',)  # required ids
     optional_ids: tuple = ()  # e.g. location_id on a form (none = a new location)
     actions: tuple = ()  # (agent action name, label): everything it may offer

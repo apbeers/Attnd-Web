@@ -589,21 +589,21 @@ class HomeFeaturedTests(SalesBase):
         self.assertIn('no map pin', why[nopin.pk])
 
     def test_preview_home_page_lists_the_cards_in_order(self):
-        from mcp_server import business
+        from agent import registry
         a = self.make_event(300, featured=True)
         b = self.make_event(20, lat=32.9, lng=-97.0)
         self.make_event(300)  # not featured, too far out: not on the page
         far = self.make_event(300, featured=True, lat=40.7, lng=-74.0)
-        out = business.run(self.staff, 'preview_home_page', {'latitude': 32.75, 'longitude': -97.33})
+        out = registry.call_function(self.staff, 'preview_home_page', {'latitude': 32.75, 'longitude': -97.33})
         self.assertEqual([r['name'] for r in out['near']], [a.name, b.name])
         self.assertEqual([r['position'] for r in out['near']], [1, 2])
         self.assertTrue(out['near'][0]['featured'])
         self.assertFalse(out['near'][1]['featured'])
         self.assertTrue(out['near_title'].startswith('Happening near'))
-        anywhere = business.run(self.staff, 'preview_home_page', {})
+        anywhere = registry.call_function(self.staff, 'preview_home_page', {})
         self.assertIn(far.name, [r['name'] for r in anywhere['near']])
-        self.assertIn('error', business.run(self.staff, 'preview_home_page', {'latitude': 100, 'longitude': 0}))
-        self.assertIn('preview_home_page', {t['name'] for t in business.definitions(self.staff)})
+        self.assertIn('error', registry.call_function(self.staff, 'preview_home_page', {'latitude': 100, 'longitude': 0}))
+        self.assertIn('preview_home_page', {t['name'] for t in registry.function_definitions(self.staff)})
 
     def test_refuses_events_that_are_not_prospect_test_events(self):
         good = self.make_event(300)
@@ -724,7 +724,7 @@ class HomeCardCityTests(SalesBase):
 
     def test_the_cached_gallery_and_preview_show_the_new_label_and_its_source(self):
         from home.onboarding import cached_gallery
-        from mcp_server import business
+        from agent import registry
         event = self.make_event(20, address='Texas 76010')
         prospect = event.prospects.get()
         cards = {c['id']: c for c in cached_gallery()[0][0]}
@@ -733,14 +733,14 @@ class HomeCardCityTests(SalesBase):
         cards = {c['id']: c for c in cached_gallery()[0][0]}
         self.assertEqual(cards[event.pk]['city'], 'Arlington')  # the cache was dropped
         self.assertContains(self.client.get('/home/', secure=True), 'Arlington')
-        row = next(r for r in business.run(self.staff, 'preview_home_page', {})['near'] if r['event_id'] == event.pk)
+        row = next(r for r in registry.call_function(self.staff, 'preview_home_page', {})['near'] if r['event_id'] == event.pk)
         self.assertEqual((row['city'], row['city_source']), ('Arlington', 'override'))
-        near = business.run(self.staff, 'preview_home_page', {'latitude': 32.75, 'longitude': -97.33})
+        near = registry.call_function(self.staff, 'preview_home_page', {'latitude': 32.75, 'longitude': -97.33})
         self.assertEqual(near['near_title'], 'Happening near Arlington')
         prospect.city = 'Arlington'
         prospect.save()
         self.post_cities([{'event_id': event.pk, 'city': ''}])
-        row = next(r for r in business.run(self.staff, 'preview_home_page', {})['near'] if r['event_id'] == event.pk)
+        row = next(r for r in registry.call_function(self.staff, 'preview_home_page', {})['near'] if r['event_id'] == event.pk)
         self.assertEqual((row['city'], row['city_source']), ('Arlington', 'locality'))
         listed = self.call('list_prospects', {'q': event.name})['structured']['prospects'][0]['home_page']
         self.assertEqual((listed['card_city'], listed['city_source']), ('Arlington', 'locality'))

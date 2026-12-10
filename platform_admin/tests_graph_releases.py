@@ -183,20 +183,20 @@ class UsageTests(TestCase):
         self.assertTrue(u['safe'], u)
 
     def test_mcp_deprecation_check_takes_a_node(self):
-        from mcp_server import business
+        from agent import registry
         admin = User.objects.create_superuser('dep-admin', 'da@example.com', 'pw')
         with tempfile.TemporaryDirectory() as tmp:
             file = Path(tmp) / 'g.json'
             file.write_text(json.dumps(graph_dict(self.g)))
             with override_settings(PLATFORM_GRAPH_FILE=str(file)):
-                out = business.run(admin, 'deprecation_check', {'node': 'api:field:locations[].context.hours'})
+                out = registry.call_function(admin, 'deprecation_check', {'node': 'api:field:locations[].context.hours'})
                 self.assertFalse(out['safe'])
                 self.assertEqual(out['apps']['ios']['status'], 'reads')
-                both = business.run(admin, 'deprecation_check', {'node': 'api:field:locations[].context.hours',
+                both = registry.call_function(admin, 'deprecation_check', {'node': 'api:field:locations[].context.hours',
                                                                  'platform': 'ios', 'min_version': '1.0.44'})
                 self.assertEqual(both['version_check']['devices']['below'], 1)
-                self.assertIn('matches', business.run(admin, 'deprecation_check', {'node': 'context hours'}))
-        classic = business.run(admin, 'deprecation_check', {'platform': 'ios', 'min_version': '1.0.44'})
+                self.assertIn('matches', registry.call_function(admin, 'deprecation_check', {'node': 'context hours'}))
+        classic = registry.call_function(admin, 'deprecation_check', {'platform': 'ios', 'min_version': '1.0.44'})
         self.assertEqual(classic['devices']['below'], 1)
 
 
@@ -290,21 +290,21 @@ class ReleasePagesTests(TestCase):
         self.assertEqual(self.get('/console/platform/architecture/usage.json?node=x', client).status_code, 404)
 
     def test_mcp_trace_diff_mode_and_screens(self):
-        from mcp_server import business
+        from agent import registry
         with override_settings(PLATFORM_GRAPH_FILE=str(self.file)):
-            out = business.run(self.admin, 'trace', {'node': 'ios:screen:Legacy', 'mode': 'diff'})
+            out = registry.call_function(self.admin, 'trace', {'node': 'ios:screen:Legacy', 'mode': 'diff'})
             self.assertEqual(out['status'], 'changed')
             self.assertEqual(out['reads'], {'before': ['api:field:locations[].legacy'], 'after': []})
             self.assertEqual(out['flags'][0]['kind'], 'lost_field')
             self.assertTrue(out['releases'])
-            whole = business.run(self.admin, 'trace', {'mode': 'diff'})
+            whole = registry.call_function(self.admin, 'trace', {'mode': 'diff'})
             self.assertEqual(whole['counts']['nodes_removed'], 1)
             self.assertIn('flags', whole)
-            paths = business.run(self.admin, 'trace', {'node': 'ios:screen:PlaceView', 'depth': 1})
+            paths = registry.call_function(self.admin, 'trace', {'node': 'ios:screen:PlaceView', 'depth': 1})
             self.assertEqual(paths['screens'][0]['element'], 'places.row')
             self.assertEqual(paths['screens'][0]['box']['w'], 90)
             self.assertIn('#hs-places-row', paths['screens'][0]['url'])
-            node = business.run(self.admin, 'trace', {'node': 'ios:element:places.row', 'depth': 1})
+            node = registry.call_function(self.admin, 'trace', {'node': 'ios:element:places.row', 'depth': 1})
             self.assertEqual(node['node']['screen']['screen'], 'locations')
 
     def test_store_graph_command_never_fails(self):
