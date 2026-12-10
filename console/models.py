@@ -130,11 +130,9 @@ class UndoEntry(models.Model):
 
 
 class HistoryRecord(models.Model):
-    """What Attnd adds to one `django.contrib.admin.models.LogEntry` (the history of everything, the Django way;
-    console/history.py): the event it belongs to (also after the row is deleted), how it was made (console, Ask Attnd,
-    a chat card, an MCP client's model or an MCP App card (agent/gate.py), an undo), the values before → after where
-    the Undo capture had them, and the UndoEntry that can still reverse it. The LogEntry itself is the record (the
-    admin's History pages show it)."""
+    """What Attnd adds to one `django.contrib.admin.models.LogEntry` (console/history.py): the event it belongs to
+    (also after the row is deleted), how it was made (`via`, agent/gate.py), the values before → after where the Undo
+    capture had them, and the UndoEntry that can still reverse it. The LogEntry is the record (admin History shows it)."""
     VIA_CONSOLE, VIA_AGENT, VIA_CHAT, VIA_UNDO = '', 'ask_attnd', 'chat', 'undo'
     VIA_MCP, VIA_MCP_CARD = 'mcp', 'mcp_card'
     VIA_CHOICES = [(VIA_CONSOLE, 'Console'), (VIA_AGENT, 'Ask Attnd'), (VIA_CHAT, 'Ask Attnd chat card'),
