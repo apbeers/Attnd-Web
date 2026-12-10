@@ -9,8 +9,9 @@ Always immediate (they bypass the draft): sent notifications (also urgent ones),
 the Studio website's address (`sync`: the published version moves on, the overlay in `attendee_bundle` takes them
 from the live event).
 
-- `publish(event, user)`: snapshot the draft, build the bundles, the attendees' `content_version` = the draft's;
-  the normal `content_updated` push goes to attendees.
+- `publish(event, user)`: snapshot the draft, build the bundles, the attendees' `content_version` = the draft's, or
+  one past it (the draft's moving too) when `sync` already served that number: a number never names two attendee
+  bundles; the normal `content_updated` push goes to attendees.
 - `changes(event)`: field-level rows draft vs published ("5 unpublished changes").
 - `discard(event, user)`: the draft back to the published copy (undoable like any save).
 - An event becomes published (status) → its first snapshot. A migration snapshotted every published event.
@@ -78,11 +79,29 @@ def enabled(event):
 def publish(event, user=None, push=True):
     """Snapshot the draft for attendees and tell their phones."""
     from events.models import Event, PublishedBundle
+    caller = event
     with transaction.atomic():
         event = Event.objects.select_for_update().get(pk=event.pk)
+        # A version number names exactly one attendee bundle. Attendees were only ever served the published copy's
+        # number (a Publish, or `sync`: the draft's number with the old content and the live overlay), so the draft's
+        # number is new to them unless `sync` already handed it out: then the Publish takes the next one, or phones
+        # holding it would get 304 and never see the Publish (journey, Dec 10, 2026). Versions only go up.
+        served = PublishedBundle.objects.filter(event=event).values_list('version', flat=True).first()
+        version = event.content_version
+        if served is not None and served >= version:
+            version = served + 1
+            updates = {'content_version': version, 'content_updated_at': timezone.now()}
+            stored = event.plan_suggestions
+            if isinstance(stored, dict) and stored.get('version') == event.content_version:
+                updates['plan_suggestions'] = {**stored, 'version': version}  # same content: they stay current
+            Event.objects.filter(pk=event.pk).update(**updates)
+            event.refresh_from_db(fields=['content_version', 'content_updated_at', 'plan_suggestions'])
         pb, _ = PublishedBundle.objects.update_or_create(event=event, defaults={
-            'version': event.content_version, 'source': source(event), 'bundles': _bundles(event),
+            'version': version, 'source': source(event), 'bundles': _bundles(event),
             'published_at': timezone.now(), 'published_by': user if user and user.is_authenticated else None})
+    if caller.content_version != event.content_version:  # a later save of the caller's copy keeps the new number
+        for field in ('content_version', 'content_updated_at', 'plan_suggestions'):
+            setattr(caller, field, getattr(event, field))
     if push:
         from events import push as push_module
         push_module.content_changed(event.pk)  # version == published: the attendees' push
@@ -100,7 +119,9 @@ def ensure(event):
 
 
 def sync(event_id):
-    """A change that bypasses the draft (a notification sent, the status): attendees get it at once."""
+    """A change that bypasses the draft (a notification sent, the status): attendees get it at once, under the draft's
+    number (the published content plus the live overlay of `attendee_bundle`). Only moves forward; `publish` then
+    takes a number past it, so the number synced here never also names the published draft."""
     from events.models import Event, PublishedBundle
     version = Event.objects.filter(pk=event_id).values_list('content_version', flat=True).first()
     if version is not None:
