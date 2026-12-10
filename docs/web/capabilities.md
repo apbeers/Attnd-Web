@@ -42,7 +42,25 @@ its own sent with `defer_loading` and found with the API's tool search (pages an
 
 ## Counts
 
-335 capabilities. source: 232 view, 60 component, 24 function, 19 harness · kind: 183 read, 152 write · ask: 270 never, 7 page, 58 always · mcp: 60 core, 268 catalog, 7 off · chat: 64 core, 265 catalog, 6 off · reauth: 3 · idempotent writes: 39.
+348 capabilities. source: 244 view, 60 component, 25 function, 19 harness · kind: 187 read, 161 write · ask: 281 never, 9 page, 58 always · mcp: 60 core, 281 catalog, 7 off · chat: 64 core, 278 catalog, 6 off · reauth: 3 · idempotent writes: 42.
+
+## books
+
+| name | kind | source | permission | ask | flags | MCP | chat | offered by |
+|---|---|---|---|---|---|---|---|---|
+| `books_report` | read | function | platform_admin.manage_books | never |  | catalog | catalog |  |
+| `page:books` | read | view | platform_admin.manage_books | never |  | catalog | catalog |  |
+| `page:books_summary_export` | read | view | platform_admin.manage_books | never |  | catalog | catalog |  |
+| `page:books_transactions_export` | read | view | platform_admin.manage_books | never |  | catalog | catalog |  |
+| `add_expense` | write | view | platform_admin.manage_books | never |  | catalog | catalog |  |
+| `add_owner_entry` | write | view | platform_admin.manage_books | never |  | catalog | catalog |  |
+| `delete_expense` | write | view | platform_admin.manage_books | page |  | catalog | catalog |  |
+| `delete_owner_entry` | write | view | platform_admin.manage_books | page |  | catalog | catalog |  |
+| `edit_expense` | write | view | platform_admin.manage_books | never | I | catalog | catalog |  |
+| `edit_owner_entry` | write | view | platform_admin.manage_books | never | I | catalog | catalog |  |
+| `resolve_statement_line` | write | view | platform_admin.manage_books | never |  | catalog | catalog |  |
+| `sync_stripe_books` | write | view | platform_admin.manage_books | never | I | catalog | catalog |  |
+| `upload_bank_statement` | write | view | platform_admin.manage_books | never |  | catalog | catalog |  |
 
 ## cards
 

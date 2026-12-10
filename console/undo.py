@@ -14,7 +14,8 @@ updated or deleted. At the end the changed fields are worked out against the dat
 Then it restores everything in one transaction with the normal `save()` / `delete()`, so `content_version` bumps
 and pushes run as usual, and records that as a new entry (`reverses`), which is the Redo.
 
-Not covered: `QuerySet.update()` writes (e.g. drag-to-reorder) and deleting a whole event.
+Not covered: `QuerySet.update()` writes (e.g. drag-to-reorder) and deleting a whole event. Besides the event's rows
+it tracks the books' expenses and owner entries (Platform → Books), which only people who keep the books can undo.
 """
 
 import contextvars
@@ -37,7 +38,7 @@ logger = logging.getLogger(__name__)
 LIFETIME = timedelta(hours=24)
 MAX_OPERATIONS = 500
 TRACKED = ('events.event', 'events.location', 'events.scheduleditem', 'events.notification', 'events.eventmember',
-           'events.eventinvite')
+           'events.eventinvite', 'platform_admin.expense', 'platform_admin.ownerentry')  # + the books' rows
 # Fields the system keeps up to date by itself: never restored and never a conflict.
 BOOKKEEPING = {'plan_suggestions', 'cover_checked_at', 'cover_cost_usd', 'content_version', 'content_updated_at', 'last_refreshed_at', 'sources_checked_at', 'updated_at',
                'last_seen'}
@@ -349,6 +350,8 @@ def _check(entry, op, user):
 
 
 TEAM_MODELS = {'events.eventmember', 'events.eventinvite'}
+BOOKS_MODELS = {'platform_admin.expense', 'platform_admin.ownerentry'}  # Platform → Books (docs/web/bookkeeping.md)
+BOOKS_PERMISSION = 'platform_admin.manage_books'
 
 
 def undo(entry, user):
@@ -366,6 +369,8 @@ def undo(entry, user):
             # Team changes need the role that made them (someone demoted since can't undo an invite or a removal).
             if any(op['model'] in TEAM_MODELS for op in entry.operations) and not event.can_manage_team(user):
                 raise CannotUndo('Only the owner and event admins can undo team changes.')
+        if any(op['model'] in BOOKS_MODELS for op in entry.operations) and not user.has_perm(BOOKS_PERMISSION):
+            raise CannotUndo('You no longer keep the books.')
         ops = list(reversed(entry.operations))
         currents = [_check(entry, op, user) for op in ops]
         said = []

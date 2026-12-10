@@ -47,6 +47,7 @@ urlpatterns = [
     path('console/mcp/', include('mcp_server.urls')),
     path('console/diagnostics/', include('diagnostics.urls')),  # staff only (API-013)
     path('console/ai-spend/', include('credit.urls')),  # staff; also the Platform admin's AI spend tab
+    path('console/platform/books/', include('platform_admin.urls_books')),  # platform admins: the business books (Schedule C)
     path('console/platform/', include('platform_admin.urls')),  # superusers: prices, customers, upgrades (D2)  # staff only: AI spend, limits, overrides (credit/)
     path('console/prospects/', include('prospects.urls')),  # staff only: the sales pipeline
     path('console/agent/', include('agent.urls')),  # Ask Attnd, the console's AI agent (signed-in organizers)

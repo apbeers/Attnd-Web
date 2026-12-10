@@ -2278,6 +2278,58 @@
     "server"
    ]
   },
+  "server.books.statement_imported": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "lines",
+    "new",
+    "duplicates",
+    "payouts",
+    "suggested",
+    "drafts"
+   ],
+   "optional": [],
+   "fields_doc": "**`lines`** (lines read), **`new`** (not imported before), **`duplicates`** (already imported, skipped), **`payouts`** (Stripe payouts recognised), **`suggested`** (possible matches waiting), **`drafts`** (draft expenses and owner entries made). Never the descriptions or amounts",
+   "when": "a bank statement CSV was imported into the books (upload_bank_statement)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.books.stripe_permission": {
+   "category": "server",
+   "level": "warning",
+   "required": [
+    "type",
+    "mode",
+    "via"
+   ],
+   "optional": [],
+   "fields_doc": "**`type`** (the Stripe error class), **`mode`** (`test` / `live`), **`via`**",
+   "when": "the Stripe key could not read balance transactions (a restricted key without Balance: Read); the books say which permissions to add",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.books.stripe_sync": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "status",
+    "fetched",
+    "created",
+    "updated",
+    "via",
+    "mode",
+    "ms"
+   ],
+   "optional": [],
+   "fields_doc": "**`status`** (`ok` / `failed` / `permission`), **`fetched`** (balance transactions read), **`created`** (new rows), **`updated`** (rows Stripe changed since), **`via`** (`scheduler` / `button`: Sync now, Ask Attnd, MCP / `command`: `manage.py sync_stripe_books`), **`mode`** (`test` / `live`: the key's mode, never the key), **`ms`**",
+   "when": "a Stripe sync of the books ran (Platform → Books; platform_admin/books_stripe.py)",
+   "sources": [
+    "server"
+   ]
+  },
   "server.exception": {
    "category": "server",
    "level": "error",

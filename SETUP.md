@@ -26,6 +26,12 @@ Do these steps once, in order. Each step says which values go where. For any sin
 | 7. Production cleanup | ⏸ Deferred. Production still runs the old code, where deleting a user also deletes their events. After the first web release to `main`: list users and demo events, then delete them with a go-ahead (real events become unassigned). **Keep** DEMO and the App Review sample events FWFM2026, ATIS2026, DACN2026 (owner, Nov 19, 2026), and their owner account `fixtureuser`. |
 
 **Open owner tasks (remind the owner at the start of each working session until done):**
+- [ ] Let the books read Stripe (Platform → Books, Dec 10, 2026; [`docs/web/bookkeeping.md`](docs/web/bookkeeping.md)):
+      in the Stripe Dashboard (live mode) → Developers → API keys, edit the restricted key **"Attnd production"** and
+      set **Balance: Read** (required: the sync lists `/v1/balance_transactions`), plus **Payouts: Read**,
+      **Disputes: Read** and **Charges and Refunds: Read**. Nothing else changes (same key, no new config var). Then
+      press **Sync now** on Platform → Books → Stripe on attnd.app once production has the books (after the next
+      develop → main release); until then the page says which permission is missing.
 - [x] Leaked Gradle caches deleted (owner, Dec 9, 2026): the 4 `setup-java-…gradle…` caches in Attnd-Web, some of
       which held dev's old `API_KEY`. New caches are clean (Attnd-Web 598d000, Attnd-Android 83dacf1).
 - [x] Dev's `API_KEY` rotated (attnd-dev; Dec 9, 2026): new value on attnd-dev (Claude, release v325, fingerprint

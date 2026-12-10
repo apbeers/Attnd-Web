@@ -113,6 +113,8 @@ EXCLUDED = {
     'agent:mcp_sessions': 'Ask Attnd\'s own endpoints (the history sheet\'s Claude side; Connected apps has a read).',
     'agent:mcp_session': 'Ask Attnd\'s own endpoints (one Claude session in the chat; platform_connected_app_session reads it).',
     'mcp:confirm': 'Where the person confirms a change an MCP client asked for: only their click confirms.',
+    'books:receipt': "An expense's receipt file (an image or PDF) for the person's browser; the books page links it and "
+                     'edit_expense replaces it.',
 }
 
 # Console views whose source handles POST but that have no write action, with the reason.
@@ -128,7 +130,7 @@ POST_EXCLUDED = {
 }
 
 NAMESPACE_AUDIENCE = {'diagnostics': 'staff', 'prospects': 'staff', 'studio': 'studio', 'credit': 'staff',
-                      'platform': 'superuser'}
+                      'platform': 'superuser', 'books': 'superuser'}
 URL_AUDIENCE = {'studio:reports': 'staff', 'console:admin_usage': 'superuser', 'console:event_paid': 'staff'}
 # Event pages that also need a platform permission (the view checks it too).
 URL_PERMISSION = {'console:admin_usage': 'events.view_all_usage', 'console:event_paid': 'events.mark_event_paid'}

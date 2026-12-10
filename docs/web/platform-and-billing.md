@@ -75,6 +75,10 @@ owns:
   (`platform:brand`, staff; public copy `/brand/`, `home:brand`): wordmark and app icon SVG, the PNG icons, colours,
   type, voice, do / don't, a zip of everything. The brand data, files and page response are the design system's
   (`design/brand.py`, `design/_brand_body.html`); `home.views.brand_public` draws the public copy.
+- **Books** (`books:home`, `/console/platform/books/`, `platform_admin.manage_books`: platform admins and superusers):
+  the business's bookkeeping for Schedule C: Stripe's balance transactions synced as income, fees, refunds and payouts
+  (the sales tax kept apart), expenses with private receipts, owner draws and contributions, bank statement CSVs and
+  the report for any date range with its CSVs. Its own doc: [bookkeeping](bookkeeping.md).
 - **Jobs** (`platform:jobs`, `platform_admin/views_jobs.py` + `platform_admin/jobs.py`; Dec 3, 2026): the background
   jobs that ran, from `background.JobRun` ([background-work](background-work.md) → Job runs). Superusers only
   (`background.view_jobrun` / `change_jobrun` are in no role); Ask Attnd reads `platform_jobs` and `platform_job`.

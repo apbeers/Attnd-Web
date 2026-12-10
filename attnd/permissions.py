@@ -72,6 +72,7 @@ STAFF = frozenset({
 })
 PLATFORM_ADMIN = STAFF | {
     'platform_admin.change_platformsettings',  # the Platform admin: prices, customers, upgrades, overrides
+    'platform_admin.manage_books',  # Platform → Books: the business's bookkeeping for Schedule C
     'events.assign_event_owner',  # hand an unassigned event to someone
     'events.view_all_usage',  # usage across every event
     'mcp_server.manage_mcp',  # everyone's MCP connections: see and revoke

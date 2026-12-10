@@ -1,0 +1,20 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags %}
+{% block title %}{{ title }} · Books{% endblock %}
+{% block content %}
+<div class="stack">
+  {% platform_nav "books" %}
+  <p class="small"><a href="{% url 'books:home' %}?tab={{ tab }}">← Books</a></p>
+  <div class="panel stack">
+    <h2 class="title-3">{{ title }}</h2>
+    {% if expense and expense.receipt_id %}<p class="small">Receipt: <a href="{% url 'books:receipt' expense.pk %}" target="_blank" rel="noopener">{{ expense.receipt.name }}</a></p>{% endif %}
+    {% if expense and not expense.category %}<p class="notice notice--warning small">A draft from a bank statement: choose its Schedule C category to count it.</p>{% endif %}
+    {% if entry and entry.draft %}<p class="notice notice--warning small">A draft from a bank statement: check the kind and save to count it as an owner entry.</p>{% endif %}
+    {% include 'components/_form.html' with form=form surface='page' uid='' %}
+  </div>
+  {% if help %}<details class="panel small"><summary>The Schedule C lines</summary>
+    {% for key, line, label, text in help %}<p><strong>Line {{ line }}</strong> · {{ label }}{% if text %} <span class="muted">{{ text }}</span>{% endif %}</p>{% endfor %}
+  </details>{% endif %}
+  <p class="small muted">{{ disclaimer }}</p>
+</div>
+{% endblock %}

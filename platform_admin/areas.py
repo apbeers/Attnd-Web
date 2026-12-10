@@ -13,6 +13,7 @@ AREAS = [
     ('pricing', 'Pricing', 'platform:home', '?tab=pricing', 'platform_admin.change_platformsettings'),
     ('overrides', 'Overrides', 'platform:home', '?tab=events', 'platform_admin.change_platformsettings'),
     ('ai', 'AI spend', 'platform:home', '?tab=ai', 'credit.view_aispend'),
+    ('books', 'Books', 'books:home', '', 'platform_admin.manage_books'),
     ('diagnostics', 'Logs', 'diagnostics:logs', '', 'diagnostics.view_diagnosticsession'),
     ('jobs', 'Jobs', 'platform:jobs', '', 'background.view_jobrun'),
     ('prospects', 'Prospects', 'prospects:list', '', 'prospects.view_prospect'),

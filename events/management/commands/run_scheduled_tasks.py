@@ -155,6 +155,10 @@ class Command(BaseCommand):
         from events import versions
         step('versions', versions.daily)
 
+        # Platform → Books (platform_admin/books.py): the Stripe sync every 6 hours, receipts no expense uses.
+        from platform_admin import books
+        step('books', books.scheduled)
+
         from attnd import indexnow
         step('indexnow', indexnow.flush)  # IndexNow: the queued page changes, one POST per host (production only)
         # Idempotent and cheap: delete unclaimed trial events past their expiry

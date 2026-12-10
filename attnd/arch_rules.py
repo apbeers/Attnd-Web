@@ -299,7 +299,7 @@ def data_model_doc_current(rule, ctx):
     try:
         call_command('docs_models', check=True, stdout=io.StringIO())
     except CommandError as e:  # Not logged: reported as a finding
-        yield 'docs/web/data-model.md', 0, f'{e} (uv run python manage.py docs_models)'
+        yield 'docs/web/data-model.md', 0, f'{e}'
 
 
 

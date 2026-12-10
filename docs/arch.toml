@@ -701,10 +701,10 @@ id = "docs-data-model-current"
 area = "conventions"
 severity = "error"
 matcher = "django:data_model_doc_current"
-description = "docs/web/data-model.md matches the models."
+description = "docs/web/data-model.md and data-model-platform.md match the models."
 doc = "docs/web/data-model.md"
 hint = "uv run python manage.py docs_models"
-trigger = ["**/models.py", "**/models/**", "**/migrations/**", "docs/web/data-model.md"]
+trigger = ["**/models.py", "**/models/**", "**/migrations/**", "docs/web/data-model*.md"]
 
 [[rule]]
 id = "docs-capabilities-current"

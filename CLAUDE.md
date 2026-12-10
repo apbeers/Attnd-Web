@@ -109,10 +109,12 @@ Read before working on:
 - `docs/web/ask-attnd-model.md`: changing the chat's tool list, the model, the provider's request, the system prompt or the quality harness
 - `docs/web/ask-attnd.md`: changing Ask Attnd, its tools, the chat panel, the full-screen canvas or agent.js
 - `docs/web/background-work.md`: adding background or scheduled work, or changing push sending
+- `docs/web/bookkeeping.md`: changing the books, the Stripe sync, expense categories, bank statement imports or the Schedule C report
 - `docs/web/capabilities.md`: adding an action, component or MCP tool, or changing who may run it, whether it asks, or where it is offered
 - `docs/web/console.md`: changing console pages, components, forms, undo/history, drafts, the theme or the console JavaScript
 - `docs/web/content-pipeline.md`: changing the AI import, the crawler, website watching, change sets or how content reaches the apps
-- `docs/web/data-model.md`: you need a table's exact fields (the notes on what they mean are in docs/web/event-content.md and each area's doc)
+- `docs/web/data-model-platform.md`: you need the exact fields of a platform, billing, books, prospects, Studio or home table
+- `docs/web/data-model.md`: you need a table's exact fields (the notes on what they mean are in docs/web/event-content.md and each area's doc; the platform apps are in docs/web/data-model-platform.md)
 - `docs/web/design-system.md`: writing CSS, templates or new page layouts
 - `docs/web/diagnostics.md`: changing diagnostics uploads, storage, retention, symbols or the staff diagnostics pages
 - `docs/web/emails.md`: sending a new email or changing email templates, or adding a staff alert

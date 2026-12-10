@@ -20,6 +20,8 @@ registered console actions (and their confirmation when Attnd always asks).
 The event reads (list_ai_reviews, task_status, event_data, the named cards) are agent/reads.py; the prospects
 pipeline prospects/reads.py; the logs diagnostics/reads.py; the home page home/reads.py.
 
+* `books_report(period?, …)`: the business books (Platform → Books, platform_admin/books.py): the Schedule C lines,
+  net profit, owner draws and contributions, the sales tax kept apart, for the year to date or any range.
 * `gateway_usage(month?)`: the MCP gateway's most-run capabilities in a month (agent/mcp_history.py), which decides
   what becomes a tool of its own (docs/web/capabilities.md → Promotion; also `manage.py gateway_report`).
 """
@@ -248,3 +250,24 @@ def gateway_usage(user, a):
     from agent import mcp_history
     limit = a.get('limit') if isinstance(a.get('limit'), int) and not isinstance(a.get('limit'), bool) else 25
     return mcp_history.gateway_usage(str(a.get('month') or ''), max(1, min(100, limit)))
+
+
+@capability('books_report', "The business's Schedule C for a date range: income, expenses by line, net profit, owner "
+                            'entries and sales tax.', 'platform_admin.manage_books',
+            _obj({'period': {'type': 'string', 'enum': ['ytd', 'month', 'quarter', 'year', 'custom'],
+                             'description': 'Default ytd (the year to date)'},
+                  'year': {'type': 'integer'}, 'quarter': {'type': 'integer', 'description': '1-4'},
+                  'month': {'type': 'string', 'description': 'YYYY-MM'},
+                  'start': {'type': 'string', 'description': 'custom: YYYY-MM-DD'},
+                  'end': {'type': 'string', 'description': 'custom: YYYY-MM-DD'}}),
+            help="Platform → Books as data (platform admins): line 1 gross receipts (Stripe charges less the sales tax "
+                 'Managed Payments collected), line 2 refunds and disputes, every expense line (meals at 50%, Stripe '
+                 'fees on line 10), Part V, lines 28-31 (net profit), owner draws and contributions and the sales tax '
+                 'collected kept apart, Stripe payouts, what still waits to be categorised, and a rough '
+                 'self-employment tax estimate. A bookkeeping aid, not tax advice. Changes: add_expense, '
+                 'add_owner_entry, sync_stripe_books.', area='books', example={'period': 'ytd'})
+def books_report(user, a):
+    from platform_admin import books
+    start, end, label, _ = books.period({k: a.get(k) for k in ('period', 'year', 'quarter', 'month', 'start', 'end')
+                                         if a.get(k) not in (None, '')})
+    return books.as_data(books.report(start, end, user, label))

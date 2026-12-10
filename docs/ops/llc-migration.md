@@ -167,6 +167,12 @@ Legal/policy surface (to re-issue in the LLC's name):
   `checkout.session.completed`), Customer Portal settings. Create the account in the LLC's name; invoices say "Attnd"
   (`platform_admin/billing.py SELLER`): add the LLC's legal name and address there once it exists.
 
+- Books (Platform → Books, Dec 10, 2026; [`web/bookkeeping.md`](../web/bookkeeping.md)): the LLC's Schedule C
+  bookkeeping reads Stripe's balance transactions with the same `STRIPE_SECRET_KEY` (the restricted "Attnd production"
+  key needs Balance Read, see SETUP.md) and imports the **business bank account**'s statement CSVs (step 6: its
+  column mapping is saved under the bank's name). Opening a new business bank account or card = upload its statements
+  under a new bank name; keep personal money out (an expense paid personally is recorded as an owner contribution).
+
 - MCP server (Nov 25, 2026, docs/web/mcp-design.md): staff connect Claude to `https://dev.attnd.app/mcp` (and later
   `https://attnd.app/mcp`) as custom connectors on their own Claude accounts. Nothing to move but the people: when
   the LLC has a Claude organization, reconnect from it. No keys or client secrets (Claude uses a Client ID Metadata
