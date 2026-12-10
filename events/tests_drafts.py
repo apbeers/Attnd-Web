@@ -315,3 +315,152 @@ class UpdatesTabTests(DraftTestCase):
         self.assertNotIn('disabled', box)
         self.assertIn('checked', box)
         self.assertIn('the apps show it after the first one', box)
+
+
+class VersionNamesOneBundleTests(DraftTestCase):
+    """Journey bug (run 48458673887, Dec 10, 2026): a sent update (or a status change) synced the draft's number to
+    attendees with the old content, then Publish reused that number for the new content: the phones holding it got
+    304 and never saw the Publish. A Publish always takes a new number, past every number attendees were served."""
+
+    def served(self, **kw):
+        r = self.bundle(**kw)
+        return r, r['ETag']
+
+    def edit(self, name):
+        self.stage.name = name
+        self.stage.save()
+
+    def send(self, title='Gates open'):
+        Notification.objects.create(event=self.event, title=title, body='Now', send_time=timezone.now(),
+                                    sent=True, sent_at=timezone.now())  # the signal bumps and syncs
+
+    def set_status(self, status):
+        event = Event.objects.get(pk=self.event.pk)
+        event.status = status
+        event.save()
+
+    def assert_publish_reaches(self, etag, versions, name):
+        drafts.publish(Event.objects.get(pk=self.event.pk), push=False)
+        r = self.bundle(HTTP_IF_NONE_MATCH=etag)
+        self.assertEqual(r.status_code, 200)  # not 304: the phone holding the synced copy gets the Publish
+        self.assertEqual([loc['name'] for loc in r.json()['locations']], [name])
+        self.assertGreater(r.json()['content_version'], max(versions))
+        self.assertNotEqual(r['ETag'], etag)
+        return r.json()['content_version']
+
+    def test_edit_then_sent_update_then_publish(self):
+        self.edit('Big Stage')
+        self.send()
+        r, etag = self.served()  # the app fetches the synced copy: old content, the update, the draft's number
+        self.assertEqual([loc['name'] for loc in r.json()['locations']], ['Main Stage'])
+        self.assertEqual([n['title'] for n in r.json()['notifications']], ['Gates open'])
+        synced = r.json()['content_version']
+        self.assertEqual(synced, Event.objects.get(pk=self.event.pk).content_version)
+        self.assertEqual(self.bundle(HTTP_IF_NONE_MATCH=etag).status_code, 304)  # nothing new yet
+        self.assert_publish_reaches(etag, [synced], 'Big Stage')
+        self.assertEqual(drafts.changes(self.event), [])
+
+    def test_with_sections_too(self):
+        self.edit('Big Stage')
+        self.send()
+        r, etag = self.served(HTTP_X_ATTND_SECTIONS='2')
+        drafts.publish(Event.objects.get(pk=self.event.pk), push=False)
+        r = self.bundle(HTTP_IF_NONE_MATCH=etag, HTTP_X_ATTND_SECTIONS='2')
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual([loc['name'] for loc in r.json()['locations']], ['Big Stage'])
+
+    def test_edit_then_status_change_then_publish(self):
+        self.edit('Big Stage')
+        self.set_status(Event.STATUS_ARCHIVED)
+        r, etag = self.served()
+        self.assertEqual(r.json()['event']['status'], 'archived')
+        self.assertEqual([loc['name'] for loc in r.json()['locations']], ['Main Stage'])
+        self.assert_publish_reaches(etag, [r.json()['content_version']], 'Big Stage')
+
+    def test_paid_and_listing_changes_sync_too(self):
+        self.edit('Big Stage')
+        event = Event.objects.get(pk=self.event.pk)
+        event.public = not event.public
+        event.save()
+        r, etag = self.served()
+        self.assertEqual([loc['name'] for loc in r.json()['locations']], ['Main Stage'])
+        self.assert_publish_reaches(etag, [r.json()['content_version']], 'Big Stage')
+
+    def test_sync_without_a_draft_edit_then_publish(self):
+        self.send()
+        r, etag = self.served()
+        self.edit('Big Stage')  # the edit comes after the sync this time
+        self.assert_publish_reaches(etag, [r.json()['content_version']], 'Big Stage')
+
+    def test_versions_only_go_up_and_each_names_one_bundle(self):
+        seen = {}  # version -> the attendee body (without the live overlay's notifications)
+        last = 0
+
+        def look():
+            nonlocal last
+            data = self.bundle().json()
+            v = data['content_version']
+            self.assertGreaterEqual(v, last)
+            last = v
+            body = json.dumps({k: data[k] for k in ('locations', 'schedule', 'event')}, sort_keys=True)
+            self.assertEqual(seen.setdefault(v, body), body, f'version {v} named two bundles')
+            pb = drafts.published(self.event)
+            self.assertLessEqual(pb.version, Event.objects.get(pk=self.event.pk).content_version)
+
+        look()
+        for step in range(3):
+            self.edit(f'Stage {step}')
+            look()
+            self.send(f'Update {step}')
+            look()
+            self.set_status(Event.STATUS_ARCHIVED if step % 2 == 0 else Event.STATUS_PUBLISHED)
+            look()
+            before = last
+            drafts.publish(Event.objects.get(pk=self.event.pk), push=False)
+            look()
+            self.assertGreater(last, before)
+        drafts.publish(Event.objects.get(pk=self.event.pk), push=False)  # a Publish with nothing new still moves on
+        before = last
+        look()
+        self.assertGreater(last, before)
+
+    def test_publish_updates_the_callers_copy(self):
+        self.send()  # synced: the Publish takes the next number
+        event = Event.objects.get(pk=self.event.pk)
+        self.edit('Big Stage')
+        self.send('Again')
+        event.refresh_from_db()
+        drafts.publish(event, push=False)
+        self.assertEqual(event.content_version, drafts.published(event).version)
+        event.save()  # the caller's later save keeps the new number
+        self.assertGreaterEqual(Event.objects.get(pk=self.event.pk).content_version, drafts.published(event).version)
+
+    def test_a_publish_without_a_sync_keeps_the_drafts_number(self):
+        self.edit('Big Stage')
+        draft = Event.objects.get(pk=self.event.pk).content_version
+        drafts.publish(Event.objects.get(pk=self.event.pk), push=False)
+        self.assertEqual(drafts.published(self.event).version, draft)
+        self.assertEqual(Event.objects.get(pk=self.event.pk).content_version, draft)
+
+    def test_plan_suggestions_made_for_the_synced_number_stay_current(self):
+        self.send()
+        version = Event.objects.get(pk=self.event.pk).content_version
+        Event.objects.filter(pk=self.event.pk).update(plan_suggestions={'version': version, 'items': [], 'source': 'ai'})
+        drafts.publish(Event.objects.get(pk=self.event.pk), push=False)
+        event = Event.objects.get(pk=self.event.pk)
+        self.assertEqual(event.content_version, version + 1)
+        self.assertEqual(event.plan_suggestions['version'], event.content_version)  # no AI rewrite for a renumber
+
+    def test_the_publish_push_goes_to_attendees(self):
+        from events import push
+        self.edit('Big Stage')
+        self.send()
+        drafts.publish(Event.objects.get(pk=self.event.pk), push=False)
+        event = Event.objects.get(pk=self.event.pk)
+        self.assertEqual(event.content_version, drafts.published(event).version)
+        with patch('events.push.notify_previews') as previews, patch('events.push.notify_content_updated') as everyone, \
+                patch('django.db.close_old_connections'), patch('events.plan_suggestions.schedule'):
+            push._send_content_push(self.event.pk)
+        everyone.assert_called_once()
+        previews.assert_not_called()
+        self.assertEqual(everyone.call_args[0][0].content_version, drafts.published(event).version)
