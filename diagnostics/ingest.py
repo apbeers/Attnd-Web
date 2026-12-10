@@ -173,14 +173,14 @@ def _rows(cleaned, now, session=None, defaults=None):
             if not row.get(field):
                 row[field] = _text(defaults.get(key), limit)
         row.setdefault('release', row.get('build') or row.get('app_version') or '')
-        group = None
+        group, reason = None, None
         if row['level'] >= LEVEL_ERROR and not row.get('crumb'):
             group, reason = errors.assign({
                 'source': row.get('source', ''), 'event': row['name'], 'error': row.get('error'), 'f': row['fields'],
                 'env': row.get('env', ''), 'msg': row['msg'], 'release': row['release'], '_ts': row['ts']}, now)
-            if reason:
-                alerts.append((group, reason))
         obj = LogRecord(session=session, received_at=now, group=group, **row)
+        if group is not None and reason:
+            alerts.append((group, reason, obj))  # obj has its id once bulk_create ran (the alert's reference)
         obj._bytes = size
         objs.append(obj)
     LogRecord.objects.bulk_create(objs, batch_size=500)

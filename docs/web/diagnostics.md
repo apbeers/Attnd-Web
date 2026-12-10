@@ -138,8 +138,20 @@ Runs inside `run_scheduled_tasks` (Heroku Scheduler, every 10 minutes), and by h
 - `errors.from_exception` builds the server's `error` object (type with its module, domain, first line of the message,
   `where` = the first own frame, frames innermost first with `own`). `fingerprint` and `assign` follow the shared rule;
   `set_status` marks a group (`fixed` keeps the release it was fixed in).
-- Alerts go through `attnd.recipients.with_perm('diagnostics.receive_alerts')` (`ADMIN_EMAILS` when nobody has it),
-  one per group per 6 h (`alerted_at`). Other internal emails use the same helper with their own permissions
+- Alerts are staff alerts of kind `error` ([emails](emails.md) → Staff alerts: `staff_alerts.send`), so they go to
+  everyone with `diagnostics.receive_alerts` (`ADMIN_EMAILS` when nobody has it) plus every address in
+  `STAFF_ALERT_EMAILS` (both apps: `andrew@attnd.app`, so Duet can read them), each address once, unless
+  `STAFF_ALERTS_OFF` names `error`; one per group per 6 h (`alerted_at`).
+- **The alert's reference**: `ATTND-ERR-<ENV>-<group id>-<log record id>` (`errors.reference`; e.g.
+  `ATTND-ERR-DEV-42-918273`; ENV is the sending server's, PROD or DEV), at the end of the subject (`[Attnd dev] New
+  error: <title> [ATTND-ERR-DEV-42-918273]`) and in the body's details with the occurrence's request id, app session,
+  task and event. The record is the occurrence that set the alert off: the writers pass it along
+  (`capture._write`, `ingest._rows`: `(group, reason, row)`, its id set by `bulk_create`); without one, the group's
+  newest record. `errors.parse_reference` reads one back from any text (case-insensitive; the env and the record are
+  optional: `ATTND-ERR-42` is the group).
+- **The alert's link** (the email's button): `SITE_URL` + `/console/diagnostics/logs/errors/<group id>/?ref=<reference>#ref`,
+  the error group page with that occurrence first (staff only, sign-in and 2FA as every Logs page); the body also
+  names `python manage.py logs ref <reference>` and the Heroku app (`attnd-web` / `attnd-dev`). Other internal emails use the same helper with their own permissions
   (`platform_admin.receive_upgrade_requests`, `prospects.receive_claims`, `agent.receive_support_messages`,
   `credit.receive_spend_alerts`), all in the *Platform admins* role.
 
@@ -147,12 +159,15 @@ Runs inside `run_scheduled_tasks` (Heroku Scheduler, every 10 minutes), and by h
 
 ### `manage.py logs`
 
-The commands are in the shared doc (§7). Text output is one line per record (`ts LEVEL source event msg !error
+The commands are in the shared doc (§7); `logs ref ATTND-ERR-…` (`query.by_reference`) reads an alert's reference: the
+group, then that occurrence with the 10 lines before and after it in its context and the command for its request
+(a reference from the other server answers which Heroku app to ask). Text output is one line per record (`ts LEVEL source event msg !error
 (crumb) ids fields flags`); `--json` prints the records. `logs error --mark fixed --release v240` sets a group's status.
 
 ### MCP and the chat (staff, read-only)
 
-`search_logs`, `get_request`, `list_error_groups`, `get_error_group`, `slow_endpoints`, `event_timeline`,
+`search_logs`, `get_request`, `list_error_groups`, `get_error_group` (by `group_id`, or `ref` = an alert's reference:
+then also `occurrence`, that record with the 10 lines before and after it), `slow_endpoints`, `event_timeline`,
 `log_stats`: the same query functions with the same parameters (`diagnostics/reads.py`, function reads declared with
 `@capability`, [capabilities](capabilities.md); permission `diagnostics.view_diagnosticsession` = the Staff role; the
 chat loads them when the request names logs or crashes). Output is compact and
@@ -171,9 +186,9 @@ Event timeline · Tasks · Debug sessions · Crash & hang reports · Endpoint ti
 
 | Page | URL (`diagnostics:`) | Notes |
 |------|----------------------|-------|
-| Search | `/console/diagnostics/logs/` (`logs`) | every `records_qs` filter as a field (event code or id, level, source, name, req, session, anon, user = email or id, diag, task, text, since / until), newest first, 50 a page (`console/paging.py`); each row links to its request, session, debug session, event timeline, error group and task |
+| Search | `/console/diagnostics/logs/` (`logs`) | every `records_qs` filter as a field (event code or id, level, source, name, req, session, anon, user = email or id, diag, task, text, since / until), newest first, 50 a page (`console/paging.py`); each row links to its request, session, debug session, event timeline, error group and task. An alert's reference in the **Error reference** field (`?ref=`) or typed as text redirects to its occurrence |
 | Errors | `logs/errors/` (`log_errors`) | groups (status, count, first / last seen, source, releases, affected events from `query.group_events`), ?status / source / since |
-| Error group | `logs/errors/<id>/` (`log_error`) | facts, affected events, releases, task runs, the latest occurrences each with its 10 lines before; **Mark new / known / fixed** = `POST logs/errors/<id>/status/` (`log_error_status`, agent write `set_error_group_status`, permission `diagnostics.change_errorgroup` in the Staff role, `errors.set_status`, a History `LogEntry`) |
+| Error group | `logs/errors/<id>/` (`log_error`) | facts; with `?ref=<reference>` (the alert's link) that occurrence first (`#ref`): the 10 lines before, the error highlighted (`.log-row--current`), the 10 after, a link to its request, and the reference in Copy for Claude (a reference to another group, another server or a purged record says so); affected events, releases, task runs, the latest occurrences each with its 10 lines before; **Mark new / known / fixed** = `POST logs/errors/<id>/status/` (`log_error_status`, agent write `set_error_group_status`, permission `diagnostics.change_errorgroup` in the Staff role, `errors.set_status`, a History `LogEntry`) |
 | Slow | `logs/slow/` (`log_slow`) | `slow_routes`: p50 / p95 / max per route, example request ids; ?since=1h/24h/7d/30d, ?route= |
 | Request | `logs/request/<req_id>/` (`log_request`) | the RequestLog facts, a spans waterfall (CSS bars: `--start` / `--width` custom properties, `.waterfall__bar--span`), server lines, app lines around it (same req_id / session ±2 min), previous / next request of the same app session |
 | Event timeline | `logs/event/?event=&around=&minutes=` (`log_event`) | records, kept requests and task runs interleaved |

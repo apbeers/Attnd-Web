@@ -5,8 +5,11 @@
 - **Grouping** (`assign`, called by the writer for every record at error or above that isn't a crumb): the group is
   created or counted; a `fixed` group that occurs again on another (newer) release reopens as `new`.
 - **Alerts**: a new group, a reopened one, or a spike (≥ 10× the group's hourly average and ≥ 20 in the hour) emails
-  everyone with `diagnostics.receive_alerts` (attnd.recipients; ADMIN_EMAILS when nobody has it), at most one email
-  per group per 6 hours.
+  as a staff alert of kind `error` (attnd.staff_alerts: everyone with `diagnostics.receive_alerts`, ADMIN_EMAILS
+  when nobody has it, plus STAFF_ALERT_EMAILS), at most one email per group per 6 hours.
+- **Reference**: each alert names the occurrence that set it off as `ATTND-ERR-<ENV>-<group id>-<record id>`
+  (`reference` / `parse_reference`), in the subject and the body, with a link to that occurrence on Platform → Logs
+  (`?ref=`); `manage.py logs ref`, the MCP tool `get_error_group` (`ref`) and the Logs search read it back.
 """
 import hashlib
 import logging
@@ -19,6 +22,7 @@ from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
+from attnd import staff_alerts
 from diagnostics import records
 
 logger = logging.getLogger('diagnostics.capture')  # never captured (no recursion)
@@ -187,27 +191,80 @@ def _alert(group, reason, now):
 
 
 REASONS = {'new': 'New error', 'reopened': 'Error is back after a fix', 'spike': 'Error spike'}
+REF_PREFIX = 'ATTND-ERR'
+HEROKU_APPS = staff_alerts.HEROKU_APPS
+
+
+def reference(group_id, record_id=None, env=None):
+    """The alert's reference id: ATTND-ERR-<ENV>-<group>-<record> (no record part when it is unknown)."""
+    return staff_alerts.reference('error', group_id, record_id, env_name=env)
+
+
+def parse_reference(text):
+    """{'env', 'group_id', 'record_id', 'ref'} of the first error reference in `text` (env / record_id None when
+    absent; ATTND-ERR-42 is the group), else None."""
+    found = staff_alerts.parse(text, 'error')
+    if found is None or len(found['ids']) > 2:
+        return None
+    ids = found['ids']
+    return {'env': found['env'], 'group_id': ids[0], 'record_id': ids[1] if len(ids) > 1 else None,
+            'ref': found['ref']}
+
+
+def alert_recipients():
+    """Who gets error alerts: staff_alerts.recipients('error')."""
+    return staff_alerts.recipients('error')
+
+
+def _record_of(group, record):
+    """The LogRecord id of the occurrence that set the alert off (else the group's newest stored record)."""
+    if getattr(record, 'pk', None):
+        return record.pk
+    if isinstance(record, int):
+        return record
+    return group.records.order_by('-id').values_list('id', flat=True).first()
+
+
+def alert_parts(group, reason, record=None):
+    """One alert as staff_alerts.send's arguments: {kind, ref, subject, summary, link, context, after}."""
+    from urllib.parse import quote
+
+    from django.urls import reverse
+
+    from diagnostics.models import LogRecord
+    record_id = _record_of(group, record)
+    ref = reference(group.pk, record_id)
+    row = LogRecord.objects.filter(pk=record_id).only('req_id', 'session_key', 'task', 'event_id').first() \
+        if record_id else None
+    context = [('Error group', f'#{group.pk}'), ('Occurrence', f'log record #{record_id}' if record_id else '')]
+    if row is not None:
+        context += [('Request', row.req_id), ('App session', row.session_key), ('Task', row.task),
+                    ('Event', row.event_id)]
+    label = REASONS.get(reason, 'Error')
+    return {
+        'kind': 'error', 'ref': ref, 'heading': label,
+        'subject': f'[Attnd {group.env or "?"}] {label}: {group.title[:100]}',
+        'summary': [f'{group.source} · {group.event} · {group.count} times since '
+                    f'{group.first_seen:%b %-d %H:%M} UTC ({group.hour_count} in the last hour).',
+                    f'Where: {group.where or "—"}. Release: {group.last_release or "—"}.'],
+        'link': f"{reverse('diagnostics:log_error', args=[group.pk])}?ref={quote(ref)}#ref",
+        'link_label': 'Open this error in Platform → Logs',
+        'context': context,
+        'after': [f'Look it up with: python manage.py logs ref {ref}. '
+                  f'Reference format: {REF_PREFIX}-<env>-<error group id>-<log record id>.'],
+    }
 
 
 def send_alerts(alerts):
-    """Email each (group, reason) to the people with diagnostics.receive_alerts. Never raises."""
+    """Email each (group, reason[, record]) as a staff alert of kind `error` (attnd.staff_alerts). Never raises."""
     if not alerts:
         return 0
     try:
-        from attnd.recipients import with_perm
-        from console import mail
-        to = with_perm('diagnostics.receive_alerts')
-        if not to:
-            return 0
         sent = 0
-        for group, reason in alerts:
-            sent += mail.send(
-                'error_alert', to, f'[Attnd {group.env or "?"}] {REASONS.get(reason, "Error")}: {group.title[:120]}',
-                heading=REASONS.get(reason, 'Error'),
-                paragraphs=[f'{group.source} · {group.event} · {group.count} times since '
-                            f'{group.first_seen:%b %-d %H:%M} UTC ({group.hour_count} in the last hour).',
-                            f'Where: {group.where or "—"}. Release: {group.last_release or "—"}.',
-                            f'Look at it with: python manage.py logs error {group.pk}'])
+        for alert in alerts:
+            parts = alert_parts(alert[0], alert[1], alert[2] if len(alert) > 2 else None)
+            sent += staff_alerts.send(parts.pop('kind'), parts.pop('ref'), parts.pop('subject'), parts.pop('summary'),
+                                      parts.pop('link'), **parts)
         return sent
     except Exception:
         logger.exception('Could not send error alerts')

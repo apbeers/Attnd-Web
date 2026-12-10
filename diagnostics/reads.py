@@ -75,11 +75,21 @@ def list_error_groups(user, a):
 
 
 def get_error_group(user, a):
-    data = query.error_group(int(a.get('group_id')), occurrences=_limit(a.get('occurrences'), 5, 10))
+    occurrences = _limit(a.get('occurrences'), 5, 10)
+    if a.get('ref'):  # an error alert's reference: the group + that occurrence with the lines before and after
+        data = query.by_reference(str(a['ref'])[:80], occurrences)
+    elif a.get('group_id') is not None:
+        data = query.error_group(int(a.get('group_id')), occurrences=occurrences)
+    else:
+        return {'error': 'Give group_id or ref.'}
     if data is None:
         return {'error': 'No such error group.'}
     data['occurrences'] = [{'record': compact(o['record']), 'before': [compact(r) for r in o['before']]}
                            for o in data['occurrences']]
+    if data.get('occurrence'):
+        occ = data['occurrence']
+        data['occurrence'] = {'record': compact(occ['record']), 'before': [compact(r) for r in occ['before']],
+                              'after': [compact(r) for r in occ['after']]}
     return data
 
 
@@ -145,8 +155,12 @@ def _register():
                'since': {'type': 'string', 'description': 'Last seen since: 2h, 7d or an ISO time'},
                'limit': {'type': 'integer', 'description': 'Default 30, ≤ 100'}}), list_error_groups),
         ('get_error_group', 'One error group: its facts, releases, affected events, task runs and latest occurrences.',
-         'Each occurrence with the 10 lines logged before it in the same context.',
-         _obj({'group_id': INT, 'occurrences': {'type': 'integer', 'description': 'Default 5, ≤ 10'}}, ['group_id']),
+         'Each occurrence with the 10 lines logged before it in the same context. With `ref` (the reference in an '
+         'alert email, ATTND-ERR-<ENV>-<group id>-<log record id>) instead of group_id, also `occurrence`: that exact '
+         'record with the 10 lines before and after it.',
+         _obj({'group_id': INT, 'ref': {'type': 'string', 'description': 'An alert reference, e.g. '
+                                                                         'ATTND-ERR-DEV-42-918273'},
+               'occurrences': {'type': 'integer', 'description': 'Default 5, ≤ 10'}}),
          get_error_group),
         ('slow_endpoints', 'p50 / p95 / max time per route over a window, slowest p95 first.',
          'With example slow request ids for get_request.',

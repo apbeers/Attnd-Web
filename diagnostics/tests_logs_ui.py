@@ -122,6 +122,36 @@ class PageTests(LogData):
         self.group.refresh_from_db()
         self.assertEqual(self.group.status, 'fixed')
 
+    def test_an_alert_link_opens_its_occurrence(self):
+        ref = errors.reference(self.group.pk, self.error.pk)
+        parts = errors.alert_parts(self.group, 'new', self.error)
+        self.assertEqual(parts['ref'], ref)
+        self.assertTrue(parts['link'].endswith('#ref'))
+        path = parts['link'].split('#')[0]
+        self.client.force_login(self.organizer)
+        self.assertEqual(self.client.get(path).status_code, 404)  # staff only
+        self.client.force_login(self.staff)
+        page = self.client.get(path)
+        self.assertEqual(page.context['this']['record']['id'], self.error.pk)
+        self.assertEqual([r['id'] for r in page.context['this']['rows']][-1], self.error.pk)
+        self.assertEqual(len(page.context['this']['rows']), 3)  # the 2 lines before it in its request, then it
+        self.assertContains(page, 'id="ref"')
+        self.assertContains(page, 'log-row--current')
+        self.assertIn(f'reference: {ref}', page.context['copy'])
+        self.assertIn(f'python manage.py logs ref {ref}', page.context['copy'])
+        # The search's reference field (or a reference typed as text) opens the same page.
+        for params in ({'ref': ref}, {'text': ref.lower()}):
+            self.assertRedirects(self.client.get(reverse('diagnostics:logs'), params), f'{path}#ref',
+                                 fetch_redirect_response=False)
+        other = self.client.get(reverse('diagnostics:log_error', args=[self.group.pk]),
+                                {'ref': errors.reference(self.group.pk + 1, self.error.pk)})
+        self.assertIsNone(other.context['this'])
+        self.assertContains(other, 'not a reference to this error group')
+        self.error.delete()
+        gone = self.client.get(path)
+        self.assertIsNone(gone.context['this'])
+        self.assertContains(gone, 'no longer stored')
+
     def test_event_timeline_and_tasks(self):
         self.client.force_login(self.staff)
         page = self.client.get(reverse('diagnostics:log_event'), {'event': 'FAIR26', 'around': self.now.isoformat()})
@@ -169,6 +199,10 @@ class McpLogToolsTests(LogData):
         group = registry.call_function(self.staff, 'get_error_group', {'group_id': self.group.pk})
         self.assertEqual(len(group['occurrences']), 1)
         self.assertIn('error', registry.call_function(self.staff, 'get_error_group', {}))
+        by_ref = registry.call_function(self.staff, 'get_error_group', {'ref': errors.reference(self.group.pk, self.error.pk)})
+        self.assertEqual((by_ref['group']['id'], by_ref['occurrence']['record']['id']), (self.group.pk, self.error.pk))
+        self.assertEqual(len(by_ref['occurrence']['before']), 2)
+        self.assertIn('error', registry.call_function(self.staff, 'get_error_group', {'ref': 'not one'}))
         self.assertIsInstance(registry.call_function(self.staff, 'slow_endpoints', {})['routes'], list)
         timeline = registry.call_function(self.staff, 'event_timeline', {'event': 'FAIR26', 'around': self.now.isoformat()})
         self.assertTrue(timeline['items'])
