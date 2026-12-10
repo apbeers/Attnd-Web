@@ -109,9 +109,7 @@ def tools(user):
     return annotate(user, out + business.definitions(user))
 
 
-# Writes that end in the same state however often they run with the same arguments (set a value, not add one).
-IDEMPOTENT_PREFIXES = ('edit_', 'save_', 'set_', 'align_', 'geocode_', 'mark_', 'dismiss_', 'publish_', 'unpublish_')
-IDEMPOTENT_TOOLS = {'feature_on_home', 'archive_event', 'list_event_nearby', 'hide_event', 'unhide_event'}
+from agent.registry import IDEMPOTENT_PREFIXES, IDEMPOTENT_TOOLS  # noqa: E402 (the default rule lives with the registry)
 
 
 def annotate(user, defs):

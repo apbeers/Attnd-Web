@@ -28,7 +28,8 @@ it, and link back here.
   `python3 scripts/docs/check.py --owner <path>` names the doc; `--changed origin/develop` lists docs whose files
   changed without them.
 - **Generated, not hand-kept**, where the code knows: [`web/data-model.md`](web/data-model.md)
-  (`manage.py docs_models`), [`web/parity.md`](web/parity.md) (the `console-parity` rule of `scripts/arch/check.py`), `LOG_EVENTS.md`
+  (`manage.py docs_models`), [`web/capabilities.md`](web/capabilities.md) (`manage.py docs_capabilities`, also run by
+  `check.py --write`), [`web/parity.md`](web/parity.md) (the `console-parity` rule of `scripts/arch/check.py`), `LOG_EVENTS.md`
   (`scripts/logging/gen.py`), the rules in `.claude/rules/docs/`, this index and the "Read before" list in
   `CLAUDE.md` (`python3 scripts/docs/check.py --write`).
 - **Checked** by `scripts/docs/check.py` (here as the architecture check's `docs-check` rule, a warning in CI
@@ -119,6 +120,7 @@ it, and link back here.
 | [`ask-attnd-chat.md`](web/ask-attnd-chat.md) | The Ask Attnd chat UI: the panel and its one composer, one chat on every width, working cards, the send animation, status marks, the thinking line. (reference) | changing the chat panel, the composer, working cards (editable components in the chat) or how the chat looks and scrolls |
 | [`ask-attnd.md`](web/ask-attnd.md) | Registry of console views as tools, internal requests, the run loop, confirms, the chat and full-screen canvas, components in the chat. (reference) | changing Ask Attnd, its tools, the chat panel, the full-screen canvas or agent.js |
 | [`background-work.md`](web/background-work.md) | AI jobs, django.tasks on Postgres, the 10-minute scheduler, push sending. (reference) | adding background or scheduled work, or changing push sending |
+| [`capabilities.md`](web/capabilities.md) | Every capability (console views, components, function reads, the runners' own tools) and how each surface reaches it. (generated) | adding an action, component or MCP tool, or changing who may run it, whether it asks, or where it is offered |
 | [`console.md`](web/console.md) | Components, history, undo, drafts and Publish, theme, screens editor, maps, forms, toasts, overview, parity, widths and breakpoints. (reference) | changing console pages, components, forms, undo/history, drafts, the theme or the console JavaScript |
 | [`content-pipeline.md`](web/content-pipeline.md) | AI import, manual editing and locks, website watching, review and change sets, content_version and pushes, the adaptive layout preset. (reference) | changing the AI import, the crawler, website watching, change sets or how content reaches the apps |
 | [`data-model.md`](web/data-model.md) | Every model of our Django apps with its fields, relations and indexes, generated from the code. (generated) | you need a table's exact fields (the notes on what they mean are in docs/web/event-content.md and each area's doc) |

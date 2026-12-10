@@ -129,6 +129,9 @@ URL_AUDIENCE = {'studio:reports': 'staff', 'console:admin_usage': 'superuser', '
 # Event pages that also need a platform permission (the view checks it too).
 URL_PERMISSION = {'console:admin_usage': 'events.view_all_usage', 'console:event_paid': 'events.mark_event_paid'}
 
+# Writes that end in the same state however often they run with the same arguments (set a value, not add one).
+IDEMPOTENT_PREFIXES = ('edit_', 'save_', 'set_', 'align_', 'geocode_', 'mark_', 'dismiss_', 'publish_', 'unpublish_')
+IDEMPOTENT_TOOLS = {'feature_on_home', 'archive_event', 'list_event_nearby', 'hide_event', 'unhide_event'}
 TOOL_NAME_RE = re.compile(r'^[a-z][a-z0-9_]{2,63}$')
 MAX_ENUM = 40
 

@@ -122,7 +122,8 @@ needs the running app (attnd-web: a function in `attnd/arch_rules.py` taking `(r
   `user-agent-checks`, `css-root-tokens-only`, `css-literal-colours`, `css-vars-defined`,
   `css-shared-components-once`, `css-no-fixed-width`, `css-fixed-width-classes`, `css-bundle-layers`,
   `style-attributes`, `stylesheets-through-tag`), `img-dimensions`, `no-system-dialogs`, logging (`no-silent-except`,
-  `log-events-in-catalogue`, `no-print`), docs (`docs-check`, `docs-data-model-current`).
+  `log-events-in-catalogue`, `no-print`), docs (`docs-check`, `docs-data-model-current`,
+  `docs-capabilities-current`).
 
 ## App rules
 

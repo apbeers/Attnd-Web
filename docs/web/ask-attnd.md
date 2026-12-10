@@ -23,6 +23,8 @@ on Save does; there is no second copy of any business logic.
   (`Action.permission`, see Declaring permissions; `audience` is only a label): platform tools (Prospects,
   Diagnostics, AI spend, Studio reports, the Platform admin, `admin_usage`, `assign_event_owner`) aren't even in the
   tool list for anyone without that permission.
+- **Capabilities** (`agent/capabilities.py`): every registry action, component, MCP function read and runner tool
+  described the same way; matrix and contract in [`capabilities.md`](capabilities.md).
 - **The rule: every new console URL must be registered (read and/or write) or listed in `registry.EXCLUDED` with a
   reason, and every view that handles POST needs a write action (or `POST_EXCLUDED`)**, else the
   architecture check reports it (`console-urls-ask-attnd`). A confirm button is reported by

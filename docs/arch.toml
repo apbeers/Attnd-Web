@@ -702,6 +702,16 @@ doc = "docs/web/data-model.md"
 hint = "uv run python manage.py docs_models"
 trigger = ["**/models.py", "**/models/**", "**/migrations/**", "docs/web/data-model.md"]
 
+[[rule]]
+id = "docs-capabilities-current"
+area = "conventions"
+severity = "error"
+matcher = "django:capabilities_doc_current"
+description = "docs/web/capabilities.md matches the capabilities (agent/capabilities.py)."
+doc = "docs/web/capabilities.md"
+hint = "uv run python manage.py docs_capabilities"
+trigger = ["**/views*.py", "agent/**", "console/components/**", "mcp_server/**", "console/recent_auth.py", "docs/web/capabilities.md"]
+
 # --- cross-repo: what the apps must agree on (run when ../Attnd-iOS and ../Attnd-Android are checked out next to this
 # repo, as web.yml does; otherwise skipped with a notice) -------------------------------------------------------------
 

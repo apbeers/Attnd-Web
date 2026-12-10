@@ -301,6 +301,16 @@ def data_model_doc_current(rule, ctx):
         yield 'docs/web/data-model.md', 0, f'{e} (uv run python manage.py docs_models)'
 
 
+
+def capabilities_doc_current(rule, ctx):
+    from django.core.management import call_command
+    from django.core.management.base import CommandError
+    try:
+        call_command('docs_capabilities', check=True, stdout=io.StringIO())
+    except CommandError as e:  # Not logged: reported as a finding
+        yield 'docs/web/capabilities.md', 0, f'{e} (uv run python manage.py docs_capabilities)'
+
+
 # --- the design system (CSS) ---------------------------------------------------------------------------------------
 
 def _sheets():
