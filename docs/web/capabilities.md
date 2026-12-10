@@ -24,7 +24,8 @@ source. The MCP tool list is generated from it (`mcp_server/service.py` `tools`)
 may list, then the four gateway tools (`mcp_server/gateway.py`: `find_actions`, `describe_action`, `run_read`,
 `run_action`) that reach every catalog capability with the same dispatch and gate; MCP's annotations and instructions
 come from it too. A declaration is catalog unless it says `exposure='core'` (`mcp=True` is its alias) or off (with
-`off_reason`). The chat's tiers follow in phase 4.
+`off_reason`). The chat uses the same tiers (`agent/tools.py`): core loaded up front, catalog deferred and found
+with the API's tool search.
 `agent/tests_capabilities.py` is the contract: every capability well formed and listed by its permission, components
 offer only real writes, the always-ask set is the pinned one, MCP lists exactly the core capabilities each person may
 list with annotations from their fields, the core list fits its budget (60 tools, 25K tokens), every capability is
@@ -35,12 +36,13 @@ month: the candidates for core.
 
 **ask**: never / page (only the page's button asks) / always (the person confirms first, on every surface).
 **flags**: `R` needs a recent sign-in, `I` idempotent (writes). **MCP**: core = a tool of its own, catalog = through
-the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own, catalog = through a generic tool
-(`read_page`, `show`), off. **offered by**: the components whose buttons or forms offer it.
+the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own loaded up front, catalog = a tool of
+its own sent with `defer_loading` and found with the API's tool search (pages and components: through `read_page` and
+`show`), off. **offered by**: the components whose buttons or forms offer it.
 
 ## Counts
 
-335 capabilities. source: 232 view, 60 component, 24 function, 19 harness · kind: 183 read, 152 write · ask: 270 never, 7 page, 58 always · mcp: 60 core, 268 catalog, 7 off · chat: 111 core, 218 catalog, 6 off · reauth: 3 · idempotent writes: 39.
+335 capabilities. source: 232 view, 60 component, 24 function, 19 harness · kind: 183 read, 152 write · ask: 270 never, 7 page, 58 always · mcp: 60 core, 268 catalog, 7 off · chat: 64 core, 265 catalog, 6 off · reauth: 3 · idempotent writes: 39.
 
 ## cards
 
@@ -94,75 +96,75 @@ the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own
 | `task_status` | read | function | signed in | never |  | core | core |  |
 | `add_location` | write | view | event: edit | never |  | core | core |  |
 | `add_schedule_item` | write | view | event: edit | never |  | core | core |  |
-| `add_screen_override` | write | view | event: edit | never |  | catalog | core |  |
+| `add_screen_override` | write | view | event: edit | never |  | catalog | catalog |  |
 | `apply_ai_changes` | write | view | signed in | page |  | core | core | changeset_review |
-| `archive_event` | write | view | event: edit | always | I | catalog | core | event_lifecycle |
-| `assign_event_owner` | write | view | events.assign_event_owner | always |  | catalog | core |  |
-| `billing_portal` | write | view | event: manage | never |  | catalog | core | event_billing |
-| `cancel_team_invite` | write | view | event: edit | always |  | catalog | core | event_team |
-| `change_team_role` | write | view | event: edit | always |  | catalog | core | event_team |
-| `check_for_updates` | write | view | event: edit | never |  | catalog | core |  |
-| `create_blank_event` | write | view | signed in | never |  | catalog | core |  |
+| `archive_event` | write | view | event: edit | always | I | catalog | catalog | event_lifecycle |
+| `assign_event_owner` | write | view | events.assign_event_owner | always |  | catalog | catalog |  |
+| `billing_portal` | write | view | event: manage | never |  | catalog | catalog | event_billing |
+| `cancel_team_invite` | write | view | event: edit | always |  | catalog | catalog | event_team |
+| `change_team_role` | write | view | event: edit | always |  | catalog | catalog | event_team |
+| `check_for_updates` | write | view | event: edit | never |  | catalog | catalog |  |
+| `create_blank_event` | write | view | signed in | never |  | catalog | catalog |  |
 | `create_event_with_ai` | write | view | signed in | never |  | catalog | core |  |
-| `delete_event` | write | view | event: edit | always | R | catalog | core | event_lifecycle |
+| `delete_event` | write | view | event: edit | always | R | catalog | catalog | event_lifecycle |
 | `delete_location` | write | view | event: edit | page |  | core | core | location_form, location_row |
 | `delete_schedule_item` | write | view | event: edit | page |  | core | core | schedule_item_form, schedule_item_row |
-| `delete_scheduled_notification` | write | view | event: edit | page |  | catalog | core | notification_row |
+| `delete_scheduled_notification` | write | view | event: edit | page |  | catalog | catalog | notification_row |
 | `discard_ai_changes` | write | view | signed in | always |  | core | core | changeset_review |
 | `discard_changes` | write | view | event: edit | page |  | catalog | core | unpublished_changes |
 | `duplicate_event` | write | view | event: edit | never |  | catalog | core | event_rollover |
 | `edit_event` | write | view | event: edit | never | I | core | core |  |
 | `edit_location` | write | view | event: edit | never | I | core | core |  |
 | `edit_schedule_item` | write | view | event: edit | never | I | core | core |  |
-| `edit_scheduled_notification` | write | view | event: edit | always | I | catalog | core | notification_row |
+| `edit_scheduled_notification` | write | view | event: edit | always | I | catalog | catalog | notification_row |
 | `fill_in_details` | write | view | event: edit | never |  | core | core |  |
-| `find_location_image` | write | view | event: edit | never |  | catalog | core | location_form |
-| `find_music_links` | write | view | event: edit | never |  | catalog | core |  |
+| `find_location_image` | write | view | event: edit | never |  | catalog | catalog | location_form |
+| `find_music_links` | write | view | event: edit | never |  | catalog | catalog |  |
 | `generate_event_theme` | write | view | event: edit | never |  | catalog | core |  |
-| `geocode_event_address` | write | view | event: edit | never | I | catalog | core |  |
-| `hide_event` | write | view | event: edit | always | I | catalog | core | event_lifecycle |
+| `geocode_event_address` | write | view | event: edit | never | I | catalog | catalog |  |
+| `hide_event` | write | view | event: edit | always | I | catalog | catalog | event_lifecycle |
 | `import_into_event` | write | view | event: edit | never |  | catalog | core |  |
-| `invite_team_member` | write | view | event: edit | always |  | catalog | core | event_team |
-| `leave_event` | write | view | event: edit | always |  | catalog | core | event_team |
-| `list_event_nearby` | write | view | event: edit | always | I | catalog | core | event_header, event_lifecycle |
-| `mark_event_paid` | write | view | events.mark_event_paid | always | I | catalog | core | event_lifecycle |
-| `pay_invoice` | write | view | event: manage | never |  | catalog | core | event_billing, event_lifecycle, website_overview |
+| `invite_team_member` | write | view | event: edit | always |  | catalog | catalog | event_team |
+| `leave_event` | write | view | event: edit | always |  | catalog | catalog | event_team |
+| `list_event_nearby` | write | view | event: edit | always | I | catalog | catalog | event_header, event_lifecycle |
+| `mark_event_paid` | write | view | events.mark_event_paid | always | I | catalog | catalog | event_lifecycle |
+| `pay_invoice` | write | view | event: manage | never |  | catalog | catalog | event_billing, event_lifecycle, website_overview |
 | `publish_changes` | write | view | event: edit | always | I | core | core | unpublished_changes |
 | `publish_event` | write | view | event: edit | always | I | core | core | event_header, event_lifecycle, event_readiness, event_status_line |
-| `remove_location_image` | write | view | event: edit | never |  | catalog | core | location_form |
-| `remove_preview_phone` | write | view | event: edit | never |  | catalog | core | live_on_phone |
-| `remove_screen_override` | write | view | event: edit | never |  | catalog | core | app_screens |
-| `remove_team_member` | write | view | event: edit | always | R | catalog | core | event_team |
-| `reorder_locations` | write | view | event: edit | never |  | catalog | core |  |
-| `request_limit_removal` | write | view | event: edit | never |  | catalog | core |  |
-| `request_upgrade` | write | view | event: edit | never |  | catalog | core | event_billing, website_overview |
-| `reset_event_theme` | write | view | event: edit | never |  | catalog | core | event_theme, event_theme_editor |
-| `reset_screen_layout` | write | view | event: edit | never |  | catalog | core | app_screens |
-| `restart_import` | write | view | signed in | never |  | catalog | core |  |
-| `restore_version` | write | view | event: edit | page |  | catalog | core | event_versions |
-| `retry_background_task` | write | view | signed in | never |  | catalog | core |  |
-| `save_snapshot` | write | view | event: edit | never | I | catalog | core | event_versions |
+| `remove_location_image` | write | view | event: edit | never |  | catalog | catalog | location_form |
+| `remove_preview_phone` | write | view | event: edit | never |  | catalog | catalog | live_on_phone |
+| `remove_screen_override` | write | view | event: edit | never |  | catalog | catalog | app_screens |
+| `remove_team_member` | write | view | event: edit | always | R | catalog | catalog | event_team |
+| `reorder_locations` | write | view | event: edit | never |  | catalog | catalog |  |
+| `request_limit_removal` | write | view | event: edit | never |  | catalog | catalog |  |
+| `request_upgrade` | write | view | event: edit | never |  | catalog | catalog | event_billing, website_overview |
+| `reset_event_theme` | write | view | event: edit | never |  | catalog | catalog | event_theme, event_theme_editor |
+| `reset_screen_layout` | write | view | event: edit | never |  | catalog | catalog | app_screens |
+| `restart_import` | write | view | signed in | never |  | catalog | catalog |  |
+| `restore_version` | write | view | event: edit | page |  | catalog | catalog | event_versions |
+| `retry_background_task` | write | view | signed in | never |  | catalog | catalog |  |
+| `save_snapshot` | write | view | event: edit | never | I | catalog | catalog | event_versions |
 | `send_notification` | write | view | event: edit | always |  | core | core | notification_form |
-| `send_receipt` | write | view | event: manage | always |  | catalog | core | event_billing |
-| `send_scheduled_notification` | write | view | event: edit | always |  | catalog | core | notification_row |
-| `set_chat_default` | write | view | signed in | never | I | catalog | core |  |
-| `set_event_theme_switches` | write | view | event: edit | never | I | catalog | core |  |
-| `stop_import` | write | view | signed in | never |  | catalog | core |  |
-| `toggle_location_hidden` | write | view | event: edit | never |  | catalog | core | location_row |
-| `toggle_schedule_item_hidden` | write | view | event: edit | never |  | catalog | core | schedule_item_row |
-| `transfer_event_ownership` | write | view | event: edit | always | R | catalog | core | event_team |
-| `undo_change` | write | view | signed in | never |  | catalog | core |  |
-| `undo_last_change` | write | view | signed in | never |  | catalog | core |  |
-| `unhide_event` | write | view | event: edit | never | I | catalog | core | event_lifecycle |
-| `unlist_event` | write | view | event: edit | never |  | catalog | core | event_header, event_lifecycle |
-| `unlock_location` | write | view | event: edit | never |  | catalog | core | location_form |
-| `unlock_schedule_item` | write | view | event: edit | never |  | catalog | core | schedule_item_form |
+| `send_receipt` | write | view | event: manage | always |  | catalog | catalog | event_billing |
+| `send_scheduled_notification` | write | view | event: edit | always |  | catalog | catalog | notification_row |
+| `set_chat_default` | write | view | signed in | never | I | catalog | catalog |  |
+| `set_event_theme_switches` | write | view | event: edit | never | I | catalog | catalog |  |
+| `stop_import` | write | view | signed in | never |  | catalog | catalog |  |
+| `toggle_location_hidden` | write | view | event: edit | never |  | catalog | catalog | location_row |
+| `toggle_schedule_item_hidden` | write | view | event: edit | never |  | catalog | catalog | schedule_item_row |
+| `transfer_event_ownership` | write | view | event: edit | always | R | catalog | catalog | event_team |
+| `undo_change` | write | view | signed in | never |  | catalog | catalog |  |
+| `undo_last_change` | write | view | signed in | never |  | catalog | catalog |  |
+| `unhide_event` | write | view | event: edit | never | I | catalog | catalog | event_lifecycle |
+| `unlist_event` | write | view | event: edit | never |  | catalog | catalog | event_header, event_lifecycle |
+| `unlock_location` | write | view | event: edit | never |  | catalog | catalog | location_form |
+| `unlock_schedule_item` | write | view | event: edit | never |  | catalog | catalog | schedule_item_form |
 | `unpublish_event` | write | view | event: edit | always | I | core | core | event_header, event_lifecycle |
-| `update_app_layout` | write | view | event: edit | never |  | catalog | core |  |
+| `update_app_layout` | write | view | event: edit | never |  | catalog | catalog |  |
 | `update_event_theme` | write | view | event: edit | never |  | catalog | core |  |
-| `update_live_activity` | write | view | event: edit | never |  | catalog | core |  |
-| `update_screen_layout` | write | view | event: edit | never |  | catalog | core |  |
-| `update_website_settings` | write | view | event: edit | never |  | catalog | core |  |
+| `update_live_activity` | write | view | event: edit | never |  | catalog | catalog |  |
+| `update_screen_layout` | write | view | event: edit | never |  | catalog | catalog |  |
+| `update_website_settings` | write | view | event: edit | never |  | catalog | catalog |  |
 
 ## credit
 
@@ -170,9 +172,9 @@ the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own
 |---|---|---|---|---|---|---|---|---|
 | `page:ai_calls_export` | read | view | credit.view_aispend | never |  | catalog | catalog |  |
 | `page:ai_spend` | read | view | credit.view_aispend | never |  | catalog | catalog |  |
-| `remove_ai_limit_override` | write | view | credit.change_ailimits | always |  | catalog | core | ai_limit_overrides |
-| `save_ai_limits` | write | view | credit.change_ailimits | always | I | catalog | core | ai_limits_form |
-| `set_ai_limit_override` | write | view | credit.change_ailimits | always | I | catalog | core | ai_limit_overrides |
+| `remove_ai_limit_override` | write | view | credit.change_ailimits | always |  | catalog | catalog | ai_limit_overrides |
+| `save_ai_limits` | write | view | credit.change_ailimits | always | I | catalog | catalog | ai_limits_form |
+| `set_ai_limit_override` | write | view | credit.change_ailimits | always | I | catalog | catalog | ai_limit_overrides |
 
 ## diagnostics
 
@@ -280,11 +282,11 @@ the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own
 
 | name | kind | source | permission | ask | flags | MCP | chat | offered by |
 |---|---|---|---|---|---|---|---|---|
-| `deprecation_check` | read | function | events.view_all_usage | never |  | catalog | core |  |
-| `gateway_usage` | read | function | platform_admin.view_platformsettings | never |  | catalog | core |  |
-| `jobs` | read | function | background.view_jobrun | never |  | catalog | core |  |
+| `deprecation_check` | read | function | events.view_all_usage | never |  | catalog | catalog |  |
+| `gateway_usage` | read | function | platform_admin.view_platformsettings | never |  | catalog | catalog |  |
+| `jobs` | read | function | background.view_jobrun | never |  | catalog | catalog |  |
 | `list_organizers` | read | function | platform_admin.change_platformsettings | never |  | core | core |  |
-| `list_support_messages` | read | function | platform_admin.change_platformsettings | never |  | catalog | core |  |
+| `list_support_messages` | read | function | platform_admin.change_platformsettings | never |  | catalog | catalog |  |
 | `page:customers_export` | read | view | platform_admin.change_platformsettings | never |  | catalog | catalog |  |
 | `page:event_admin_overrides` | read | view | platform_admin.change_platformsettings | never |  | catalog | catalog |  |
 | `page:platform_admin` | read | view | platform_admin.view_platformsettings | never |  | catalog | catalog |  |
@@ -305,29 +307,29 @@ the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own
 | `page:platform_job` | read | view | background.view_jobrun | never |  | catalog | catalog |  |
 | `page:platform_jobs` | read | view | background.view_jobrun | never |  | catalog | catalog |  |
 | `page:platform_site_styles` | read | view | platform_admin.view_platformsettings | never |  | catalog | catalog |  |
-| `trace` | read | function | platform_admin.view_architecture | never |  | catalog | core |  |
+| `trace` | read | function | platform_admin.view_architecture | never |  | catalog | catalog |  |
 | `whats_new` | read | function | platform_admin.view_platformsettings | never |  | core | core |  |
 | `approve_upgrade_request` | write | view | platform_admin.change_platformsettings | always |  | core | core |  |
 | `create_event` | write | view | platform_admin.change_platformsettings | never |  | core | core |  |
-| `create_event_for_owner` | write | view | platform_admin.change_platformsettings | always |  | catalog | core |  |
+| `create_event_for_owner` | write | view | platform_admin.change_platformsettings | always |  | catalog | catalog |  |
 | `decline_upgrade_request` | write | view | platform_admin.change_platformsettings | always |  | core | core |  |
 | `record_payment` | write | view | platform_admin.change_platformsettings | always |  | core | core |  |
 | `refund_invoice` | write | view | platform_admin.change_platformsettings | always |  | core | core |  |
-| `retry_job` | write | view | background.change_jobrun | always |  | catalog | core |  |
-| `revoke_connected_app` | write | view | mcp_server.use_mcp | always |  | catalog | core |  |
-| `save_event_overrides` | write | view | platform_admin.change_platformsettings | always | I | catalog | core |  |
-| `save_platform_pricing` | write | view | platform_admin.change_platformsettings | always | I | catalog | core |  |
+| `retry_job` | write | view | background.change_jobrun | always |  | catalog | catalog |  |
+| `revoke_connected_app` | write | view | mcp_server.use_mcp | always |  | catalog | catalog |  |
+| `save_event_overrides` | write | view | platform_admin.change_platformsettings | always | I | catalog | catalog |  |
+| `save_platform_pricing` | write | view | platform_admin.change_platformsettings | always | I | catalog | catalog |  |
 | `send_invoice` | write | view | platform_admin.change_platformsettings | always |  | core | core |  |
 | `set_event_price` | write | view | platform_admin.change_platformsettings | always | I | core | core |  |
-| `stop_job` | write | view | background.change_jobrun | always |  | catalog | core |  |
+| `stop_job` | write | view | background.change_jobrun | always |  | catalog | catalog |  |
 
 ## prospects
 
 | name | kind | source | permission | ask | flags | MCP | chat | offered by |
 |---|---|---|---|---|---|---|---|---|
-| `find_prospect_duplicates` | read | function | prospects.view_prospect | never |  | core | catalog |  |
-| `list_do_not_contact` | read | function | prospects.view_prospect | never |  | core | catalog |  |
-| `list_prospects` | read | function | prospects.view_prospect | never |  | core | catalog |  |
+| `find_prospect_duplicates` | read | function | prospects.view_prospect | never |  | core | core |  |
+| `list_do_not_contact` | read | function | prospects.view_prospect | never |  | core | core |  |
+| `list_prospects` | read | function | prospects.view_prospect | never |  | core | core |  |
 | `page:prospect_claims` | read | view | prospects.view_prospect | never |  | catalog | catalog |  |
 | `page:prospect_edit_page` | read | view | prospects.view_prospect | never |  | catalog | catalog |  |
 | `page:prospect_new_page` | read | view | prospects.view_prospect | never |  | catalog | catalog |  |
@@ -340,35 +342,35 @@ the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own
 | `page:prospects_list` | read | view | prospects.view_prospect | never |  | catalog | catalog |  |
 | `page:sales_playbook` | read | view | prospects.view_prospect | never |  | catalog | catalog |  |
 | `preview_home_page` | read | function | prospects.view_prospect | never |  | catalog | catalog |  |
-| `prospect_follow_ups` | read | function | prospects.view_prospect | never |  | core | catalog |  |
+| `prospect_follow_ups` | read | function | prospects.view_prospect | never |  | core | core |  |
 | `prospect_funnel` | read | function | prospects.view_prospect | never |  | catalog | catalog |  |
-| `sales_playbook` | read | function | prospects.view_prospect | never |  | core | catalog |  |
-| `add_prospect_contact` | write | view | prospects.view_prospect | never |  | core | catalog |  |
+| `sales_playbook` | read | function | prospects.view_prospect | never |  | core | core |  |
+| `add_prospect_contact` | write | view | prospects.view_prospect | never |  | core | core |  |
 | `align_test_event_dates` | write | view | prospects.view_prospect | never | I | catalog | catalog |  |
 | `approve_event_claim` | write | view | prospects.view_prospect | always |  | catalog | catalog |  |
-| `create_prospect` | write | view | prospects.view_prospect | never |  | core | catalog |  |
-| `create_test_event` | write | view | prospects.view_prospect | never |  | core | catalog | prospect_detail, prospect_row |
+| `create_prospect` | write | view | prospects.view_prospect | never |  | core | core |  |
+| `create_test_event` | write | view | prospects.view_prospect | never |  | core | core | prospect_detail, prospect_row |
 | `create_test_events` | write | view | prospects.view_prospect | page |  | catalog | catalog |  |
 | `decline_event_claim` | write | view | prospects.view_prospect | never |  | catalog | catalog |  |
 | `delete_prospect` | write | view | prospects.view_prospect | always |  | catalog | catalog |  |
 | `dismiss_prospect` | write | view | prospects.view_prospect | never | I | catalog | catalog |  |
 | `draft_event_recap` | write | view | prospects.view_prospect | never |  | catalog | catalog |  |
-| `draft_prospect_pitch` | write | view | prospects.view_prospect | never |  | core | catalog |  |
-| `edit_prospect` | write | view | prospects.view_prospect | never | I | core | catalog |  |
-| `edit_prospect_contact` | write | view | prospects.view_prospect | never | I | core | catalog |  |
+| `draft_prospect_pitch` | write | view | prospects.view_prospect | never |  | core | core |  |
+| `edit_prospect` | write | view | prospects.view_prospect | never | I | core | core |  |
+| `edit_prospect_contact` | write | view | prospects.view_prospect | never | I | core | core |  |
 | `feature_on_home` | write | view | prospects.view_prospect | always | I | catalog | catalog | prospect_detail |
-| `hand_over_test_event` | write | view | prospects.view_prospect | always |  | core | catalog | prospect_detail |
-| `log_pitch` | write | view | prospects.view_prospect | never |  | core | catalog |  |
-| `mark_email_do_not_contact` | write | view | prospects.view_prospect | never | I | core | catalog |  |
-| `pitch_page_link` | write | view | prospects.view_prospect | never |  | core | catalog | prospect_detail |
+| `hand_over_test_event` | write | view | prospects.view_prospect | always |  | core | core | prospect_detail |
+| `log_pitch` | write | view | prospects.view_prospect | never |  | core | core |  |
+| `mark_email_do_not_contact` | write | view | prospects.view_prospect | never | I | core | core |  |
+| `pitch_page_link` | write | view | prospects.view_prospect | never |  | core | core | prospect_detail |
 | `remove_prospect_contact` | write | view | prospects.view_prospect | always |  | catalog | catalog | prospect_detail |
 | `revoke_pitch_page_link` | write | view | prospects.view_prospect | always |  | catalog | catalog | prospect_detail |
 | `run_prospect_discovery` | write | view | prospects.view_prospect | never |  | catalog | catalog | prospect_settings_form |
-| `save_prospect` | write | view | prospects.view_prospect | never | I | core | catalog | prospect_detail |
+| `save_prospect` | write | view | prospects.view_prospect | never | I | core | core | prospect_detail |
 | `save_prospect_settings` | write | view | prospects.view_prospect | never | I | catalog | catalog |  |
 | `set_home_card_cities` | write | view | prospects.view_prospect | always | I | catalog | catalog | prospect_detail |
-| `set_prospect_follow_up` | write | view | prospects.view_prospect | never | I | core | catalog | prospect_detail |
-| `set_prospects_status` | write | view | prospects.view_prospect | never | I | core | catalog |  |
+| `set_prospect_follow_up` | write | view | prospects.view_prospect | never | I | core | core | prospect_detail |
+| `set_prospects_status` | write | view | prospects.view_prospect | never | I | core | core |  |
 | `toggle_prospect_contact_dnc` | write | view | prospects.view_prospect | never |  | catalog | catalog | prospect_detail |
 
 ## staff

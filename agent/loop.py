@@ -32,7 +32,7 @@ MAX_ARG_CHARS = 20_000
 CONTENT_URLS = {'console:event_edit', 'console:location_new', 'console:location_edit', 'console:location_action',
                 'console:locations_reorder', 'console:item_new', 'console:item_edit', 'console:item_action'}
 
-from agent.tools import ALWAYS_LOADED, AREAS, FIXED_TOOLS, tools_for  # noqa: F401 (re-exported)
+from agent.tools import FIXED_TOOLS, tools_for  # noqa: F401 (re-exported)
 
 
 class Pause(Exception):
@@ -125,9 +125,6 @@ def _thread(run_id, resume):
     threading.Thread(target=main, daemon=True, name=f'agent-run-{run_id}').start()
 
 
-# Rarely used write tools (staff areas, Studio) load only when the request is about them (prompt size): the page is
-# in that area or the request names it. list_pages still lists every page.
-# design_website is always offered to people with Studio access ("make the hero bigger" names no area).
 def _provider(name=None, model=None):
     """Ask Attnd's provider (agent/providers.py): Claude Haiku 5.5 (Sonnet for the refusal fallback). `name` /
     `model` restore a paused run's provider."""

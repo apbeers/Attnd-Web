@@ -721,12 +721,14 @@ id = "capability-exposure"
 area = "conventions"
 severity = "error"
 matcher = "django:capability_exposure"
-description = "Every capability is reachable or off with a reason; MCP tools come only from the registry; the core list fits its budget; always-ask is pinned."
+description = "Every capability is reachable or off with a reason; MCP tools come only from the registry; the core lists (MCP's, the chat's loaded tools) fit their budgets; always-ask is pinned."
 doc = "docs/web/capabilities.md"
 hint = "Declare exposure= on the capability (core / catalog / off with off_reason); move tools to catalog when core is over budget."
 trigger = ["**/views*.py", "**/reads.py", "agent/**", "console/components/**", "mcp_server/**", "docs/arch.toml"]
 core_tools = 60
 core_tokens = 25000
+chat_core_tools = 70
+chat_core_tokens = 25000
 
 [[rule]]
 id = "writes-declare-example"

@@ -16,8 +16,8 @@ several places; this module reads all of them and describes each the same way, r
 Each capability says who may list it (``permission``, one ``allowed()`` for every source), whether Attnd asks first
 (``ask``: never / page / always), whether it needs a recent sign-in (``reauth``), whether running it twice ends in the
 same state (``idempotent``), its area, the components that offer it (``offered_by``) and how each model surface reaches
-it today (``exposure``: core = a tool of its own, catalog = through a generic tool such as read_page or
-show_component, off). Nothing here runs anything: runners go through agent/loop.py, agent/gate.py and the views;
+it (``exposure``: core = a tool of its own, catalog = through the gateway on MCP and a deferred tool found with tool
+search in the chat, or a generic tool such as read_page / show_component, off). Nothing here runs anything: runners go through agent/loop.py, agent/gate.py and the views;
 the gate's recent sign-in check and MCP's annotations read the declarations this module describes. ``agent/tests_capabilities.py`` holds the contract (with ``KNOWN_GAPS``); ``manage.py docs_capabilities``
 writes the matrix.
 """
@@ -139,7 +139,7 @@ MCP_TOOLS = {
             'url': {'type': 'string', 'description': "A form's address"},
             'fields': {'type': 'object', 'description': "The form's values: name → value or [values]"}}}}),
     # The gateway (mcp_server/gateway.py): every capability the person may run that isn't a tool of its own.
-    'find_actions': ('read', 'The chat loads its tools by area (agent/tools.py); phase 4 gives it the same tiers.', {
+    'find_actions': ('read', "The chat finds its catalog tools with the API's tool search (agent/tools.py).", {
         'name': 'find_actions', 'title': 'Find Attnd actions',
         'description': 'Find what else you can read or do in Attnd (every console action, page, card and export) by '
                        'words.',
@@ -226,11 +226,11 @@ def _area(url_name):
     return (url_name or '').split(':')[0] or 'console'
 
 
-def _chat_tier(action, area=None):
-    """The chat loads every write and function read it may run, except an area's (Studio, Prospects, Diagnostics)
-    until the request names it (agent/tools.py ``chat_tier``); a declared chat tier wins."""
+def _chat_tier(spec):
+    """The chat's tier of a write or function read (agent/tools.py ``chat_tier``): core loaded up front, catalog
+    deferred and found with the API's tool search; a declared chat tier wins, else MCP's core is the chat's core."""
     from agent.tools import chat_tier
-    return chat_tier(action, _area(action.url_name) if area is None else area)
+    return chat_tier(spec)
 
 
 def _views(offered):
@@ -286,7 +286,7 @@ def _functions():
         if read.cards:  # a card set: the chat draws the same components with show
             chat, chat_reach = read.exposure.get('chat', 'catalog'), 'show'
         else:
-            chat = _chat_tier(read, read.area)
+            chat = _chat_tier(read)
             chat_reach = read.name
         out.append(Capability(
             name=read.name, title=read.label(), description=read.description, help=read.help, kind='read',
@@ -389,7 +389,8 @@ source. The MCP tool list is generated from it (`mcp_server/service.py` `tools`)
 may list, then the four gateway tools (`mcp_server/gateway.py`: `find_actions`, `describe_action`, `run_read`,
 `run_action`) that reach every catalog capability with the same dispatch and gate; MCP's annotations and instructions
 come from it too. A declaration is catalog unless it says `exposure='core'` (`mcp=True` is its alias) or off (with
-`off_reason`). The chat's tiers follow in phase 4.
+`off_reason`). The chat uses the same tiers (`agent/tools.py`): core loaded up front, catalog deferred and found
+with the API's tool search.
 `agent/tests_capabilities.py` is the contract: every capability well formed and listed by its permission, components
 offer only real writes, the always-ask set is the pinned one, MCP lists exactly the core capabilities each person may
 list with annotations from their fields, the core list fits its budget (60 tools, 25K tokens), every capability is
@@ -400,8 +401,9 @@ month: the candidates for core.
 
 **ask**: never / page (only the page's button asks) / always (the person confirms first, on every surface).
 **flags**: `R` needs a recent sign-in, `I` idempotent (writes). **MCP**: core = a tool of its own, catalog = through
-the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own, catalog = through a generic tool
-(`read_page`, `show`), off. **offered by**: the components whose buttons or forms offer it.
+the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own loaded up front, catalog = a tool of
+its own sent with `defer_loading` and found with the API's tool search (pages and components: through `read_page` and
+`show`), off. **offered by**: the components whose buttons or forms offer it.
 """
 
 

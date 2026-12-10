@@ -6,6 +6,11 @@ name: Agent harness
 
 on:
   workflow_dispatch:
+    inputs:
+      scenarios:
+        description: 'Only these scenarios (space-separated names from agent/harness.py, e.g. "add_location send_notification"); empty = all'
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -33,6 +38,9 @@ jobs:
       DATABASE_URL: postgres://attnd:attnd@localhost:5432/attnd
       ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_HARNESS_KEY }}
       AGENT_HARNESS_LIVE: '1'
+      # Live model tests run on Haiku (owner, Dec 10, 2026: cheap); the refusal fallback stays Sonnet.
+      AGENT_ANTHROPIC_MODEL: claude-haiku-5-5
+      SCENARIOS: ${{ inputs.scenarios }}
       AGENT_HARNESS_REPORT: harness-report.json
     steps:
       - name: Key present?
@@ -50,7 +58,12 @@ jobs:
         run: python -m pip install --upgrade uv && uv sync --frozen
       - name: Scenarios
         if: steps.key.outputs.run == 'true'
-        run: uv run python manage.py test agent.tests_harness.LiveHarnessTests -v 2
+        run: |
+          if [ -n "$SCENARIOS" ]; then
+            uv run python manage.py test $(for s in $SCENARIOS; do echo "agent.tests_harness.LiveHarnessTests.test_$s"; done) -v 2
+          else
+            uv run python manage.py test agent.tests_harness.LiveHarnessTests -v 2
+          fi
       - name: Report
         if: always() && steps.key.outputs.run == 'true'
         run: test -f harness-report.json && cat harness-report.json >> "$GITHUB_STEP_SUMMARY" || true

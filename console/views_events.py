@@ -226,7 +226,7 @@ def dashboard(request):
 @agent_action('create_event_with_ai', 'Create a new event with the AI import from its website(s), an attached '
               'flyer/PDF and/or pasted text.',
               help='Runs in the background (see background tasks).',
-              form=AIImportForm, prefix='ai', fixed={'mode': 'ai'}, json=True, title='Started an AI import')
+              form=AIImportForm, prefix='ai', fixed={'mode': 'ai'}, json=True, title='Started an AI import', exposure={'chat': 'core'})
 @agent_action('create_blank_event', 'Create a new, empty draft event.', form=BlankEventForm, prefix='blank',
               fixed={'mode': 'blank'}, title='Created an event')
 @agent_action('new_event_page', 'The page for creating an event.', kind='read')
@@ -803,7 +803,7 @@ def event_refresh(request, event):
               help='Every location, schedule item and assistant detail, moved to a new first day (clock times kept), '
                    'the team kept. Not copied: notifications, attendees, numbers. Show the event_rollover card first '
                    'so the person checks the dates.',
-              form=DuplicateEventForm, title='Copied the event')
+              form=DuplicateEventForm, title='Copied the event', exposure={'chat': 'core'})
 @event_view
 @require_POST
 def event_duplicate(request, event):
@@ -823,7 +823,7 @@ def event_duplicate(request, event):
               'email) into an existing event.',
               help='The AI suggests changes (new and updated locations, schedule items, details), which wait in '
                    'Review. Only that source; nothing is removed. Runs in the background.',
-              form=PasteImportForm, json=True, title='Started reading it into the event')
+              form=PasteImportForm, json=True, title='Started reading it into the event', exposure={'chat': 'core'})
 @event_view
 @require_POST
 @ai_credit_required
@@ -1372,7 +1372,7 @@ def event_publish_changes(request, event):
 
 
 @agent_action('discard_changes', "Throw away an event's unpublished changes: the draft goes back to what attendees "
-              "see (undoable).", page_confirm=True, summary=S.discard_changes, title='Discarded the unpublished changes')
+              "see (undoable).", page_confirm=True, summary=S.discard_changes, title='Discarded the unpublished changes', exposure={'chat': 'core'})
 @event_view
 @require_POST
 def event_discard_changes(request, event):
@@ -1600,7 +1600,7 @@ def event_theme_css(request, event):
               help='For light and for dark mode a primary (buttons, active chips, links), a secondary (soft tints) '
                    'and a tertiary (highlights, hovers). Pass only what changes. Text contrast is adjusted '
                    'automatically, so any colour is allowed. Saving locks the theme against AI changes.',
-              form=EventThemeForm, prefill=True, title='Saved the colours')
+              form=EventThemeForm, prefill=True, title='Saved the colours', exposure={'chat': 'core'})
 @agent_action('reset_event_theme', "Remove an event's custom colours: back to Attnd's purple (undoable).",
               fixed={'action': 'reset'}, title="Went back to Attnd's colours")
 @agent_action('event_theme_page', "An event's colour theme: the six colours, contrast notes and the two switches "
@@ -1658,7 +1658,7 @@ def event_theme_switches(request, event):
                    'result says when the event has none of these (then you may ask). Optional instruction ("warmer", '
                    '"match our logo", "more contrast"). Runs in the background and replaces the current colours '
                    '(undo by setting them back with update_event_theme).',
-              form=ThemeGenerateForm, json=True, title='Started picking colours')
+              form=ThemeGenerateForm, json=True, title='Started picking colours', exposure={'chat': 'core'})
 @event_view
 @require_POST
 @ai_credit_required

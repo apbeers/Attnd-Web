@@ -106,6 +106,7 @@ Read before working on:
 - `docs/system/release-and-ci.md`: changing deployment, the release phase or Heroku setup
 - `docs/web/ai-credit.md`: adding an AI call or entry point, or changing AI limits
 - `docs/web/ask-attnd-chat.md`: changing the chat panel, the composer, working cards (editable components in the chat) or how the chat looks and scrolls
+- `docs/web/ask-attnd-model.md`: changing the chat's tool list, the model, the provider's request, the system prompt or the quality harness
 - `docs/web/ask-attnd.md`: changing Ask Attnd, its tools, the chat panel, the full-screen canvas or agent.js
 - `docs/web/background-work.md`: adding background or scheduled work, or changing push sending
 - `docs/web/capabilities.md`: adding an action, component or MCP tool, or changing who may run it, whether it asks, or where it is offered

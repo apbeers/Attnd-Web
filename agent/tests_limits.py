@@ -1,6 +1,6 @@
-"""The tool list Ask Attnd sends stays inside the API's schema limits for every audience and area (Nov 21, 2026: a
-request failed with 33 union-typed parameters, the limit is 16), and provider errors reach the chat only as a friendly
-line (details for staff)."""
+"""The tool list Ask Attnd sends stays inside the API's schema limits for every audience (Nov 21, 2026: a request
+failed with 33 union-typed parameters, the limit is 16), deferred tools included (the strict grammar is built from the
+whole list), and provider errors reach the chat only as a friendly line (details for staff)."""
 
 import anthropic
 from django.contrib.auth.models import User
@@ -45,16 +45,17 @@ class SchemaLimitTests(AgentTestCase):
         provider = providers.ClaudeProvider(model='claude-haiku-5-5', client=FakeClient([]))
         return provider.tools(loop.tools_for(user, run))
 
-    def test_every_audience_and_area_stays_inside_the_limits(self):
+    def test_every_audience_stays_inside_the_limits(self):
         staff = User.objects.create_user('st', 'st@example.com', 'pw', is_staff=True)
         root = User.objects.create_user('su', 'su@example.com', 'pw', is_staff=True, is_superuser=True)
-        goals = [''] + [f'about the {words[0].strip()}' for words in loop.AREAS.values()] + ['studio prospect crash log']
+        goals = ['', 'about the website', 'studio prospect crash log']  # (the list no longer depends on the request)
         target = {'component': 'event_theme', 'ids': {'event_id': self.event.pk}}
         for user in (self.owner, staff, root):
             for goal in goals:
                 for tgt in (None, target):
-                    tools = self.sent_tools(user, goal, target=tgt)
+                    tools = [t for t in self.sent_tools(user, goal, target=tgt) if 'input_schema' in t]
                     with self.subTest(user=user.username, goal=goal, target=bool(tgt)):
+                        self.assertEqual(tools, [t for t in self.sent_tools(user) if 'input_schema' in t])
                         total = sum(unions(t['input_schema']) for t in tools)
                         self.assertLessEqual(total, UNION_LIMIT, [t['name'] for t in tools if unions(t['input_schema'])])
                         strict = [t for t in tools if t.get('strict')]

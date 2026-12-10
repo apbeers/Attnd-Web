@@ -344,6 +344,13 @@ def capability_exposure(rule, ctx):
     if len(defs) > tools or size > tokens:
         yield ('agent/capabilities.py', 0, f'the core MCP list is {len(defs)} tools and about {size} tokens (budget '
                f'{tools} / {tokens}): move some to catalog (the gateway reaches them)')
+    from agent.tools import tools_for
+    loaded = [t for t in tools_for(superuser) if not t.get('defer')]
+    tools, tokens = rule.opt('chat_core_tools', 70), rule.opt('chat_core_tokens', 25000)
+    size = len(json.dumps(loaded)) // 4
+    if len(loaded) > tools or size > tokens:
+        yield ('agent/tools.py', 0, f"the chat's loaded tools are {len(loaded)} and about {size} tokens (budget "
+               f'{tools} / {tokens}): move some to catalog (tool search finds them)')
     import tomllib
     rules = tomllib.loads((ROOT / 'docs' / 'arch.toml').read_text())['rule']
     pinned = set(next(r for r in rules if r['id'] == 'always-ask-pin').get('actions', {}))

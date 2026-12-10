@@ -29,6 +29,9 @@ KNOWN_GAPS = {'mcp_off': [], 'chat_off': [], 'long_description': []}
 # The core MCP tool list (owner, Dec 10, 2026: about 60 tools and 25K tokens), measured like agent/tests_limits.py.
 CORE_TOOLS = 60
 CORE_TOKENS = 25_000
+# The chat's loaded tools (its harness tools + the core capabilities; phase 4): the rest is deferred behind tool search.
+CHAT_CORE_TOOLS = 70
+CHAT_CORE_TOKENS = 25_000
 
 
 def _raw_description(cap):
@@ -156,6 +159,24 @@ class SurfaceTests(TestCase):
                 tools = {t['name'] for t in tools_for(user)}
                 core = {c.reach['chat'] for c in caps.values() if c.exposure['chat'] == 'core' and K.allowed(c, user)}
                 self.assertEqual(core - tools, set())
+
+    def test_the_chat_loads_its_core_within_budget_and_defers_the_catalog(self):
+        import json
+
+        from agent.tools import tools_for
+        caps = K.capabilities()
+        for who, user in self.people.items():
+            tools = tools_for(user)
+            loaded = [t for t in tools if not t.get('defer')]
+            tokens = len(json.dumps(loaded)) // 4
+            with self.subTest(who, tools=len(loaded), tokens=tokens):
+                self.assertLessEqual(len(loaded), CHAT_CORE_TOOLS)
+                self.assertLessEqual(tokens, CHAT_CORE_TOKENS)
+                deferred = {t['name'] for t in tools if t.get('defer')}
+                catalog = {c.name for c in caps.values() if c.exposure['chat'] == 'catalog' and K.allowed(c, user)
+                           and c.reach['chat'] == c.name}
+                self.assertEqual(deferred, catalog)
+                self.assertEqual(len({t['name'] for t in tools}), len(tools))
 
     def test_mcp_annotations_follow_the_capabilities(self):
         from mcp_server import service

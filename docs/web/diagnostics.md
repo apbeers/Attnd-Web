@@ -169,8 +169,8 @@ group, then that occurrence with the 10 lines before and after it in its context
 `search_logs`, `get_request`, `list_error_groups`, `get_error_group` (by `group_id`, or `ref` = an alert's reference:
 then also `occurrence`, that record with the 10 lines before and after it), `slow_endpoints`, `event_timeline`,
 `log_stats`: the same query functions with the same parameters (`diagnostics/reads.py`, function reads declared with
-`@capability`, [capabilities](capabilities.md); permission `diagnostics.view_diagnosticsession` = the Staff role; the
-chat loads them when the request names logs or crashes). Output is compact and
+`@capability`, [capabilities](capabilities.md); permission `diagnostics.view_diagnosticsession` = the Staff role; in the
+chat deferred tools it finds with tool search). Output is compact and
 bounded: records without `v` / `received_at` / `mono_ms` / `seq` / `model` / `state` / `net`, stacks cut to 6 frames
 (`frames_cut`), `search_logs` ≤ 200 records (default 50), a request's server and app lines ≤ 200 each, an error group's
 occurrences ≤ 10 (default 5), an event timeline ≤ 300 items; a bad filter answers `{"error": …}`. Tests:
