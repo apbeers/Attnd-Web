@@ -61,7 +61,7 @@ class RecordingTests(HistoryTestCase):
         self.assertNotIn('event_id', line)  # the event has its own column
 
     def test_errors_and_unknown_tools_are_recorded(self):
-        service.call(self.principal, 'delete_event', {'event_id': self.event.pk})
+        service.call(self.principal, 'no_such_tool', {'event_id': self.event.pk})
         call = McpCall.objects.get()
         self.assertEqual((call.outcome, call.event_id), (McpCall.ERROR, self.event.pk))
         self.assertEqual(McpSession.objects.get().errors, 1)

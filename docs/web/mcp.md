@@ -23,7 +23,13 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   new capability is on MCP with nothing else to do (through the gateway); making it a tool of its own is
   `exposure='core'`, within the core budget (60 tools, 25K tokens; the `capability-exposure` rule). The protocol
   layer (`mcp_server/server.py`) only translates between the SDK's types and `mcp_server/service.py` (plain sync
-  Django). A core tool is called by its name; anything else by name answers "Unknown tool" with how to reach it.
+  Django). `tools/list` is the core tools only, but **tool names stay stable**: any capability the person may use
+  (core or catalog, not off) is called by its own name with its own arguments, and a catalog one runs exactly as
+  through `run_read` / `run_action` (the same `service.dispatch`, permission check and gate; a write needs no
+  `describe_action` first, the name being explicit), so a client's per-tool "Always allow" and Duet's saved names keep
+  working after a tool leaves the list. Its `McpCall` row is a call of its own (no `gateway`). An off capability, or
+  one the person may not use, answers "Unknown tool" (find_actions lists what they can run). The server
+  instructions say every name from `find_actions` can be called directly.
 - **Gateway** (`mcp_server/gateway.py`): `find_actions(query, area?)` (the person's
   capabilities by words, at most 12, with each one's area, kind, whether Attnd asks first and how to run it; an
   empty query lists the areas), `describe_action(name)` (its arguments as JSON Schema, help, whether it asks or needs
@@ -32,7 +38,8 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   annotated read-only, so a host can always allow it; a write is refused) and `run_action(name, args)` (a write;
   not marked destructive: Attnd's own gate asks for always-ask ones, exactly as when called directly, the approval
   prompt or the link). `run_action` on a catalog write that wasn't described in this MCP session answers with its
-  schema instead (`status: describe_first`) and runs on the next call. Names are the capability names, so the
+  schema instead (`status: describe_first`) and runs on the next call (kept for the gateway only: a name found by
+  search is a guess at its arguments; a direct call by name skips it). Names are the capability names, so the
   prefixes `page:` and `show:` work as listed. Its `McpCall` row names the capability (`tool`) and the gateway tool
   (`gateway`); find and describe count as reads. **Data reads**: pages that declare `data=` return data, not page
   text: CSV exports as rows (`event_export`, `customers_export`, `ai_calls_export`, `prospects_export`, up to 500

@@ -227,10 +227,13 @@ class ServiceTests(McpTestCase):
         self.assertEqual(runs, [])
 
     def test_unknown_tools_are_refused(self):
-        out = service.call(self.principal, 'delete_event', {'event_id': self.event.pk})
+        out = service.call(self.principal, 'no_such_tool', {'event_id': self.event.pk})
         self.assertTrue(out['is_error'])
-        self.assertIn('gateway', out['text'])  # a catalog capability: the refusal says how to reach it
-        self.assertTrue(service.call(self.principal, 'no_such_tool', {})['is_error'])
+        self.assertIn('find_actions', out['text'])
+        # a catalog capability keeps its name (tool names stay stable): it runs, and delete always asks first
+        out = service.call(self.principal, 'delete_event', {'event_id': self.event.pk})
+        self.assertFalse(out['is_error'], out['text'])
+        self.assertEqual(out['structured']['status'], 'waiting_for_confirmation')
         self.assertTrue(Event.objects.filter(pk=self.event.pk).exists())
 
     def test_a_test_event_import_runs_directly(self):

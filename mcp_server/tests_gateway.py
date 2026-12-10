@@ -160,3 +160,71 @@ class GatewayTests(McpTestCase):
     def test_gateway_names_are_not_capabilities_it_reaches(self):
         self.assertFalse(set(gateway.NAMES) & set(gateway.reachable(self.staff)))
         self.assertNotIn('card_action', gateway.reachable(self.staff))
+
+
+class DirectCatalogCallTests(McpTestCase):
+    """Tool names stay stable: a capability that left the tool list (catalog) still runs when called by its own name,
+    exactly as through run_read / run_action, and is recorded as a call of its own (no gateway)."""
+
+    def setUp(self):
+        super().setUp()
+        self.principal = grants.principal(self.connect()['access_token'])
+
+    def call(self, name, args=None):
+        return service.call(self.principal, name, args or {})
+
+    def test_a_catalog_write_runs_by_its_name_without_describe(self):
+        from agent import capabilities as K
+        self.assertEqual(K.get('toggle_location_hidden').exposure['mcp'], 'catalog')
+        self.assertNotIn('toggle_location_hidden', {t['name'] for t in service.tools(self.staff)})
+        loc = Location.objects.create(event=self.event, name='Taco Row')
+        out = self.call('toggle_location_hidden', {'event_id': self.event.pk, 'location_id': loc.pk})
+        self.assertFalse(out['is_error'], out['text'])
+        loc.refresh_from_db()
+        self.assertTrue(loc.hidden)
+        row = McpCall.objects.get()
+        self.assertEqual((row.tool, row.gateway, row.kind, row.outcome),
+                         ('toggle_location_hidden', '', McpCall.WRITE, McpCall.OK))
+
+    def test_a_catalog_read_runs_by_its_name(self):
+        from agent import capabilities as K
+        self.assertEqual(K.get('page:event_overview').exposure['mcp'], 'catalog')
+        out = self.call('page:event_overview', {'event_id': self.event.pk})
+        self.assertFalse(out['is_error'], out['text'])
+        self.assertIn('Prairie Fest', out['text'])
+        row = McpCall.objects.get()
+        self.assertEqual((row.tool, row.gateway), ('page:event_overview', ''))
+
+    def test_an_always_ask_catalog_action_waits_the_same_way(self):
+        out = self.call('archive_event', {'event_id': self.event.pk})
+        self.assertFalse(out['is_error'], out['text'])
+        self.assertEqual(out['structured']['status'], 'waiting_for_confirmation')
+        step = AgentStep.objects.get(confirm_state=AgentStep.CONFIRM_PENDING)
+        self.assertEqual((step.tool, out['step']), ('archive_event', step.pk))
+        self.event.refresh_from_db()
+        self.assertNotEqual(self.event.status, Event.STATUS_ARCHIVED)
+        row = McpCall.objects.get()
+        self.assertEqual((row.tool, row.gateway, row.outcome, row.step_id), ('archive_event', '', McpCall.WAITING,
+                                                                             step.pk))
+        # the in-chat approval round names the tool it was called by
+        state = service.approval_state(self.principal, step.pk, 'archive_event')
+        self.assertEqual(service.step_from_state(self.principal, 'archive_event', {'event_id': self.event.pk}, state),
+                         step)
+
+    def test_a_capability_the_person_may_not_use_is_refused(self):
+        from agent import capabilities as K
+        hidden = next(c for c in K.capabilities().values()
+                      if not K.allowed(c, self.staff) and c.exposure['mcp'] == 'catalog')
+        out = self.call(hidden.name, {})
+        self.assertTrue(out['is_error'])
+        self.assertIn('Unknown tool', out['text'])
+        self.assertFalse(AgentStep.objects.exists())
+
+    def test_an_off_capability_is_refused(self):
+        from agent import capabilities as K
+        off = [c for c in K.capabilities().values() if c.exposure['mcp'] == 'off' and K.allowed(c, self.staff)]
+        self.assertTrue(off)
+        for cap in off:
+            out = self.call(cap.name, {})
+            self.assertTrue(out['is_error'], cap.name)
+            self.assertIn('Unknown tool', out['text'])

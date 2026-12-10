@@ -6,7 +6,8 @@ may run that isn't a tool of its own, so the tool list stays small while everyth
 * ``run_read(name, args)``: a read (``page:…``, ``show:…``, a function read or card set, a harness read); a write is
   refused. Marked read-only, so a host can always allow it.
 * ``run_action(name, args)``: a write, only after ``describe_action`` (or a refused run_action that answered with the
-  schema) in this MCP session (agent/mcp_history.py ``described``); tools of their own are exempt.
+  schema) in this MCP session (agent/mcp_history.py ``described``); tools of their own are exempt, and so is a
+  catalog capability called directly by its own name (mcp_server/service.py ``_call``: the name is explicit).
 
 Every run goes through the same dispatch as a tool of its own (mcp_server/service.py ``dispatch``): the same
 permission check, the same Ask Attnd dispatcher and the same gate (agent/gate.py ``submit``), so an always-ask

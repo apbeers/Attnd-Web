@@ -6,7 +6,8 @@ only translates; nothing here knows about JSON-RPC.
   (mcp_server/gateway.py: find_actions, describe_action, run_read, run_action), plus the card tools. Annotations come
   from the capability. Writes and Ask Attnd's reads run by the chat's own dispatcher (``run_tool`` → agent.loop), as
   the person, through their grant's session; every call is an Ask Attnd run with ``source='mcp'`` (the Connected apps
-  page lists them; the chat's lists leave them out). A direct call and a gateway call share ``dispatch``.
+  page lists them; the chat's lists leave them out). A direct call and a gateway call share ``dispatch``; a catalog
+  capability called by its own name (not listed, but tool names stay stable) runs as through the gateway.
 * **History**: every call, reads included, is recorded lightly in the connection's session (``agent.mcp_history``:
   tool, a safe argument summary, outcome, result size, duration, event), so the chat and Connected apps can show what
   Claude did in Attnd.
@@ -82,8 +83,9 @@ def instructions():
         'Everything else in the console (every action, page, card and export) is reached through the gateway: '
         'find_actions(query, area) → describe_action(name) → run_read(name, args) for reads (pages as page:<name>, '
         'cards as show:<name>) or run_action(name, args) for changes (always after describe_action). Areas behind it, '
-        f'with how many capabilities: {areas_text}. Anything you can\'t do here without the console is a gap worth '
-        'telling the owner about.',
+        f'with how many capabilities: {areas_text}. Every capability name find_actions gives can also be called '
+        'directly as a tool by that name, with its own arguments (the same permissions and approvals). Anything you '
+        'can\'t do here without the console is a gap worth telling the owner about.',
         SALES))
 
 
@@ -225,14 +227,17 @@ def _call(principal, name, args):
     if limit.hit(principal.user.pk) > limit.limit:
         return {'text': 'Too many requests in a few minutes. Wait a moment and try again.', 'structured': None,
                 'is_error': True}
+    from mcp_server import gateway
     cap = K.get(name)
-    if cap is None or cap.exposure['mcp'] != 'core' or not K.allowed(cap, principal.user):
-        hint = ''
-        if cap is not None and cap.exposure['mcp'] == 'catalog' and K.allowed(cap, principal.user):
-            hint = f' It is reached through the gateway: describe_action then {cap.reach["mcp"]}.'
-        return {'text': f'Unknown tool “{name}”, or not available to you.{hint}', 'structured': None, 'is_error': True}
+    if cap is not None and cap.exposure['mcp'] == 'catalog':
+        # Tool names stay stable: a capability that left the tool list is still called by its own name, exactly as
+        # through run_read / run_action (same dispatch, permission check and gate). The name is explicit, so a write
+        # needs no describe_action first. `resolve` is the person's catalog, so a capability they may not use is None.
+        cap = gateway.resolve(principal.user, name)
+    if cap is None or cap.exposure['mcp'] == 'off' or not K.allowed(cap, principal.user):
+        return {'text': f'Unknown tool “{name}”, or not available to you. find_actions lists what you can run.',
+                'structured': None, 'is_error': True}
     if name in K.GATEWAY:
-        from mcp_server import gateway
         return gateway.run(principal, name, args)
     return dispatch(principal, cap, args)
 
