@@ -59,6 +59,8 @@ EXCLUDED = {
     'console:account': 'Off-limits: account security (email, password, passkeys, two-factor, recovery codes).',
     'console:service_worker': 'A static script for the browser, no content.',
     'console:walkthrough_skip': 'The chat\'s own "Skip" on the first-run walkthrough (a person\'s choice, no content).',
+    'console:chat_state': 'The chat\'s own open / close, remembered for the next page (a person\'s choice, no content; '
+                          'set_chat_default is the action for the default view).',
     'console:manifest': 'The web app manifest, no content.',
     'console:log': "log.js posts the page's own script errors and failed fetches there; never a person or the agent.",
     'console:stripe_webhook': "Stripe's own server calls it (signed); never a person or the agent.",
@@ -115,6 +117,7 @@ POST_EXCLUDED = {
     'console:account': EXCLUDED['console:account'],
     'console:location_fill': EXCLUDED['console:location_fill'],
     'console:walkthrough_skip': EXCLUDED['console:walkthrough_skip'],
+    'console:chat_state': EXCLUDED['console:chat_state'],
     'console:stripe_webhook': EXCLUDED['console:stripe_webhook'],
     'console:log': EXCLUDED['console:log'],
     'mcp:confirm': EXCLUDED['mcp:confirm'],

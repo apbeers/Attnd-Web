@@ -15,6 +15,7 @@ urlpatterns = [
     path('tasks/<uuid:job_id>/retry/', v.task_retry, name='task_retry'),
     path('tasks/<uuid:job_id>/restart/', v.task_restart, name='task_restart'),
     path('chat-default/', v.chat_default, name='chat_default'),
+    path('chat-state/', v.chat_state, name='chat_state'),
     path('undo/last/', views_undo.undo_last, name='undo_last'),
     path('assistant/', agent_views.assistant_page, name='assistant'),
     path('undo/<int:undo_id>/', views_undo.undo_change, name='undo'),

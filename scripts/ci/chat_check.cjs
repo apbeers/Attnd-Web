@@ -2,7 +2,9 @@
 // Phone: the launcher on an event page opens the full-screen chat page (no bottom sheet), sending keeps the bubble in
 // view and the conversation (thread) unchanged, a shorter viewport (the keyboard) keeps the composer visible with
 // nothing on top of it, history opens over the log and closes on a pick, closing and reopening keeps the
-// conversation. Desktop: the floating panel and the full-screen page still open.
+// conversation. Desktop: the floating panel and the full-screen page still open. Remembered (Dec 10, 2026): a chat
+// the person closed stays closed from page to page and on a reload (phone: Exit; desktop: the panel's ×), one they
+// opened stays open.
 // Usage: node chat_check.cjs <base url> <session cookie> <event id> [<screenshot dir> <label>] → JSON on stdout.
 // Needs the `playwright` package (NODE_PATH = `npm root -g`) and Chrome (CHROME_PATH or /usr/bin/google-chrome).
 const { chromium, devices } = require('playwright');
@@ -138,6 +140,16 @@ async function phone(browser) {
   await page.waitForLoadState('load');
   await page.waitForTimeout(300);
   notes.push(`phone exit to ${new URL(page.url()).pathname}`);
+  // Closed stays closed: the event's Overview (a landing that opens the chat while it is the default) shows the page.
+  await page.waitForTimeout(500);
+  for (const path of [`/console/events/${eventId}/`, '/console/']) {
+    await page.goto(`${base}${path}`, { waitUntil: 'load' });
+    check(!new URL(page.url()).pathname.startsWith('/console/assistant/'), `phone: the closed chat reopened on ${path}`);
+  }
+  await page.reload({ waitUntil: 'load' });
+  check(!new URL(page.url()).pathname.startsWith('/console/assistant/'), 'phone: the closed chat reopened on a reload');
+  await page.goto(`${base}/console/events/${eventId}/locations/`, { waitUntil: 'load' });
+  await page.waitForTimeout(300);
   await page.click('[data-agent-open]');
   await page.waitForSelector('[data-agent-input]:visible');
   await page.waitForTimeout(800);
@@ -157,6 +169,13 @@ async function phone(browser) {
         `phone second send: the log lost the conversation (${JSON.stringify(second.users)})`);
   check(second.thread === after.thread, `phone second send: the thread changed ${after.thread} → ${second.thread}`);
   await snap(page, 'phone-7-second');
+  // Opened by hand stays open: the Overview opens in the chat; Exit closes it again for the desktop run.
+  await page.goto(`${base}/console/events/${eventId}/`, { waitUntil: 'load' });
+  check(new URL(page.url()).pathname.startsWith('/console/assistant/'), `phone: the open chat did not stay open (${page.url()})`);
+  await page.waitForSelector('[data-agent-exit]');
+  await page.click('[data-agent-exit]');
+  await page.waitForLoadState('load');
+  await page.waitForTimeout(500);
   await context.close();
 }
 
@@ -178,6 +197,26 @@ async function desktop(browser) {
   await page.waitForTimeout(900);
   check(new URL(page.url()).pathname.endsWith('/locations/'), 'desktop: the launcher should open the floating panel');
   await snap(page, 'desktop-1-panel');
+  // Open stays open on the next pages; closed (×) stays closed, on a reload and in a new tab too.
+  const panelOn = async (where) => {
+    await page.waitForTimeout(1200);
+    return page.locator('#agent-panel').isVisible();
+  };
+  await page.goto(`${base}/console/events/${eventId}/locations/new/`, { waitUntil: 'load' });
+  check(await panelOn(), 'desktop: the open panel closed on the next page');
+  await page.click('[data-agent-close]');
+  await page.waitForTimeout(500);
+  for (const path of [`/console/events/${eventId}/`, '/console/', `/console/events/${eventId}/locations/`]) {
+    await page.goto(`${base}${path}`, { waitUntil: 'load' });
+    check(!(await panelOn()), `desktop: the closed panel reopened on ${path}`);
+  }
+  await page.reload({ waitUntil: 'load' });
+  check(!(await panelOn()), 'desktop: the closed panel reopened on a reload');
+  const tab = await context.newPage();
+  await tab.goto(`${base}/console/events/${eventId}/locations/`, { waitUntil: 'load' });
+  await tab.waitForTimeout(1200);
+  check(await tab.locator('#agent-panel').isHidden(), 'desktop: the closed panel opened in a new tab');
+  await tab.close();
   await page.goto(`${base}/console/assistant/?event=${eventId}`, { waitUntil: 'load' });
   await page.waitForTimeout(1200);
   await snap(page, 'desktop-2-full');

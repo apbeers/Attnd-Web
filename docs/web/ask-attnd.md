@@ -222,8 +222,27 @@ on Save does; there is no second copy of any business logic.
  Switching it **off** leaves the full-screen chat for the page it was about (`leave_chat_target`: `?from=`
   when it is a console path that isn't off-limits, else the event's Overview, else Your events; off on an ordinary
   page stays there) with `?page=1&chat=closed`; JSON callers get `{chat_default, redirect}`. On arrival
-  `agent-loader.js` keeps the floating panel closed (clears `attnd.agent.open` / `.active`, the thread stays) and
+  `agent-loader.js` keeps the floating panel closed (`attnd.agent.open` = `0`, clears `.active`, the thread stays) and
   pulses the launcher three times (reduced motion: the tooltip "Ask Attnd is still here" for 4 s). Phones the same.
+- **Remembered open or closed** (Dec 10, 2026, owner: "once someone closes that chat bot, it needs to stay closed";
+  before, a full-screen landing kept reopening after Exit, Exit put the floating panel back open, and a run waiting
+  for an answer reopened the panel on every page): the person's own open and close are saved on their account
+  (POST `console:chat_state`, `view=panel|full`, `open=1|0`, JSON; agent-loader.js's `attndRememberChat`, a
+  `keepalive` fetch, so it survives the navigation that often follows). **The floating panel** (wide screens):
+  `ConsolePreference.chat_panel_open` (closed until first opened), drawn on every page as `data-panel-open`; the
+  launcher, Ctrl/⌘+K and Add with AI save open, ×, Esc and the launcher save closed; sessionStorage `attnd.agent.open`
+  (`1` / `0`) is the tab's latest choice and wins over the page's copy (another tab's later choice shows on a new tab
+  or once this tab is closed). **The full-screen chat** is "Chat as default" itself (`chat_default`, the initial state
+  until the person opens or closes it): Full screen and a phone's launcher, Ctrl/⌘+K or Add with AI turn it on, Exit
+  turns it off; one setting on every screen, as the switch has been since Nov 22 (the server can't tell a phone from a
+  desktop: widths are client-side, user-agent checks are off-limits). **Still opens the chat on purpose**: those
+  same person's actions; a run that waits for a confirmation or an answer opens the panel **once per question** per
+  tab (sessionStorage `attnd.agent.shownWait` = `run:status`; closed, it stays closed and the launcher shows
+  `needs-you`), not saved on the account; Watch mode and a run's page refresh keep the panel as it was; links into
+  `/console/assistant/` ("Change it with Ask Attnd", task tray, Connected apps) open the full-screen chat without
+  changing the remembered state. Studio's hosted sites have no chat. Tests: `agent/tests_round3.py`
+  `RememberedChatTests`; `scripts/ci/chat_check.cjs` (closed stays closed across pages, a reload and a new tab; open
+  stays open).
 - **Reload without jumps** (A21): one request restores the conversation (`agent:runs?chat=1,2,3` returns the runs with
   their steps), drawn hidden, scrolled once, faded in; the canvas (tabs, sections, cards, active tab) is drawn on the
   server (`agent/canvas.py`) and adopted by agent.js. Measured on a reload with 6 runs: scroll events 5 → 0, CLS

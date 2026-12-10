@@ -28,7 +28,8 @@ The agent, its tools, confirms, the full-screen canvas and components in the cha
   request stops a run that only waits). Before, Send and a red Stop showed side by side while a run waited for an
   answer. **One conversation**: new requests are added below the earlier ones (sessionStorage `attnd.agent.chat` = the run ids, `attnd.agent.scroll` = the log's scroll position), so taps, follow-ups and page loads keep the chat; "+" (New chat) starts over; a request picked from the history list starts a conversation with it. Cards have no "Open page ↗" link (removed Nov 21, 2026): tapping a card opens its detail in the chat (or the canvas). **Background** (default): when a run that changed
   the current event or page ends, the page reloads (or shows "Updated · Refresh" with unsaved input). **Watch**
-  (`localStorage` `attnd.agent.watch`, the floating panel only): each changed step opens its page. Stale runs fail /
+  (`localStorage` `attnd.agent.watch`, the floating panel only): each changed step opens its page. Open or closed is
+  remembered on the account (ask-attnd.md → Remembered open or closed). Stale runs fail /
   unanswered ones close in `run_scheduled_tasks`.
 - **One chat**: **phones use the full-screen page; don't add phone-only chat code paths.** The
   floating panel exists only on wider screens; on phones (≤ 600px) the launcher, Ctrl/⌘+K and Add with AI go to

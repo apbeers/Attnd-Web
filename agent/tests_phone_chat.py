@@ -139,6 +139,8 @@ class ChatBrowserTests(StaticLiveServerTestCase):
         user = User.objects.create_user('chat', 'chat@example.com', 'pw')
         call_command('load_demo_event', '--owner', 'chat@example.com', stdout=open(os.devnull, 'w'))
         event = Event.objects.get(user=user)
+        from console.models import ConsolePreference
+        ConsolePreference.objects.create(user=user, chat_default=True)  # as in production (CHAT_DEFAULT_ON)
         from events import drafts
         from events.models import Location
         drafts.publish(event, push=False)
