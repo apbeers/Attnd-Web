@@ -51,7 +51,7 @@ class PlatformSettings(models.Model):
 
 
 class UpgradeRequest(models.Model):
-    """"Remove the limit" (Standard) or "Upgrade to publish" (Studio): no checkout yet, the owner approves by hand."""
+    """"Remove the limit" (Standard) or "Upgrade to publish" (Studio) without Stripe: the owner approves it."""
     STANDARD, STUDIO = 'standard', 'studio'
     KINDS = [(STANDARD, 'Standard (remove the limit)'), (STUDIO, 'Studio (publish the website)')]
     PENDING, APPROVED, DECLINED = 'pending', 'approved', 'declined'
@@ -116,7 +116,7 @@ def protect_billing(collector, field, sub_objs, using):
 
 
 class PaymentRecord(models.Model):
-    """A payment recorded by hand (no checkout yet; Stripe later)."""
+    """A payment (billing.mark_paid): by hand, an approved request or Stripe."""
     event = models.ForeignKey('events.Event', on_delete=protect_billing, related_name='payments')
     plan = models.CharField(max_length=10, choices=UpgradeRequest.KINDS)
     amount_usd = models.DecimalField(max_digits=8, decimal_places=2)
@@ -132,7 +132,7 @@ class PaymentRecord(models.Model):
 
 
 class EventOverride(models.Model):
-    """What the owner set for one event, applied by the checks (free_limit, Studio publishing and caps)."""
+    """What the owner set for one event: limits, publishing, caps and prices (plans.prices)."""
     event = models.OneToOneField('events.Event', on_delete=models.CASCADE, related_name='override')
     free_device_limit = models.PositiveIntegerField('Free phones (empty = the platform default)', null=True, blank=True)
     no_free_limit = models.BooleanField('No free limit', default=False)
@@ -170,8 +170,8 @@ class InvoiceCounter(models.Model):
 
 
 class Invoice(models.Model):
-    """One bill for an event (batch 7 billing): made when an upgrade is approved, a payment is recorded by hand, or
-    Pay now starts a Stripe Checkout. Numbers are sequential per year (ATT-2026-0001) and never reused."""
+    """One bill for an event: made when an upgrade is approved, a payment is recorded by hand, or Pay now starts a
+    Stripe Checkout. Numbers are sequential per year (ATT-2026-0001) and never reused."""
     OPEN, PAID, VOID = 'open', 'paid', 'void'
     STATUSES = [(OPEN, 'Open'), (PAID, 'Paid'), (VOID, 'Void')]
     MANUAL, STRIPE = 'manual', 'stripe'
@@ -206,9 +206,8 @@ class Invoice(models.Model):
 
 
 class EmailLog(models.Model):
-    """One row per recipient of every email the platform sends (console.mail.send): who, which kind, the subject
-    (6-digit codes masked), the status and Mailgun's later events. Never the body (it may hold codes or links that
-    sign someone in). Kept EMAIL_LOG_DAYS (90) days (run_scheduled_tasks → purge)."""
+    """One row per recipient of every email sent (console.mail.send): who, the kind, the subject (6-digit codes
+    masked), the status and Mailgun's later events. Never the body (it may hold sign-in codes or links). Kept EMAIL_LOG_DAYS (90) days (run_scheduled_tasks → purge)."""
     SENT, LOGGED, BLOCKED, SKIPPED, FAILED = 'sent', 'logged', 'blocked', 'skipped', 'failed'
     DELIVERED, DEFERRED, BOUNCED, COMPLAINED, UNSUBSCRIBED = 'delivered', 'deferred', 'bounced', 'complained', 'unsubscribed'
     STATUSES = [(SENT, 'Sent'), (LOGGED, 'Logged only (email off)'), (BLOCKED, 'Not on the allow list'),
