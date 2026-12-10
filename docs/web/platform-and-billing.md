@@ -126,7 +126,20 @@ owns:
   per year locked while a number is taken, which only goes up, so deleting an invoice or its event (the customer
   journey's cleanup) never frees its number; never below the highest number still on an invoice; seeded by
   migration 0008 from the invoices and the receipt / invoice email subjects in `EmailLog`), **Send a receipt** (always asks; the PDF attached), CSV export. **Pay now** = Stripe
-  Checkout for an open invoice; the webhook (`console:stripe_webhook`, public, Stripe's signature) marks it paid;
+  Checkout for an open invoice; the webhook (`console:stripe_webhook`, public, Stripe's signature) marks it paid.
+  `billing.handle_webhook` takes **both payload styles**, so the Stripe side can be set up either way: it checks the
+  `Stripe-Signature` header first (`stripe.WebhookSignature.verify_header`, the same scheme for both), then reads the
+  JSON: a **thin event notification** (`object: v2.core.event`, or a `related_object` and no `data`) goes through
+  `StripeClient.parse_event_notification`, and on `v1.checkout.session.completed` the session named by
+  `related_object.id` is retrieved (`billing.retrieve_session`, the same call as the return path's) and completed;
+  a **snapshot event** (`checkout.session.completed` with `data.object`) is completed from its payload; every other
+  type is answered 200 and ignored. **Production uses a Workbench event destination with payload "thin"**
+  (`v1.checkout.session.completed` only). Answers: a signature failure is 400 and `error.caught` `BadSignature`
+  (warning, `detail` = `no_header` / `bad_header` / `too_old` / `wrong_secret` / `body_changed` / `no_match`, never
+  the secret or the payload); a signed but unreadable payload is 400 and `MalformedPayload` (`detail` says what was
+  wrong); anything else (Stripe unreachable while retrieving, a bug) is 500 and `error.caught` at error level with
+  the exception's own type, so Stripe retries. Completing a session is idempotent: the webhook (and its retries) and
+  `?paid=1` may all complete one session, and only the call that pays the invoice under its row lock sends the email;
   **Card and receipts** (`billing_portal`, shown once an invoice was paid by card) opens Stripe's Customer Portal for
   that invoice's customer (the button was missing until the customer journey's `stripe.portal` step found it). `billing.delete_test_customer` deletes a Stripe customer only with a test key
   (`sk_test_` / `rk_test_`) and a `cus_` id (the customer journey's cleanup on dev). Without `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`: "Payments aren't set up
@@ -142,7 +155,7 @@ owns:
   payment matches its invoice by number + server + event (before `InvoiceCounter` a number came back once its invoice
   was deleted, as the customer journey's cleanup did on dev, and those older paid sessions still exist), and Pay now / Billing's `?paid=1` ask Stripe first
   (`billing.reconcile`), so an invoice is never charged twice. Dev and production
-  both use the **sandbox** keys for now (two webhook destinations, `checkout.session.completed` only). Every payment lands in `billing.mark_paid` (a `PaymentRecord`, the plan
+  use separate keys (dev the sandbox, production live, each with its own destination). Every payment lands in `billing.mark_paid` (a `PaymentRecord`, the plan
   applied, the invoice paid; idempotent): Stripe, approved upgrade requests and the Platform's **Record a payment**
   (`record_payment`, always asks). **Billing outlives its event**: an event with a paid or open
   invoice or a `PaymentRecord` can't be deleted. `Invoice.event` and `PaymentRecord.event` use

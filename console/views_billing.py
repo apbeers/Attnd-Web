@@ -132,7 +132,10 @@ def stripe_webhook(request):
         raise Http404
     try:
         billing.handle_webhook(request.body, request.headers.get('Stripe-Signature', ''))
-    except ValueError as exc:  # a bad signature: a wrong STRIPE_WEBHOOK_SECRET, or not Stripe
-        log.caught(exc, 'ext', where='stripe_webhook', level='warning')
+    except billing.WebhookRejected as exc:  # BadSignature (a wrong secret, or not Stripe) or MalformedPayload
+        log.caught(exc, 'ext', where='stripe_webhook', level='warning', detail=exc.detail)
         return HttpResponse(status=400)
+    except Exception as exc:  # unexpected (Stripe unreachable, a bug): logged with its type; 500, Stripe retries
+        log.caught(exc, 'ext', where='stripe_webhook', detail='unexpected')
+        return HttpResponse(status=500)
     return HttpResponse(status=200)

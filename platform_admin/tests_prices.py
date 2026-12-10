@@ -13,6 +13,7 @@ from console.testing import TwoFactorClient
 from events.models import Event
 from platform_admin import billing, plans
 from platform_admin.models import EventOverride, Invoice, PlatformSettings, UpgradeRequest
+from platform_admin.tests_billing import signed
 
 STRIPE = {'STRIPE_SECRET_KEY': 'sk_test_x', 'STRIPE_WEBHOOK_SECRET': 'whsec_x'}
 
@@ -111,9 +112,9 @@ class EventPriceTests(TestCase):
         event = {'type': 'checkout.session.completed', 'data': {'object': {
             'id': 'cs_half', 'metadata': {'invoice': invoice.number}, 'payment_status': 'paid', 'customer': 'cus_h',
             'amount_total': 50}}}
-        with mock.patch('stripe.Webhook.construct_event', return_value=event):
-            owner.post(reverse('console:stripe_webhook'), data=b'{}', content_type='application/json',
-                       HTTP_STRIPE_SIGNATURE='t=1,v1=x')
+        payload, header = signed(event, STRIPE['STRIPE_WEBHOOK_SECRET'])
+        owner.post(reverse('console:stripe_webhook'), data=payload, content_type='application/json',
+                   HTTP_STRIPE_SIGNATURE=header)
         invoice.refresh_from_db()
         self.assertEqual((invoice.status, invoice.total_paid_usd), (Invoice.PAID, Decimal('0.50')))
         self.assertTrue(self.fresh().paid)

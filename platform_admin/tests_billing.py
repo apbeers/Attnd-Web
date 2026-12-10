@@ -1,6 +1,10 @@
 """Batch 7 billing: invoices, manual payments, approved upgrades, PDF, receipts, CSV, Stripe off / on (mocked)."""
 from datetime import timedelta
 from decimal import Decimal
+import hashlib
+import hmac
+import json
+import time
 from unittest import mock
 
 from django.contrib.auth.models import User
@@ -16,7 +20,27 @@ from platform_admin import billing, plans
 from platform_admin.models import EmailLog, Invoice, InvoiceCounter, PaymentRecord, UpgradeRequest
 
 
+def signed(body, secret='whsec_x'):
+    """A body and its Stripe-Signature header, made the way Stripe makes them (t=…,v1=HMAC-SHA256 of "t.body")."""
+    payload = json.dumps(body)
+    t = int(time.time())
+    v1 = hmac.new(secret.encode(), f'{t}.{payload}'.encode(), hashlib.sha256).hexdigest()
+    return payload, f't={t},v1={v1}'
+
+
+def thin(event_type, related_id='cs_1'):
+    """A thin event notification, as an event destination with payload "thin" sends it."""
+    return {'id': 'evt_test_1', 'object': 'v2.core.event', 'type': event_type, 'created': '2026-12-10T12:00:00.000Z',
+            'livemode': False, 'related_object': {'id': related_id, 'type': 'checkout_session',
+                                                  'url': f'/v1/checkout/sessions/{related_id}'}}
+
+
 class BillingTests(TestCase):
+    def post_webhook(self, body, secret='whsec_x'):
+        payload, header = signed(body, secret)
+        return self.client.post(reverse('console:stripe_webhook'), data=payload, content_type='application/json',
+                                HTTP_STRIPE_SIGNATURE=header, secure=True)
+
     def setUp(self):
         self.owner = User.objects.create_user('own', 'own@example.com', 'pw')
         start = timezone.now() + timedelta(days=5)
@@ -133,12 +157,11 @@ class BillingTests(TestCase):
         self.assertEqual(create.call_args.kwargs['line_items'][0]['price_data']['product_data']['tax_code'], 'txcd_10103001')
         self.assertEqual(create.call_args.kwargs['managed_payments'], {'enabled': True})
         self.assertEqual(create.call_args.kwargs['mode'], 'payment')
-        event = {'type': 'checkout.session.completed', 'data': {'object': {
+        # A snapshot event (an event destination with payload "snapshot", or a classic webhook endpoint).
+        event = {'id': 'evt_1', 'object': 'event', 'type': 'checkout.session.completed', 'data': {'object': {
             'id': 'cs_1', 'client_reference_id': invoice.number, 'metadata': {'invoice': invoice.number},
             'payment_status': 'paid', 'customer': 'cus_1'}}}
-        with mock.patch('stripe.Webhook.construct_event', return_value=event):
-            ok = self.client.post(reverse('console:stripe_webhook'), data=b'{}', content_type='application/json',
-                                  HTTP_STRIPE_SIGNATURE='t=1,v1=x', secure=True)
+        ok = self.post_webhook(event)
         self.assertEqual(ok.status_code, 200)
         invoice.refresh_from_db()
         self.assertEqual((invoice.status, invoice.method, invoice.stripe_customer), ('paid', 'stripe', 'cus_1'))
@@ -151,10 +174,65 @@ class BillingTests(TestCase):
                                       {'invoice': invoice.number}, secure=True)
         self.assertRedirects(opened, portal.url, fetch_redirect_response=False)
         self.assertEqual(create.call_args.kwargs['customer'], 'cus_1')
-        with mock.patch('stripe.Webhook.construct_event', side_effect=ValueError('bad')):
-            bad = self.client.post(reverse('console:stripe_webhook'), data=b'{}', content_type='application/json',
-                                   secure=True)
+        bad = self.post_webhook(event, secret='whsec_other')
         self.assertEqual(bad.status_code, 400)
+
+    @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x')
+    def test_a_thin_event_notification_retrieves_the_session_and_pays_once(self):
+        # Production's event destination sends thin payloads: no data.object, only the session's id.
+        invoice = billing.issue(self.event, 'standard', self.owner)
+        invoice.stripe_session = 'cs_1'
+        invoice.save()
+        session = mock.Mock()  # a stripe object (not a dict)
+        session.to_dict.return_value = {'id': 'cs_1', 'metadata': {'invoice': invoice.number},
+                                        'payment_status': 'paid', 'customer': 'cus_1'}
+        with mock.patch('stripe.checkout.Session.retrieve', return_value=session) as retrieve:
+            first = self.post_webhook(thin('v1.checkout.session.completed'))
+            again = self.post_webhook(thin('v1.checkout.session.completed'))  # Stripe delivers it twice
+        self.assertEqual((first.status_code, again.status_code), (200, 200))
+        self.assertEqual(retrieve.call_args.args, ('cs_1',))
+        invoice.refresh_from_db()
+        self.assertEqual((invoice.status, invoice.method, invoice.stripe_customer), ('paid', 'stripe', 'cus_1'))
+        self.assertEqual(PaymentRecord.objects.filter(event=self.event).count(), 1)
+        self.assertEqual(len([m for m in mail.outbox if 'Payment received' in m.subject]), 1)
+        # The return path completing the same session afterwards changes nothing either.
+        billing.complete_session(session.to_dict())
+        self.assertEqual(PaymentRecord.objects.filter(event=self.event).count(), 1)
+        self.assertEqual(len([m for m in mail.outbox if 'Payment received' in m.subject]), 1)
+
+    @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x')
+    def test_webhook_failures_are_told_apart(self):
+        invoice = billing.issue(self.event, 'standard', self.owner)
+        with mock.patch('stripe.checkout.Session.retrieve') as retrieve:
+            # Another thin type is acknowledged and ignored.
+            self.assertEqual(self.post_webhook(thin('v1.charge.succeeded', 'ch_1')).status_code, 200)
+            retrieve.assert_not_called()
+            # A thin notification signed with another secret: 400, a bad signature.
+            with mock.patch('diagnostics.log.caught') as caught:
+                bad = self.post_webhook(thin('v1.checkout.session.completed'), secret='whsec_other')
+            self.assertEqual(bad.status_code, 400)
+            self.assertIsInstance(caught.call_args.args[0], billing.BadSignature)
+            self.assertEqual(caught.call_args.kwargs['level'], 'warning')
+            retrieve.assert_not_called()
+            # Signed, but not JSON: a malformed payload, not a signature failure.
+            body = 'not json'
+            t = int(time.time())
+            header = f"t={t},v1={hmac.new(b'whsec_x', f'{t}.{body}'.encode(), hashlib.sha256).hexdigest()}"
+            with mock.patch('diagnostics.log.caught') as caught:
+                malformed = self.client.post(reverse('console:stripe_webhook'), data=body,
+                                             content_type='application/json', HTTP_STRIPE_SIGNATURE=header, secure=True)
+            self.assertEqual(malformed.status_code, 400)
+            self.assertIsInstance(caught.call_args.args[0], billing.MalformedPayload)
+            self.assertEqual(caught.call_args.kwargs['detail'], 'not_json')
+            # Stripe failing while the session is read: an error with its own type, 500 so Stripe retries.
+            retrieve.side_effect = RuntimeError('stripe down')
+            with mock.patch('diagnostics.log.caught') as caught:
+                failed = self.post_webhook(thin('v1.checkout.session.completed'))
+            self.assertEqual(failed.status_code, 500)
+            self.assertIsInstance(caught.call_args.args[0], RuntimeError)
+            self.assertNotIn('level', caught.call_args.kwargs)  # error level
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, 'open')
 
     @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x')
     def test_with_stripe_every_upgrade_is_paid_not_requested(self):
@@ -177,11 +255,9 @@ class BillingTests(TestCase):
         invoice = billing.issue(self.event, 'standard', self.owner)
         invoice.stripe_session = 'cs_mine'
         invoice.save()
-        other = mock.Mock()  # a stripe object (not a dict), for another server's session with the same number
-        other.to_dict.return_value = {'type': 'checkout.session.completed', 'data': {'object': {
-            'id': 'cs_other', 'metadata': {'invoice': invoice.number}, 'payment_status': 'paid'}}}
-        with mock.patch('stripe.Webhook.construct_event', return_value=other):
-            self.client.post(reverse('console:stripe_webhook'), data=b'{}', content_type='application/json', secure=True)
+        # Another server's session with the same number.
+        self.post_webhook({'id': 'evt_2', 'object': 'event', 'type': 'checkout.session.completed', 'data': {'object': {
+            'id': 'cs_other', 'metadata': {'invoice': invoice.number}, 'payment_status': 'paid'}}})
         invoice.refresh_from_db()
         self.assertEqual(invoice.status, 'open')
         # Back from Checkout (?paid=1) Billing asks Stripe itself.
