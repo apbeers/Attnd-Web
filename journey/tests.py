@@ -127,6 +127,26 @@ class ApiTests(TestCase):
         self.assertEqual(self.client.get(f'/journey/api/runs/{run.token}/qr.png', **auth())['Content-Type'],
                          'image/png')
 
+    def test_price_sets_the_runs_own_event_price(self):
+        from decimal import Decimal
+
+        from platform_admin import billing, plans
+        run = JourneyRun.objects.create()
+        mine = User.objects.create_user('a', email=runs.email_for(run, 'org'), password='x' * 20)
+        other = User.objects.create_user('b', email='someone@example.com', password='x' * 20)
+        event = make_event(mine, 'JRNYPRC1')
+        make_event(other, 'NOTMINE2')
+        url = f'/journey/api/runs/{run.token}/price/'
+        self.assertEqual(self.post(url, {'code': 'NOTMINE2', 'plan': 'standard', 'price': '0.50'}).status_code, 404)
+        self.assertEqual(self.post(url, {'id': event.pk, 'plan': 'standard', 'price': '0.49'}).status_code, 400)
+        self.assertEqual(self.post(url, {'id': event.pk, 'plan': 'gold', 'price': '1'}).status_code, 400)
+        old = billing.issue(event, 'standard')
+        data = self.post(url, {'id': event.pk, 'plan': 'standard', 'price': '0.50'}).json()
+        self.assertEqual((data['price'], data['voided']), ('0.50', [old.number]))
+        self.assertEqual(plans.prices(type(event).objects.get(pk=event.pk))['standard'], Decimal('0.50'))
+        invoices = self.client.get(f'/journey/api/runs/{run.token}/inspect/', **auth()).json()['events'][0]['invoices']
+        self.assertEqual((invoices[0]['amount'], invoices[0]['status']), ('299.00', 'void'))
+
     def test_health_reports_new_error_groups_and_failed_jobs(self):
         from background.models import JobRun
         from diagnostics.models import ErrorGroup

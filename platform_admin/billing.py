@@ -124,10 +124,10 @@ def description(kind, event):
 
 
 def issue(event, kind, user=None, amount=None, note=''):
-    """An open invoice for one plan at the current price (or `amount`)."""
+    """An open invoice for one plan at the event's current price (its own, else the platform's; or `amount`)."""
     from platform_admin import plans
     return _create(event=event, plan=kind, description=description(kind, event)[:200],
-                   amount_usd=amount if amount is not None else plans.prices()[kind],
+                   amount_usd=amount if amount is not None else plans.prices(event)[kind],
                    billed_to=(event.user.email if event.user_id and event.user else '')[:254], created_by=user,
                    note=(note or '')[:200])
 
@@ -135,6 +135,19 @@ def issue(event, kind, user=None, amount=None, note=''):
 def open_invoice(event, kind):
     from platform_admin.models import Invoice
     return Invoice.objects.filter(event=event, plan=kind, status=Invoice.OPEN).first()
+
+
+def void_open_at_other_price(event, kind, amount):
+    """The event's open invoices for `kind` at another amount become void (its price changed: the next Pay now or
+    invoice is issued at the new price). Returns their numbers. A Checkout already started for one still records its
+    payment if it completes (mark_paid)."""
+    from platform_admin.models import Invoice
+    stale = list(Invoice.objects.filter(event=event, plan=kind, status=Invoice.OPEN).exclude(amount_usd=amount))
+    for invoice in stale:
+        invoice.status = Invoice.VOID
+        invoice.note = (f'Void: the price changed to ${amount:,.2f}. ' + invoice.note)[:200]
+        invoice.save(update_fields=['status', 'note'])
+    return [i.number for i in stale]
 
 
 def mark_paid(invoice, method, user=None, note=''):

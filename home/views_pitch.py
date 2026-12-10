@@ -116,12 +116,17 @@ def _price(value):
     return f'${value:,.0f}' if value == int(value) else f'${value:,.2f}'
 
 
-def _prices():
-    """The plans' prices from the Platform admin's settings (events.hooks.platform_settings: the one source)."""
+def _prices(event=None):
+    """The plans' prices from the Platform admin's settings (events.hooks.platform_settings: the one source), or the
+    event's own where staff gave it one (events.hooks.event_override; platform_admin.plans.prices(event))."""
     from events import hooks
     s = hooks.platform_settings()
+    own = hooks.event_override(event) if event is not None else None
+    standard = getattr(own, 'standard_price_usd', None)
+    studio = getattr(own, 'studio_price_usd', None)
     return {'free_limit': int(getattr(settings, 'FREE_DEVICE_LIMIT', 20)),
-            'standard': _price(s.standard_price_usd), 'studio': _price(s.studio_price_usd)}
+            'standard': _price(s.standard_price_usd if standard is None else standard),
+            'studio': _price(s.studio_price_usd if studio is None else studio)}
 
 
 @require_GET
@@ -146,7 +151,7 @@ def pitch_page(request, token):
         'event': event, 'name': event.name, 'dates': onboarding._dates(event), 'city': city, 'cover': cover,
         'credit': credit, 'look_list': [_look(event)], 'join': join_url(event), 'open': open_in_app_links(event),
         'qr_svg': mark_safe(svg[svg.find('<svg'):]),  # our own SVG, inline (no XML header)
-        'steps': _steps(event), 'proto': prototype.data(), 'prices': _prices(),
+        'steps': _steps(event), 'proto': prototype.data(), 'prices': _prices(event),
         'claim_url': reverse('home:claim', args=[event.event_code]) if claim else '',
         'contact_email': getattr(settings, 'CONTACT_EMAIL', ''), 'site_url': _site_url(),
         'count_url': reverse('home:pitch_metric', args=[page.token]),

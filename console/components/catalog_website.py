@@ -61,13 +61,13 @@ def website_overview(user, event_id=None, event=None):
     from platform_admin import billing
     if not plans.can_go_live(event) and event.can_manage_team(user) and billing.stripe_enabled():
         actions.append({'name': 'pay_invoice', 'style': 'primary', 'fields': {'plan': 'studio'},
-                        'label': f'Upgrade to publish · {plans.price_label("studio")}'})
+                        'label': f'Upgrade to publish · {plans.price_label("studio", event)}'})
     elif not plans.can_go_live(event) and event.can_manage_team(user):
         from platform_admin.models import UpgradeRequest
         asked = UpgradeRequest.objects.filter(event=event, kind='studio', status='pending').exists()
         actions.append({'name': 'request_upgrade', 'style': 'primary', 'fields': {'kind': 'studio'},
                         'label': 'Upgrade requested · we’ll email you' if asked
-                        else f'Upgrade to publish · {plans.price_label("studio")}', 'disabled': asked})
+                        else f'Upgrade to publish · {plans.price_label("studio", event)}', 'disabled': asked})
     if can_publish(event, user):
         if draft and 'index.html' in (draft.files or {}) and not site.suspended and (not live or live.pk != draft.pk):
             actions.append({'name': 'publish_website', 'style': 'primary'})

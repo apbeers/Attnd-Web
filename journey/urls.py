@@ -7,6 +7,7 @@ urlpatterns = [
     path('api/runs/', views.create_run, name='journey_runs'),
     path('api/runs/<str:token>/', views.run_detail, name='journey_run'),
     path('api/runs/<str:token>/event/', views.run_event, name='journey_run_event'),
+    path('api/runs/<str:token>/price/', views.run_price, name='journey_price'),
     path('api/runs/<str:token>/marks/', views.run_marks, name='journey_marks'),
     path('api/runs/<str:token>/inspect/', views.run_inspect, name='journey_inspect'),
     path('api/runs/<str:token>/health/', views.run_health, name='journey_health'),

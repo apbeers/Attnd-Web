@@ -354,7 +354,7 @@ def event_status_line(user, event_id=None, event=None):
     from scrape.jobs import import_dates_estimated, import_unread
     return {'event_id': event.pk, 'name': event.name, 'status': event.get_status_display(), 'draft': event.status == 'draft',
             'import_unread': import_unread(event), 'import_dates': import_dates_estimated(event), 'when': when, 'plan': plans.LABELS[plans.plan_of(event)],
-            'limit': limit, 'limit_price': plans.price_label('standard') if limit.get('limited') else '',
+            'limit': limit, 'limit_price': plans.price_label('standard', event) if limit.get('limited') else '',
             'limit_url': reverse('console:event_billing', args=[event.pk]) if _stripe() else
                          reverse('console:event', args=[event.pk]) + '#free-limit', 'limit_asked': asked,
             'manage': manage, 'next': problem, 'actions': actions}

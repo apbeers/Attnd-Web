@@ -2227,6 +2227,38 @@
     "server"
    ]
   },
+  "server.event.created_by_staff": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "event_id",
+    "for_someone_else"
+   ],
+   "optional": [],
+   "fields_doc": "**`event_id`**, **`for_someone_else`** (true = an owner email was given, false = the staff member owns it)",
+   "when": "staff created a regular draft event from the Platform or over Ask Attnd / MCP (create_event, create_event_for_owner)",
+   "sources": [
+    "server"
+   ]
+  },
+  "server.billing.price_set": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "event_id",
+    "plan",
+    "voided"
+   ],
+   "optional": [
+    "price_usd",
+    "via"
+   ],
+   "fields_doc": "**`event_id`**, **`plan`** (`standard` / `studio`), **`voided`** (open invoices at the old amount made void), `price_usd` (the event's own price; empty = back to the platform price), `via` (`platform`: the Platform page, Ask Attnd, MCP; `journey`: the customer journey on dev)",
+   "when": "an event's own plan price was set or cleared (set_event_price on the Platform event page, Ask Attnd, MCP; the customer journey's stripe.pay step on dev)",
+   "sources": [
+    "server"
+   ]
+  },
   "server.exception": {
    "category": "server",
    "level": "error",

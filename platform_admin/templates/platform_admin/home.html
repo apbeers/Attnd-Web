@@ -28,6 +28,16 @@
   {% if decided %}<div class="panel stack stack--tight"><h2 class="title-4">Decided</h2>{% item_list class="list list--inset small" %}{% for r in decided %}{% item class="cluster" %}<span class="grow">{{ r.event.name }} → {{ r.get_kind_display }}</span><span class="badge">{{ r.get_status_display }}</span><span class="muted">{{ r.decided_by.email|default:"" }} {{ r.decided_at|naturaltime }}</span>{% enditem %}{% endfor %}{% enditem_list %}</div>{% endif %}
 {% elif tab == 'events' %}
   {% action_form method="get" class="cluster" %}<input type="hidden" name="tab" value="events"><input type="search" name="q" value="{{ q }}" placeholder="Event name or code" aria-label="Search events"><button class="button button--secondary button--small">Search</button>{% endaction_form %}
+  <details class="panel"><summary class="title-4">New event</summary>
+  {% action_form "platform:event_create" class="stack stack--tight" %}<input type="hidden" name="for" value="owner">
+    <div class="cluster"><input name="name" required maxlength="200" aria-label="Name" placeholder="Event name">
+      <label class="small">Start <input name="start" type="date" required></label>
+      <label class="small">End <input name="end" type="date"></label>
+      <input name="timezone" value="America/Chicago" required maxlength="64" aria-label="Time zone" placeholder="Time zone (America/Chicago)">
+      <input name="owner_email" type="email" aria-label="Owner email" placeholder="Owner email (empty = you)"></div>
+    <p class="small muted">A regular draft event (not testing-only). The owner must have an account with a confirmed email.</p>
+    {% submit_button "Create the event" variant="secondary" small=True confirm="Create this event? With an owner email, that person owns it." agent_action="create_event_for_owner" %}{% endaction_form %}
+  </details>
   <div class="panel panel--flush">{% item_list class="list list--boxed" %}{% for row in events %}{% item class="cluster" %}<a class="grow" href="{% url 'platform:event' row.event.pk %}"><strong>{{ row.event.name }}</strong> <span class="mono small muted">{{ row.event.event_code }}</span></a><span class="badge">{{ row.plan }}</span>{% if row.override %}<span class="badge badge--warning">Overrides</span>{% endif %}<span class="small muted">{{ row.event.user.email|default:"unassigned" }}</span>{% enditem %}{% endfor %}{% enditem_list %}</div>
 {% elif tab == 'ai' %}
   <div class="panel">{% component "ai_spend_summary" %}</div>

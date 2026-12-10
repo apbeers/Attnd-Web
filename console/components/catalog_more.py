@@ -361,12 +361,12 @@ def event_lifecycle(user, event_id=None, event=None):
     if limit.get('limited') and manage and billing.stripe_enabled():
         from platform_admin.plans import price_label
         actions.append({'name': 'pay_invoice', 'style': 'primary', 'fields': {'plan': 'standard'},
-                        'label': f'Remove the limit · {price_label("standard")}'})
+                        'label': f'Remove the limit · {price_label("standard", event)}'})
     elif limit.get('limited') and manage:
         from console.views_events import LimitRequestForm
         from platform_admin.plans import price_label
         limit_form = form_json(LimitRequestForm(), ['message'], action=_r('console:event_limit_request', args=[event.pk]),
-                               submit=[{'label': f'Remove the limit · {price_label("standard")}', 'style': 'primary'}])
+                               submit=[{'label': f'Remove the limit · {price_label("standard", event)}', 'style': 'primary'}])
         limit_form['no_ai'] = True
     return {'event_id': event.pk, 'name': f'Status · {event.name}', 'status': event.get_status_display(),
             'public': event.public, 'manage': manage, 'owner': role == 'owner', 'limit': limit, 'limit_form': limit_form,

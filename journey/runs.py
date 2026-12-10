@@ -281,6 +281,8 @@ def inspect(run):
             'places': Location.objects.filter(event=e).count(),
             'items': ScheduledItem.objects.filter(event=e).count(),
             'invoices': [{'number': i.number, 'plan': i.plan, 'status': i.status, 'method': i.method,
+                          'amount': f'{i.amount_usd:.2f}',
+                          'total_paid': f'{i.total_paid_usd:.2f}' if i.total_paid_usd is not None else None,
                           'paid_method': i.paid_method, 'stripe_customer': bool(i.stripe_customer)}
                          for i in Invoice.objects.filter(event=e)],
             'claims': [{'id': c.pk, 'email': c.email, 'status': c.status}

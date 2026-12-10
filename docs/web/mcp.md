@@ -137,7 +137,11 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `from_prospect_fields`) and `stop_import` (`job_id`) for stuck or failed imports (`docs/web/background-work.md`). Writes over MCP (registry `mcp=True`; the always-ask ones return the confirmation link):
   approve / decline upgrade requests, `save_event_overrides` (remove the phone limit), `record_payment`,
   `send_invoice` (new: `platform:send_invoice`, the open invoice or a new one, emailed with its PDF), `send_receipt`,
-  `mark_event_paid`, `assign_event_owner`, apply AI changes (direct) / discard them (asks), unpublish / archive, `design_website`,
+  `mark_event_paid`, `assign_event_owner`, `set_event_price` (one event's own Standard / Studio price, ≥ $0.50, no
+  price = the platform's; always asks), `create_event` (a regular draft event you own: name, start, end, time zone,
+  address; runs at once) and `create_event_for_owner` (the same owned by an organizer's confirmed account; always
+  asks), so Duet can set up and price a customer's event without a prospect ([platform-and-billing](platform-and-billing.md)
+  → Per-event prices), apply AI changes (direct) / discard them (asks), unpublish / archive, `design_website`,
   `start_website_from_scratch`, `bring_into_studio`, `retry_studio_run`, `run_prospect_discovery`,
   `mark_email_do_not_contact` (every contact with that address), `toggle_prospect_contact_dnc` (`value` on / off) and
   `log_pitch` (a `PitchDraft`'s status draft / sent / replied / declined / bounced with its date; sent moves the

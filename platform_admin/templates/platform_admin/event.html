@@ -9,6 +9,14 @@
   <p class="small muted">Owner: {% if event.user %}<a href="{% url 'platform:customer' event.user.pk %}">{{ event.user.email }}</a>{% else %}unassigned{% endif %}</p>
   {% include 'components/_form.html' with form=overrides surface='page' uid='' %}
 </div>
+<div class="panel stack stack--tight"><h3 class="title-4">Price for this event</h3>
+  <p class="small muted">What its organizer sees and pays (upgrade, invoices, Pay now). Empty = the platform price.</p>
+  {% for p in prices %}<p class="small"><strong>{{ p.label }}</strong> · {{ p.price }}{% if p.own %} <span class="badge badge--warning">Own price</span> <span class="muted">(platform: {{ p.platform }})</span>{% else %} <span class="muted">(the platform price)</span>{% endif %}</p>{% endfor %}
+  {% action_form "platform:event_price" event.id class="stack stack--tight" %}
+    <div class="cluster"><select name="plan" aria-label="Plan"><option value="standard">Standard</option><option value="studio">Studio</option></select>
+      <input name="price" type="number" step="0.01" min="0.50" aria-label="Price (USD)" placeholder="Price (USD), empty = platform"></div>
+    {% submit_button "Set the price" variant="secondary" small=True confirm="Change what this event's organizer pays? Open invoices at another amount become void." agent_action="set_event_price" %}{% endaction_form %}
+</div>
 <div class="grid grid--2">
   <div class="panel stack stack--tight"><h3 class="title-4">Payments</h3>{% for p in payments %}<p class="small">{{ p.paid_at|date:"M j, Y" }} · {{ p.get_plan_display }} · ${{ p.amount_usd|floatformat:0 }}{% if p.note %} · {{ p.note }}{% endif %}</p>{% empty %}<p class="small muted">None recorded.</p>{% endfor %}
     {% action_form "platform:record_payment" event.id class="stack stack--tight" %}

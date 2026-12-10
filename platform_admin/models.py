@@ -139,6 +139,12 @@ class EventOverride(models.Model):
     allow_publishing = models.BooleanField('Allow publishing the website without the Studio plan', default=False)
     studio_daily_cap_usd = models.DecimalField('Studio AI per day (USD, empty = default)', max_digits=8,
                                                decimal_places=2, null=True, blank=True)
+    # This event's own plan prices (owner, Dec 10, 2026): every price the organizer sees or pays for this event
+    # (upgrade requests, invoices, Checkout, the labels) uses them instead of PlatformSettings' (plans.prices(event)).
+    standard_price_usd = models.DecimalField('Standard price for this event (USD, empty = the platform price)',
+                                             max_digits=8, decimal_places=2, null=True, blank=True)
+    studio_price_usd = models.DecimalField('Studio price for this event (USD, empty = the platform price)',
+                                           max_digits=8, decimal_places=2, null=True, blank=True)
     notes = models.TextField(blank=True)
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')

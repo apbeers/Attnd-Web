@@ -29,11 +29,11 @@ def event_billing(user, event_id=None, event=None):
         targets = [plans.STANDARD, plans.STUDIO] if kind == plans.FREE else [plans.STUDIO] if kind != plans.STUDIO else []
         for i, target in enumerate(targets):
             actions.append({'name': 'pay_invoice', 'style': 'primary' if i == 0 else 'outline', 'fields': {'plan': target},
-                            'label': f'Pay now · {plans.LABELS[target]} {plans.price_label(target)}'
-                            if i == 0 else f'Upgrade to Studio · {plans.price_label(target)}'})
+                            'label': f'Pay now · {plans.LABELS[target]} {plans.price_label(target, event)}'
+                            if i == 0 else f'Upgrade to Studio · {plans.price_label(target, event)}'})
     elif kind != plans.STUDIO:
         actions.append({'name': 'request_upgrade', 'style': 'outline', 'fields': {'kind': 'studio'},
-                        'label': f'Upgrade to Studio · {plans.price_label("studio")}'})
+                        'label': f'Upgrade to Studio · {plans.price_label("studio", event)}'})
     card = event.invoices.filter(status='paid').exclude(stripe_customer='').order_by('-paid_at').first() \
         if billing.stripe_enabled() else None
     if card:

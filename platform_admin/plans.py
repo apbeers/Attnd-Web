@@ -1,22 +1,66 @@
 """Plans (owner, Nov 21, 2026): **Free** (an unpaid demo: 20 phones), **Standard** (paid: no phone limit, nearby
 listing), **Studio** (Standard + publishing the event's website). Prices live in `PlatformSettings` (the Platform
-admin page). No checkout yet (Stripe later, ROADMAP): an organizer's upgrade is a request the owner approves."""
+admin page); one event may have its own (`EventOverride.standard_price_usd` / `studio_price_usd`, Dec 10, 2026), so
+every price shown or charged for an event is `prices(event)` / `price_label(kind, event)`. With Stripe set up an
+upgrade is paid through Checkout (platform_admin/billing.py); without it, a request the owner approves."""
+from decimal import Decimal
+
 from django.conf import settings
 from django.utils import timezone
 
 FREE, STANDARD, STUDIO = 'free', 'standard', 'studio'
 LABELS = {FREE: 'Free', STANDARD: 'Standard', STUDIO: 'Studio'}
+# The lowest price an event may be given: Stripe's card minimum in USD (Checkout refuses less).
+MIN_EVENT_PRICE = Decimal('0.50')
 
 
-def prices():
-    from platform_admin.models import PlatformSettings
+def prices(event=None):
+    """{standard, studio} in USD: the platform's prices, or this event's own where it has one."""
+    from platform_admin.models import EventOverride, PlatformSettings
     s = PlatformSettings.load()
-    return {STANDARD: s.standard_price_usd, STUDIO: s.studio_price_usd}
+    out = {STANDARD: s.standard_price_usd, STUDIO: s.studio_price_usd}
+    row = EventOverride.of(event) if event is not None and getattr(event, 'pk', None) else None
+    if row is not None:
+        for kind in (STANDARD, STUDIO):
+            own = getattr(row, f'{kind}_price_usd')
+            if own is not None:
+                out[kind] = own
+    return out
 
 
-def price_label(kind):
-    value = prices()[kind]
+def money(value):
+    """$299, $12.50."""
     return f'${value:,.0f}' if value == int(value) else f'${value:,.2f}'
+
+
+def price_label(kind, event=None):
+    return money(prices(event)[kind])
+
+
+def set_event_price(event, kind, price, user=None, via='platform'):
+    """Give the event its own price for `kind` (None = back to the platform's): the override row, a History entry
+    (when someone did it), its open invoices for that plan at another amount voided, logged. Returns
+    (the price now, the voided invoice numbers). The caller checked the minimum (MIN_EVENT_PRICE)."""
+    from credit import history
+    from diagnostics import log
+    from platform_admin import billing
+    from platform_admin.models import EventOverride
+    field = f'{kind}_price_usd'
+    override = EventOverride.of(event) or EventOverride(event=event)
+    created = not override.pk
+    before = history.snapshot(override, [field]) if override.pk else {}
+    setattr(override, field, price)
+    override.updated_by = user
+    override.save()
+    event._override_cache = override
+    if user is not None:
+        history.log(user, override, before, history.snapshot(override, [field]),
+                    flag=history.ADDITION if created else history.CHANGE)
+    now = prices(event)[kind]
+    voided = billing.void_open_at_other_price(event, kind, now)
+    log.info('server.billing.price_set', f'Event {event.pk} {kind} price set', event_id=event.pk, plan=kind,
+             price_usd=str(price) if price is not None else '', voided=len(voided), via=via)
+    return now, voided
 
 
 def plan_of(event):
@@ -40,7 +84,8 @@ def override_details(event):
     if row is None:
         row = Event.objects.filter(pk=event.pk).values(
             'override__free_device_limit', 'override__no_free_limit', 'override__allow_publishing',
-            'override__studio_daily_cap_usd', 'user__ai_limit__unlimited', 'user__ai_limit__monthly_usd').first() or {}
+            'override__studio_daily_cap_usd', 'override__standard_price_usd', 'override__studio_price_usd',
+            'user__ai_limit__unlimited', 'user__ai_limit__monthly_usd').first() or {}
         event._override_row = row
     out = []
     if row.get('override__no_free_limit'):
@@ -49,6 +94,9 @@ def override_details(event):
         out.append(f'Free phones: {row["override__free_device_limit"]}')
     if row.get('override__allow_publishing'):
         out.append('Website publishing allowed without Studio')
+    for kind in (STANDARD, STUDIO):
+        if row.get(f'override__{kind}_price_usd') is not None:
+            out.append(f'{LABELS[kind]} price: {money(row[f"override__{kind}_price_usd"])}')
     if row.get('override__studio_daily_cap_usd') is not None:
         out.append(f'Studio AI per day: ${row["override__studio_daily_cap_usd"]:,.2f}')
     if row.get('user__ai_limit__unlimited'):
@@ -90,13 +138,13 @@ def request_upgrade(event, user, kind, message=''):
     pending = UpgradeRequest.objects.filter(event=event, kind=kind, status=UpgradeRequest.PENDING).first()
     if pending is not None:
         return pending, False
-    req = UpgradeRequest.objects.create(event=event, requested_by=user, kind=kind, price_usd=prices()[kind],
+    req = UpgradeRequest.objects.create(event=event, requested_by=user, kind=kind, price_usd=prices(event)[kind],
                                         message=(message or '')[:2000])
     from attnd.recipients import with_perm
     admins = with_perm('platform_admin.receive_upgrade_requests')
     if admins:
         mail.send('upgrade_request', admins, f'Upgrade request: {event.name} → {LABELS[kind]}',
-                  paragraphs=[f'{getattr(user, "email", "Someone")} asks for {LABELS[kind]} ({price_label(kind)}) on '
+                  paragraphs=[f'{getattr(user, "email", "Someone")} asks for {LABELS[kind]} ({price_label(kind, event)}) on '
                               f'“{event.name}” ({event.event_code}, id {event.pk}).', message or '(no note)'],
                   button={'label': 'Decide in the Platform admin',
                           'url': f'{settings.SITE_URL}{reverse("platform:home")}?tab=requests'})

@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from django import forms
 
 from platform_admin.models import EventOverride, PlatformSettings
@@ -31,3 +33,53 @@ class OverrideForm(forms.ModelForm):
         model = EventOverride
         fields = ['free_device_limit', 'no_free_limit', 'allow_publishing', 'studio_daily_cap_usd', 'notes']
         widgets = {'notes': forms.Textarea(attrs={'rows': 3})}
+
+
+class EventPriceForm(forms.Form):
+    """One plan's price for one event (set_event_price): at least Stripe's card minimum; empty = the platform price."""
+    plan = forms.ChoiceField(choices=[('standard', 'Standard'), ('studio', 'Studio')])
+    price = forms.DecimalField(label='Price (USD, empty = the platform price)', required=False, max_digits=8,
+                               decimal_places=2, max_value=Decimal('999999.99'),
+                               help_text='At least $0.50 (Stripe\'s card minimum). To make an event free, set its plan '
+                                         'in its overrides instead.')
+
+    def clean_price(self):
+        from platform_admin.plans import MIN_EVENT_PRICE
+        value = self.cleaned_data.get('price')
+        if value is not None and value < MIN_EVENT_PRICE:
+            raise forms.ValidationError('Use $0.50 or more (Stripe\'s card minimum), or leave it empty for the '
+                                        'platform price.')
+        return value
+
+
+DATE_FORMATS = ['%Y-%m-%dT%H:%M', '%Y-%m-%dT%H:%M:%S', '%Y-%m-%d %H:%M', '%Y-%m-%d']
+
+
+class StaffEventForm(forms.Form):
+    """A regular (not testing-only) draft event made by staff (create_event / create_event_for_owner): the owner
+    finds it on Your events, can edit, publish and pay for it like one they made."""
+    name = forms.CharField(max_length=200)
+    start = forms.DateTimeField(input_formats=DATE_FORMATS, help_text='YYYY-MM-DD or YYYY-MM-DDTHH:MM, in the '
+                                                                      "event's time zone")
+    end = forms.DateTimeField(input_formats=DATE_FORMATS, required=False,
+                              help_text='YYYY-MM-DD (the end of that day) or YYYY-MM-DDTHH:MM; empty = none')
+    timezone = forms.CharField(max_length=64, initial='America/Chicago', help_text='An IANA zone, e.g. America/Chicago')
+    address = forms.CharField(max_length=500, required=False)
+    owner_email = forms.EmailField(required=False, help_text="The owner's account email (they must have signed up "
+                                                             'and confirmed it); empty = you own it')
+
+    def clean_timezone(self):
+        from zoneinfo import available_timezones
+        value = (self.cleaned_data.get('timezone') or '').strip()
+        if value not in available_timezones():
+            raise forms.ValidationError('Use an IANA time zone such as America/Chicago.')
+        return value
+
+    def clean(self):
+        data = super().clean()
+        end_raw = (self.data.get(self.add_prefix('end')) or '').strip()
+        if data.get('end') and len(end_raw) == 10:  # a date alone: the end of that day
+            data['end'] = data['end'].replace(hour=23, minute=59)
+        if data.get('start') and data.get('end') and data['end'] < data['start']:
+            self.add_error('end', 'The end is before the start.')
+        return data
