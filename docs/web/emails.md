@@ -27,7 +27,7 @@ owns:
   reset, sign-in codes, email confirmation codes, new sign-in) and **internal** (to a permission's holders, else `ADMINS`: upgrade requests, claims, help requests, platform
   alerts; staff alerts below also go to `STAFF_ALERT_EMAILS`) can't be unsubscribed. A new email = a kind in `KINDS` + `mail.send`.
 - **Emails log** (`platform_admin.EmailLog`, Platform sub-tab **Emails**, `platform_admin.view_emaillog` = Staff): one
-  row per recipient (to, kind, subject with 6-digit codes masked, status sent / logged / blocked (allow list) / skipped
+  row per recipient (to, kind, subject with 6-digit codes masked (not the digits of an id such as `ATTND-ERR-DEV-12-918273`), status sent / logged / blocked (allow list) / skipped
   (turned off) / failed, Mailgun's later events); **never the body**. Kept `EMAIL_LOG_DAYS` (90), purged by
   `run_scheduled_tasks`. `EMAIL_ALLOWED_RECIPIENTS` still applies (blocked rows are logged; the SMTP backend still
   drops them too). **Mailgun webhook** `POST /email/mailgun/` (HMAC of timestamp + token with
@@ -41,8 +41,9 @@ An internal email about something that just happened, naming the exact record so
 owner's mailbox, finds it at once. Today: error alerts (kind `error`, [diagnostics](diagnostics.md) → Error groups and
 alerts); claims, upgrade requests, payments and the other internal emails are meant to move onto it.
 
-- **One sender**: `staff_alerts.send(kind, ref, subject, summary, link, context=[(label, value)], after=[…])` = one
-  internal `mail.send` of the kind's mail kind (so the Emails log has it): subject `<subject> [<ref>]`, the summary
+- **One sender**: `staff_alerts.send(kind, ref, subject, summary, link, context=[(label, value)], after=[…])` = an
+  internal `mail.send` of the kind's mail kind per recipient (so the Emails log has it, and an address dev's Mailgun
+  sandbox refuses doesn't fail the others): subject `<subject> [<ref>]`, the summary
   paragraphs, details `Reference: <ref>` then the context pairs (empty ones left out), the link as the button (a path
   becomes `SITE_URL` + path), and a last line naming the Heroku app the reference belongs to.
 - **Kinds** (`staff_alerts.KINDS`): `Kind(label, permission, mail_kind, prefix)`; `error` = `diagnostics.receive_alerts`,

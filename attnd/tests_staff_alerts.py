@@ -44,3 +44,11 @@ class StaffAlertTests(TestCase):
         self.assertNotIn('Task:', message.body)
         self.assertIn(f'{settings.SITE_URL}/console/x/?ref=1', message.body)
         self.assertIn(f'Heroku app {staff_alerts.HEROKU_APPS[staff_alerts.env()]}', message.body)
+        from platform_admin.models import EmailLog
+        self.assertEqual(EmailLog.objects.get().subject, 'Something [ATTND-ERR-DEV-1-2]')
+
+    def test_the_emails_log_keeps_long_reference_ids(self):
+        with override_settings(STAFF_ALERT_EMAILS=['andrew@attnd.app']):
+            self.assertEqual(staff_alerts.send('error', 'ATTND-ERR-DEV-12-918273', 'S', 'x', '/console/'), 2)
+        from platform_admin.models import EmailLog
+        self.assertEqual(set(EmailLog.objects.values_list('subject', flat=True)), {'S [ATTND-ERR-DEV-12-918273]'})

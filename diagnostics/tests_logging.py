@@ -390,8 +390,8 @@ class ErrorGroupTests(TestCase):
                     logging.getLogger('events.something').exception('It broke')
         record = LogRecord.objects.get(name='server.exception')
         ref = f'ATTND-ERR-{context.env().upper()}-{record.group_id}-{record.pk}'
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ['alerts@example.com', 'andrew@attnd.app'])  # one each
         message = mail.outbox[-1]
-        self.assertEqual(sorted(message.to), ['alerts@example.com', 'andrew@attnd.app'])
         self.assertTrue(message.subject.endswith(f'[{ref}]'), message.subject)
         html = message.alternatives[0][0]
         url = f'{settings.SITE_URL}/console/diagnostics/logs/errors/{record.group_id}/?ref={ref}#ref'

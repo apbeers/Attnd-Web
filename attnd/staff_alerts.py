@@ -11,7 +11,7 @@ can find it at once.
 - **On / off**: every kind is on unless named in `STAFF_ALERTS_OFF` (comma-separated kinds, one setting for all).
 - **Recipients**: everyone with the kind's permission (attnd.recipients.with_perm; ADMIN_EMAILS when nobody has it)
   plus every address in `STAFF_ALERT_EMAILS` (the owner's business mailbox, read by Duet), each address once.
-- **The email**: one internal `mail.send` of the kind's mail kind (the Emails log shows it), the reference at the end
+- **The email**: one internal `mail.send` per recipient (a refused address never blocks the others) of the kind's mail kind (the Emails log shows it), the reference at the end
   of the subject and first in the details, the link as the button (an absolute URL on this server: `mail.site_url`).
 - **A new kind**: add a `Kind` to KINDS (its mail kind in console.mail.KINDS, a reference prefix of capital letters
   that no other kind uses), call `send` where the thing happens, make its page read `?ref=` (parse with `kind=`).
@@ -90,7 +90,10 @@ def send(kind, ref, subject, summary, link, *, context=(), after=(), heading=Non
     url = link if str(link).startswith(('http://', 'https://')) else mail.site_url(link)
     app = HEROKU_APPS.get(env(), '')
     details = [('Reference', ref), *[(k, v) for k, v in context if v not in (None, '')]]
-    return mail.send(KINDS[kind].mail_kind, to, f'{subject} [{ref}]', heading=heading or subject,
-                     paragraphs=[summary] if isinstance(summary, str) else list(summary), details=details,
-                     button={'label': link_label, 'url': url},
-                     after=[*after, f'Reference {ref} is from Heroku app {app} ({settings.SITE_URL}).'])
+    sent = 0
+    for address in to:  # one message each: a recipient the mail server refuses (dev's sandbox) never blocks the others
+        sent += mail.send(KINDS[kind].mail_kind, [address], f'{subject} [{ref}]', heading=heading or subject,
+                          paragraphs=[summary] if isinstance(summary, str) else list(summary), details=details,
+                          button={'label': link_label, 'url': url},
+                          after=[*after, f'Reference {ref} is from Heroku app {app} ({settings.SITE_URL}).'])
+    return sent
