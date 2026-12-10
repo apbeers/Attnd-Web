@@ -371,6 +371,72 @@ class LeaveChatTests(AgentTestCase):
         from django.conf import settings
         js = (Path(settings.BASE_DIR) / 'agent/static/agent/agent-loader.js').read_text()
         self.assertIn("params.get('chat') === 'closed'", js)
-        self.assertIn("removeItem('attnd.agent.open')", js)
+        self.assertIn("setItem('attnd.agent.open', '0')", js)  # this tab: closed, whatever the account says
         self.assertIn('Ask Attnd is still here', js)
+
+
+class RememberedChatTests(AgentTestCase):
+    """Dec 10, 2026 (owner: "once someone closes that chat bot, it needs to stay closed"): Ask Attnd stays as the
+    person left it from page to page: the floating panel on the account (console:chat_state view=panel), the
+    full-screen chat as "Chat as default" (view=full: opened by hand on, Exit off)."""
+
+    def state(self, view, is_open):
+        return self.client.post(reverse('console:chat_state'), {'view': view, 'open': '1' if is_open else '0'},
+                                HTTP_ACCEPT='application/json', secure=True)
+
+    def page(self):
+        return self.client.get(reverse('console:locations', args=[self.event.pk]), secure=True).content.decode()
+
+    def test_the_panel_is_drawn_as_it_was_left(self):
+        from console.models import ConsolePreference
+        self.assertNotIn('data-panel-open', self.page())  # never touched: closed
+        self.assertEqual(self.state('panel', True).json(), {'view': 'panel', 'open': True})
+        self.assertIn('data-panel-open', self.page())
+        self.assertIn('data-agent-open', self.page())
+        self.assertIn('data-panel-open', self.client.get(reverse('console:dashboard'), secure=True).content.decode())
+        self.state('panel', False)
+        self.assertNotIn('data-panel-open', self.page())
+        self.assertFalse(ConsolePreference.objects.get(user=self.owner).chat_panel_open)
+        self.assertFalse(ConsolePreference.objects.get(user=self.owner).chat_default)  # the panel never touches it
+
+    def test_the_full_screen_chat_follows_the_last_open_or_exit(self):
+        from console.models import ConsolePreference
+        dashboard = reverse('console:dashboard')
+        overview = reverse('console:event', args=[self.event.pk])
+        self.state('full', True)  # the phone's launcher or Full screen
+        self.assertEqual(self.client.get(dashboard, secure=True).status_code, 302)
+        page = self.client.get(reverse('console:assistant') + f'?event={self.event.pk}&from={overview}', secure=True)
+        self.assertContains(page, 'data-agent-exit')
+        self.assertEqual(self.state('full', False).status_code, 200)  # Exit
+        self.assertEqual(self.client.get(dashboard, secure=True).status_code, 200)  # stays closed
+        self.assertEqual(self.client.get(overview, secure=True).status_code, 200)
+        self.assertFalse(ConsolePreference.objects.get(user=self.owner).chat_default)
+        self.assertNotIn('data-panel-open', self.page())
+
+    def test_the_endpoint(self):
+        self.assertEqual(self.state('sheet', True).status_code, 400)
+        self.assertEqual(self.client.get(reverse('console:chat_state'), secure=True).status_code, 405)
+        from console.models import ConsolePreference
+        self.assertFalse(ConsolePreference.objects.filter(user=self.owner, chat_panel_open=True).exists())
+        self.client.logout()
+        response = self.client.post(reverse('console:chat_state'), {'view': 'panel', 'open': '1'}, secure=True)
+        self.assertIn(response.status_code, (302, 401, 403))
+        self.assertFalse(ConsolePreference.objects.filter(chat_panel_open=True).exists())
+
+    def test_the_scripts_remember_only_the_persons_own_open_and_close(self):
+        from pathlib import Path
+
+        from django.conf import settings
+        js = (Path(settings.BASE_DIR) / 'agent/static/agent/agent.js').read_text()
+        loader = (Path(settings.BASE_DIR) / 'agent/static/agent/agent-loader.js').read_text()
+        self.assertIn("window.attndRememberChat('panel', false)", js)  # × / Esc / the launcher
+        self.assertIn("if (why === 'person') window.attndRememberChat('panel', true)", js)
+        self.assertIn("window.attndRememberChat('full', false)", js)  # Exit
+        self.assertIn("window.attndRememberChat('full', true)", js)  # Full screen
+        self.assertIn("window.attndRememberChat('full', true)", loader)  # phones: the chat page by hand
+        self.assertIn("open(false, 'restore')", js)
+        # A waiting run opens the panel once per question, not on every page.
+        self.assertIn("'attnd.agent.shownWait'", js)
+        self.assertNotIn("if (active && active.status !== 'running') open(false);", js)
+        self.assertIn('keepalive: true', loader)
         self.assertIn('set_chat_default', __import__('agent.registry', fromlist=['x']).registry()['writes'])

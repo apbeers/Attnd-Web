@@ -208,6 +208,14 @@ def chat_default(context):
     return ConsolePreference.chat_first(getattr(request, 'user', None))
 
 
+@register.simple_tag(takes_context=True)
+def chat_panel_open(context):
+    """Did the person leave the floating Ask Attnd panel open (drawn open on this page)?"""
+    from console.models import ConsolePreference
+    request = context.get('request')
+    return ConsolePreference.panel_open(getattr(request, 'user', None))
+
+
 @register.filter
 def named(actions, names):
     """A component's actions picked by name ("save_snapshot" or "apply,discard"), never by position."""

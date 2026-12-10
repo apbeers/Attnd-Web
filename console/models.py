@@ -160,6 +160,11 @@ class ConsolePreference(models.Model):
     (/console/, an event's overview) in Ask Attnd's full-screen chat instead of the page."""
     user = models.OneToOneField(User, on_delete=models.CASCADE, related_name='console_preference')
     chat_default = models.BooleanField(default=chat_default_on)  # on by default since Nov 21, 2026 (settings)
+    # The floating Ask Attnd panel (wide screens) as the person last left it: open or closed (Dec 10, 2026, owner: "once
+    # someone closes that chat bot, it needs to stay closed"). The launcher, ×, Esc, Ctrl/⌘+K and Add with AI set it
+    # (console:chat_state); every page then draws the panel that way. The full-screen chat's own remembered state is
+    # chat_default: entering it by hand turns it on, Exit turns it off.
+    chat_panel_open = models.BooleanField(default=False)
     # Stage I16: which organizer emails this person wants ({kind: bool}, console/organizer_mail.KINDS; all on).
     notify = models.JSONField(default=dict, blank=True)
     # Stage I17: the first-run walkthrough was finished or skipped (shown once).
@@ -210,12 +215,17 @@ class ConsolePreference(models.Model):
         return cls._prefs(user)[0]
 
     @classmethod
+    def panel_open(cls, user):
+        """Was the floating panel left open (drawn open on the next page)?"""
+        return bool(getattr(user, 'is_authenticated', False)) and cls._prefs(user)[2]
+
+    @classmethod
     def _prefs(cls, user):
-        """(chat_default, walkthrough_done), one query per request (cached on the user object)."""
+        """(chat_default, walkthrough_done, chat_panel_open), one query per request (cached on the user object)."""
         cached = getattr(user, '_chat_prefs', None)
         if cached is None:
-            row = cls.objects.filter(user=user).values_list('chat_default', 'walkthrough_done').first()
-            cached = row or (chat_default_on(), False)  # chat as the default view since Nov 21, 2026
+            row = cls.objects.filter(user=user).values_list('chat_default', 'walkthrough_done', 'chat_panel_open').first()
+            cached = row or (chat_default_on(), False, False)  # chat as the default view since Nov 21, 2026
             user._chat_prefs = cached
         return cached
 

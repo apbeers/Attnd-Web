@@ -150,6 +150,23 @@ def chat_default(request):
     return redirect(target)
 
 
+@require_POST
+@signed_in
+def chat_state(request):
+    """Ask Attnd as the person last left it (Dec 10, 2026, owner: "once someone closes that chat bot, it needs to stay
+    closed"): POST view=panel (the floating panel on wide screens) or view=full (the full-screen chat, which is
+    "Chat as default": entering it by hand turns it on, Exit turns it off), open=1/0. agent.js and agent-loader.js
+    send it on the person's own open and close; JSON {view, open}, no message."""
+    from console.models import ConsolePreference
+    view = request.POST.get('view')
+    if view not in ('panel', 'full'):
+        return JsonResponse({'error': 'view must be panel or full'}, status=400)
+    is_open = request.POST.get('open') in ('1', 'true', 'on', 'True')
+    field = 'chat_panel_open' if view == 'panel' else 'chat_default'
+    ConsolePreference.objects.update_or_create(user=request.user, defaults={field: is_open})
+    return JsonResponse({'view': view, 'open': is_open})
+
+
 def leave_chat_target(request, back, event_id=''):
     """Chat as default switched off (batch 6): out of the full-screen chat to the page it was about (?from= when it is a
     console path, else the event's Overview, else Your events), with ?chat=closed so the page shows the floating

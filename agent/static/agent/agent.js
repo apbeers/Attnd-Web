@@ -57,12 +57,15 @@
   const unfinished = new Map();     // step id -> {spot, seq}: steps still running, drawn when done
 
   // ---- open / close ----------------------------------------------------------
-  function open(focus) {
+  // why: 'person' (the launcher, Ctrl/⌘+K, Add with AI: remembered on the account), 'restore' (left open before),
+  // 'ask' (a run waits for a confirmation or an answer: this tab only).
+  function open(focus, why = 'person') {
     if (window.attndOpenChat?.()) return;  // phones: the full-screen chat page (agent-loader.js), never a sheet
     panel.hidden = false;
     root.classList.add('is-open');
     launcher.setAttribute('aria-expanded', 'true');
-    store.set('sessionStorage', 'attnd.agent.open', '1');
+    if (why === 'person') window.attndRememberChat('panel', true);
+    else store.set('sessionStorage', 'attnd.agent.open', '1');
     if (focus !== false) input.focus();
     try { if (!chatIds().length) brief(); } catch (e) { /* still starting up: the end of this file briefs */ }
   }
@@ -70,7 +73,7 @@
     panel.hidden = true;
     root.classList.remove('is-open');
     launcher.setAttribute('aria-expanded', 'false');
-    store.remove('sessionStorage', 'attnd.agent.open');
+    window.attndRememberChat('panel', false);  // stays closed on every page until the person opens it again
     launcher.focus();
   }
   launcher.addEventListener('click', () => (panel.hidden ? open() : close()));
@@ -83,10 +86,13 @@
     if (eventId) url.searchParams.set('event', eventId);
     url.searchParams.set('from', location.pathname + location.search);
     e.currentTarget.href = url.pathname + url.search;
+    window.attndRememberChat('full', true);  // opened by hand: the console opens in the chat until Exit
     saveScroll();
   });
+  // Exit: the person left the chat, so landings stop opening it ("Chat as default" off). The floating panel keeps
+  // its own remembered state (open if they came from it).
   $('[data-agent-exit]')?.addEventListener('click', () => {
-    store.set('sessionStorage', 'attnd.agent.open', '1');
+    window.attndRememberChat('full', false);
     saveScroll();
   });
 
@@ -586,7 +592,7 @@
     const touched = (eventId && run.changed_events.includes(eventId)) || run.changed_urls.includes(here);
     if (!touched || watching()) return;
     if (dirty) { refreshButton.hidden = false; syncLinks(); return; }
-    store.set('sessionStorage', 'attnd.agent.open', panel.hidden ? '' : '1');
+    store.set('sessionStorage', 'attnd.agent.open', panel.hidden ? '0' : '1');
     location.reload();
   }
 
@@ -1351,7 +1357,7 @@
   });
   function aimAt(t) {
     setTarget({ component: t.component, ids: t.ids || {}, form: t.form || null, label: t.label });
-    if (!full) open(false);
+    if (!full) open(false, 'person');
     if (!input.dataset.placeholder) input.dataset.placeholder = input.placeholder;
     if (t.prompt) input.placeholder = t.prompt;
     input.focus();
@@ -2578,7 +2584,7 @@
   // ---- on load: pick up a run that is still going -------------------------------------------
   (async () => {
     if (full) { root.classList.add('is-open'); preloadCanvas(); }
-    else if (store.get('sessionStorage', 'attnd.agent.open') === '1') open(false);
+    else if (window.attndPanelWasOpen()) open(false, 'restore');
     // A Claude session on screen (picked in the history, or ?mcp= from Platform → Connected apps): shown again.
     const mcpWanted = (full && new URLSearchParams(location.search).get('mcp')) || store.get('sessionStorage', 'attnd.agent.mcp');
     if (mcpWanted && /^\d+$/.test(mcpWanted)) {
@@ -2606,7 +2612,13 @@
         log.scrollTop = Number.isNaN(saved) ? log.scrollHeight : saved;
         if (data.earlier?.length) earlierButton(data.earlier);
       }
-      if (active && active.status !== 'running') open(false);
+      // A run waiting for a confirmation or an answer opens the panel once per question (per tab), not on every
+      // page: closed again, it stays closed and the launcher's badge says Attnd is waiting.
+      const waitKey = active && active.status !== 'running' ? `${active.id}:${active.status}` : '';
+      if (waitKey && !full && store.get('sessionStorage', 'attnd.agent.shownWait') !== waitKey) {
+        store.set('sessionStorage', 'attnd.agent.shownWait', waitKey);
+        if (panel.hidden) open(false, 'ask');
+      }
     } catch (e) { /* offline: the panel still opens */ }
     restoring = null;
     if (root.classList.contains('is-restoring')) {
