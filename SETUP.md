@@ -102,9 +102,17 @@ Do these steps once, in order. Each step says which values go where. For any sin
       `create_event`), then on its Platform page **Price for this event** → Standard `0.50` (Stripe's minimum; Duet:
       `set_event_price`), then open it in the console → **Billing** → **Pay now · Standard $0.50** with a real card.
       Check: the invoice is Paid, the **Payment received** email arrives with the receipt PDF, and **Card and
-      receipts** opens the portal. Then refund it in Stripe if you like; the refund isn't reflected in Attnd (the
-      invoice stays Paid). If Stripe should send its own receipts from `attnd.app`, add Stripe's SPF / DKIM records in
+      receipts** opens the portal. Then refund it from Attnd (after the next task): its Platform page → **Invoices
+      and refunds** → **Refund** (or Duet: `refund_invoice`); the invoice shows Refunded and $0.53 goes back to the card. If Stripe should send its own receipts from `attnd.app`, add Stripe's SPF / DKIM records in
       Namecheap first (DMARC is `p=reject`, step 11's note).
+- [ ] Stripe refunds from Attnd (Dec 10, 2026): give the production key **Refunds: Write**. Stripe live mode →
+      Developers → API keys → the restricted key **"Attnd production"** → ⋯ → **Edit key** → Refunds: **Write** →
+      Save. Editing a restricted key's permissions keeps its value (only **Roll key** changes it), so nothing changes on
+      Heroku. (If Stripe ever shows you a new value instead, set it on production:
+      `read -s K && heroku config:set -a attnd-web STRIPE_SECRET_KEY="$K" > /dev/null; unset K`.) Then add the event
+      type **`v1.charge.refunded`** to the live attnd.app event destination (Workbench → Webhooks → the destination →
+      edit events), so refunds made in the Stripe dashboard show in Attnd too; do the same on dev's sandbox
+      destination for dev. Without Refunds: Write a refund of a card payment says "Stripe refused the refund".
 - [x] Mailgun events in the Emails log (batch 7; done by Claude Nov 22, 2026 through the Mailgun and Heroku APIs):
       each app's `MAILGUN_WEBHOOK_SIGNING_KEY` is its own Mailgun account's HTTP signing key (production: the
       `mg.attnd.app` account; dev: its sandbox account), and both domains (`mg.attnd.app`, dev's sandbox) send Delivered,

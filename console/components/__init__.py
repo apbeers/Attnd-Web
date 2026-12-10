@@ -167,12 +167,8 @@ def clean_parent(ids):
 
 def allowed(comp, user):
     """May this person load the component at all (attnd.permissions)? Per-event checks happen in the data function."""
-    from attnd.permissions import PUBLIC, is_platform
-    if not comp.permission or comp.permission == PUBLIC or not getattr(user, 'is_authenticated', False):
-        return False
-    if is_platform(comp.permission):
-        return user.has_perm(comp.permission)
-    return True
+    from attnd.permissions import listable
+    return listable(user, comp.permission)
 
 
 def for_user(user):
@@ -236,7 +232,7 @@ def resolve_actions(comp, ids, offered):
         alias = comp.kwarg_map or {}
         kwargs = {k: ids[k] if k in ids else ids[alias[k]] for k, _ in action.kwargs}
         entry.setdefault('label', declared[name])
-        entry['confirm'] = action.confirm
+        entry['confirm'] = action.ask == 'always'
         entry['url'] = reverse(action.url_name, kwargs=kwargs)
         params = entry['params'] if 'params' in entry else {  # this button's own values (e.g. member)
             k: str(v) for k, v in entry.get('fields', {}).items()}

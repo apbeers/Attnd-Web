@@ -14,8 +14,9 @@ by `console/base.html` through `{% agent_panel %}`; never on the public site, St
 page or the admin). For every console user. **Every tool runs the real console view on the server as the signed-in
 person**, so permissions, validation, History, `content_version` bumps, pushes and signals are exactly what a click
 on Save does; there is no second copy of any business logic.
-- **Registry** (`agent/registry.py`): `@agent_action(name, description, kind='write'|'read', confirm=False,
-  page_confirm=False, summary=callable, form=FormClass, prefix=, fixed={'action': 'delete'}, params={…}, build=callable, url_name=,
+- **Registry** (`agent/registry.py`): `@agent_action(name, description, kind='write'|'read', ask='never'|'page'|'always'
+  (aliases `confirm=True` / `page_confirm=True`), reauth=, idempotent=, exposure='core'|'off' (alias `mcp=True`),
+  example=, summary=callable, form=FormClass, prefix=, fixed={'action': 'delete'}, params={…}, build=callable, url_name=,
   prefill=True|'url:name', json=True, file_params=, returns_page=, audience=)` stacked on the view (outermost). A
   write is a tool: its strict schema = URL kwargs + the form's fields (from an unbound instance, so fields added in
   `__init__` count; types, choices ≤ 40 as enums, help text; null = keep / leave empty) + hand-written `params`.
@@ -23,6 +24,8 @@ on Save does; there is no second copy of any business logic.
   (`Action.permission`, see Declaring permissions; `audience` is only a label): platform tools (Prospects,
   Diagnostics, AI spend, Studio reports, the Platform admin, `admin_usage`, `assign_event_owner`) aren't even in the
   tool list for anyone without that permission.
+- **Capabilities** (`agent/capabilities.py`): every registry action, component, MCP function read and runner tool
+  described the same way; matrix and contract in [`capabilities.md`](capabilities.md).
 - **The rule: every new console URL must be registered (read and/or write) or listed in `registry.EXCLUDED` with a
   reason, and every view that handles POST needs a write action (or `POST_EXCLUDED`)**, else the
   architecture check reports it (`console-urls-ask-attnd`). A confirm button is reported by
@@ -71,7 +74,7 @@ on Save does; there is no second copy of any business logic.
   send the answer (`run_json.options`, `step_json.options`). Then the person's current page (read as them), their
   events and the last 48 h of their runs. Caps: `AGENT_MAX_STEPS` model calls, `AGENT_RUN_MAX_MINUTES`,
   `AGENT_DAILY_SPEND_CAP_USD` per person per UTC day (also checked by the start endpoint, 429).
-- **Always ask** (`confirm=True`, the run pauses as `waiting_confirmation`; the panel shows `summary(ctx)`, e.g.
+- **Always ask** (`ask='always'`; `agent/gate.py` decides for every surface and origin; the run pauses as `waiting_confirmation`; the panel shows `summary(ctx)`, e.g.
   "Send the update “Gates open late” now to 1,240 attendees", with Confirm / Cancel; MCP asks the same set). The rule: ask only for what is **public or customer-facing**, **reaches
   someone outside Attnd or moves money**, is **security- or access-sensitive**, or **can't be undone**. Everything
   else that stays inside Attnd and Undo / History (or a new draft version) takes back runs at once. The set is pinned
@@ -84,7 +87,7 @@ on Save does; there is no second copy of any business logic.
     `feature_on_home`, `set_home_card_cities`, `revoke_pitch_page_link` (turns off a public pitch page; making one,
     `pitch_page_link`, runs at once: it is unlisted and nothing is sent).
   - Outside people or money: `hand_over_test_event`, `approve_event_claim`, `approve_upgrade_request`,
-    `decline_upgrade_request`, `send_invoice`, `send_receipt`, `mark_event_paid`, `record_payment`,
+    `decline_upgrade_request`, `send_invoice`, `send_receipt`, `mark_event_paid`, `record_payment`, `refund_invoice`,
     `set_event_price` (what one event's organizer pays), `create_event_for_owner` (`create_event`, the same event
     owned by you, runs at once: Undo takes it back), `save_event_overrides`, `save_platform_pricing`, `save_ai_limits`, `set_ai_limit_override`,
     `remove_ai_limit_override`, `invite_team_member`, `cancel_team_invite`, `remove_team_member`, `change_team_role`,
@@ -281,11 +284,13 @@ on Save does; there is no second copy of any business logic.
   surface `chat`) and inserts it as a card. **Tap** on a card's body (not its buttons, links or
   form) → `POST components/pick/` shows its `detail` at once (no model call) and records a picked step (told to the
   model with the next message or reply). **Buttons and forms** in a card post to the **same views** with fetch
-  (CSRF, header `X-Attnd-Component`): success → the card re-renders, validation errors → the view's page is answered
+  (CSRF, header `X-Attnd-Component`; bound by `agent/static/agent/card-actions.js`, the script the MCP App cards
+  share, [`mcp.md`](mcp.md) → Cards that work): success → the card re-renders, validation errors → the view's page is answered
   with just the component (console.middleware) and the form redraws with its errors. **Always-ask** actions
   (`confirm=True`) are never forms in the chat (`page_confirm` ones are: they post to the view after the button's
-  dialog): `POST components/act/` (only actions the component offers right now;
-  a gated form such as sending an update is validated first) makes a `KIND_BUTTON` step waiting for Confirm, and
+  dialog): `POST components/act/` (only actions the component offers right now: a button with exactly its values or
+  a gated form's `confirm_action`, a composite's parts included, `agent/card_actions.py`;
+  a gated form such as sending an update or a receipt is validated first) makes a `KIND_BUTTON` step waiting for Confirm, and
   only `agent:confirm` (`loop.confirm`: hash of exactly those arguments, single use) runs it, through the same
   internal request as the model's actions (no model call). **Stale copies**: every card knows the entities it shows
   (`event:3 location:12`); a chat change, an agent step that changed an event or a confirmed button re-fetches the

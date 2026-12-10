@@ -104,8 +104,9 @@ Domain      events · scrape · studio · credit · prospects
 4. **Runs and confirm:** `AgentRun.source` (`chat` / `mcp`), migration, MCP writes waiting for confirmation in Ask Attnd.
 5. **Connected apps** (Platform sub-tab, staff): grants, revoke (asks), clients (platform admins), the `mcp` tool list,
    recent MCP runs. Each one is a component, so the chat and page parity test covers them.
-6. **MCP Apps:** the events overview card (`ui://`), reusing the overview component; buttons call tools through the host.
-   Check the current MCP Apps spec before building.
+6. **MCP Apps:** the events overview card (`ui://`), reusing the overview component; buttons call tools through the host
+   (built Dec 10, 2026 for every card: the app-only `card_action` tool, the chat's working-card mapping; no token
+   fallback, since every host that draws the cards proxies `tools/call`; docs/web/mcp.md → Cards that work).
 7. **Prospects:** read tools (pipeline, detail with do-not-contact redaction, runs, settings), then write tools (status,
    notes, activities; "create test event", discovery and claim decisions always ask). No send tool: Attnd never emails
    prospects. Discovery counts toward `PROSPECT_DAILY_SPEND_CAP_USD`.
@@ -123,8 +124,9 @@ Domain      events · scrape · studio · credit · prospects
 ## Open items
 
 - Confirm the idle (30 days) and maximum (90 days) grant lifetimes.
-- The MCP App's host bridge (ui/initialize, tool-result notifications) is written from the MCP Apps spec and untested
-  in Claude itself: check it with the dev connector.
+- The MCP App's host bridge (ui/initialize, tool-result notifications, and since Dec 10, 2026 `tools/call` for the
+  cards' buttons and forms through `card_action`) is written from the MCP Apps spec (2026-01-26) and Claude's
+  connector docs: check it with the dev connector.
 - Production: `MCP_ENABLED=1` on attnd-web (Nov 26, 2026, release 126).
 - Round two (Nov 26, 2026): editing tools, usage / billing card tools, prospect pitch drafts (CLAUDE.md → MCP server).
 - Later: more tools (event writes, discovery runs), more MCP Apps (schedule, Prospects pipeline).

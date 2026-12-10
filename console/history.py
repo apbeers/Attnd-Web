@@ -18,7 +18,7 @@ from django.contrib.contenttypes.models import ContentType
 from django.utils import timezone
 
 FLAGS = {'create': ADDITION, 'update': CHANGE, 'delete': DELETION}
-VIA_TEXT = {'ask_attnd': 'Ask Attnd', 'chat': 'Ask Attnd', 'undo': 'Undo'}
+VIA_TEXT = {'ask_attnd': 'Ask Attnd', 'chat': 'Ask Attnd', 'undo': 'Undo', 'mcp': 'MCP', 'mcp_card': 'MCP card'}
 MAX_TEXT = 160
 # Fields the timeline never shows as "old → new" (long JSON, internal lists): still listed as changed.
 OPAQUE = {'context', 'display_config', 'layout_config', 'locked_fields', 'source_urls', 'snapshot', 'operations'}

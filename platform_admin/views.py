@@ -163,7 +163,8 @@ def event_detail(request, event_id):
         'overrides': _as_component(form, reverse('platform:event_save', args=[event.pk]),
                                    "Change this event's plan and overrides?", 'save_event_overrides'),
         'plan': plans.LABELS[plans.plan_of(event)], 'prices': _price_rows(event),
-        'payments': PaymentRecord.objects.filter(event=event), 'requests': event.upgrade_requests.all()})
+        'payments': PaymentRecord.objects.filter(event=event), 'requests': event.upgrade_requests.all(),
+        'invoices': event.invoices.select_related('refunded_by')})
 
 
 def _price_rows(event):
@@ -316,6 +317,55 @@ def record_payment(request, event_id):
         invoice = billing.record_manual(event, kind, amount, request.user, note=request.POST.get('note', ''))
         messages.success(request, f'Recorded {invoice.number}: ${amount:,.2f} for {plans.LABELS[kind]}.')
     return redirect('platform:event', event_id=event.pk)
+
+
+@agent_action('refund_invoice', "Refund an event's paid invoice (superusers). A card payment is refunded through "
+              'Stripe (a Refund on its PaymentIntent: the money goes back to the card); a payment recorded by hand is '
+              'only marked refunded (pay it back yourself). Default: everything still refundable, which for a card '
+              'payment is what Stripe charged (the price plus the sales tax Managed Payments added); `amount` for a '
+              'partial refund. The invoice stays Paid and shows Refunded / Partly refunded. `back_to_free` (default '
+              'false) also puts the event back on Free, with a full refund only. Always asks first.', confirm=True,
+              summary=S.refund_invoice, title='Refunded an invoice', mcp=True,
+              params={'invoice': P('string', "the invoice number, e.g. ATT-2026-0001 (default: the event's latest "
+                                             'paid invoice with money left to refund)', nullable=True),
+                      'amount': P('number', 'USD to refund (default: everything still refundable)', nullable=True),
+                      'note': P('string', 'why (kept on the invoice)', nullable=True),
+                      'back_to_free': P('boolean', 'true = also put the event back on Free (full refunds only; '
+                                                   'default false)', nullable=True)})
+@superuser_required
+@require_POST
+def refund_invoice(request, event_id):
+    from decimal import Decimal, InvalidOperation
+
+    from events.models import Event
+    from platform_admin import billing
+    event = get_object_or_404(Event, pk=event_id)
+    back = redirect('platform:event', event_id=event.pk)
+    invoice = billing.refundable_invoice(event, (request.POST.get('invoice') or '').strip())
+    if invoice is None:
+        messages.error(request, 'No such invoice on this event, or nothing left to refund.')
+        return back
+    amount = None
+    if str(request.POST.get('amount') or '').strip():
+        try:
+            amount = Decimal(str(request.POST['amount']).strip())
+        except InvalidOperation:  # Not logged: a bad amount is refused here
+            messages.error(request, 'Enter the amount as a number of dollars, or leave it empty for a full refund.')
+            return back
+    to_free = str(request.POST.get('back_to_free', '')).lower() in ('1', 'true', 'on', 'yes')
+    before = history.snapshot(invoice, ['refund_status', 'refunded_usd'])
+    try:
+        invoice, refunded, freed = billing.refund(invoice, request.user, amount=amount,
+                                                  note=request.POST.get('note', ''), back_to_free=to_free)
+    except billing.RefundRefused as exc:  # Not logged: billing logs Stripe's refusals; the rest are input checks
+        messages.error(request, str(exc))
+        return back
+    history.log(request.user, invoice, before, history.snapshot(invoice, ['refund_status', 'refunded_usd']))
+    how = 'through Stripe' if invoice.method == invoice.STRIPE else 'recorded (a payment made by hand: pay it back yourself)'
+    messages.success(request, f'Refunded ${refunded:,.2f} of {invoice.number} {how}: '
+                              f'{invoice.get_refund_status_display().lower()}.'
+                     + (' The event is back on Free.' if freed else ''))
+    return back
 
 
 @agent_action('set_event_price', "Set one event's own price for a plan (superusers): every price its organizer sees "

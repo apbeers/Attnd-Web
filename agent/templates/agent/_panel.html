@@ -1,5 +1,5 @@
 {% load console_tags static %}<section class="agent{% if mode == 'full' %} agent--full{% endif %}" id="agent" data-agent data-agent-skip
-  data-agent-src="{% static 'agent/agent.js' %}"{% first_run as show_tour %}{% if show_tour %} data-first-run{% endif %}
+  data-agent-src="{% static 'agent/agent.js' %}" data-card-actions-src="{% static 'agent/card-actions.js' %}"{% first_run as show_tour %}{% if show_tour %} data-first-run{% endif %}
   data-mode="{{ mode|default:'panel' }}"{% chat_panel_open as panel_open %}{% if panel_open %} data-panel-open{% endif %} data-state-url="{% url 'console:chat_state' %}"{% if user.is_staff or user.is_superuser %} data-staff{% endif %}{% if user.is_superuser %} data-superuser{% endif %} data-assistant-url="{% url 'console:assistant' %}"
   data-event-id="{% if agent_event.id %}{{ agent_event.id }}{% elif event.id %}{{ event.id }}{% endif %}"
   {% if mode == 'full' %}data-from="{{ back_url }}"{% endif %}

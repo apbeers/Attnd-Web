@@ -85,6 +85,7 @@ trigger = ["**/views*.py", "**/urls*.py", "attnd/permissions.py"]
 "platform:event" = "Platform admin: every event"
 "platform:event_save" = "Platform admin: every event"
 "platform:record_payment" = "Platform admin: every event"
+"platform:refund_invoice" = "Platform admin: every event"
 "platform:send_invoice" = "Platform admin: every event"
 "platform:event_price" = "Platform admin: every event"
 
@@ -141,6 +142,7 @@ scoping_decorators = ["requires", "staff_required"]   # a platform permission (s
 "studio/views.py::site_settings" = "address uniqueness check, nothing is read back"
 "studio/views.py::reports" = "studio.view_sitereport (staff)"
 "platform_admin/views.py::record_payment" = "platform admins: any event (change_platformsettings)"
+"platform_admin/views.py::refund_invoice" = "platform admins: any event (change_platformsettings)"
 "platform_admin/views.py::send_invoice" = "platform admins: any event (change_platformsettings)"
 "platform_admin/views.py::set_event_price" = "platform admins: any event (change_platformsettings)"
 "platform_admin/views.py::event_detail" = "the Platform admin (every event)"
@@ -333,6 +335,7 @@ send_invoice = "money, email"
 send_receipt = "email"
 mark_event_paid = "money"
 record_payment = "money"
+refund_invoice = "money"
 set_event_price = "money: what an organizer pays"
 save_event_overrides = "plan / limits"
 save_platform_pricing = "prices"
@@ -698,6 +701,16 @@ description = "docs/web/data-model.md matches the models."
 doc = "docs/web/data-model.md"
 hint = "uv run python manage.py docs_models"
 trigger = ["**/models.py", "**/models/**", "**/migrations/**", "docs/web/data-model.md"]
+
+[[rule]]
+id = "docs-capabilities-current"
+area = "conventions"
+severity = "error"
+matcher = "django:capabilities_doc_current"
+description = "docs/web/capabilities.md matches the capabilities (agent/capabilities.py)."
+doc = "docs/web/capabilities.md"
+hint = "uv run python manage.py docs_capabilities"
+trigger = ["**/views*.py", "agent/**", "console/components/**", "mcp_server/**", "console/recent_auth.py", "docs/web/capabilities.md"]
 
 # --- cross-repo: what the apps must agree on (run when ../Attnd-iOS and ../Attnd-Android are checked out next to this
 # repo, as web.yml does; otherwise skipped with a notice) -------------------------------------------------------------

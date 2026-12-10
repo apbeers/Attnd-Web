@@ -356,11 +356,15 @@ class ComponentAndAgentTests(Fixture):
         for user in (self.owner, self.staff, self.platform_member, self.superuser):
             mine = registry.writes_for(user)
             for name, action in writes.items():
-                expected = user.has_perm(action.permission) if P.is_platform(action.permission) else True
+                # per-event and signed-in tools are listed for everyone (the view checks the event); any other
+                # permission (platform, jobs, the connection graph) only for those who have it (P.listable)
+                own = action.permission in P.EVENT_PERMS or action.permission == P.SIGNED_IN
+                expected = True if own else user.has_perm(action.permission)
                 self.assertEqual(name in mine, expected, f'{name} {user.username}')
         self.assertNotIn('assign_event_owner', registry.writes_for(self.staff))
         self.assertIn('assign_event_owner', registry.writes_for(self.superuser))
         self.assertEqual(registry.writes_for(AnonymousUser()), {})
+        self.assertNotIn('stop_job', registry.writes_for(self.owner))  # background.change_jobrun: superusers
 
 
 # --- signed-in endpoints that take ids --------------------------------------------------------------------------

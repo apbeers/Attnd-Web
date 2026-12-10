@@ -93,8 +93,9 @@ def record(user, grant, tool, args, out, started, run_id=None, event_id=None):
 
 def _record(user, grant, tool, args, out, started, run_id, event_id):
     now = timezone.now()
-    kind = McpCall.WRITE if is_write(user, tool) else McpCall.READ
-    if out.get('step') is not None:
+    # (a card's button or form, mcp_server card_action: a write whatever the registry's mcp flag says)
+    kind = McpCall.WRITE if out.get('write') or is_write(user, tool) else McpCall.READ
+    if out.get('step') is not None or out.get('card_step') is not None:
         outcome = McpCall.WAITING
     else:
         outcome = McpCall.ERROR if out.get('is_error') else McpCall.OK
@@ -114,7 +115,7 @@ def _record(user, grant, tool, args, out, started, run_id, event_id):
         session=session, tool=str(tool)[:64], kind=kind, summary=summarize(args), outcome=outcome,
         result_count=result_count(out.get('structured')), result_size=len(str(out.get('text') or '')),
         duration_ms=max(0, int((now - started).total_seconds() * 1000)), event_id=event_id, run_id=run_id,
-        step_id=out.get('step'), created_at=started)
+        step_id=out.get('step') or out.get('card_step'), created_at=started)
 
 
 def settled(step_id, approved, path):

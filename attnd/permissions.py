@@ -181,6 +181,18 @@ def is_platform(permission):
     return permission in PLATFORM_PERMS
 
 
+def listable(user, permission):
+    """May this person see a capability with this permission at all (a tool, a page, a component, an MCP read)? The
+    one listing rule for every surface (agent/capabilities.py): signed in, never undeclared or public, any signed-in
+    person for their own things and per-event permissions (the view checks the event), else the permission itself.
+    Listing never authorises: the view's own declaration and `for_user` still decide."""
+    if not getattr(user, 'is_authenticated', False) or not permission or permission == PUBLIC:
+        return False
+    if permission == SIGNED_IN or permission in EVENT_PERMS:
+        return True
+    return user.has_perm(permission)
+
+
 # --- refusing undeclared views ------------------------------------------------------------------------------------
 
 UNCHECKED_NAMESPACES = {'admin'}  # Django's admin checks its own model permissions

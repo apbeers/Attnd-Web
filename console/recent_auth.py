@@ -10,9 +10,9 @@ sign-in of an account without a second factor, the second step, a passkey; `user
 console/views_auth.py: a passkey, or the password plus the second step where the account has one; rate limited
 like sign-in). Without a recent one, `require()` answers instead of the view: a redirect to that page that comes back
 to where the person was, or 403 JSON `{"error", "reauth"}` for fetch requests (the Ask Attnd chat shows a card).
-Ask Attnd checks the person's own request before releasing a confirmed action in `GUARDED_ACTIONS`
-(agent/views.py `confirm`), and its internal requests run the same views, which check the same session: the agent
-can never get past it.
+Ask Attnd checks the person's own request before releasing a confirmed action declared with `reauth=True`
+(`@agent_action`; agent/gate.py `needs_reauth`, used by agent/views.py `confirm` and the MCP approval prompt), and its
+internal requests run the same views, which check the same session: the agent can never get past it.
 """
 
 import time
@@ -28,9 +28,6 @@ from django.utils.http import url_has_allowed_host_and_scheme
 KEY = '_auth_at'
 WINDOW = 20 * 60  # seconds
 MESSAGE = 'Confirm it’s you first: this change needs a sign-in from the last 20 minutes.'
-
-# Ask Attnd actions that pass the check before they run (the always-ask ones on the risky list).
-GUARDED_ACTIONS = {'delete_event', 'remove_team_member', 'transfer_event_ownership'}
 
 
 def mark(request):

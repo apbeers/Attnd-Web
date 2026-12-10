@@ -82,10 +82,10 @@ shared:
   Django's JSON format with the changed fields' verbose names; deletions have none, like the admin), attributed to the
   signed-in person. `undo.finalize` writes them from the same operations as the UndoEntry, so both stay in sync. A
   `console.HistoryRecord` next to each LogEntry keeps `event_id` (also after the row or event is gone), `via` (console
-  / `ask_attnd` / `chat` / `undo`), the values before → after (text trimmed, long JSON fields only named) and the
-  UndoEntry. The admin's History pages (EventAdmin, LocationAdmin, ScheduledItemAdmin, NotificationAdmin, and the new
-  EventMemberAdmin / EventInviteAdmin; `object_history_template = admin/attnd_object_history.html`) show Django's
-  message plus "(Ask Attnd)" and old → new. The console's event **History** page starts with the `object_history`
+  / `ask_attnd` / `chat` / `mcp` / `mcp_card` / `undo`), values before → after (trimmed; long JSON only named) and the
+  UndoEntry. The admin's History pages (EventAdmin, LocationAdmin, ScheduledItemAdmin, NotificationAdmin,
+  EventMemberAdmin, EventInviteAdmin; `object_history_template = admin/attnd_object_history.html`) show Django's
+  message plus "(Ask Attnd)" / "(MCP)", old → new. The console's event **History** page starts with the `object_history`
   timeline (who, when, how, field old → new, **Undo** while possible) above the `EventRevision` snapshots (rollback,
   unchanged); location and schedule item pages and their details on the full-screen canvas show the item's own
   history. Not recorded: `QuerySet.update()` writes (drag-to-reorder) and background jobs outside a request (website

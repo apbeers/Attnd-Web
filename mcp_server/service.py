@@ -10,8 +10,10 @@ only translates; nothing here knows about JSON-RPC.
 * **Always-ask actions** don't run until the person approves: in the chat (an elicitation prompt the client draws,
   where it supports one; server.py asks, ``answer_from_chat`` settles) or at ``/console/mcp/confirm/<step>/``. Both
   end in ``settle``; no tool or argument can approve.
-* **MCP Apps**: ``show_event_overview`` returns the event overview component (the same template the console and the
-  chat draw) for the ``ui://attnd/event-overview`` app, plus its data as text for clients without Apps.
+* **MCP Apps**: ``show_event_overview``, ``show_component`` and the named card tools return components (the same
+  templates the console and the chat draw) for the ``ui://attnd/card.html`` app, plus their data as text for clients
+  without Apps. Their buttons and forms work through the host: the app calls ``card_action`` (app-only,
+  mcp_server/card_tool.py), the same mapping as the chat's working cards (agent/card_actions.py).
 """
 
 import contextvars
@@ -36,6 +38,7 @@ OVERVIEW_URI = 'ui://attnd/event-overview.html'  # older clients cached this one
 CARD_URI = 'ui://attnd/card.html'
 OVERVIEW_TOOL = 'show_event_overview'
 COMPONENT_TOOL = 'show_component'
+CARD_TOOL = 'card_action'  # a card's button or form (the MCP App calls it through the host; mcp_server/card_tool.py)
 MAX_CARDS = 12
 INSTRUCTIONS = (
     'Attnd runs live events (festivals, markets, conferences): organizers manage events, places, schedules and '
@@ -98,33 +101,28 @@ def tools(user):
     from agent.tools import mcp_tools_for
     out = [{'name': t['name'], 'description': t['description'], 'inputSchema': t['parameters']}
            for t in mcp_tools_for(user)]
-    out += [_app_tool(), _component_tool(user)] + _named_tools(user)
+    from mcp_server import card_tool
+    out += [_app_tool(), _component_tool(user)] + _named_tools(user) + [card_tool.definition()]
     if user.has_perm('prospects.view_prospect'):
         out.append(PROSPECTS_TOOL)
     from mcp_server import business
     return annotate(user, out + business.definitions(user))
 
 
-# Writes that end in the same state however often they run with the same arguments (set a value, not add one).
-IDEMPOTENT_PREFIXES = ('edit_', 'save_', 'set_', 'align_', 'geocode_', 'mark_', 'dismiss_', 'publish_', 'unpublish_')
-IDEMPOTENT_TOOLS = {'feature_on_home', 'archive_event', 'list_event_nearby', 'hide_event', 'unhide_event'}
-
-
 def annotate(user, defs):
-    """MCP tool annotations, so clients can allow reads by default (Claude: "Always allow" for read-only tools) and
-    still ask about writes. Every tool is a read except the registry's writes offered over MCP (agent/registry.py,
-    `mcp=True`); those say whether they're destructive (always-ask: public, outside people, money, permanent) and
-    that they stay inside Attnd. Reads never change anything, so they're also idempotent."""
-    from agent import registry
-    writes = {a.name: a for a in registry.writes_for(user).values() if a.mcp}
+    """MCP tool annotations from the capabilities (agent/capabilities.py), so clients can allow reads by default
+    (Claude: "Always allow" for read-only tools) and still ask about writes: a write says whether it is destructive
+    (always-ask: public, outside people, money, permanent) and idempotent (its declaration), and that it stays
+    inside Attnd. Reads never change anything, so they're also idempotent."""
+    from agent import capabilities
+    caps = capabilities.capabilities()
     for d in defs:
-        action = writes.get(d['name'])
-        if action is None:
+        cap = caps.get(d['name'])
+        if cap is None or cap.kind == 'read':
             hints = {'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False}
-        else:
-            hints = {'readOnlyHint': False, 'destructiveHint': bool(action.confirm),
-                     'idempotentHint': d['name'].startswith(IDEMPOTENT_PREFIXES) or d['name'] in IDEMPOTENT_TOOLS,
-                     'openWorldHint': False}
+        else:  # a registry write, or a card's button or form (always-ask ones still wait)
+            hints = {'readOnlyHint': False, 'destructiveHint': cap.ask == 'always',
+                     'idempotentHint': bool(cap.idempotent), 'openWorldHint': False}
         d['annotations'] = {**d.get('annotations', {}), **hints}
     return defs
 
@@ -133,10 +131,13 @@ def annotate(user, defs):
 _CURRENT = contextvars.ContextVar('mcp_call', default=None)
 
 
-def _run(principal, name, args):
+def _run(principal, name, args, origin='mcp'):
+    """An Ask Attnd run for one MCP call. `origin` 'mcp_card' (a card's button) is kept on the run, so History says
+    so (agent/gate.py)."""
     from agent.models import AgentRun
     site = urlsplit(settings.SITE_URL)
     run = AgentRun.objects.create(
+        state={'origin': origin} if origin == 'mcp_card' else {},
         user=principal.user, goal=name, source=AgentRun.SOURCE_MCP, client=principal.grant.client_name,
         session_key=principal.grant.session_key, host=site.netloc, secure=site.scheme == 'https',
         provider='mcp', status=AgentRun.RUNNING, started_at=timezone.now(),
@@ -168,8 +169,11 @@ def call(principal, name, args):
     event_id = current.get('event_id')
     if event_id is None and isinstance(structured, dict) and isinstance(structured.get('event_id'), int):
         event_id = structured['event_id']
-    mcp_history.record(principal.user, principal.grant, name, args if isinstance(args, dict) else {}, out, started,
+    recorded = out.pop('record_tool', None) or name  # a card's button: the action it ran
+    mcp_history.record(principal.user, principal.grant, recorded, args if isinstance(args, dict) else {}, out, started,
                        run_id=current.get('run_id'), event_id=event_id)
+    out.pop('write', None)
+    out.pop('card_step', None)
     return out
 
 
@@ -186,6 +190,9 @@ def _call(principal, name, args):
         return _overview(principal, args)
     if name == COMPONENT_TOOL:
         return _cards(principal, args)
+    if name == CARD_TOOL:
+        from mcp_server import card_tool
+        return card_tool.run(principal, args)
     if name == PROSPECTS_TOOL['name'] and principal.user.has_perm('prospects.view_prospect'):
         from prospects import summary
         limit = args.get('limit') if isinstance(args.get('limit'), int) else 50
@@ -251,12 +258,9 @@ def settle(run, step_id, decision, posted_hash, path='link'):
     """The person's decision on a waiting MCP action: the confirm page (`path` 'link') and the chat's approval
     ('chat') both end here. `decision` is 'confirm' or 'cancel'. Raises agent.loop.GateError when nothing matching is
     waiting. The call's history row says how it was answered."""
-    from agent import loop, mcp_history
+    from agent import gate, mcp_history
     from agent.models import AgentRun
-    if decision == 'confirm':
-        loop.confirm(run, step_id, posted_hash)
-    else:
-        loop.cancel(run, step_id)
+    gate.answer(run, step_id, decision, posted_hash)
     AgentRun.objects.filter(pk=run.pk).update(status=AgentRun.DONE)
     mcp_history.settled(step_id, decision == 'confirm', path)
 
@@ -271,9 +275,9 @@ def _waiting_step(principal, step_id):
 def approval_prompt(principal, step_id):
     """(message, schema) for the chat's approval prompt, or None when this one must go through the browser: an
     action that needs a recent sign-in (console/recent_auth.py) can only be checked there."""
-    from console.recent_auth import GUARDED_ACTIONS
+    from agent import gate
     step = _waiting_step(principal, step_id)
-    if step is None or step.tool in GUARDED_ACTIONS:
+    if step is None or gate.needs_reauth(step.tool):
         return None
     client = principal.grant.client_name or 'Your assistant'
     message = (f'{client} wants Attnd to do this as you:\n\n{step.confirm_summary}\n\n'
@@ -390,7 +394,8 @@ def _show(principal, parts, tool, title=''):
     found = []
     try:
         for name, items in parts:
-            found += [(name, data, html) for _, data, html in cards.render(principal.user, name, items)]
+            found += [(name, data, cards.wrap(principal, name, ids, html))
+                      for ids, data, html in cards.render(principal.user, name, items)]
     except ValueError as exc:  # Not logged: the reason is kept on the run and returned to the client
         _finish(run, AgentRun.FAILED, error=str(exc))
         return {'text': str(exc), 'structured': None, 'is_error': True}
@@ -470,11 +475,17 @@ def _named(principal, name, args):
 @lru_cache(maxsize=1)
 def overview_app_html():
     """The MCP App: the console's CSS bundle (the same look), and a small script that draws the tool result's HTML (our own
-    template output) when the host sends it. Links open through the host; forms and buttons are hidden (read only:
-    changes go through tools and their confirmations)."""
+    template output) when the host sends it. Links open through the host. Where the host can call the server's tools
+    (hostCapabilities.serverTools), the cards' buttons and forms work through card_action, bound by the same script
+    as the chat's working cards (agent/static/agent/card-actions.js, inlined); elsewhere they are hidden."""
+    from django.contrib.staticfiles import finders
+
     from design.bundles import text
     css = text('console')
-    return render_to_string('mcp_server/event_overview_app.html', {'css': css})
+    with open(finders.find('agent/card-actions.js'), encoding='utf-8') as f:
+        script = f.read()
+    return render_to_string('mcp_server/event_overview_app.html', {'css': css, 'card_actions_js': script,
+                                                                   'card_tool': CARD_TOOL})
 
 
 def _ui_meta():

@@ -2259,6 +2259,25 @@
     "server"
    ]
   },
+  "server.billing.refunded": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "event_id",
+    "invoice",
+    "amount_usd",
+    "status",
+    "via"
+   ],
+   "optional": [
+    "back_to_free"
+   ],
+   "fields_doc": "**`event_id`**, **`invoice`** (its number), **`amount_usd`** (this refund), **`status`** (`partial` / `full`: the invoice's refund status after it), **`via`** (`stripe`: a card payment refunded through Stripe from the Platform, Ask Attnd or MCP; `manual`: a payment recorded by hand, only recorded; `stripe_dashboard`: made in Stripe, recorded from the `charge.refunded` webhook), `back_to_free` (the event went back to the Free plan)",
+   "when": "an invoice was refunded (refund_invoice on the Platform event page, Ask Attnd, MCP) or a refund made in Stripe was recorded",
+   "sources": [
+    "server"
+   ]
+  },
   "server.exception": {
    "category": "server",
    "level": "error",

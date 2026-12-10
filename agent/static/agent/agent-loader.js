@@ -39,9 +39,13 @@
   const load = () => {
     if (loading) return;
     loading = true;
-    const script = document.createElement('script');
-    script.src = root.dataset.agentSrc;
-    document.body.appendChild(script);
+    // card-actions.js first (the cards' buttons and forms, shared with the MCP App cards), then agent.js, in order.
+    [root.dataset.cardActionsSrc, root.dataset.agentSrc].filter(Boolean).forEach((src) => {
+      const script = document.createElement('script');
+      script.src = src;
+      script.async = false;
+      document.body.appendChild(script);
+    });
   };
   window.attndAgentLoad = load;
 

@@ -96,7 +96,7 @@ def propose_tool(run, call, args):
         if action is None:
             problems.append(f'change {n}: unknown tool {name}')
             continue
-        if action.confirm:
+        if action.ask == 'always':
             problems.append(f'change {n}: {name} always asks on its own; call it directly instead')
             continue
         try:
@@ -187,7 +187,7 @@ def apply(request, proposal_id):
             if i not in keep:
                 continue
             action = writes.get(change['action'])
-            if action is None or action.confirm:
+            if action is None or action.ask == 'always':
                 results.append({'index': i, 'ok': False, 'text': 'Not allowed.'})
                 continue
             try:

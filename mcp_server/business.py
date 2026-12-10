@@ -363,7 +363,8 @@ TOOLS += _log_tools()
 
 
 def allowed(user, perm):
-    return user.is_authenticated and (perm == 'signed_in' or user.has_perm(perm))
+    from attnd.permissions import listable
+    return listable(user, perm)
 
 
 def definitions(user):

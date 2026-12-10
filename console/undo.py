@@ -452,10 +452,10 @@ def _label_from_messages(request):
 
 
 def _via(request):
-    from attnd.agent_context import current
+    from attnd.agent_context import current, via
     from console.models import HistoryRecord
-    if current() is not None:
-        return HistoryRecord.VIA_AGENT  # Ask Attnd's internal request (also a confirmed chat button)
+    if current() is not None:  # Ask Attnd's internal request (also a confirmed chat button), or MCP's (agent/gate.py)
+        return via() or HistoryRecord.VIA_AGENT
     if request.headers.get('X-Attnd-Component'):
         return HistoryRecord.VIA_CHAT  # a form or button in a chat card, posted by the browser
     return HistoryRecord.VIA_CONSOLE

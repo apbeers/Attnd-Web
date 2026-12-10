@@ -107,8 +107,8 @@ rest of the policy unchanged; only published, listed, non-test events; `noindex`
   answers with a redirect to **Confirm it's you** (`/accounts/confirm/`, `views_auth.confirm_identity`: a passkey with
   mode `reauth`, or the password plus the second step's code where the account has one; limited like sign-in:
   `login_email` / `login_ip`, codes `otp_user`) that comes back to the page, or 403 JSON `{error, reauth}` for fetch.
-  Ask Attnd: `agent:confirm` checks the person's own request before releasing `recent_auth.GUARDED_ACTIONS`
-  (delete_event, remove_team_member, transfer_event_ownership; the chat shows a "Confirm it's you" card and the
+  Ask Attnd: `agent:confirm` checks the person's own request before releasing an action declared `reauth=True`
+  (`agent/gate.py` `needs_reauth`: delete_event, remove_team_member, transfer_event_ownership; the chat shows a "Confirm it's you" card and the
   action keeps waiting), and its internal requests hit the same check. Staff enrollment (`two_factor_setup` while
   pending) is exempt. `console.testing.TwoFactorClient` marks it fresh. Tests: `console/tests_recent_auth.py`.
 - **Where you're signed in** (`console/user_sessions.py`, model `console.UserSession`): every

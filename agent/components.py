@@ -20,7 +20,7 @@ from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404
 from django.views.decorators.http import require_GET, require_POST
 
-from agent import loop, registry
+from agent import loop
 from agent.models import AgentRun, AgentStep
 from console import components as C
 
@@ -356,95 +356,43 @@ def pick(request):
     return JsonResponse({'step': step_json(step), 'items': rendered(request, detail.name, found)})
 
 
-def _tool_args(action, ids, post, alias=None):
-    """A gated form's values as the action's tool arguments (what the agent would pass)."""
-    from django import forms as dj_forms
-    alias = alias or {}
-    args = {name: ids[name] if name in ids else ids[alias[name]] for name, _ in action.kwargs}
-    if action.form:
-        fields = registry.form_fields(action.form)
-        for name in registry.form_field_names(action):
-            f = fields[name]
-            if isinstance(f, dj_forms.BooleanField):
-                args[name] = bool(post.get(name))
-            else:
-                value = post.get(name, '')
-                args[name] = value if value != '' else None
-    return args
-
-
 @signed_in
 @require_POST
 def act(request):
     """A component's always-ask button (or form) in the chat: a step waiting for Confirm, like the model's own.
 
-    Only actions the component offers right now and that are always-ask; nothing runs here. Confirm goes through
-    agent:confirm (loop.confirm: single use, the hash of exactly these arguments)."""
-    from agent.internal import ActionContext
+    Only actions the component offers right now and that are always-ask (agent/card_actions.py, the same mapping the
+    MCP App cards use); nothing runs here. Confirm goes through agent:confirm (loop.confirm: single use, the hash of
+    exactly these arguments)."""
+    from agent import card_actions
     from agent.views import run_json, step_json
-    name = request.POST.get('component', '')
-    if name not in C.registry():
-        return _error('Unknown component.')
-    comp = C.get(name)
-    try:
-        (ids,) = _parse_items(request.POST.get('ids') or '{}')[:1]
-        ids = C.clean_ids(comp, ids)
-        data = C.load(request.user, name, ids)
-    except (ValueError, C.IdError) as exc:  # Not logged: bad ids from the page, answered 400
-        return _error(str(exc))
-    except Http404:  # Not logged: gone or no access, answered 404
-        return _error('Not found, or you don\'t have access to it.', status=404)
-    action_name = request.POST.get('action', '')
     try:
         posted = {str(k): str(v) for k, v in json.loads(request.POST.get('fields') or '{}').items()}
     except (ValueError, AttributeError):  # Not logged: unreadable fields match no offered button, answered 400
-        posted = None
-    # The very button offered now: the same action and the same values (remove *this* member, not another one)
-    def offered_in(d):
-        return [a for a in d.get('actions', []) if a['name'] == action_name and a.get('params', {}) == posted
-                and not a.get('disabled')]
-    offered = offered_in(data)
-    if not offered:  # a composite (event_overview): the button belongs to one of its parts
-        for part in data.get('parts') or []:
-            if offered_in(part) and part.get('component') in C.registry():
-                name, comp = part['component'], C.get(part['component'])
-                ids = C.clean_ids(comp, {**ids, **(part.get('ids') or {})})
-                data, offered = part, offered_in(part)
-                break
-    if not offered:
         return _error('That button isn\'t available here (any more).', status=409)
-    action = registry.writes_for(request.user).get(action_name)
-    if action is None or not action.confirm:
-        return _error('That action doesn\'t need a confirmation: post it to its page.', status=400)
-    gated = {f.get('confirm_action') for f in C.forms_of(data)}
-    if comp.form and action_name in gated:  # a form that always asks (e.g. sending an update): check it first, errors come back in place
-        form = comp.form(request.user, ids, request.POST)
-        if not form.is_valid():
-            again = C.finish(comp, ids, comp.data(request.user, **ids, form=form))
-            return JsonResponse({'invalid': True, 'items': rendered(request, name, [(ids, again)])})
+    try:
+        (ids,) = _parse_items(request.POST.get('ids') or '{}')[:1]
+        sub = card_actions.offered(request.user, request.POST.get('component', ''), ids,
+                                   action=request.POST.get('action', ''), params=posted)
+    except ValueError as exc:  # Not logged: bad ids from the page, answered 400
+        return _error(str(exc))
+    except card_actions.Refused as exc:  # Not logged: not offered (any more) or not theirs, answered with its status
+        return _error(str(exc), status=exc.status)
+    again = card_actions.invalid_form(request.user, sub, request.POST)
+    if again is not None:  # a form that always asks (e.g. sending an update): errors come back in place
+        return JsonResponse({'invalid': True, 'items': rendered(request, sub.component, [(sub.ids, again)])})
     try:
         run = _own_run(request, create=True)
     except PermissionError as exc:  # Not logged: the per-person run limit, answered 429
         return _error(str(exc), status=429)
     if run.steps.filter(confirm_state=AgentStep.CONFIRM_PENDING).exists():
         return _error('Answer the confirmation that is waiting first.', status=409)
-    args = _tool_args(action, ids, request.POST, comp.kwarg_map)
-    if comp.act_args:  # e.g. the review's ticked changes → accept_change_ids
-        args.update(comp.act_args(action_name, request.POST))
-    for name, value in offered[0].get('params', {}).items():  # the button's own values, typed like the tool's
-        if name in action.params:
-            kind = action.params[name].get('type')
-            args[name] = int(value) if (kind == 'integer' or 'integer' in (kind or [])) and value.lstrip('-').isdigit() else value
-    ctx = ActionContext(run, action, args)
-    summary = action.summary(ctx) if action.summary else loop._default_summary(ctx)
+    args = card_actions.tool_args(sub, request.POST)
     # The person's current session runs it (they are signed in right now).
     if request.session.session_key:
         AgentRun.objects.filter(pk=run.pk).update(session_key=request.session.session_key, host=request.get_host(),
                                                   secure=request.is_secure())
-    step = loop.add_step(run, kind=AgentStep.KIND_BUTTON, tool=action.name, arguments=args,
-                         event_id=args.get('event_id'), text=f'Waiting for your confirmation: {summary}',
-                         confirm_state=AgentStep.CONFIRM_PENDING, confirm_summary=summary,
-                         confirm_hash=loop.args_hash(action.name, args))
+    step = card_actions.wait(run, sub.action, args, 'chat_card')
     run.refresh_from_db()
     return JsonResponse({'run': run_json(run), 'step': step_json(step)})
 

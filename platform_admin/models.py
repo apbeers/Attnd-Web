@@ -161,7 +161,7 @@ class EventOverride(models.Model):
 
 
 class InvoiceCounter(models.Model):
-    """The last invoice number of a year (billing.next_number, locked while one is taken): only goes up."""
+    """A year's last invoice number (billing.next_number, locked): only goes up."""
     year = models.PositiveSmallIntegerField(primary_key=True)
     last = models.PositiveIntegerField(default=0)
 
@@ -170,8 +170,8 @@ class InvoiceCounter(models.Model):
 
 
 class Invoice(models.Model):
-    """One bill for an event: made when an upgrade is approved, a payment is recorded by hand, or Pay now starts a
-    Stripe Checkout. Numbers are sequential per year (ATT-2026-0001) and never reused."""
+    """One bill for an event (approved upgrade, manual payment, Checkout); ATT-2026-0001…, never reused. A refund
+    keeps it Paid."""
     OPEN, PAID, VOID = 'open', 'paid', 'void'
     STATUSES = [(OPEN, 'Open'), (PAID, 'Paid'), (VOID, 'Void')]
     MANUAL, STRIPE = 'manual', 'stripe'
@@ -197,17 +197,38 @@ class Invoice(models.Model):
     total_paid_usd = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     note = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    # Refunds (billing.refund; Stripe dashboard refunds through the webhook): the invoice stays Paid, these say how
+    # much went back. `refunds` lists each one: {amount_usd, at, by, stripe_refund, note, via}.
+    PARTLY_REFUNDED, REFUNDED = 'partial', 'full'
+    REFUND_STATUSES = [('', 'Not refunded'), (PARTLY_REFUNDED, 'Partly refunded'), (REFUNDED, 'Refunded')]
+    refund_status = models.CharField(max_length=7, choices=REFUND_STATUSES, blank=True, default='')
+    refunded_usd = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('0'))
+    refunded_at = models.DateTimeField(null=True, blank=True)  # the latest refund
+    refunded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    stripe_refund = models.CharField(max_length=255, blank=True)  # the latest Stripe refund (re_…)
+    refunds = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ['-issued_at', '-pk']
+        constraints = [json_is('refunds', 'array')]
 
     def __str__(self):
         return f'{self.number} · {self.event} · ${self.amount_usd}'
 
+    @property
+    def charged_usd(self):
+        """What the customer paid: Stripe's total (the price plus the sales tax Managed Payments added), else the
+        invoice amount (a payment recorded by hand)."""
+        return self.total_paid_usd if self.total_paid_usd is not None else self.amount_usd
+
+    @property
+    def refundable_usd(self):
+        return max(self.charged_usd - self.refunded_usd, Decimal('0'))
+
 
 class EmailLog(models.Model):
-    """One row per recipient of every email sent (console.mail.send): who, the kind, the subject (6-digit codes
-    masked), the status and Mailgun's later events. Never the body (it may hold sign-in codes or links). Kept EMAIL_LOG_DAYS (90) days (run_scheduled_tasks → purge)."""
+    """One row per recipient of every email (console.mail.send): who, kind, subject (codes masked), status,
+    Mailgun's events; never the body. Kept EMAIL_LOG_DAYS (90) days."""
     SENT, LOGGED, BLOCKED, SKIPPED, FAILED = 'sent', 'logged', 'blocked', 'skipped', 'failed'
     DELIVERED, DEFERRED, BOUNCED, COMPLAINED, UNSUBSCRIBED = 'delivered', 'deferred', 'bounced', 'complained', 'unsubscribed'
     STATUSES = [(SENT, 'Sent'), (LOGGED, 'Logged only (email off)'), (BLOCKED, 'Not on the allow list'),

@@ -8,7 +8,7 @@ from console.components.catalog import _tz, editable_event, fmt
 
 
 @component('event_billing', 'Billing', "An event's plan and payments: Pay now (Stripe, once set up) or Upgrade, every "
-           'invoice with its number, date, amount and PDF, Send a receipt (always asks), Card and receipts (Stripe\'s '
+           'invoice with its number, date, amount, refunds and PDF, Send a receipt (always asks), Card and receipts (Stripe\'s '
            'customer portal, once paid by card) and the CSV export. Owner and event admins.',
            actions=(('pay_invoice', 'Pay now'), ('request_upgrade', 'Upgrade'), ('send_receipt', 'Send a receipt'),
                     ('billing_portal', 'Card and receipts')),
@@ -46,7 +46,9 @@ def event_billing(user, event_id=None, event=None):
             invoices.append({'number': inv.number, 'date': fmt(inv.issued_at, 'M j, Y'), 'description': inv.description,
                              'amount': f'{(inv.total_paid_usd or inv.amount_usd):,.2f}', 'status': inv.status,
                              'tax': f'{inv.tax_usd:,.2f}' if inv.tax_usd else '', 'paid_method': inv.paid_method,
-                             'payment_id': inv.stripe_payment_intent,
+                             'payment_id': inv.stripe_payment_intent, 'refund': inv.refund_status,
+                             'refund_label': inv.get_refund_status_display() if inv.refund_status else '',
+                             'refunded': f'{inv.refunded_usd:,.2f}' if inv.refund_status else '',
                              'pdf': reverse('console:event_invoice_pdf', args=[event.pk, inv.number])})
     receipt = None
     if invoices:
@@ -55,9 +57,11 @@ def event_billing(user, event_id=None, event=None):
         receipt['hidden'] = {'invoice': invoices[0]['number']}
         receipt['no_ai'] = True
     paid = event.payments.aggregate(total=Sum('amount_usd'))['total']
+    refunded = event.invoices.exclude(refund_status='').aggregate(total=Sum('refunded_usd'))['total']
     return {'event_id': event.pk, 'name': f'Billing · {event.name}', 'plan': plans.LABELS[kind],
             'stripe': billing.stripe_enabled(), 'invoices': invoices, 'receipt_form': receipt,
             'paid_total': f'{paid:,.2f}' if paid else '', 'actions': actions,
+            'refunded_total': f'{refunded:,.2f}' if refunded else '',
             'csv': reverse('console:event_invoices_csv', args=[event.pk])}
 
 

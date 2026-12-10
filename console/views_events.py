@@ -589,16 +589,17 @@ def event_edit(request, event):
               fixed={'action': 'publish'}, title='Published the event', mcp=True)
 @agent_action('unpublish_event', 'Move an event back to draft (attendees can no longer open it).', confirm=True,
               summary=S.unpublish_event, fixed={'action': 'unpublish'}, title='Moved the event to draft', mcp=True)
-@agent_action('archive_event', 'Archive an event (attendees see it as ended).', confirm=True,
-              summary=S.archive_event, fixed={'action': 'archive'}, title='Archived the event', mcp=True)
+@agent_action('archive_event', 'Archive an event (attendees see it as ended).', ask='always', idempotent=True,
+              summary=S.archive_event, fixed={'action': 'archive'}, title='Archived the event', exposure='core')
 @agent_action('hide_event', 'Hide an event from your event lists (Show hidden brings it back; Billing keeps its '
               'invoices). A published event is ended too (attendees see it as ended). The way to tidy away an event '
-              'that has invoices, which can\'t be deleted.', confirm=True, summary=S.hide_event,
-              fixed={'action': 'hide'}, title='Hid the event', mcp=True)
+              'that has invoices, which can\'t be deleted.', ask='always', idempotent=True, summary=S.hide_event,
+              fixed={'action': 'hide'}, title='Hid the event', exposure='core')
 @agent_action('unhide_event', 'Show a hidden event in your event lists again (its status stays as it is).',
-              summary=S.unhide_event, fixed={'action': 'unhide'}, title='Showed the event again', mcp=True)
-@agent_action('list_event_nearby', 'List an event publicly in "Find nearby events".', confirm=True,
-              summary=S.list_event, fixed={'action': 'list'}, title='Listed the event nearby')
+              summary=S.unhide_event, fixed={'action': 'unhide'}, title='Showed the event again', idempotent=True,
+              exposure='core')
+@agent_action('list_event_nearby', 'List an event publicly in "Find nearby events".', ask='always',
+              idempotent=True, summary=S.list_event, fixed={'action': 'list'}, title='Listed the event nearby')
 @agent_action('unlist_event', 'Stop listing an event nearby (people can still join with the code).',
               fixed={'action': 'unlist'}, title='Unlisted the event')
 @event_view
@@ -840,7 +841,7 @@ def event_import(request, event):
 
 
 @agent_action('delete_event', 'Delete an event permanently (owner only). Refused for an event with a paid or open '
-              'invoice or a recorded payment: hide it instead (hide_event).', confirm=True, summary=S.delete_event,
+              'invoice or a recorded payment: hide it instead (hide_event).', ask='always', reauth=True, summary=S.delete_event,
               build=S.build_delete_event, title='Deleted the event')
 @event_view
 @require_POST
@@ -1860,7 +1861,8 @@ def history(request, event):
 @agent_action('cancel_team_invite', 'Cancel a pending team invitation.', confirm=True, summary=S.cancel_invite,
               fixed={'action': 'cancel_invite'}, params={'invite': P('integer', 'the invitation id')},
               title='Cancelled an invitation')
-@agent_action('remove_team_member', 'Remove someone from an event\'s team.', confirm=True, summary=S.remove_member,
+@agent_action('remove_team_member', 'Remove someone from an event\'s team.', ask='always', reauth=True,
+              summary=S.remove_member,
               fixed={'action': 'remove'}, params={'member': P('integer', 'the team member id')},
               title='Removed a team member')
 @agent_action('change_team_role', 'Change a team member\'s role (owner only).', confirm=True, summary=S.change_role,
@@ -1868,7 +1870,7 @@ def history(request, event):
                                                 'role': P('string', 'the new role', enum=['admin', 'contributor'])},
               title='Changed a role')
 @agent_action('transfer_event_ownership', 'Make a team member the owner (owner only; you become an admin).',
-              confirm=True, summary=S.transfer, fixed={'action': 'transfer'},
+              ask='always', reauth=True, summary=S.transfer, fixed={'action': 'transfer'},
               params={'member': P('integer', 'the team member id')}, title='Transferred ownership')
 @agent_action('leave_event', 'Leave an event\'s team.', confirm=True, summary=S.leave, fixed={'action': 'leave'},
               title='Left the event')

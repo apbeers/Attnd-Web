@@ -333,7 +333,10 @@ class AnnotationTests(ServiceTests):
         self.assertTrue(writes)
         for name, tool in defs.items():
             hints = tool['annotations']
-            if name in writes:
+            if name == 'card_action':  # a card's button or form (app-only): a write; always-ask ones still wait
+                self.assertFalse(hints['readOnlyHint'], name)
+                self.assertEqual(tool['_meta']['ui']['visibility'], ['app'])
+            elif name in writes:
                 self.assertFalse(hints['readOnlyHint'], name)
                 self.assertEqual(hints['destructiveHint'], bool(writes[name].confirm), name)
                 if name.startswith('edit_'):
@@ -670,7 +673,7 @@ class ApprovalInChatTests(McpTestCase):
         from events.models import ScheduledItem
         # delete_schedule_item stands in for any always-ask action (one row to check, an Undo entry to find); in
         # real life it runs directly (Undo brings it back: the always-ask-pin rule in docs/arch.toml).
-        patcher = mock.patch.object(registry.registry()['writes']['delete_schedule_item'], 'confirm', True)
+        patcher = mock.patch.object(registry.registry()['writes']['delete_schedule_item'], 'ask', 'always')
         patcher.start()
         self.addCleanup(patcher.stop)
         self.token = self.connect()['access_token']
@@ -851,8 +854,9 @@ class ApprovalInChatTests(McpTestCase):
         self.assertEqual(result['result']['structuredContent']['status'], 'waiting_for_confirmation')
 
     def test_actions_that_need_a_recent_sign_in_keep_the_link(self):
+        from agent import registry
         out = service.call(self.principal, 'delete_schedule_item', self.args)
-        with mock.patch('console.recent_auth.GUARDED_ACTIONS', {'delete_schedule_item'}):
+        with mock.patch.object(registry.registry()['writes']['delete_schedule_item'], 'reauth', True):
             self.assertIsNone(service.approval_prompt(self.principal, out['step']))
 
     def test_no_tool_can_approve_a_waiting_confirmation(self):

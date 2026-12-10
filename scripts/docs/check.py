@@ -2,7 +2,7 @@
 """Keep a repo's docs/ true to its code (standard library only; the same file in attnd-web, attnd-ios, attnd-android).
 
     python3 scripts/docs/check.py            # check; exit 1 on errors
-    python3 scripts/docs/check.py --write    # also rewrite the generated parts (rules, indexes)
+    python3 scripts/docs/check.py --write    # also rewrite the generated parts (rules, indexes, [generated] commands)
     python3 scripts/docs/check.py --changed origin/develop   # warn about docs whose files changed without them
 
 What it checks (config: docs/docs.toml):
@@ -446,6 +446,21 @@ def sync_generated(cfg, docs, write, report):
     return stale
 
 
+def run_generators(cfg, report):
+    """--write also runs the repo's own doc generators (docs.toml [generated] commands, e.g. a Django management
+    command); a generator that can't run here (no uv, no Django) is a warning, its own check reports a stale doc."""
+    for command in cfg.get('generated', {}).get('commands', []):
+        try:
+            out = subprocess.run(command, cwd=ROOT, capture_output=True, text=True, timeout=600)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            report.warn('generated', f'{" ".join(command)} did not run: {e}')
+            continue
+        if out.returncode:
+            report.warn('generated', f'{" ".join(command)} failed: {(out.stderr or out.stdout).strip()[-300:]}')
+        else:
+            print((out.stdout.strip().splitlines() or [' '.join(command)])[-1])
+
+
 def changed_warnings(base, docs, report):
     try:
         out = subprocess.run(['git', 'diff', '--name-only', f'{base}...HEAD'], cwd=ROOT, capture_output=True,
@@ -479,6 +494,8 @@ def main(argv=None):
         print('\n'.join(owners_of(args.owner, docs)) or 'no doc owns it')
         return 0
     files = [f.replace(os.sep, '/') for f in repo_files(ROOT)]
+    if args.write:
+        run_generators(cfg, report)
     written = sync_generated(cfg, docs, args.write, report)
     if written and args.write:
         print('rewrote: ' + ', '.join(written))

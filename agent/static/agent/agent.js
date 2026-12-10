@@ -1727,8 +1727,7 @@
   function onCardClick(e) {
     const card = e.target.closest('.agent__card');
     if (!card || card.classList.contains('is-folded') || card.classList.contains('is-gone')) return;
-    const button = e.target.closest('[data-component-act]');
-    if (button) { e.preventDefault(); act(card, button.dataset.componentAct, null, button.dataset.componentFields); return; }
+    if (e.defaultPrevented) return;  // a button card-actions.js already ran
     const title = e.target.closest('.title-link');
     if (title && card.dataset.detail) { e.preventDefault(); pick(card); return; }
     // Full screen: links to events, locations, the schedule and notifications open on the canvas, not as pages.
@@ -1740,17 +1739,19 @@
     if (e.target.closest('a, button, input, select, textarea, label, summary, details, form, [data-copy], .drag-handle')) return;
     if (card.dataset.detail && e.target.closest('.agent__card-body')) pick(card);
   }
-  function onCardSubmit(e) {
-    const form = e.target.closest('form[data-component-form]');
-    const card = form && form.closest('.agent__card');
-    if (!card) return;
-    e.preventDefault();
-    if (form.dataset.confirmAction) act(card, form.dataset.confirmAction, form);
-    else submitForm(card, form, e.submitter);
-  }
+  // Buttons and forms: the shared binding (card-actions.js, also the MCP App cards'). Always-ask ones go through the
+  // confirm card (act → agent:component_act), the others post to their view (submitForm).
+  const liveCard = (el) => {
+    const card = el.closest('.agent__card');
+    return card && !card.classList.contains('is-folded') && !card.classList.contains('is-gone') ? card : null;
+  };
   [log, canvas].filter(Boolean).forEach((scope) => {
+    window.attndCardActions.bind(scope, {
+      card: liveCard,
+      run: (r) => (r.kind === 'act' ? act(r.card, r.action, r.form, r.params || undefined)
+                                    : submitForm(r.card, r.form, r.submitter)),
+    });
     scope.addEventListener('click', onCardClick);
-    scope.addEventListener('submit', onCardSubmit);
   });
 
   // ---- Full screen: the canvas (tabs of what the chat showed) and the detail overlay ---------------------------
