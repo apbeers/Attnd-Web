@@ -197,12 +197,33 @@ class Invoice(models.Model):
     total_paid_usd = models.DecimalField(max_digits=8, decimal_places=2, null=True, blank=True)
     note = models.CharField(max_length=200, blank=True)
     created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    # Refunds (billing.refund; Stripe dashboard refunds through the webhook): the invoice stays Paid, these say how
+    # much went back. `refunds` lists each one: {amount_usd, at, by, stripe_refund, note, via}.
+    PARTLY_REFUNDED, REFUNDED = 'partial', 'full'
+    REFUND_STATUSES = [('', 'Not refunded'), (PARTLY_REFUNDED, 'Partly refunded'), (REFUNDED, 'Refunded')]
+    refund_status = models.CharField(max_length=7, choices=REFUND_STATUSES, blank=True, default='')
+    refunded_usd = models.DecimalField(max_digits=8, decimal_places=2, default=Decimal('0'))
+    refunded_at = models.DateTimeField(null=True, blank=True)  # the latest refund
+    refunded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    stripe_refund = models.CharField(max_length=255, blank=True)  # the latest Stripe refund (re_…)
+    refunds = models.JSONField(default=list, blank=True)
 
     class Meta:
         ordering = ['-issued_at', '-pk']
+        constraints = [json_is('refunds', 'array')]
 
     def __str__(self):
         return f'{self.number} · {self.event} · ${self.amount_usd}'
+
+    @property
+    def charged_usd(self):
+        """What the customer paid: Stripe's total (the price plus the sales tax Managed Payments added), else the
+        invoice amount (a payment recorded by hand)."""
+        return self.total_paid_usd if self.total_paid_usd is not None else self.amount_usd
+
+    @property
+    def refundable_usd(self):
+        return max(self.charged_usd - self.refunded_usd, Decimal('0'))
 
 
 class EmailLog(models.Model):

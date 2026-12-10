@@ -137,7 +137,8 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `from_prospect_fields`) and `stop_import` (`job_id`) for stuck or failed imports (`docs/web/background-work.md`). Writes over MCP (registry `mcp=True`; the always-ask ones return the confirmation link):
   approve / decline upgrade requests, `save_event_overrides` (remove the phone limit), `record_payment`,
   `send_invoice` (new: `platform:send_invoice`, the open invoice or a new one, emailed with its PDF), `send_receipt`,
-  `mark_event_paid`, `assign_event_owner`, `set_event_price` (one event's own Standard / Studio price, ≥ $0.50, no
+  `refund_invoice` (an event's paid invoice: through Stripe for a card payment, recorded for a manual one; full =
+  what Stripe charged, tax included, or `amount`; `back_to_free` optional; always asks), `mark_event_paid`, `assign_event_owner`, `set_event_price` (one event's own Standard / Studio price, ≥ $0.50, no
   price = the platform's; always asks), `create_event` (a regular draft event you own: name, start, end, time zone,
   address; runs at once) and `create_event_for_owner` (the same owned by an organizer's confirmed account; always
   asks), so Duet can set up and price a customer's event without a prospect ([platform-and-billing](platform-and-billing.md)

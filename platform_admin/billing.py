@@ -11,6 +11,9 @@ stay off until the STRIPE_* keys exist ("Payments aren't set up yet").
   verifies the signature and marks the invoice paid when a Checkout Session completes (idempotent). It takes both
   payload styles of an event destination: a snapshot event (`checkout.session.completed` carrying the session) and a
   thin event notification (`v1.checkout.session.completed` naming it; the session is then retrieved).
+  `charge.refunded` / `v1.charge.refunded` records refunds made in Stripe (`sync_charge_refunds`).
+- `refund(invoice, user, amount, note, back_to_free)` refunds a paid invoice (Stripe for card payments, recorded
+  only for manual ones).
 """
 
 import csv
@@ -188,6 +191,170 @@ def record_manual(event, kind, amount, user, note=''):
 
 
 # ---------------------------------------------------------------------------
+# Refunds
+# ---------------------------------------------------------------------------
+
+class RefundRefused(ValueError):
+    """A refund that can't be made (not paid, too much, Stripe said no): the message is shown as it is."""
+
+
+def refundable_invoice(event, number=''):
+    """The invoice to refund: `number` (the event's own), else its latest paid invoice with money left to refund."""
+    from platform_admin.models import Invoice
+    invoices = Invoice.objects.filter(event=event)
+    if number:
+        return invoices.filter(number=number).first()
+    return next((i for i in invoices.filter(status=Invoice.PAID).order_by('-paid_at', '-pk') if i.refundable_usd > 0),
+                None)
+
+
+def refund(invoice, user=None, amount=None, note='', back_to_free=False):
+    """Refund a paid invoice: `amount` USD, or (None) everything still refundable. A card payment is refunded through
+    Stripe (a Refund on its PaymentIntent, with an idempotency key); a payment recorded by hand is only recorded
+    (Attnd pays it back outside). "Everything" for a card payment is what Stripe charged: the price plus the sales
+    tax Managed Payments added (`Invoice.charged_usd`), as Stripe refunds tax with the payment. `back_to_free` (only
+    with a full refund) puts the event back on Free. The invoice stays Paid; its refund fields say how much went back.
+    Returns (invoice, the amount refunded, whether the event went back to Free). Raises RefundRefused."""
+    from credit import history
+    from events.models import Event
+    from platform_admin.models import Invoice
+    with transaction.atomic():  # the row stays locked through the Stripe call: two refunds at once can't both pass
+        invoice = Invoice.objects.select_for_update().select_related('event').get(pk=invoice.pk)
+        if invoice.status != Invoice.PAID:
+            raise RefundRefused(f'{invoice.number} isn’t paid ({invoice.get_status_display()}): only a paid invoice '
+                                'can be refunded.')
+        left = invoice.refundable_usd
+        if left <= 0:
+            raise RefundRefused(f'{invoice.number} is already refunded in full.')
+        if amount is None:
+            amount = left
+        amount = Decimal(amount).quantize(Decimal('0.01'))
+        if amount <= 0:
+            raise RefundRefused('Refund more than $0.')
+        if amount > left:
+            raise RefundRefused(f'{invoice.number} has ${left:,.2f} left to refund (charged '
+                                f'${invoice.charged_usd:,.2f}, refunded ${invoice.refunded_usd:,.2f}): refund at most '
+                                'that.')
+        full = amount == left
+        if back_to_free and not full:
+            raise RefundRefused('Back to Free goes with a full refund only: refund everything, or leave the plan.')
+        stripe_refund, via = '', 'manual'
+        if invoice.method == Invoice.STRIPE:
+            amount, stripe_refund = _stripe_refund(invoice, amount, full, note)
+            via = 'stripe'
+        _record_refund(invoice, amount, user, stripe_refund, note or '', via=via)
+        freed = False
+        event = invoice.event
+        if back_to_free and (event.paid or event.plan != Event.PLAN_STANDARD):
+            before = history.snapshot(event, ['paid', 'plan'])
+            event.paid, event.plan = False, Event.PLAN_STANDARD
+            event.save(update_fields=['paid', 'plan'])
+            if user is not None:
+                history.log(user, event, before, history.snapshot(event, ['paid', 'plan']))
+            freed = True
+    log.info('server.billing.refunded', f'Invoice {invoice.number} refunded', event_id=invoice.event_id,
+             invoice=invoice.number, amount_usd=str(amount), status=invoice.refund_status, via=via,
+             back_to_free=freed)
+    return invoice, amount, freed
+
+
+def _stripe_refund(invoice, amount, full, note):
+    """The Stripe side of a refund: (the amount refunded in USD, the refund id). A full refund leaves the amount to
+    Stripe (whatever is left on the charge, tax included, in the charge's own currency); a partial one is in cents
+    and needs a USD charge. The idempotency key names the invoice, what was refunded before and this amount, so a
+    retried request (a double click, a timeout) is the same refund, and a later partial refund is a new one."""
+    if not invoice.stripe_payment_intent:
+        raise RefundRefused(f'{invoice.number} has no Stripe payment recorded: refund it in the Stripe dashboard.')
+    if not stripe_enabled():
+        raise RefundRefused('Stripe isn’t set up on this server.')
+    stripe = _stripe()
+    cents = int(round(amount * 100))
+    params = {'payment_intent': invoice.stripe_payment_intent, 'reason': 'requested_by_customer',
+              'metadata': {'invoice': invoice.number, 'event_id': str(invoice.event_id), 'server': _server(),
+                           'note': (note or '')[:200]}}
+    try:
+        if not full:
+            with log.span('stripe', 'payment_intent.retrieve', ref=invoice.stripe_payment_intent):
+                intent = stripe.PaymentIntent.retrieve(invoice.stripe_payment_intent)
+            intent = intent.to_dict() if hasattr(intent, 'to_dict') else intent
+            currency = intent.get('currency') or ''
+            if currency.lower() != 'usd':
+                raise RefundRefused(f'{invoice.number} was charged in {currency.upper() or "another currency"}: '
+                                    'refund it in full, or partly from the Stripe dashboard.')
+            params['amount'] = cents
+        key = (f'attnd-refund-{_server()}-{invoice.number}-{invoice.pk}-'
+               f'{int(round(invoice.refunded_usd * 100))}-{"full" if full else cents}')
+        with log.span('stripe', 'refund.create', ref=invoice.number) as span:
+            made = stripe.Refund.create(idempotency_key=key, **params)
+            made = made.to_dict() if hasattr(made, 'to_dict') else made
+            span['ref'] = made.get('id', '')
+    except RefundRefused:
+        raise
+    except stripe.StripeError as exc:
+        log.caught(exc, 'ext', where='refund_invoice', level='warning', detail=getattr(exc, 'code', '') or 'stripe')
+        message = getattr(exc, 'user_message', None) or str(getattr(exc, '_message', '') or exc)
+        raise RefundRefused(f'Stripe refused the refund: {message}') from exc
+    if made.get('status') in ('failed', 'canceled'):
+        raise RefundRefused(f'Stripe’s refund {made.get("id", "")} {made.get("status")}: nothing was refunded.')
+    if (made.get('currency') or '').lower() == 'usd' and made.get('amount') is not None:
+        amount = _cents(made['amount'])
+    return amount, made.get('id') or ''
+
+
+def _record_refund(invoice, amount, user, stripe_refund, note, via):
+    """Add one refund to a locked invoice (once per Stripe refund id) and save its refund fields."""
+    if stripe_refund and any(r.get('stripe_refund') == stripe_refund for r in invoice.refunds):
+        return False
+    now = timezone.now()
+    invoice.refunds = [*invoice.refunds, {
+        'amount_usd': f'{amount:.2f}', 'at': now.isoformat(), 'by': getattr(user, 'email', '') or '',
+        'stripe_refund': stripe_refund, 'note': (note or '')[:200], 'via': via}]
+    invoice.refunded_usd += amount
+    invoice.refund_status = invoice.REFUNDED if invoice.refunded_usd >= invoice.charged_usd else invoice.PARTLY_REFUNDED
+    invoice.refunded_at, invoice.refunded_by = now, user
+    invoice.stripe_refund = stripe_refund or invoice.stripe_refund
+    invoice.save(update_fields=['refunds', 'refunded_usd', 'refund_status', 'refunded_at', 'refunded_by',
+                                'stripe_refund'])
+    return True
+
+
+def sync_charge_refunds(charge_id):
+    """A charge refunded in Stripe (its dashboard, or Stripe's own support): the refunds Attnd hasn't recorded yet are
+    added to the invoice paid by that charge (the webhook's `charge.refunded` / `v1.charge.refunded`). A refund made
+    here is already recorded by its id, so it's skipped. Needs Charges: Read only."""
+    from django.db.models import Q
+    from platform_admin.models import Invoice
+    stripe = _stripe()
+    with log.span('stripe', 'charge.retrieve', ref=charge_id):
+        charge = stripe.Charge.retrieve(charge_id, expand=['refunds'])
+    charge = charge.to_dict() if hasattr(charge, 'to_dict') else charge
+    pi = charge.get('payment_intent')
+    pi = (pi.get('id') if isinstance(pi, dict) else pi) or ''
+    match = Q(stripe_charge=charge_id) | (Q(stripe_payment_intent=pi) if pi else Q(pk__in=[]))
+    invoice = Invoice.objects.filter(match, method=Invoice.STRIPE).first()
+    if invoice is None:
+        logger.info('Stripe refund on charge %s for no invoice of this server', charge_id)
+        return True
+    found = [r for r in ((charge.get('refunds') or {}).get('data') or [])
+             if r.get('status') in ('succeeded', 'pending', 'requires_action')]
+    added = []
+    with transaction.atomic():
+        invoice = Invoice.objects.select_for_update().get(pk=invoice.pk)
+        for r in sorted(found, key=lambda r: r.get('created') or 0):
+            if (r.get('currency') or '').lower() == 'usd' or not charge.get('amount'):
+                usd = _cents(r.get('amount') or 0)
+            else:  # charged in another currency (Adaptive Pricing): the same share of what was charged in USD
+                usd = (invoice.charged_usd * Decimal(r.get('amount') or 0) / Decimal(charge['amount'])).quantize(Decimal('0.01'))
+            if _record_refund(invoice, usd, None, r.get('id') or '', 'Refunded in Stripe', via='stripe_dashboard'):
+                added.append(usd)
+    for usd in added:
+        log.info('server.billing.refunded', f'Invoice {invoice.number} refunded in Stripe', event_id=invoice.event_id,
+                 invoice=invoice.number, amount_usd=str(usd), status=invoice.refund_status, via='stripe_dashboard',
+                 back_to_free=False)
+    return True
+
+
+# ---------------------------------------------------------------------------
 # Stripe (off until the keys exist)
 # ---------------------------------------------------------------------------
 
@@ -319,6 +486,11 @@ def handle_webhook(payload, signature):
         raise MalformedPayload('malformed payload', 'not_an_object')
     if is_thin(body):
         return _handle_thin(payload, signature, secret)
+    if body.get('type') == 'charge.refunded':
+        charge = (body.get('data') or {}).get('object')
+        if not isinstance(charge, dict) or not str(charge.get('id') or '').startswith('ch_'):
+            raise MalformedPayload('malformed payload', 'snapshot_without_object')
+        return sync_charge_refunds(charge['id'])
     if body.get('type') != 'checkout.session.completed':
         return True
     session = (body.get('data') or {}).get('object')
@@ -337,9 +509,14 @@ def _handle_thin(payload, signature, secret):
         raise BadSignature('bad signature', _signature_detail(exc)) from exc
     except (KeyError, TypeError, ValueError) as exc:
         raise MalformedPayload('malformed payload', 'thin_unreadable') from exc
+    related = getattr(notification, 'related_object', None)
+    if notification.type == 'v1.charge.refunded':  # refunded in Stripe: the invoice shows it too
+        charge_id = getattr(related, 'id', '') or ''
+        if not charge_id.startswith('ch_'):
+            raise MalformedPayload('malformed payload', 'thin_without_charge')
+        return sync_charge_refunds(charge_id)
     if notification.type != 'v1.checkout.session.completed':
         return True
-    related = getattr(notification, 'related_object', None)
     session_id = getattr(related, 'id', '') or ''
     if not session_id.startswith('cs_'):
         raise MalformedPayload('malformed payload', 'thin_without_session')
@@ -470,6 +647,12 @@ def pdf(invoice):
         (12, (f'Paid {timezone.localtime(invoice.paid_at).strftime("%B %-d, %Y")} - {invoice.get_method_display()}'
               if paid else ('Void' if invoice.status == invoice.VOID else 'Due on receipt')), False),
     ]
+    if invoice.refund_status:
+        lines.append((12, f'{invoice.get_refund_status_display()}: ${invoice.refunded_usd:,.2f} USD'
+                          + (f' on {timezone.localtime(invoice.refunded_at).strftime("%B %-d, %Y")}'
+                             if invoice.refunded_at else ''), True))
+        if invoice.stripe_refund:
+            lines.append((10, f'Refund ID: {invoice.stripe_refund}', False))
     if invoice.note:
         lines.append((10, f'Note: {invoice.note}', False))
     ops, y = [], 790
@@ -518,7 +701,8 @@ def csv_export(invoices):
     out = io.StringIO()
     writer = csv.writer(out)
     writer.writerow(['number', 'issued', 'description', 'amount_usd', 'tax_usd', 'total_paid_usd', 'status', 'paid_at',
-                     'method', 'payment_method', 'stripe_payment_id', 'stripe_charge_id', 'billed_to'])
+                     'method', 'payment_method', 'stripe_payment_id', 'stripe_charge_id', 'billed_to', 'refund_status',
+                     'refunded_usd', 'refunded_at', 'stripe_refund_id'])
     for inv in invoices:
         writer.writerow([csv_safe(v) for v in (inv.number, inv.issued_at.date().isoformat(), inv.description,
                                                f'{inv.amount_usd:.2f}', f'{inv.tax_usd:.2f}' if inv.tax_usd is not None else '',
@@ -526,9 +710,13 @@ def csv_export(invoices):
                                                inv.get_status_display(),
                                                inv.paid_at.date().isoformat() if inv.paid_at else '',
                                                inv.get_method_display() if inv.paid_at else '', inv.paid_method,
-                                               inv.stripe_payment_intent, inv.stripe_charge, inv.billed_to)])
+                                               inv.stripe_payment_intent, inv.stripe_charge, inv.billed_to,
+                                               inv.get_refund_status_display() if inv.refund_status else '',
+                                               f'{inv.refunded_usd:.2f}' if inv.refund_status else '',
+                                               inv.refunded_at.date().isoformat() if inv.refunded_at else '',
+                                               inv.stripe_refund)])
     return out.getvalue()
 
 
 __all__ = ['issue', 'mark_paid', 'record_manual', 'pdf', 'send_receipt', 'csv_export', 'stripe_enabled',
-           "checkout_url", "portal_url", "handle_webhook"]
+           "checkout_url", "portal_url", "handle_webhook", "refund", "sync_charge_refunds"]

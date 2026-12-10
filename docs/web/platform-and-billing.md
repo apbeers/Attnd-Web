@@ -157,7 +157,33 @@ owns:
   (`billing.reconcile`), so an invoice is never charged twice. Dev and production
   use separate keys (dev the sandbox, production live, each with its own destination). Every payment lands in `billing.mark_paid` (a `PaymentRecord`, the plan
   applied, the invoice paid; idempotent): Stripe, approved upgrade requests and the Platform's **Record a payment**
-  (`record_payment`, always asks). **Billing outlives its event**: an event with a paid or open
+  (`record_payment`, always asks). **Refunds** (`refund_invoice`, `platform:refund_invoice`, POST `invoice`
+  (default: the event's latest paid invoice with money left), optional `amount` (USD; default everything left),
+  `note`, `back_to_free`; platform admins; always asks; Ask Attnd and MCP, so Duet refunds without the Stripe
+  connector; the Platform event page's **Invoices and refunds** panel): `billing.refund` locks the invoice, refuses
+  one that isn't Paid, nothing left, more than is left, $0, or `back_to_free` with a partial refund. A **card
+  payment** (`method` stripe) gets a Stripe Refund on its `stripe_payment_intent` (reason `requested_by_customer`,
+  metadata invoice / event / server / note) with an idempotency key
+  `attnd-refund-<host>-<number>-<pk>-<cents refunded before>-<cents | full>`: a retried request (timeout, double
+  click) is the same refund, the next partial refund a new one. **"Everything" is what Stripe charged**
+  (`Invoice.charged_usd` = `total_paid_usd`: the price plus the sales tax Managed Payments added, e.g. $0.53 for a
+  $0.50 price), because Stripe refunds the tax with the payment; a full refund sends no amount (Stripe refunds what's
+  left on the charge, in its own currency), a partial one sends cents and needs a USD charge (another currency,
+  from Adaptive Pricing, is refused: refund in full or from the dashboard). Stripe's refusal (e.g. a key without
+  **Refunds: Write**) is shown and logged `error.caught` (warning, `where=refund_invoice`). A **payment recorded by
+  hand** is only recorded (pay it back yourself). The invoice stays **Paid** (so its event still can't be deleted)
+  and records `refunded_usd`, `refund_status` (`partial` / `full`: "Partly refunded" / "Refunded"),
+  `refunded_at`, `refunded_by`, `stripe_refund` (the latest `re_…`) and `refunds` (each one: amount, at, by, Stripe
+  id, note, via). `back_to_free` (default false; full refunds only) sets the event unpaid on Standard = Free; the
+  `PaymentRecord` is kept. A History entry on the invoice (and the event when it went back to Free), logged
+  `server.billing.refunded`. They show on the Platform event page, the organizer's Billing (the badge, "$x back",
+  "refunded $y" beside the paid total), the PDF (a Refunded / Partly refunded line and the refund id) and the CSV
+  (`refund_status`, `refunded_usd`, `refunded_at`, `stripe_refund_id`). **Refunds made in Stripe** (its dashboard,
+  or Stripe's own support, which may refund Managed Payments within 60 days) arrive through the webhook:
+  `charge.refunded` (snapshot) or `v1.charge.refunded` (thin) → `billing.sync_charge_refunds` retrieves the charge
+  with its refunds (Charges: Read) and adds the ones not recorded yet (by refund id, so a refund made here isn't
+  counted twice; `via` `stripe_dashboard`, no person). The destination must list **`v1.charge.refunded`** for this.
+  **Billing outlives its event**: an event with a paid or open
   invoice or a `PaymentRecord` can't be deleted. `Invoice.event` and `PaymentRecord.event` use
   `platform_admin.models.protect_billing` as `on_delete` (a `ProtectedError` for kept rows, whatever deletes: the
   console, Ask Attnd, the admin, a queryset delete in a command); `billing.delete_refusal(event)` is the message the

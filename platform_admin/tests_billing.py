@@ -7,6 +7,7 @@ import json
 import time
 from unittest import mock
 
+from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import User
 from django.core import mail
 from django.db import connection
@@ -515,3 +516,199 @@ class HideEventTests(TestCase):
         self.event.refresh_from_db()
         self.assertIsNotNone(self.event.hidden_at)
         self.assertEqual(self.event.status, Event.STATUS_DRAFT)
+
+
+def stripe_obj(data):
+    """A Stripe object as the SDK returns it (to_dict gives the plain data)."""
+    obj = mock.Mock()
+    obj.to_dict.return_value = data
+    return obj
+
+
+@override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x', SITE_URL='https://dev.attnd.app')
+class RefundTests(TestCase):
+    """refund_invoice (Dec 10, 2026): card payments through Stripe (mocked), manual ones recorded only."""
+
+    def setUp(self):
+        self.su = User.objects.create_user('su', 'su@example.com', 'pw', is_superuser=True, is_staff=True)
+        self.owner = User.objects.create_user('own', 'own@example.com', 'pw')
+        self.event = Event.objects.create(name='Refund Fest', event_code='REFND', user=self.owner,
+                                          start_time=timezone.now(), timezone='America/Chicago')
+        self.client = TwoFactorClient()
+        self.client.force_login(self.su)
+
+    def card_invoice(self):
+        """Paid through Checkout: a $0.50 price, $0.03 sales tax from Managed Payments, $0.53 charged."""
+        invoice = billing.issue(self.event, 'standard', amount=Decimal('0.50'))
+        invoice = billing.mark_paid(invoice, Invoice.STRIPE)
+        invoice.stripe_payment_intent, invoice.stripe_charge = 'pi_1', 'ch_1'
+        invoice.tax_usd, invoice.total_paid_usd = Decimal('0.03'), Decimal('0.53')
+        invoice.save()
+        return invoice
+
+    def post(self, **data):
+        return self.client.post(reverse('platform:refund_invoice', args=[self.event.pk]), data)
+
+    def test_full_refund_goes_through_stripe_and_refunds_what_was_charged(self):
+        invoice = self.card_invoice()
+        made = stripe_obj({'id': 're_1', 'amount': 53, 'currency': 'usd', 'status': 'succeeded'})
+        with mock.patch('stripe.Refund.create', return_value=made) as create, \
+                mock.patch('diagnostics.log.info') as info:
+            response = self.post(invoice=invoice.number, note='Event cancelled', back_to_free='true')
+        self.assertRedirects(response, reverse('platform:event', args=[self.event.pk]), fetch_redirect_response=False)
+        kwargs = create.call_args.kwargs
+        self.assertEqual(kwargs['payment_intent'], 'pi_1')
+        self.assertNotIn('amount', kwargs)  # full: whatever is left on the charge, tax included
+        self.assertEqual(kwargs['metadata']['invoice'], invoice.number)
+        self.assertEqual(kwargs['idempotency_key'], f'attnd-refund-dev.attnd.app-{invoice.number}-{invoice.pk}-0-full')
+        invoice.refresh_from_db()
+        self.assertEqual((invoice.status, invoice.refund_status, invoice.refunded_usd, invoice.stripe_refund),
+                         ('paid', 'full', Decimal('0.53'), 're_1'))
+        self.assertEqual((invoice.refunded_by, invoice.refunds[0]['note'], invoice.refunds[0]['via']),
+                         (self.su, 'Event cancelled', 'stripe'))
+        self.assertTrue(LogEntry.objects.filter(user=self.su, object_id=str(invoice.pk)).exists())
+        self.assertEqual(info.call_args.args[0], 'server.billing.refunded')
+        event = Event.objects.get(pk=self.event.pk)
+        self.assertEqual((event.paid, event.plan), (False, Event.PLAN_STANDARD))  # back on Free, as asked
+        # Nothing is left: a second refund is refused without asking Stripe.
+        with mock.patch('stripe.Refund.create') as create:
+            self.post(invoice=invoice.number)
+        create.assert_not_called()
+
+    def test_partial_refunds_add_up_with_their_own_idempotency_keys(self):
+        invoice = self.card_invoice()
+        intent = stripe_obj({'id': 'pi_1', 'currency': 'usd'})
+        keys = []
+        for amount, cents, refund_id in (('0.20', 20, 're_a'), ('0.33', 33, 're_b')):
+            made = stripe_obj({'id': refund_id, 'amount': cents, 'currency': 'usd', 'status': 'succeeded'})
+            with mock.patch('stripe.PaymentIntent.retrieve', return_value=intent), \
+                    mock.patch('stripe.Refund.create', return_value=made) as create:
+                self.post(invoice=invoice.number, amount=amount)
+            # The second one is everything left: sent as a full refund (Stripe refunds what's left on the charge).
+            self.assertEqual(create.call_args.kwargs.get('amount'), cents if refund_id == 're_a' else None)
+            keys.append(create.call_args.kwargs['idempotency_key'])
+            invoice.refresh_from_db()
+            if refund_id == 're_a':
+                self.assertEqual((invoice.refund_status, invoice.refunded_usd), ('partial', Decimal('0.20')))
+                self.assertEqual(self.event.invoices.get().refundable_usd, Decimal('0.33'))
+        self.assertEqual((invoice.refund_status, invoice.refunded_usd, invoice.stripe_refund),
+                         ('full', Decimal('0.53'), 're_b'))
+        self.assertEqual([r['stripe_refund'] for r in invoice.refunds], ['re_a', 're_b'])
+        # The key names what was refunded before: a retried request repeats it, the next refund gets a new one.
+        self.assertEqual([k.rsplit('-', 2)[1:] for k in keys], [['0', '20'], ['20', 'full']])
+
+    def test_a_retry_of_the_same_refund_sends_the_same_key(self):
+        invoice = self.card_invoice()
+        with mock.patch('stripe.Refund.create', side_effect=billing._stripe().APIConnectionError('timeout')) as create:
+            with self.assertRaises(billing.RefundRefused):
+                billing.refund(invoice, self.su)
+        first = create.call_args.kwargs['idempotency_key']
+        invoice.refresh_from_db()
+        self.assertEqual((invoice.refund_status, invoice.refunded_usd), ('', Decimal('0')))  # nothing recorded
+        made = stripe_obj({'id': 're_1', 'amount': 53, 'currency': 'usd', 'status': 'succeeded'})
+        with mock.patch('stripe.Refund.create', return_value=made) as create:
+            billing.refund(invoice, self.su)
+        self.assertEqual(create.call_args.kwargs['idempotency_key'], first)
+
+    def test_over_refunds_and_unpaid_invoices_are_refused(self):
+        invoice = self.card_invoice()
+        with mock.patch('stripe.Refund.create') as create, mock.patch('stripe.PaymentIntent.retrieve') as retrieve:
+            with self.assertRaisesMessage(billing.RefundRefused, '$0.53 left to refund'):
+                billing.refund(invoice, self.su, amount=Decimal('0.54'))
+            with self.assertRaises(billing.RefundRefused):
+                billing.refund(invoice, self.su, amount=Decimal('0'))
+            with self.assertRaisesMessage(billing.RefundRefused, 'full refund only'):
+                billing.refund(invoice, self.su, amount=Decimal('0.10'), back_to_free=True)
+            due = billing.issue(self.event, 'studio')
+            with self.assertRaisesMessage(billing.RefundRefused, 'isn’t paid'):
+                billing.refund(due, self.su)
+            due.status = Invoice.VOID
+            due.save()
+            with self.assertRaisesMessage(billing.RefundRefused, 'isn’t paid'):
+                billing.refund(due, self.su)
+            self.post(invoice=due.number)  # the action refuses it too
+        create.assert_not_called()
+        retrieve.assert_not_called()
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.refunded_usd, Decimal('0'))
+        self.assertEqual(Event.objects.get(pk=self.event.pk).paid, True)
+
+    def test_a_partial_refund_of_a_charge_in_another_currency_is_refused(self):
+        invoice = self.card_invoice()
+        with mock.patch('stripe.PaymentIntent.retrieve', return_value=stripe_obj({'currency': 'eur'})), \
+                mock.patch('stripe.Refund.create') as create:
+            with self.assertRaisesMessage(billing.RefundRefused, 'charged in EUR'):
+                billing.refund(invoice, self.su, amount=Decimal('0.20'))
+        create.assert_not_called()
+
+    def test_stripe_refusing_is_shown_and_logged(self):
+        invoice = self.card_invoice()
+        error = billing._stripe().PermissionError('The provided key does not have the required permissions')
+        with mock.patch('stripe.Refund.create', side_effect=error), mock.patch('diagnostics.log.caught') as caught:
+            response = self.client.post(reverse('platform:refund_invoice', args=[self.event.pk]),
+                                        {'invoice': invoice.number}, follow=True)
+        self.assertContains(response, 'Stripe refused the refund')
+        self.assertEqual(caught.call_args.kwargs['where'], 'refund_invoice')
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.refund_status, '')
+
+    def test_a_manual_payment_is_recorded_as_refunded_without_stripe(self):
+        invoice = billing.record_manual(self.event, 'standard', Decimal('299'), self.su, note='Cheque')
+        with mock.patch('stripe.Refund.create') as create:
+            self.post()  # no invoice named: the latest paid one with money left
+        create.assert_not_called()
+        invoice.refresh_from_db()
+        self.assertEqual((invoice.refund_status, invoice.refunded_usd, invoice.stripe_refund, invoice.refunds[0]['via']),
+                         ('full', Decimal('299.00'), '', 'manual'))
+        self.assertTrue(Event.objects.get(pk=self.event.pk).paid)  # back_to_free defaults to false
+
+    def test_platform_admins_only_and_always_asks(self):
+        from agent.registry import registry
+        action = registry()['writes']['refund_invoice']
+        self.assertTrue(action.confirm and action.mcp)
+        invoice = billing.record_manual(self.event, 'standard', Decimal('10'), self.su)
+        for user in (User.objects.create_user('st', 'st@example.com', 'pw', is_staff=True), self.owner):
+            self.client.force_login(user)
+            self.assertEqual(self.post(invoice=invoice.number).status_code, 404)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.refund_status, '')
+
+    def test_a_refund_made_in_stripe_arrives_through_the_webhook(self):
+        invoice = self.card_invoice()
+        made = stripe_obj({'id': 're_1', 'amount': 20, 'currency': 'usd', 'status': 'succeeded'})
+        intent = stripe_obj({'currency': 'usd'})
+        with mock.patch('stripe.PaymentIntent.retrieve', return_value=intent), \
+                mock.patch('stripe.Refund.create', return_value=made):
+            billing.refund(invoice, self.su, amount=Decimal('0.20'))
+        charge = stripe_obj({'id': 'ch_1', 'payment_intent': 'pi_1', 'amount': 53, 'refunds': {'data': [
+            {'id': 're_1', 'amount': 20, 'currency': 'usd', 'status': 'succeeded', 'created': 1},  # made here
+            {'id': 're_2', 'amount': 33, 'currency': 'usd', 'status': 'succeeded', 'created': 2}]}})  # in Stripe
+        tests = BillingTests()
+        tests.client = self.client
+        with mock.patch('stripe.Charge.retrieve', return_value=charge) as retrieve:
+            self.assertEqual(tests.post_webhook(thin('v1.charge.refunded', 'ch_1')).status_code, 200)
+            self.assertEqual(tests.post_webhook({'type': 'charge.refunded', 'object': 'event',
+                                                 'data': {'object': {'id': 'ch_1'}}}).status_code, 200)
+        self.assertEqual(retrieve.call_args.args, ('ch_1',))
+        invoice.refresh_from_db()
+        self.assertEqual([r['stripe_refund'] for r in invoice.refunds], ['re_1', 're_2'])
+        self.assertEqual((invoice.refund_status, invoice.refunded_usd), ('full', Decimal('0.53')))
+        self.assertEqual((invoice.refunds[1]['via'], invoice.refunds[1]['by']), ('stripe_dashboard', ''))
+
+    def test_billing_pdf_csv_and_platform_page_show_the_refund(self):
+        from console.components import catalog_billing
+        invoice = billing.record_manual(self.event, 'standard', Decimal('100'), self.su)
+        billing.refund(invoice, self.su, amount=Decimal('40'), note='Half day lost')
+        invoice.refresh_from_db()
+        row = catalog_billing.event_billing(self.owner, event=self.event)
+        self.assertEqual((row['invoices'][0]['refund_label'], row['invoices'][0]['refunded'], row['refunded_total']),
+                         ('Partly refunded', '40.00', '40.00'))
+        self.assertIn(b'Partly refunded: $40.00 USD', billing.pdf(invoice))
+        csv_text = billing.csv_export([invoice])
+        self.assertIn('refund_status,refunded_usd,refunded_at,stripe_refund_id', csv_text)
+        self.assertIn('Partly refunded,40.00', csv_text)
+        page = self.client.get(reverse('platform:event', args=[self.event.pk]))
+        self.assertContains(page, 'Invoices and refunds')
+        self.assertContains(page, 'Partly refunded')
+        self.client.force_login(self.owner)
+        self.assertContains(self.client.get(reverse('console:event_billing', args=[self.event.pk])), 'Partly refunded')

@@ -479,6 +479,18 @@ def set_event_price(ctx):
 
 
 @safe
+def refund_invoice(ctx):
+    a = ctx.args
+    amount = a.get('amount')
+    how = f'${float(amount):,.2f}' if amount not in (None, '') else 'everything still refundable (for a card payment: what Stripe charged, tax included)'
+    text = (f'Refund {how} of {a.get("invoice") or "the latest paid invoice"} of {_name(ctx)}: a card payment goes back '
+            'to the card through Stripe, a payment recorded by hand is only marked refunded.')
+    if str(a.get('back_to_free', '')).lower() in ('1', 'true', 'on', 'yes'):
+        text += ' The event goes back to Free.'
+    return text
+
+
+@safe
 def create_event_for_owner(ctx):
     a = ctx.args
     return (f'Create the draft event “{a.get("name") or "untitled"}” owned by {a.get("owner_email") or "you"}: they '

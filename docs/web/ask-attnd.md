@@ -84,7 +84,7 @@ on Save does; there is no second copy of any business logic.
     `feature_on_home`, `set_home_card_cities`, `revoke_pitch_page_link` (turns off a public pitch page; making one,
     `pitch_page_link`, runs at once: it is unlisted and nothing is sent).
   - Outside people or money: `hand_over_test_event`, `approve_event_claim`, `approve_upgrade_request`,
-    `decline_upgrade_request`, `send_invoice`, `send_receipt`, `mark_event_paid`, `record_payment`,
+    `decline_upgrade_request`, `send_invoice`, `send_receipt`, `mark_event_paid`, `record_payment`, `refund_invoice`,
     `set_event_price` (what one event's organizer pays), `create_event_for_owner` (`create_event`, the same event
     owned by you, runs at once: Undo takes it back), `save_event_overrides`, `save_platform_pricing`, `save_ai_limits`, `set_ai_limit_override`,
     `remove_ai_limit_override`, `invite_team_member`, `cancel_team_invite`, `remove_team_member`, `change_team_role`,
