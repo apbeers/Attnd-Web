@@ -14,8 +14,9 @@ by `console/base.html` through `{% agent_panel %}`; never on the public site, St
 page or the admin). For every console user. **Every tool runs the real console view on the server as the signed-in
 person**, so permissions, validation, History, `content_version` bumps, pushes and signals are exactly what a click
 on Save does; there is no second copy of any business logic.
-- **Registry** (`agent/registry.py`): `@agent_action(name, description, kind='write'|'read', confirm=False,
-  page_confirm=False, summary=callable, form=FormClass, prefix=, fixed={'action': 'delete'}, params={…}, build=callable, url_name=,
+- **Registry** (`agent/registry.py`): `@agent_action(name, description, kind='write'|'read', ask='never'|'page'|'always'
+  (aliases `confirm=True` / `page_confirm=True`), reauth=, idempotent=, exposure='core'|'off' (alias `mcp=True`),
+  example=, summary=callable, form=FormClass, prefix=, fixed={'action': 'delete'}, params={…}, build=callable, url_name=,
   prefill=True|'url:name', json=True, file_params=, returns_page=, audience=)` stacked on the view (outermost). A
   write is a tool: its strict schema = URL kwargs + the form's fields (from an unbound instance, so fields added in
   `__init__` count; types, choices ≤ 40 as enums, help text; null = keep / leave empty) + hand-written `params`.
@@ -73,7 +74,7 @@ on Save does; there is no second copy of any business logic.
   send the answer (`run_json.options`, `step_json.options`). Then the person's current page (read as them), their
   events and the last 48 h of their runs. Caps: `AGENT_MAX_STEPS` model calls, `AGENT_RUN_MAX_MINUTES`,
   `AGENT_DAILY_SPEND_CAP_USD` per person per UTC day (also checked by the start endpoint, 429).
-- **Always ask** (`confirm=True`, the run pauses as `waiting_confirmation`; the panel shows `summary(ctx)`, e.g.
+- **Always ask** (`ask='always'`; `agent/gate.py` decides for every surface and origin; the run pauses as `waiting_confirmation`; the panel shows `summary(ctx)`, e.g.
   "Send the update “Gates open late” now to 1,240 attendees", with Confirm / Cancel; MCP asks the same set). The rule: ask only for what is **public or customer-facing**, **reaches
   someone outside Attnd or moves money**, is **security- or access-sensitive**, or **can't be undone**. Everything
   else that stays inside Attnd and Undo / History (or a new draft version) takes back runs at once. The set is pinned

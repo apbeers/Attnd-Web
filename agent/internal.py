@@ -102,7 +102,8 @@ def request(run, method, path, data=None, files=None, accept_json=False, step=No
     req.agent_session = _session(run)
     req.agent_run_id = run.pk
     req.agent_step_id = step.pk if step else None
-    with context.acting(run, step):
+    from agent import gate
+    with context.acting(run, step, via=gate.via(gate.origin_of(run, component))):
         raw = handler().get_response(req)
     response = Response(raw, path)
     try:

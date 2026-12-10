@@ -471,7 +471,7 @@ def prospect_delete(request, pk):
               params={'event_ids': P('array', 'test event ids (list_prospects test_event_id)',
                                      items={'type': 'integer'}),
                       'featured': P('boolean', 'true = show on the home page, false = stop featuring')},
-              json=True, title='Changed the home page gallery', mcp=True)
+              json=True, title='Changed the home page gallery', mcp=True, idempotent=True)
 @staff_required
 @require_POST
 def feature_on_home(request):

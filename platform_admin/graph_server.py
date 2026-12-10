@@ -341,7 +341,7 @@ class ServerTracer:
         reg = registry.registry()
         for name, action in sorted(reg['writes'].items()):
             aid = f'agent:action:{name}'
-            self.code(aid, action.view, label=name, summary=action.description[:200], confirm=action.confirm,
+            self.code(aid, action.view, label=name, summary=action.description[:200], confirm=action.ask == 'always',
                       mcp=action.mcp, kind_detail='write')
             view_id = f'web:view:{action.url_name}'
             self.g.edge(aid, view_id, 'calls', via='registry')

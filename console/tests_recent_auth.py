@@ -10,6 +10,7 @@ from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
 
+from agent import registry
 from agent.tests import AgentTestCase
 from console import recent_auth, totp, twofactor
 from events.models import Event, EventMember, Notification
@@ -194,4 +195,7 @@ class AgentRecentAuthTests(AgentTestCase):
         self.assertTrue(Event.objects.filter(pk=self.event.pk).exists())
 
     def test_urgent_notification_is_not_guarded(self):
-        self.assertNotIn('send_notification', recent_auth.GUARDED_ACTIONS)
+        from agent import gate
+        self.assertFalse(gate.needs_reauth('send_notification'))
+        self.assertEqual({n for n, a in registry.registry()['writes'].items() if a.reauth},
+                         {'delete_event', 'remove_team_member', 'transfer_event_ownership'})

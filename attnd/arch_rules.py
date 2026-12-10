@@ -105,11 +105,12 @@ def console_urls_registered(rule, ctx):
 
 
 def always_ask_pin(rule, ctx):
-    """The always-ask set (confirm=True) is exactly `actions` in docs/arch.toml; moving one is a deliberate diff."""
+    """The always-ask set (ask='always', alias confirm=True) is exactly `actions` in docs/arch.toml; moving one is a
+    deliberate diff."""
     from agent import registry
     writes = registry.registry()['writes']
     pinned = rule.opt('actions', {})
-    actual = {n for n, a in writes.items() if a.confirm}
+    actual = {n for n, a in writes.items() if a.ask == 'always'}
     for name in sorted(actual - set(pinned)):
         yield (*_where(writes[name].view), f'{name} always asks (confirm=True) but is not in the pinned set')
     for name in sorted(set(pinned) - actual):
@@ -118,11 +119,11 @@ def always_ask_pin(rule, ctx):
         else:
             yield 'docs/arch.toml', 0, f'the pinned always-ask action {name} no longer exists'
     for name in rule.opt('run_directly', []):
-        if name in writes and writes[name].confirm:
+        if name in writes and writes[name].ask == 'always':
             yield (*_where(writes[name].view), f'{name} should run directly (undoable, inside Attnd) but asks')
     for n, a in writes.items():
-        if a.confirm and a.page_confirm:
-            yield (*_where(a.view), f'{n}: confirm and page_confirm both set')
+        if a.reauth and a.ask != 'always':
+            yield (*_where(a.view), f'{n}: reauth is checked when the person confirms: it needs ask="always"')
 
 
 def data_confirm_declared(rule, ctx):
@@ -161,7 +162,7 @@ def data_confirm_declared(rule, ctx):
             action = writes.get(name)
             if action is None:
                 yield file, line, f'{name} is no write action'
-            elif not (action.confirm or action.page_confirm):
+            elif action.ask == 'never':
                 yield file, line, f'{name} has a confirm button but neither confirm nor page_confirm'
 
 

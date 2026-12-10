@@ -232,3 +232,114 @@ class SurfaceTests(TestCase):
         for cap in caps.values():
             if cap.permission in PLATFORM_PERMS:
                 self.assertFalse(K.allowed(cap, organizer), cap.name)
+
+
+class DeclarationTests(SimpleTestCase):
+    def test_ask_and_its_aliases_are_one_declaration(self):
+        from agent.registry import Action
+        self.assertEqual(Action('x_one', 'd', confirm=True).ask, 'always')
+        self.assertEqual(Action('x_one', 'd', page_confirm=True).ask, 'page')
+        self.assertEqual(Action('x_one', 'd').ask, 'never')
+        a = Action('x_one', 'd', ask='always')
+        self.assertTrue(a.confirm)
+        self.assertFalse(a.page_confirm)
+        self.assertTrue(Action('x_one', 'd', ask='page').page_confirm)
+        for bad in ({'ask': 'never', 'confirm': True}, {'ask': 'sometimes'}, {'confirm': True, 'page_confirm': True},
+                    {'reauth': True}, {'reauth': True, 'ask': 'page'}, {'kind': 'read', 'ask': 'always'},
+                    {'exposure': 'everywhere'}, {'mcp': True, 'exposure': 'off'}):
+            with self.subTest(bad), self.assertRaises(ValueError):
+                Action('x_one', 'd', **bad)
+
+    def test_idempotent_and_exposure_defaults(self):
+        from agent.registry import Action
+        self.assertTrue(Action('edit_thing', 'd').idempotent)
+        self.assertFalse(Action('add_thing', 'd').idempotent)
+        self.assertTrue(Action('add_thing', 'd', idempotent=True).idempotent)
+        self.assertTrue(Action('thing_page', 'd', kind='read').idempotent)
+        self.assertEqual(Action('add_thing', 'd').exposure, {'mcp': 'off'})
+        core = Action('add_thing', 'd', mcp=True)
+        self.assertEqual((core.exposure, core.mcp), ({'mcp': 'core'}, True))
+        self.assertTrue(Action('add_thing', 'd', exposure='core').mcp)
+        self.assertEqual(Action('add_thing', 'd', exposure={'mcp': 'off', 'chat': 'catalog'}).exposure['chat'],
+                         'catalog')
+
+    def test_the_risky_set_is_declared_on_the_actions(self):
+        from agent import gate
+        writes = registry.registry()['writes']
+        self.assertEqual({n for n, a in writes.items() if a.reauth},
+                         {'delete_event', 'remove_team_member', 'transfer_event_ownership'})
+        self.assertTrue(all(gate.needs_reauth(n) for n in ('delete_event', 'remove_team_member')))
+        self.assertFalse(gate.needs_reauth('send_notification'))
+        self.assertFalse(gate.needs_reauth('no_such_tool'))
+        for name in ('feature_on_home', 'archive_event', 'list_event_nearby', 'hide_event', 'unhide_event'):
+            self.assertTrue(writes[name].idempotent, name)
+
+
+from agent.tests import AgentTestCase  # noqa: E402
+
+
+class GateTests(AgentTestCase):
+    """agent/gate.py: whether to ask depends on the action alone; every origin waits the same way, the confirmation
+    works once and only with its hash; History says where the change came from."""
+
+    def args(self, location):
+        from agent import loop
+        action = registry.registry()['writes']['delete_location']
+        return action, loop._clean_args(action, {'event_id': self.event.pk, 'location_id': location.pk})
+
+    def run_for(self, origin):
+        from agent.models import AgentRun
+        run = self.make_run()
+        if origin.startswith('mcp'):
+            run.source = AgentRun.SOURCE_MCP
+            run.state = {'origin': 'mcp_card'} if origin == 'mcp_card' else {}
+            run.save(update_fields=['source', 'state'])
+        return run
+
+    def test_an_action_that_never_asks_is_not_held(self):
+        from agent import gate
+        action, args = self.args(self.booth)
+        for origin in gate.ORIGINS:
+            self.assertIsNone(gate.submit(self.run_for(origin), action, args, origin))
+
+    def test_every_origin_waits_and_the_confirmation_works_once(self):
+        from agent import gate, loop
+        from agent.models import AgentStep
+        from console.models import HistoryRecord
+        from events.models import Location
+        self.always_ask('delete_location')
+        with self.assertRaises(ValueError):
+            gate.submit(self.make_run(), *self.args(self.booth), 'somewhere')
+        expected_via = {'chat_card': HistoryRecord.VIA_AGENT, 'mcp': HistoryRecord.VIA_MCP,
+                        'mcp_card': HistoryRecord.VIA_MCP_CARD}
+        for origin in gate.ORIGINS:
+            with self.subTest(origin):
+                place = Location.objects.create(event=self.event, name=f'Booth {origin}', category='Food')
+                run = self.run_for(origin)
+                action, args = self.args(place)
+                step = gate.submit(run, action, args, origin, call_id='call_1')
+                self.assertEqual(step.confirm_state, AgentStep.CONFIRM_PENDING)
+                self.assertIn(f'Booth {origin}', step.confirm_summary)
+                self.assertEqual(step.kind, AgentStep.KIND_TOOL if origin == 'chat' else AgentStep.KIND_BUTTON)
+                self.assertTrue(Location.objects.filter(pk=place.pk).exists())  # nothing ran
+                with self.assertRaises(loop.GateError):
+                    gate.answer(run, step.pk, 'confirm', 'not-the-hash')
+                self.assertTrue(Location.objects.filter(pk=place.pk).exists())
+                if origin == 'chat':  # the model's run resumes on Confirm (agent.tests covers the loop)
+                    gate.answer(run, step.pk, 'cancel')
+                    self.assertTrue(Location.objects.filter(pk=place.pk).exists())
+                    continue
+                done = gate.answer(run, step.pk, 'confirm', step.confirm_hash)
+                self.assertTrue(done.ok, done.text)
+                self.assertFalse(Location.objects.filter(pk=place.pk).exists())
+                with self.assertRaises(loop.GateError):
+                    gate.answer(run, step.pk, 'confirm', step.confirm_hash)
+                record = HistoryRecord.objects.filter(event_id=self.event.pk).order_by('-pk').first()
+                self.assertEqual(record.via, expected_via[origin])
+
+    def test_origin_of_a_run(self):
+        from agent import gate
+        self.assertEqual(gate.origin_of(self.run_for('chat')), 'chat')
+        self.assertEqual(gate.origin_of(self.run_for('mcp')), 'mcp')
+        self.assertEqual(gate.origin_of(self.run_for('mcp'), component='location_row'), 'mcp_card')
+        self.assertEqual(gate.origin_of(self.run_for('mcp_card')), 'mcp_card')

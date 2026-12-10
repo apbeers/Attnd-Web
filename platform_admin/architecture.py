@@ -179,7 +179,7 @@ def agent_counts():
     from agent import registry
     r = registry.registry()
     writes = r['writes'].values()
-    return {'writes': len(r['writes']), 'reads': len(r['reads']), 'always_ask': sum(1 for a in writes if a.confirm)}
+    return {'writes': len(r['writes']), 'reads': len(r['reads']), 'always_ask': sum(1 for a in writes if a.ask == 'always')}
 
 
 def scheduled_tasks():

@@ -82,7 +82,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
     Undo, the step marked done, the run done) as the grant's session, and returns the real result; **decline** (or
     `confirm` false) cancels the step ("Not done: declined in chat"); **cancel** (dismissed) leaves the link valid and
     returns it. A retry is checked against the signed state, this connection, the tool and the same arguments; a
-    used step only reports what happened. Actions that need a recent sign-in (`GUARDED_ACTIONS`) always use the link.
+    used step only reports what happened. Actions that need a recent sign-in (`reauth=True`, `gate.needs_reauth`) always use the link.
   - **The link** otherwise (no capability, a stateless handshake call that can't send requests, a timeout or any
     error), unchanged: `/console/mcp/confirm/<step>/`, where the person confirms or cancels in the browser (the same
     `settle`, as the browser's session, so guarded actions get their recent sign-in there).
@@ -129,7 +129,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   that renders these cards (Claude on the web, Desktop and mobile) proxies tool calls; one that can't gets the
   read-only card with "Open in the Attnd console", so no credential ever goes into the HTML. Tests:
   `mcp_server/tests_cards.py`.
-- **Annotations** (`service.annotate`): every read tool says `readOnlyHint: true` (and not destructive, idempotent, closed world), so clients allow reads by default (Claude: "Always allow") and ask only about writes. Writes are the registry's `mcp=True` actions: `readOnlyHint: false`, `destructiveHint` = always-ask (`confirm=True`), `idempotentHint` for set-a-value writes (`edit_`, `save_`, `set_`, … `IDEMPOTENT_PREFIXES`; never creates or sends). Claude reads the hints when the connector is added or reconnected. Tests: `mcp_server.tests.AnnotationTests`.
+- **Annotations** (`service.annotate`): every read tool says `readOnlyHint: true` (and not destructive, idempotent, closed world), so clients allow reads by default (Claude: "Always allow") and ask only about writes. Hints come from the capabilities (`agent/capabilities.py`): writes are the registry's `mcp=True` actions and `card_action`: `readOnlyHint: false`, `destructiveHint` = `ask='always'`, `idempotentHint` = the action's `idempotent` (default: a set-a-value name, `IDEMPOTENT_PREFIXES` in agent/registry.py; never creates or sends). History names MCP changes `mcp` (the model) and `mcp_card` (a card's button). Claude reads the hints when the connector is added or reconnected. Tests: `mcp_server.tests.AnnotationTests`.
 - **Tools**: editing (`edit_event`: name, description, start / end, time zone, address with the map pin looked up
   for a new address unless different coordinates are given (the old pin sent back counts as none),
   `geocode_event_address` (`event_id`: the current address looked up again, the pin moved, the place found or "not

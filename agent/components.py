@@ -392,7 +392,7 @@ def act(request):
     if request.session.session_key:
         AgentRun.objects.filter(pk=run.pk).update(session_key=request.session.session_key, host=request.get_host(),
                                                   secure=request.is_secure())
-    step = card_actions.wait(run, sub.action, args)
+    step = card_actions.wait(run, sub.action, args, 'chat_card')
     run.refresh_from_db()
     return JsonResponse({'run': run_json(run), 'step': step_json(step)})
 

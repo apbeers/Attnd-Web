@@ -10,11 +10,11 @@ Before anything runs, the server loads the component again as the person and fin
   included) and be a registry write the person may see.
 * ``offered(user, name, ids, url=…, posted=…)``: a plain form. Its address must be one the component draws right now
   (a form's action, a button's URL); the URL resolves to the registry write (agent/registry.py) of that view, told
-  apart by its fixed POST values (``action=delete``…). A write that always asks (``confirm=True``) is gated whatever
-  the card says.
+  apart by its fixed POST values (``action=delete``…). A write that always asks (``ask='always'``) is gated whatever
+  the card says, and only those are (agent/gate.py: whether to ask depends on the action alone).
 
-Gated → ``tool_args`` + ``wait`` (a step waiting for the person's confirmation, ``loop.confirm`` runs it: the chat's
-confirm card, or over MCP the confirmation link). Otherwise the caller posts the form to its view as the person (the
+Gated → ``tool_args`` + ``wait`` (agent/gate.py ``submit``: a step waiting for the person's confirmation,
+``loop.confirm`` runs it: the chat's confirm card, or over MCP the confirmation link). Otherwise the caller posts the form to its view as the person (the
 chat: the browser's own request; MCP: ``agent.internal.request`` through the grant's session), so the view's own
 permission checks, validation, History and Undo apply (docs/web/ask-attnd-chat.md → Working cards, docs/web/mcp.md →
 Cards that work).
@@ -28,7 +28,7 @@ from django.conf import settings
 from django.http import Http404
 from django.urls import Resolver404, resolve
 
-from agent import registry
+from agent import gate, registry
 from console import components as C
 
 
@@ -133,8 +133,7 @@ def offered(user, name, raw_ids, action=None, params=None, url=None, posted=None
                 act = write_for_url(user, path, posted)
                 if act is None:
                     raise Refused('That form doesn\'t run an Attnd action you may use.', status=403)
-                gated = act.confirm or act.name in {f.get('confirm_action') for f in C.forms_of(sdata)}
-                return Submission(sname, sids, sdata, act, gated, path=path)
+                return Submission(sname, sids, sdata, act, gate.asks(act), path=path)
         raise Refused('That form isn\'t available here (any more).', status=409)
     params = {str(k): str(v) for k, v in (params or {}).items()}
     for sname, _comp, sids, sdata in scopes:
@@ -145,7 +144,7 @@ def offered(user, name, raw_ids, action=None, params=None, url=None, posted=None
             act = registry.writes_for(user).get(action)
             if act is None:
                 raise Refused('That action isn\'t available to you.', status=403)
-            if not act.confirm and not forms:
+            if not gate.asks(act):  # (a form's confirm_action is always an always-ask action)
                 raise Refused('That action doesn\'t need a confirmation: post it to its page.')
             return Submission(sname, sids, sdata, act, True, params=params)
     raise Refused('That button isn\'t available here (any more).', status=409)
@@ -199,17 +198,13 @@ def invalid_form(user, sub, post):
     return C.finish(comp, sub.ids, comp.data(user, **sub.ids, form=form))
 
 
-def wait(run, action, args):
-    """A step waiting for the person's confirmation (Confirm in the chat, the approval link over MCP); nothing runs."""
-    from agent import loop
-    from agent.internal import ActionContext
-    from agent.models import AgentStep
-    ctx = ActionContext(run, action, args)
-    summary = action.summary(ctx) if action.summary else loop._default_summary(ctx)
-    return loop.add_step(run, kind=AgentStep.KIND_BUTTON, tool=action.name, arguments=args,
-                         event_id=args.get('event_id'), text=f'Waiting for your confirmation: {summary}',
-                         confirm_state=AgentStep.CONFIRM_PENDING, confirm_summary=summary,
-                         confirm_hash=loop.args_hash(action.name, args))
+def wait(run, action, args, origin):
+    """A step waiting for the person's confirmation (Confirm in the chat, the approval link over MCP); nothing runs.
+    `origin` is 'chat_card' or 'mcp_card' (agent/gate.py)."""
+    step = gate.submit(run, action, args, origin)
+    if step is None:
+        raise Refused('That action doesn\'t need a confirmation: post it to its page.')
+    return step
 
 
 def posted_dict(fields):

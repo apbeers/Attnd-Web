@@ -73,7 +73,7 @@ def run(principal, args):
     except A.Refused as exc:  # Not logged: not offered (any more) or not theirs, answered to the card
         return _result(str(exc), 'refused', is_error=True, error=str(exc))
     base = {'record_tool': sub.action.name, 'write': True}
-    run_ = _run(principal, sub.action.name, {'event_id': sub.ids.get('event_id')})
+    run_ = _run(principal, sub.action.name, {'event_id': sub.ids.get('event_id')}, origin='mcp_card')
     if sub.gated:
         again = A.invalid_form(user, sub, post)
         if again is not None:
@@ -82,7 +82,7 @@ def run(principal, args):
                 C.render(sub.component, again, None, surface='chat', uid=C.new_uid()), user))
             _finish(run_, AgentRun.DONE, summary='Form errors')
             return {**_result('Not sent: check the form.', 'invalid', html=html), **base}
-        step = A.wait(run_, sub.action, A.tool_args(sub, post))
+        step = A.wait(run_, sub.action, A.tool_args(sub, post), 'mcp_card')
         url = settings.SITE_URL + reverse('mcp:confirm', kwargs={'step_id': step.pk})
         text = (f'Waiting for confirmation: {step.confirm_summary}\nNothing happens until the person confirms it in '
                 f'Attnd: {url}')

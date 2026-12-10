@@ -109,26 +109,20 @@ def tools(user):
     return annotate(user, out + business.definitions(user))
 
 
-from agent.registry import IDEMPOTENT_PREFIXES, IDEMPOTENT_TOOLS  # noqa: E402 (the default rule lives with the registry)
-
-
 def annotate(user, defs):
-    """MCP tool annotations, so clients can allow reads by default (Claude: "Always allow" for read-only tools) and
-    still ask about writes. Every tool is a read except the registry's writes offered over MCP (agent/registry.py,
-    `mcp=True`); those say whether they're destructive (always-ask: public, outside people, money, permanent) and
-    that they stay inside Attnd. Reads never change anything, so they're also idempotent."""
-    from agent import registry
-    writes = {a.name: a for a in registry.writes_for(user).values() if a.mcp}
+    """MCP tool annotations from the capabilities (agent/capabilities.py), so clients can allow reads by default
+    (Claude: "Always allow" for read-only tools) and still ask about writes: a write says whether it is destructive
+    (always-ask: public, outside people, money, permanent) and idempotent (its declaration), and that it stays
+    inside Attnd. Reads never change anything, so they're also idempotent."""
+    from agent import capabilities
+    caps = capabilities.capabilities()
     for d in defs:
-        action = writes.get(d['name'])
-        if d['name'] == CARD_TOOL:  # a card's button or form: may change things (always-ask ones still wait)
-            hints = {'readOnlyHint': False, 'destructiveHint': False, 'idempotentHint': False, 'openWorldHint': False}
-        elif action is None:
+        cap = caps.get(d['name'])
+        if cap is None or cap.kind == 'read':
             hints = {'readOnlyHint': True, 'destructiveHint': False, 'idempotentHint': True, 'openWorldHint': False}
-        else:
-            hints = {'readOnlyHint': False, 'destructiveHint': bool(action.confirm),
-                     'idempotentHint': d['name'].startswith(IDEMPOTENT_PREFIXES) or d['name'] in IDEMPOTENT_TOOLS,
-                     'openWorldHint': False}
+        else:  # a registry write, or a card's button or form (always-ask ones still wait)
+            hints = {'readOnlyHint': False, 'destructiveHint': cap.ask == 'always',
+                     'idempotentHint': bool(cap.idempotent), 'openWorldHint': False}
         d['annotations'] = {**d.get('annotations', {}), **hints}
     return defs
 
@@ -137,10 +131,13 @@ def annotate(user, defs):
 _CURRENT = contextvars.ContextVar('mcp_call', default=None)
 
 
-def _run(principal, name, args):
+def _run(principal, name, args, origin='mcp'):
+    """An Ask Attnd run for one MCP call. `origin` 'mcp_card' (a card's button) is kept on the run, so History says
+    so (agent/gate.py)."""
     from agent.models import AgentRun
     site = urlsplit(settings.SITE_URL)
     run = AgentRun.objects.create(
+        state={'origin': origin} if origin == 'mcp_card' else {},
         user=principal.user, goal=name, source=AgentRun.SOURCE_MCP, client=principal.grant.client_name,
         session_key=principal.grant.session_key, host=site.netloc, secure=site.scheme == 'https',
         provider='mcp', status=AgentRun.RUNNING, started_at=timezone.now(),
@@ -261,12 +258,9 @@ def settle(run, step_id, decision, posted_hash, path='link'):
     """The person's decision on a waiting MCP action: the confirm page (`path` 'link') and the chat's approval
     ('chat') both end here. `decision` is 'confirm' or 'cancel'. Raises agent.loop.GateError when nothing matching is
     waiting. The call's history row says how it was answered."""
-    from agent import loop, mcp_history
+    from agent import gate, mcp_history
     from agent.models import AgentRun
-    if decision == 'confirm':
-        loop.confirm(run, step_id, posted_hash)
-    else:
-        loop.cancel(run, step_id)
+    gate.answer(run, step_id, decision, posted_hash)
     AgentRun.objects.filter(pk=run.pk).update(status=AgentRun.DONE)
     mcp_history.settled(step_id, decision == 'confirm', path)
 
@@ -281,9 +275,9 @@ def _waiting_step(principal, step_id):
 def approval_prompt(principal, step_id):
     """(message, schema) for the chat's approval prompt, or None when this one must go through the browser: an
     action that needs a recent sign-in (console/recent_auth.py) can only be checked there."""
-    from console.recent_auth import GUARDED_ACTIONS
+    from agent import gate
     step = _waiting_step(principal, step_id)
-    if step is None or step.tool in GUARDED_ACTIONS:
+    if step is None or gate.needs_reauth(step.tool):
         return None
     client = principal.grant.client_name or 'Your assistant'
     message = (f'{client} wants Attnd to do this as you:\n\n{step.confirm_summary}\n\n'

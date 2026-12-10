@@ -556,29 +556,20 @@ def _clean_args(action, args):
 
 
 def _tool_write(run, call, action, args):
+    from agent import gate
     args = _clean_args(action, args)
     event_id = args.get('event_id')
-    if action.confirm:
-        from agent.internal import ActionContext
-        ctx = ActionContext(run, action, args)
+    if gate.asks(action):
         try:
             internal.action_url(action, args)
         except ValueError as exc:  # Not logged: a bad action URL is returned to the model
             return f'Error: {exc}'
-        summary = action.summary(ctx) if action.summary else _default_summary(ctx)
-        step = add_step(run, tool=action.name, call_id=call.id, arguments=args, event_id=event_id,
-                        text=f'Waiting for your confirmation: {summary}',
-                        confirm_state=AgentStep.CONFIRM_PENDING, confirm_summary=summary,
-                        confirm_hash=args_hash(action.name, args))
+        origin = 'mcp' if run.source == AgentRun.SOURCE_MCP else 'chat'
+        step = gate.submit(run, action, args, origin, call_id=call.id)
         raise Pause(AgentRun.WAITING_CONFIRMATION, step)
     step = add_step(run, tool=action.name, call_id=call.id, arguments=args, event_id=event_id,
                     text=f'{action.label()}…')
     return _run_write(run, action, args, step)
-
-
-def _default_summary(ctx):
-    from agent.summaries import default
-    return default(ctx)
 
 
 def _run_write(run, action, args, step):
@@ -665,8 +656,9 @@ def confirm(run, step_id, posted_hash):
 
 def _run_button(run, step):
     """A confirmed button from a chat component: the same internal request as the model's action."""
+    from agent import gate
     action = registry.writes_for(run.user).get(step.tool)
-    if action is None or not action.confirm:
+    if action is None or not gate.asks(action):
         step.ok, step.text = False, 'That action is not available.'
         step.save(update_fields=['ok', 'text'])
         return step

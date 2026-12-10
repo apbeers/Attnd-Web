@@ -21,15 +21,22 @@ Every console view is either registered here (with ``@agent_action`` on the view
   POST data (formsets, ``accept_<id>`` style names); ``prefill``: GET the page first and start from the form's
   current values like a browser does (True = the same URL, or a URL name with the same kwargs); ``json``: send
   ``Accept: application/json`` (the inline-JSON endpoints).
-* ``confirm=True``: always ask. The run pauses and the person sees ``summary(ctx)`` with Confirm / Cancel; nothing
-  runs until they click (over MCP: the approval prompt in the chat, else the confirmation link). Only for what is
-  public or customer-facing, reaches someone outside Attnd or moves money, is security-sensitive, or can't be undone
-  (a permanent delete). The exact set is pinned in docs/arch.toml (the always-ask-pin rule of scripts/arch/check.py).
-* ``page_confirm=True``: the console's own button asks the person who clicks it (``data-confirm``), but Ask Attnd and
-  MCP run it directly: it stays inside Attnd and Undo / History (or a new draft version) takes it back. Every
-  ``data-confirm`` button's action is ``confirm`` or ``page_confirm`` (the data-confirm-declared rule).
-* ``mcp=True``: also offered to MCP clients (Claude through mcp_server/). Off by default: every tool an outside
-  assistant can run is chosen on purpose. Always-ask tools still wait for the person's approval.
+* ``ask='always'`` (alias ``confirm=True``): always ask. The run pauses and the person sees ``summary(ctx)`` with
+  Confirm / Cancel; nothing runs until they click (over MCP: the approval prompt in the chat, else the confirmation
+  link; agent/gate.py decides for every surface). Only for what is public or customer-facing, reaches someone outside
+  Attnd or moves money, is security-sensitive, or can't be undone (a permanent delete). The exact set is pinned in
+  docs/arch.toml (the always-ask-pin rule of scripts/arch/check.py).
+* ``ask='page'`` (alias ``page_confirm=True``): the console's own button asks the person who clicks it
+  (``data-confirm``), but Ask Attnd and MCP run it directly: it stays inside Attnd and Undo / History (or a new draft
+  version) takes it back. Every ``data-confirm`` button's action asks ``always`` or ``page`` (the data-confirm-declared
+  rule). Default ``'never'``.
+* ``reauth=True``: an always-ask action that also needs the person's own sign-in from the last 20 minutes when they
+  confirm (console/recent_auth.py).
+* ``idempotent``: the same arguments again end in the same state (set a value, not add one). Default: the name says
+  so (``IDEMPOTENT_PREFIXES``); MCP clients see it as idempotentHint.
+* ``exposure``: how MCP clients reach it: ``'core'`` (a tool of its own; alias ``mcp=True``) or ``'off'`` (the
+  default for now), or a dict ``{'mcp': …, 'chat': …}``. Always-ask tools still wait for the person's approval.
+* ``example``: arguments that run it on the DEMO event (docs/web/capabilities.md).
 * ``audience``: who sees the tool / page: ``all`` (default for console and Studio-plan pages, the views' own checks
   still apply), ``studio`` (Studio access), ``staff`` (diagnostics, prospects, Studio reports), ``superuser``.
 """
@@ -131,9 +138,12 @@ URL_PERMISSION = {'console:admin_usage': 'events.view_all_usage', 'console:event
 
 # Writes that end in the same state however often they run with the same arguments (set a value, not add one).
 IDEMPOTENT_PREFIXES = ('edit_', 'save_', 'set_', 'align_', 'geocode_', 'mark_', 'dismiss_', 'publish_', 'unpublish_')
-IDEMPOTENT_TOOLS = {'feature_on_home', 'archive_event', 'list_event_nearby', 'hide_event', 'unhide_event'}
 TOOL_NAME_RE = re.compile(r'^[a-z][a-z0-9_]{2,63}$')
 MAX_ENUM = 40
+
+
+ASK = ('never', 'page', 'always')
+TIERS = ('core', 'catalog', 'off')
 
 
 @dataclass
@@ -141,8 +151,13 @@ class Action:
     name: str
     description: str
     kind: str = 'write'
-    confirm: bool = False
-    page_confirm: bool = False  # the page's button asks (data-confirm); the agent and MCP don't (undoable, internal)
+    ask: str = None  # never | page | always (None: from the aliases below)
+    confirm: bool = False  # alias of ask='always'
+    page_confirm: bool = False  # alias of ask='page'
+    reauth: bool = False  # always-ask, and the person signed in within 20 minutes (console/recent_auth.py)
+    idempotent: bool = None  # None: from the name (IDEMPOTENT_PREFIXES)
+    exposure: object = None  # 'core' | 'off' | {'mcp': …, 'chat': …} (None: from `mcp`)
+    example: dict = None  # arguments that run it on the DEMO event
     summary: object = None  # callable(ctx) -> str, the confirm card's text
     form: object = None  # a Django form class
     prefix: str = ''
@@ -158,11 +173,46 @@ class Action:
     permission: str = ''  # the permission it needs (default: what its view declares, attnd.permissions)
     exclude_fields: tuple = ()
     title: str = ''  # what the step list says ("Edited a location")
-    mcp: bool = False  # offered to MCP clients too (mcp_server/, docs/web/mcp-design.md); off unless chosen
+    mcp: bool = False  # alias of exposure='core': offered to MCP clients as a tool of its own
     # Filled in by the registry:
     view: object = None
     route: str = ''
     kwargs: tuple = ()  # URL kwargs in order, with their converter type: (('event_id', 'int'), ...)
+
+    def __post_init__(self):
+        """One declaration: `ask` and its aliases agree, and the defaults are filled in (idempotent's name rule,
+        exposure from `mcp`)."""
+        if self.kind not in ('read', 'write'):
+            raise ValueError('kind must be read or write')
+        if self.confirm and self.page_confirm:
+            raise ValueError('confirm already asks everywhere; page_confirm is for actions the agent runs directly')
+        alias = 'always' if self.confirm else 'page' if self.page_confirm else None
+        if self.ask is None:
+            self.ask = alias or 'never'
+        elif self.ask not in ASK:
+            raise ValueError(f'ask must be one of {ASK}')
+        elif alias and alias != self.ask:
+            raise ValueError(f'{self.name}: ask={self.ask!r} disagrees with confirm / page_confirm')
+        self.confirm, self.page_confirm = self.ask == 'always', self.ask == 'page'
+        if self.kind == 'read' and self.ask != 'never':
+            raise ValueError('reads never need a confirmation')
+        if self.reauth and self.ask != 'always':
+            raise ValueError(f'{self.name}: reauth is checked when the person confirms: it needs ask="always"')
+        if self.idempotent is None:
+            self.idempotent = self.kind == 'read' or self.name.startswith(IDEMPOTENT_PREFIXES)
+        exposure = self.exposure
+        if exposure is None:
+            exposure = {'mcp': 'core' if self.mcp else 'off'}
+        elif isinstance(exposure, str):
+            exposure = {'mcp': exposure}
+        exposure = dict(exposure)
+        for surface, tier in exposure.items():
+            if surface not in ('mcp', 'chat') or tier not in TIERS:
+                raise ValueError(f'{self.name}: exposure {surface}={tier!r}')
+        if self.mcp and exposure.get('mcp') != 'core':
+            raise ValueError(f'{self.name}: mcp=True disagrees with exposure')
+        self.exposure = exposure
+        self.mcp = exposure.get('mcp') == 'core'
 
     @property
     def is_write(self):
@@ -174,12 +224,6 @@ class Action:
 
 def agent_action(name, description, kind='write', confirm=False, summary=None, **options):
     """Register a console view with Ask Attnd. Stack it (outermost) once per tool / readable page."""
-    if kind not in ('read', 'write'):
-        raise ValueError('kind must be read or write')
-    if kind == 'read' and confirm:
-        raise ValueError('reads never need a confirmation')
-    if confirm and options.get('page_confirm'):
-        raise ValueError('confirm already asks everywhere; page_confirm is for actions the agent runs directly')
     spec = Action(name=name, description=description, kind=kind, confirm=confirm, summary=summary, **options)
 
     def decorator(view):
@@ -270,16 +314,10 @@ RESERVED_TOOLS = {'search_everything', 'remember', 'propose_changes', 'read_page
 
 
 def allowed(action, user):
-    """May this user see this tool or page at all? (The view still decides what they may do.)"""
-    from attnd.permissions import PUBLIC, is_platform
-    if not user or not user.is_authenticated:
-        return False
-    perm = action.permission
-    if not perm or perm == PUBLIC:
-        return False  # deny by default (a view without a declared permission is refused anyway)
-    if is_platform(perm):
-        return user.has_perm(perm)
-    return True  # signed-in or per-event: the view checks the event (attnd.permissions)
+    """May this user see this tool or page at all? (The view still decides what they may do.) The one listing rule
+    for every capability (attnd.permissions.listable)."""
+    from attnd.permissions import listable
+    return listable(user, action.permission)
 
 
 def writes_for(user):
@@ -389,7 +427,7 @@ def tool_schema(action):
 
 def tool_definition(action):
     description = action.description
-    if action.confirm:
+    if action.ask == 'always':
         description += ' Always asks the person to confirm first.'
     return {'name': action.name, 'description': description, 'parameters': tool_schema(action), 'strict': True}
 
