@@ -7,21 +7,32 @@
 <style>{{ css|safe }}</style>
 <style>
   body { margin: 0; padding: 12px; background: var(--color-bg, #fff); }
-  /* Read only: forms and their buttons go through tools and confirmations; links (Edit, Poster…) open the console. */
-  form, button, [data-confirm], .action-bar { display: none !important; }
+  /* Read only until the host says it can call the server's tools (hostCapabilities.serverTools): then the cards'
+     buttons and forms work (card-actions.js → card_action). Page-only controls (scripts of the console) stay hidden. */
+  html:not([data-interactive]) :is(form, button, [data-confirm], .action-bar) { display: none !important; }
+  html[data-interactive] :is(form:not([data-component-form]), .ai-offer, [data-add-with-ai], [data-working-toggle],
+    [data-working-summary], button:not([data-component-act]):not([disabled]):not(form[data-component-form] button),
+    form[data-component-form] button[type="button"]) { display: none !important; }
   #attnd-app[aria-busy="true"]::before { content: "Loading…"; color: var(--color-muted, #666); }
+  .attnd-card + .attnd-card { margin-top: 12px; }
+  .attnd-card.is-busy { opacity: .6; pointer-events: none; }
+  .attnd-card__note { margin: 8px 0 0; font-size: 14px; }
+  .attnd-card__note.is-error { color: var(--color-danger-text, #b00020); }
   .attnd-app__footer { margin-top: 12px; font-size: 13px; }
 </style>
 </head>
 <body>
 <main id="attnd-app" class="stack" aria-busy="true" aria-live="polite"></main>
+<script nonce="{{ csp_nonce }}">{{ card_actions_js|safe }}</script>
 <script nonce="{{ csp_nonce }}">
 (function () {
   'use strict';
-  // MCP Apps (io.modelcontextprotocol/ui): JSON-RPC over postMessage with the host. The tool result carries
-  // structuredContent.html, our own server-rendered (escaped) component template; we only place it.
+  // MCP Apps (io.modelcontextprotocol/ui, spec 2026-01-26): JSON-RPC over postMessage with the host. The tool result
+  // carries structuredContent.html, our own server-rendered (escaped) component templates; we only place it. Buttons
+  // and forms call the server's own card_action tool through the host (tools/call), as the person's OAuth grant.
   var root = document.getElementById('attnd-app');
   var nextId = 1, pending = {};
+  var interactive = false;
   function send(msg) { window.parent.postMessage(Object.assign({ jsonrpc: '2.0' }, msg), '*'); }
   function request(method, params) {
     var id = nextId++;
@@ -34,6 +45,7 @@
     var t = ctx && (ctx.theme || (ctx.hostContext && ctx.hostContext.theme));
     if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
   }
+  function openLink(url) { return request('ui/open-link', { url: url }); }
   function draw(result) {
     var data = result && (result.structuredContent || (result.result && result.result.structuredContent));
     if (!data || typeof data.html !== 'string') return;
@@ -48,24 +60,103 @@
     root.setAttribute('aria-busy', 'false');
     resize();
   }
+
+  // ---- Buttons and forms (cards that work) --------------------------------------------------------------------
+  function note(card, text, opts) {
+    var old = card.nextElementSibling;
+    if (old && old.classList.contains('attnd-card__note')) old.remove();
+    var p = document.createElement('p');
+    p.className = 'attnd-card__note' + (opts && opts.error ? ' is-error' : '');
+    p.setAttribute('role', 'status');
+    p.textContent = text;
+    if (opts && opts.link) {
+      var a = document.createElement('a');
+      a.href = opts.link.url; a.textContent = opts.link.label;
+      p.appendChild(document.createTextNode(' '));
+      p.appendChild(a);
+    }
+    card.insertAdjacentElement('afterend', p);
+    resize();
+  }
+  // A button the page guards with its own dialog (data-confirm: an undoable delete) asks for a second tap here.
+  function confirmedTap(el) {
+    var guard = el && el.closest && el.closest('[data-confirm]');
+    if (!guard || guard.dataset.armed) return true;
+    guard.dataset.armed = '1';
+    var label = guard.innerHTML;  // (our own template's markup, put back as it was)
+    guard.textContent = 'Tap again: ' + (guard.dataset.confirm || 'are you sure?');
+    setTimeout(function () { delete guard.dataset.armed; guard.innerHTML = label; }, 5000);
+    return false;
+  }
+  function run(r) {
+    if (!confirmedTap(r.submitter)) return;
+    var card = r.card;
+    var args = { card: card.dataset.card };
+    if (r.kind === 'act') {
+      args.action = r.action;
+      if (r.params) { try { args.params = JSON.parse(r.params); } catch (err) { args.params = {}; } }  // Not logged: a malformed button sends none (the server refuses it)
+      if (r.form) args.fields = window.attndCardActions.fieldsOf(r.form, r.submitter);
+    } else {
+      args.url = r.url;
+      args.fields = window.attndCardActions.fieldsOf(r.form, r.submitter);
+    }
+    card.classList.add('is-busy');
+    card.setAttribute('aria-busy', 'true');
+    request('tools/call', { name: '{{ card_tool }}', arguments: args }).then(function (result) {
+      card.classList.remove('is-busy');
+      card.removeAttribute('aria-busy');
+      var data = (result && result.structuredContent) || {};
+      var text = (result && result.content && result.content[0] && result.content[0].text) || data.error || '';
+      if (!result) { note(card, 'That didn’t work. Ask Claude, or use the Attnd console.', { error: true }); return; }
+      var target = card;
+      if (typeof data.html === 'string') {
+        var box = document.createElement('div');
+        box.innerHTML = data.html;
+        var fresh = box.firstElementChild;
+        if (fresh) { card.replaceWith(fresh); target = fresh; }
+      }
+      if (data.status === 'waiting_for_confirmation' && data.confirm_url) {
+        note(target, 'Waiting for your confirmation: ' + (data.summary || ''), { link: { url: data.confirm_url, label: 'Confirm in Attnd' } });
+      } else if (data.status === 'reauth' && data.open) {
+        note(target, text, { error: true, link: { url: data.open, label: 'Confirm it’s you' } });
+      } else if (data.open) {
+        note(target, text, { link: { url: data.open, label: 'Open it' } });
+        openLink(data.open);
+      } else if (data.status !== 'invalid' || text) {
+        note(target, text || 'Done.', { error: !!result.isError });
+      }
+      // Tell Claude what the person did in the card, so the conversation knows (each update replaces the last).
+      if (text && !result.isError) request('ui/update-model-context', { content: [{ type: 'text', text: 'In the Attnd card, the person: ' + text }] });
+    });
+  }
+  window.attndCardActions.bind(root, { card: function (el) { return interactive ? el.closest('.attnd-card[data-card]') : null; }, run: run });
+
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a) return;
     e.preventDefault();
-    request('ui/open-link', { url: a.href });
+    openLink(a.href);
   });
   window.addEventListener('message', function (e) {
     var msg = e.data;
     if (!msg || msg.jsonrpc !== '2.0') return;
-    if (msg.id != null && pending[msg.id]) { var done = pending[msg.id]; delete pending[msg.id]; done(msg.result); return; }
+    if (msg.id != null && pending[msg.id]) {
+      var done = pending[msg.id]; delete pending[msg.id];
+      done(msg.error ? null : msg.result);
+      return;
+    }
     if (typeof msg.method !== 'string') return;
     if (msg.method.indexOf('tool-result') !== -1) draw(msg.params);
     else if (msg.method.indexOf('host-context-changed') !== -1) theme(msg.params);
   });
-  request('ui/initialize', { appInfo: { name: 'Attnd', version: '2' }, appCapabilities: {},
+  request('ui/initialize', { clientInfo: { name: 'Attnd', version: '3' }, appCapabilities: {},
                              protocolVersion: '2026-01-26' }).then(function (result) {
     theme(result);
+    // Buttons and forms only where the host can call this server's tools for the card.
+    interactive = !!(result && result.hostCapabilities && result.hostCapabilities.serverTools);
+    if (interactive) document.documentElement.setAttribute('data-interactive', '');
     notify('ui/notifications/initialized');
+    resize();
   });
   if (window.ResizeObserver) new ResizeObserver(resize).observe(document.body);
 })();

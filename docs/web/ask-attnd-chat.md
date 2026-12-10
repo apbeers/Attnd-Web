@@ -134,3 +134,13 @@ The agent, its tools, confirms, the full-screen canvas and components in the cha
   fields were a one-column CSS multicol (`.form-fields { column-width: 30rem }`, Nov 26) in the narrow chat; it is now
   plain block flow below two columns (`@container (min-width: 62rem)`, design-system.md), and the keyboard no longer
   pins the log to its bottom while a card field has focus.
+- **One binding for every card's buttons and forms** (Dec 10, 2026; `agent/static/agent/card-actions.js`, loaded by
+  agent-loader.js before agent.js, and inlined in the MCP App): `attndCardActions.bind(scope, {card, run})` turns a
+  click on a `[data-component-act]` button or a submit of a `form[data-component-form]` (with or without
+  `data-confirm-action`) into one request (`act` with the action and the button's values, or `form` with the form's
+  address), with no per-component code; agent.js runs it as before (`act` → the confirm card, `form` →
+  `submitForm`), the MCP App calls `card_action` through the host ([`mcp.md`](mcp.md) → Cards that work). What a
+  click means is decided on the server by `agent/card_actions.py` for both (`offered`: the component loaded again as
+  the person; only what it draws right now; a form's address resolves to its registry write; `confirm=True` always
+  waits). Tests: `mcp_server/tests_cards.py` (every component's forms and buttons map to a registered write with
+  valid arguments).

@@ -97,12 +97,38 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `event_tile`, `location_row`; ≤ 12 id sets) return the component's JSON as text and its HTML (the same template;
   a test event whose import couldn't read its site carries that line in its status line, `import_unread`, and one still on the prospect's guessed dates "Dates not announced yet (estimated)", `import_dates`)
   for the `ui://attnd/card.html` app (`text/html;profile=mcp-app`, console.css inline; the old
-  `ui://attnd/event-overview.html` still reads; read only: forms hidden, links open through the host in a new tab).
+  `ui://attnd/event-overview.html` still reads; links open through the host in a new tab; buttons and forms work
+  where the host can call tools, below).
   `mcp_server/cards.py` makes the HTML work in the client's sandboxed iframe (no cookies, no Attnd origin, Nov 25,
   2026): the event's time zone is active while loading and drawing, the join / preview QR codes are inline `data:`
   PNGs, every address is absolute (`SITE_URL`), and the event map is a static SVG of OpenStreetMap tiles with the
   pins; the resource's `_meta.ui.csp.resourceDomains` lists the image hosts. The server advertises
   `io.modelcontextprotocol/ui`.
+- **Cards that work** (Dec 10, 2026; `mcp_server/card_tool.py`, `agent/card_actions.py`): every card's buttons and
+  forms work in the client, with no per-component wiring, through the **MCP Apps host bridge** (spec 2026-01-26:
+  the app sends `tools/call` over postMessage and the host proxies it to this server as the connection; Claude runs a
+  view's own server tools without a prompt of its own). Each card is wrapped (`cards.wrap`: `.attnd-card` with
+  `data-component`, `data-ids` and `data-card`, a reference signed for this grant, 24 h, `cards.card_ref`; not a
+  credential: the call still needs the OAuth token). The app inlines the chat's own binding
+  (`agent/static/agent/card-actions.js`) and, only when `ui/initialize` answers `hostCapabilities.serverTools`, shows
+  the cards' `[data-component-act]` buttons and `form[data-component-form]` forms (page-only controls stay hidden;
+  without the capability the card stays read only, as before) and calls **`card_action`** (`card`, plus `action` +
+  `params` for an always-ask button or gated form, or `url` + `fields` for a form). The tool is app-only
+  (`_meta.ui.visibility: ["app"]`, never in the model's list) and annotated as a write. The server loads the
+  component again as the person (`card_actions.offered`, the same mapping as the chat's `components/act`): only an
+  address or button the card draws now, resolved to its registry write (any write the person may run, not only
+  `mcp=True` ones: the person tapped it in Attnd's own card). **Always-ask** (`confirm=True`, or a form whose submit
+  always asks) → a waiting step and the confirmation link only (no approval prompt: the host hands the result to the
+  card, not to the person); the card shows "Confirm in Attnd". **Everything else** posts the form to its view as the
+  person through the grant's session (`agent.internal.request` with `X-Attnd-Component`), so the view's checks,
+  validation, History and Undo apply; the card is drawn again from the result (form errors in place, a deleted row
+  says so), a link the view answers (Stripe Checkout for Pay now, the billing portal) opens through `ui/open-link`, a
+  sensitive action asks for "Confirm it's you" in the browser, and the app tells the model what happened
+  (`ui/update-model-context`). A page's own "are you sure" (`data-confirm`, undoable deletes) is a second tap. The
+  call is recorded under the action's name as a write (waiting until confirmed). **No token fallback**: every host
+  that renders these cards (Claude on the web, Desktop and mobile) proxies tool calls; one that can't gets the
+  read-only card with "Open in the Attnd console", so no credential ever goes into the HTML. Tests:
+  `mcp_server/tests_cards.py`.
 - **Annotations** (`service.annotate`): every read tool says `readOnlyHint: true` (and not destructive, idempotent, closed world), so clients allow reads by default (Claude: "Always allow") and ask only about writes. Writes are the registry's `mcp=True` actions: `readOnlyHint: false`, `destructiveHint` = always-ask (`confirm=True`), `idempotentHint` for set-a-value writes (`edit_`, `save_`, `set_`, … `IDEMPOTENT_PREFIXES`; never creates or sends). Claude reads the hints when the connector is added or reconnected. Tests: `mcp_server.tests.AnnotationTests`.
 - **Tools**: editing (`edit_event`: name, description, start / end, time zone, address with the map pin looked up
   for a new address unless different coordinates are given (the old pin sent back counts as none),

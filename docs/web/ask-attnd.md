@@ -281,11 +281,13 @@ on Save does; there is no second copy of any business logic.
   surface `chat`) and inserts it as a card. **Tap** on a card's body (not its buttons, links or
   form) → `POST components/pick/` shows its `detail` at once (no model call) and records a picked step (told to the
   model with the next message or reply). **Buttons and forms** in a card post to the **same views** with fetch
-  (CSRF, header `X-Attnd-Component`): success → the card re-renders, validation errors → the view's page is answered
+  (CSRF, header `X-Attnd-Component`; bound by `agent/static/agent/card-actions.js`, the script the MCP App cards
+  share, [`mcp.md`](mcp.md) → Cards that work): success → the card re-renders, validation errors → the view's page is answered
   with just the component (console.middleware) and the form redraws with its errors. **Always-ask** actions
   (`confirm=True`) are never forms in the chat (`page_confirm` ones are: they post to the view after the button's
-  dialog): `POST components/act/` (only actions the component offers right now;
-  a gated form such as sending an update is validated first) makes a `KIND_BUTTON` step waiting for Confirm, and
+  dialog): `POST components/act/` (only actions the component offers right now: a button with exactly its values or
+  a gated form's `confirm_action`, a composite's parts included, `agent/card_actions.py`;
+  a gated form such as sending an update or a receipt is validated first) makes a `KIND_BUTTON` step waiting for Confirm, and
   only `agent:confirm` (`loop.confirm`: hash of exactly those arguments, single use) runs it, through the same
   internal request as the model's actions (no model call). **Stale copies**: every card knows the entities it shows
   (`event:3 location:12`); a chat change, an agent step that changed an event or a confirmed button re-fetches the

@@ -80,11 +80,14 @@ def _session(run):
     return engine.SessionStore(session_key=run.session_key or None)
 
 
-def request(run, method, path, data=None, files=None, accept_json=False, step=None):
-    """One internal request to a console URL as the run's person. Returns a Response."""
+def request(run, method, path, data=None, files=None, accept_json=False, step=None, component=''):
+    """One internal request to a console URL as the run's person. Returns a Response. `component` sends
+    X-Attnd-Component like the chat's card submit (console.middleware answers JSON: saved, or the form with errors)."""
     factory = RequestFactory()
     headers = {'HTTP_HOST': run.host or 'localhost', 'HTTP_ACCEPT': 'application/json' if accept_json else 'text/html',
                'HTTP_X_ATTND_AGENT': f'{run.pk}/{step.seq if step else 0}', 'REMOTE_ADDR': '127.0.0.1'}
+    if component:
+        headers['HTTP_X_ATTND_COMPONENT'] = component
     if method == 'GET':
         req = factory.get(path, data or {}, secure=run.secure, **headers)
     else:

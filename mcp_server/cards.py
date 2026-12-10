@@ -150,3 +150,39 @@ def static_map(pins_json, center_json, zoom_text):
             f'<rect x="{WIDTH - 172}" y="{HEIGHT - 18}" width="168" height="15" rx="4" fill="#fff" fill-opacity=".85"/>'
             f'<text x="{WIDTH - 8}" y="{HEIGHT - 7}" text-anchor="end" font-size="10" '
             'font-family="system-ui,sans-serif" fill="#333">© OpenStreetMap contributors</text></svg>')
+
+
+# --- Cards that work (Dec 10, 2026): the card a button or form belongs to --------------------------------------------
+# Each card the app draws is wrapped with what card_action needs to find it again: the component, its ids and a
+# signed reference to them for this connection (the grant), so a click can only act on a card this connection was
+# shown, as the person, for CARD_MAX_AGE. It is no credential: the call itself still needs the OAuth token, and the
+# server loads the component again as the person before anything runs (agent/card_actions.py).
+
+CARD_SALT = 'mcp.card'
+CARD_MAX_AGE = 24 * 60 * 60  # a conversation keeps its cards; after a day the card asks to be shown again
+
+
+def card_ref(principal, name, ids):
+    from django.core import signing
+    return signing.dumps({'g': principal.grant.pk, 'c': name, 'i': ids}, salt=CARD_SALT, compress=True)
+
+
+def card_from_ref(principal, ref):
+    """(component, ids) of a card reference made for this connection; ValueError when forged, foreign or too old."""
+    from django.core import signing
+    try:
+        data = signing.loads(str(ref or ''), salt=CARD_SALT, max_age=CARD_MAX_AGE)
+    except signing.SignatureExpired:  # Not logged: an old card, answered with a message
+        raise ValueError('This card is out of date. Ask Claude to show it again.') from None
+    except (signing.BadSignature, TypeError, ValueError):  # Not logged: a forged reference, refused
+        raise ValueError('This card can\'t be used here.') from None
+    if not isinstance(data, dict) or data.get('g') != principal.grant.pk or not isinstance(data.get('i'), dict):
+        raise ValueError('This card can\'t be used here.')
+    return str(data.get('c') or ''), data['i']
+
+
+def wrap(principal, name, ids, html):
+    """One card for the app: its HTML inside an element that names it (card-actions.js finds the card by it)."""
+    ids_json = escape(json.dumps(ids, sort_keys=True, separators=(',', ':')))
+    return (f'<section class="attnd-card" data-component="{escape(name)}" data-ids="{ids_json}" '
+            f'data-card="{escape(card_ref(principal, name, ids))}">{html}</section>')

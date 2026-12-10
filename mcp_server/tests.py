@@ -333,7 +333,10 @@ class AnnotationTests(ServiceTests):
         self.assertTrue(writes)
         for name, tool in defs.items():
             hints = tool['annotations']
-            if name in writes:
+            if name == 'card_action':  # a card's button or form (app-only): a write; always-ask ones still wait
+                self.assertFalse(hints['readOnlyHint'], name)
+                self.assertEqual(tool['_meta']['ui']['visibility'], ['app'])
+            elif name in writes:
                 self.assertFalse(hints['readOnlyHint'], name)
                 self.assertEqual(hints['destructiveHint'], bool(writes[name].confirm), name)
                 if name.startswith('edit_'):
