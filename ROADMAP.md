@@ -232,6 +232,13 @@ the branch, `TICKETS_ENABLED=1`):
   Prospects discovery runs and settings (they cost AI credit).
 - More MCP Apps: the schedule, the Prospects pipeline; an interactive overview whose buttons call tools.
 - Organizers (not only staff), once the permission model and pricing say so.
+- Business gaps Duet still can't close over MCP (noticed Dec 10, 2026, with `set_event_price` / `create_event`):
+  **void an invoice** or **record a refund** (only the Django admin voids; a Stripe refund leaves the invoice Paid);
+  **send a pay link** (a Checkout link for an organizer to pay without opening Billing; `pay_invoice` is the
+  organizer's own, not MCP); **change the platform prices** (`save_platform_pricing` isn't `mcp=True`); a
+  **revenue / invoices report** across events (only per event: `show_event_billing`); **invite an organizer** to an
+  event or to sign up (`invite_team_member` isn't MCP; `create_event_for_owner` needs an existing account); an **AI
+  import of a customer's real event** without a prospect (`create_event_with_ai` isn't MCP).
 
 ## Ask Attnd (console agent) follow-ups
 Built Nov 20, 2026 (`agent/`, CLAUDE.md → Ask Attnd). Later:

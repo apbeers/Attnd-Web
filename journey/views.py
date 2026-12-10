@@ -87,6 +87,27 @@ def run_event(request, body, run):
     return JsonResponse(runs.describe(run))
 
 
+@api(('POST',))
+def run_price(request, body, run):
+    """The stripe.pay step gives the run's event its own plan price (set_event_price's rule: $0.50 or more), so the
+    customer pays an event price through Checkout as the owner's live 50-cent test does."""
+    from decimal import Decimal, InvalidOperation
+
+    from platform_admin import plans
+    event = runs.own_event(run, body.get('code') or body.get('id'))
+    if event is None:
+        return JsonResponse({'error': 'not an event this run made'}, status=404)
+    kind = body.get('plan')
+    try:
+        price = Decimal(str(body.get('price')))
+    except InvalidOperation:  # Not logged: a bad price from CI, answered 400
+        price = None
+    if kind not in (plans.STANDARD, plans.STUDIO) or price is None or price < plans.MIN_EVENT_PRICE:
+        return JsonResponse({'error': 'plan standard or studio and a price of 0.50 or more'}, status=400)
+    now, voided = plans.set_event_price(event, kind, price, via='journey')
+    return JsonResponse({'event': event.pk, 'plan': kind, 'price': f'{now:.2f}', 'voided': voided})
+
+
 @api(('GET', 'POST'))
 def run_marks(request, body, run):
     if request.method == 'POST':

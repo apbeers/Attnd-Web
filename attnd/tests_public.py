@@ -26,7 +26,7 @@ PUBLIC = {
     'try_prototype', 'try_image', 'pitch_page', 'pitch_metric',
     # the customer journey on dev (docs/system/journey.md): 404 unless JOURNEY_CI_KEY is set (never on production);
     # the run API needs that key as a bearer token, the test festival site is open while its run is
-    'journey_runs', 'journey_run', 'journey_run_event', 'journey_marks', 'journey_inspect', 'journey_health',
+    'journey_runs', 'journey_run', 'journey_run_event', 'journey_price', 'journey_marks', 'journey_inspect', 'journey_health',
     'journey_finish', 'journey_cleanup', 'journey_qr', 'journey_site', 'journey_site_schedule', 'journey_site_map',
     'journey_site_faq', 'journey_site_pdf', 'journey_site_map_image',
     # an attended run's page, its QR and the owner's phone posting marks: 404 unless that run is open and attended

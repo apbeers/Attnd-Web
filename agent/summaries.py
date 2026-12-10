@@ -466,3 +466,20 @@ def studio_review(ctx):
 @safe
 def send_receipt(ctx):
     return f'Email {ctx.args.get("invoice") or "the receipt"} of {_name(ctx)} (with its PDF) to {ctx.args.get("email") or "that address"}.'
+
+
+@safe
+def set_event_price(ctx):
+    plan = 'Studio' if ctx.args.get('plan') == 'studio' else 'Standard'
+    price = ctx.args.get('price')
+    if price in (None, ''):
+        return f'Put {_name(ctx)}’s {plan} price back to the platform price. Its organizer pays that from now on.'
+    return (f'Set {_name(ctx)}’s {plan} price to ${float(price):,.2f}: its organizer sees and pays that (upgrade, '
+            'invoices, Pay now). Open invoices at another amount become void.')
+
+
+@safe
+def create_event_for_owner(ctx):
+    a = ctx.args
+    return (f'Create the draft event “{a.get("name") or "untitled"}” owned by {a.get("owner_email") or "you"}: they '
+            'see it on Your events and can edit, publish and pay for it.')

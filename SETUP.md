@@ -109,9 +109,10 @@ Do these steps once, in order. Each step says which values go where. For any sin
          attnd-dev keeps its test keys (the customer journey deletes its Stripe customers only with a test key).
       5. If Stripe should send its own receipts from `attnd.app`, add Stripe's SPF / DKIM records in Namecheap first:
          DMARC is `p=reject`, so its mail is refused otherwise (step 11's note).
-      6. A live test: pick a production event you're happy to keep (a paid invoice makes it undeletable; hide it
-         instead), and note the payment applies that plan to it. Platform → the event → **Send invoice** to yourself,
-         amount `0.50` (Stripe's minimum; 1 cent is refused), then the event's Billing → **Pay now** with a real card.
+      6. A live test: make an event you're happy to keep (a paid invoice makes it undeletable; hide it instead; the
+         payment applies that plan to it): Platform → Event overrides → **New event** (or Duet: `create_event`), then
+         on its Platform page **Price for this event** → Standard `0.50` (Stripe's minimum; Duet: `set_event_price`),
+         then open it in the console → **Billing** → **Pay now · Standard $0.50** with a real card.
          Check: the invoice is Paid, the **Payment received** email arrives with the receipt PDF, and **Card and
          receipts** opens the portal. Then refund it in Stripe. It takes production's next invoice number (the first
          is `ATT-2026-0001`; numbers never repeat), and the refund isn't reflected in Attnd (the invoice stays Paid).

@@ -13,10 +13,11 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 from django.views.decorators.http import require_POST
 
+from agent import summaries as S
 from agent.registry import agent_action, param as P
 from credit import history
 from platform_admin import data, plans
-from platform_admin.forms import OverrideForm, PricingForm
+from platform_admin.forms import EventPriceForm, OverrideForm, PricingForm, StaffEventForm
 from platform_admin.models import EventOverride, PaymentRecord, PlatformSettings, UpgradeRequest
 
 TABS = [('overview', 'Health'), ('pricing', 'Pricing'), ('customers', 'Customers'), ('requests', 'Upgrade requests'),
@@ -161,8 +162,17 @@ def event_detail(request, event_id):
         'tabs': TABS, 'tab': 'events', 'event': event, 'form': form,
         'overrides': _as_component(form, reverse('platform:event_save', args=[event.pk]),
                                    "Change this event's plan and overrides?", 'save_event_overrides'),
-        'plan': plans.LABELS[plans.plan_of(event)],
+        'plan': plans.LABELS[plans.plan_of(event)], 'prices': _price_rows(event),
         'payments': PaymentRecord.objects.filter(event=event), 'requests': event.upgrade_requests.all()})
+
+
+def _price_rows(event):
+    """What this event costs per plan, and whether that is its own price or the platform's."""
+    own, platform = plans.prices(event), plans.prices()
+    row = EventOverride.of(event)
+    return [{'plan': kind, 'label': plans.LABELS[kind], 'price': plans.money(own[kind]),
+             'own': row is not None and getattr(row, f'{kind}_price_usd') is not None,
+             'platform': plans.money(platform[kind])} for kind in (plans.STANDARD, plans.STUDIO)]
 
 
 def _override_form(event, override, post=None):
@@ -305,4 +315,81 @@ def record_payment(request, event_id):
     else:
         invoice = billing.record_manual(event, kind, amount, request.user, note=request.POST.get('note', ''))
         messages.success(request, f'Recorded {invoice.number}: ${amount:,.2f} for {plans.LABELS[kind]}.')
+    return redirect('platform:event', event_id=event.pk)
+
+
+@agent_action('set_event_price', "Set one event's own price for a plan (superusers): every price its organizer sees "
+              'or pays for that plan (upgrade request, invoices, Pay now / Stripe Checkout, the labels) uses it '
+              "instead of the platform price. At least 0.50 (Stripe's card minimum); no price = back to the platform "
+              "price. The event's open invoices for that plan at another amount become void (the next Pay now is "
+              'issued at the new price).', confirm=True, form=EventPriceForm, summary=S.set_event_price,
+              title="Set an event's price", mcp=True)
+@superuser_required
+@require_POST
+def set_event_price(request, event_id):
+    from events.models import Event
+    event = get_object_or_404(Event, pk=event_id)
+    form = EventPriceForm(request.POST)
+    if not form.is_valid():
+        messages.error(request, 'Check the price: ' + '; '.join(f'{k}: {v[0]}' for k, v in form.errors.items()))
+        return redirect('platform:event', event_id=event.pk)
+    kind, price = form.cleaned_data['plan'], form.cleaned_data['price']
+    now, voided = plans.set_event_price(event, kind, price, request.user)
+    text = (f'{event.name}: {plans.LABELS[kind]} now costs {plans.money(now)}'
+            + (' (its own price).' if price is not None else ' (the platform price).'))
+    if voided:
+        text += f' Voided the open invoice{"s" if len(voided) > 1 else ""} {", ".join(voided)} at the old price.'
+    messages.success(request, text)
+    return redirect('platform:event', event_id=event.pk)
+
+
+@agent_action('create_event', 'Create a regular draft event (not a testing-only one) that you own (superusers): name, '
+              "start, optional end, time zone, optional address. It shows on your Your events like one you made; "
+              'set_event_price can then give it its own price, and its Billing page takes payment. To make it for '
+              'someone else use create_event_for_owner.', form=StaffEventForm, exclude_fields=('owner_email',),
+              fixed={'for': 'self'}, title='Created an event', mcp=True)
+@agent_action('create_event_for_owner', 'Create a regular draft event owned by someone else (superusers): like '
+              'create_event, plus the owner\'s account email (they must have signed up and confirmed it). They see it '
+              'on Your events and can edit, publish and pay for it.', confirm=True, form=StaffEventForm,
+              fixed={'for': 'owner'}, summary=S.create_event_for_owner, title='Created an event for an organizer',
+              mcp=True)
+@superuser_required
+@require_POST
+def create_event(request):
+    """A normal event made from the Platform (and over MCP): a draft like the console's blank event, owned by the
+    person who asks or, given owner_email, by that organizer."""
+    from django.utils import timezone as dj_timezone
+
+    from attnd.zones import tz_or_utc
+    from console.accounts import normalize_email
+    from console.email_confirm import is_confirmed
+    from diagnostics import log
+    from events.models import Event, generate_event_code
+    back = _back('events')
+    with dj_timezone.override(tz_or_utc(request.POST.get('timezone'))):
+        form = StaffEventForm(request.POST)
+        valid = form.is_valid()
+    if not valid:
+        messages.error(request, 'Check the event: ' + '; '.join(f'{k}: {v[0]}' for k, v in form.errors.items()))
+        return back
+    d = form.cleaned_data
+    owner = request.user
+    email = normalize_email(d.get('owner_email') or '') if request.POST.get('for') != 'self' else ''
+    if email:
+        owner = get_user_model().objects.filter(email__iexact=email).first()
+        if owner is None:
+            messages.error(request, f'No account uses {email}. They need to sign up first.')
+            return back
+        if not is_confirmed(owner):
+            messages.error(request, f'{email} hasn’t confirmed their email yet. Try again once they have.')
+            return back
+    event = Event.objects.create(name=d['name'], start_time=d['start'], end_time=d.get('end'),
+                                 timezone=d['timezone'], address=d.get('address') or '', user=owner,
+                                 event_code=generate_event_code(), status=Event.STATUS_DRAFT)
+    history.log(request.user, event, flag=history.ADDITION)
+    log.info('server.event.created_by_staff', f'Event {event.pk} created from the Platform', event_id=event.pk,
+             for_someone_else=owner.pk != request.user.pk)
+    who = 'you own it' if owner.pk == request.user.pk else f'{owner.email} owns it'
+    messages.success(request, f'Created “{event.name}” (event id {event.pk}, code {event.event_code}, draft): {who}. '
+                              'Set its price here; its Billing page takes payment.')
     return redirect('platform:event', event_id=event.pk)

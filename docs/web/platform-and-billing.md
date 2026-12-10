@@ -23,8 +23,30 @@ owns:
   paid, no phone limit, nearby listing), **Studio** ($499: Standard + publishing the Studio website). `plan_of(event)`
   from `Event.plan` / `paid`. Prices, the free phone limit and new accounts' daily AI imports live in
   `PlatformSettings` (pk 1, cached 30 s; first values 299 / 499 / `FREE_DEVICE_LIMIT`); every price label comes from
-  there (`price_label`). No checkout yet (Stripe, ROADMAP): **Remove the limit** (a Standard request) and **Upgrade to
-  publish** (a Studio request) make an `UpgradeRequest` (one pending per event and kind) and email `ADMINS`.
+  there (`price_label`), or from the event's own price (below). Without Stripe keys **Remove the limit** (a Standard
+  request) and **Upgrade to publish** (a Studio request) make an `UpgradeRequest` (one pending per event and kind) and
+  email `ADMINS`; with them they go to Checkout (Billing, below).
+- **Per-event prices** (so a real 50-cent test payment works, and Duet can price a customer's event):
+  `EventOverride.standard_price_usd` / `studio_price_usd` (nullable; empty = the platform price). `plans.prices(event)`
+  / `price_label(kind, event)` apply them, and every price for an event goes through them: the upgrade request's
+  `price_usd` and its email, `billing.issue` (Pay now's invoice, `send_invoice` without an amount, approving a
+  request), so the Checkout amount, and every label the organizer sees (Billing's Pay now / Upgrade to Studio, Remove
+  the limit, Upgrade to publish, Home's limit line, the request thank-you, the pitch page's prices through
+  `events.hooks.event_override`). Set on the Platform event page's **Price for this event** panel or with
+  `set_event_price` (`platform:event_price`, POST `plan` + `price`; platform admins; always asks; Ask Attnd and MCP):
+  at least `plans.MIN_EVENT_PRICE` ($0.50, Stripe's card minimum), no price = back to the platform's; a free event
+  is its plan in the overrides, not a $0 price. The event's open invoices for that plan at another amount become void
+  (`billing.void_open_at_other_price`), so the next Pay now is issued at the new price; a Checkout already started for
+  one still records its payment. A History entry on the `EventOverride`, logged `server.billing.price_set`; not in
+  Undo (like every Platform change: it always asks). The event header's Override badge lists it ("Standard price:
+  $0.50").
+- **Staff-made events**: `create_event` (`platform:event_create`, POST, platform admins; Platform →
+  Event overrides → **New event**, Ask Attnd, MCP) makes a regular draft event (not `testing_only`, no prospect):
+  name, start, optional end (a date alone = the end of that day), IANA time zone, address. `create_event` owns it
+  yourself and runs at once (Undo removes it); `create_event_for_owner` (always asks) gives it to an account by
+  email, which must exist with a confirmed email (as `assign_event_owner`). It lands on the owner's Your events like
+  one they made, so they can open it, set its price on the Platform and pay on its Billing page, also when the staff
+  member is the owner. Logged `server.event.created_by_staff`.
 - **One Platform entry** (`platform_admin/areas.py`): the console's top bar shows organizers and
   staff the same links except one **Platform** button (only with a platform permission; it opens the person's first
   sub-tab). Every admin tool is a Platform sub-tab gated by its own permission (`{% platform_nav "<key>" %}` at the

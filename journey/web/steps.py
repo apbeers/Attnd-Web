@@ -689,13 +689,21 @@ def payments(J, browser, *, skip_payments):
         page.goto(J.url(f'/console/events/{eid}/billing/'))
     with J.step('stripe.pay', group='stripe') as facts:
         J.need('stripe_ok')
+        # The event's own price (set_event_price; the owner's live 50-cent test): Billing offers it, Checkout
+        # charges it. The declined step's open invoice at the platform price becomes void.
+        J.api.call('POST', f'{J.token}/price/', {'id': eid, 'plan': 'standard', 'price': '0.50'})
         page.goto(J.url(f'/console/events/{eid}/billing/'))
-        pay_button(page, 'standard').click()
+        button = pay_button(page, 'standard')
+        assert '$0.50' in button.inner_text(), f'Pay now doesn\'t show the event price: {button.inner_text()!r}'
+        button.click()
         with diagnosed(page, facts, J):
             stripe_checkout(page, CARD_OK, email, J)
             page.wait_for_url(re.compile(r'/billing/'), timeout=90_000)
         info = wait_paid(J, eid, 'standard')
-        facts.update(plan=info['plan'], invoices=len(info['invoices']))
+        paid = [i for i in info['invoices'] if i['plan'] == 'standard' and i['status'] == 'paid']
+        facts.update(plan=info['plan'], invoices=len(info['invoices']), amount=paid[0]['amount'],
+                     total_paid=paid[0].get('total_paid'))
+        assert paid[0]['amount'] == '0.50', f'the paid invoice is {paid[0]["amount"]}, not the event price 0.50'
         page.goto(J.url(f'/console/events/{eid}/billing/'))
         assert 'Paid' in page.locator('main').inner_text(), 'Billing doesn\'t say Paid'
         J.state['paid'] = True

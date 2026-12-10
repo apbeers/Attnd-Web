@@ -682,7 +682,7 @@ def event_upgrade_request(request, event):
         return back
     kind = form.cleaned_data['kind']
     req, created = plans.request_upgrade(event, request.user, kind, form.cleaned_data['message'])
-    text = (f'Thanks! We’ll email you about {plans.LABELS[kind]} ({plans.price_label(kind)}).' if created
+    text = (f'Thanks! We’ll email you about {plans.LABELS[kind]} ({plans.price_label(kind, event)}).' if created
             else 'You already asked; we’ll email you.')
     if _wants_json(request):
         return JsonResponse({'saved': True, 'message': text})
@@ -719,7 +719,7 @@ def event_limit_request(request, event):
     note = f'{used["used"]} of {used["limit"]} free spots used.\n\n{form.cleaned_data["message"] or ""}'.strip()
     plans.request_upgrade(event, request.user, 'standard', note)
     limit.hit(request.user.pk)
-    messages.success(request, f'Thanks! We’ll email you about Standard ({plans.price_label("standard")}): no phone '
+    messages.success(request, f'Thanks! We’ll email you about Standard ({plans.price_label("standard", event)}): no phone '
                               'limit and nearby listing.')
     return back
 
