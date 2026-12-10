@@ -8,7 +8,7 @@ from agent.registry import capability
     'prospects.view_prospect',
     {'type': 'object', 'additionalProperties': False,
      'properties': {'latitude': {'type': 'number'}, 'longitude': {'type': 'number'}}},
-    area='prospects', exposure='core',
+    area='prospects',
     help='The "Happening near" cards in page order (name, dates, city with city_source: override / locality (the '
          "prospect's city) / address, miles, featured) and the showcase cards. A wrong or missing city: "
          'set_home_card_cities. Give latitude/longitude for a visitor there (Fort Worth: 32.75, -97.33; the page rounds '

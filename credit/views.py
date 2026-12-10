@@ -57,8 +57,10 @@ def spend_page(request):
     return render(request, 'credit/spend.html', {'month': f'{start:%Y-%m}', 'month_label': f'{start:%B %Y}'})
 
 
-@agent_action('save_ai_limits', 'Change the live AI limits (staff): the monthly credit per person, the visitor '
-              'allowance, the platform alert and the safety caps per day.', confirm=True, summary=_limits_summary,
+@agent_action('save_ai_limits', 'Change the live AI limits (staff).',
+              help='The monthly credit per person, the visitor allowance, the platform alert and the safety caps per '
+                   'day.',
+              confirm=True, summary=_limits_summary,
               form=AiLimitsForm, prefill='credit:spend', title='Changed the AI limits')
 @limits_required
 @require_POST
@@ -115,6 +117,8 @@ def remove_override(request):
     return redirect('credit:spend')
 
 
+@agent_action('ai_calls_export', "A month's AI calls as rows (the CSV export of the AI spend page; staff).", kind='read',
+              data='csv', help='Query: month=YYYY-MM (default this month).')
 @staff_required
 def export_csv(request):
     start, end = month_range(request.GET.get('month'))

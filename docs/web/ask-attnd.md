@@ -15,7 +15,7 @@ page or the admin). For every console user. **Every tool runs the real console v
 person**, so permissions, validation, History, `content_version` bumps, pushes and signals are exactly what a click
 on Save does; there is no second copy of any business logic.
 - **Registry** (`agent/registry.py`): `@agent_action(name, description, kind='write'|'read', ask='never'|'page'|'always'
-  (aliases `confirm=True` / `page_confirm=True`), reauth=, idempotent=, exposure='core'|'off' (alias `mcp=True`),
+  (aliases `confirm=True` / `page_confirm=True`), reauth=, idempotent=, exposure= (MCP: core / catalog default / off; `mcp=True` = core),
   example=, summary=callable, form=FormClass, prefix=, fixed={'action': 'delete'}, params={…}, build=callable, url_name=,
   prefill=True|'url:name', json=True, file_params=, returns_page=, audience=)` stacked on the view (outermost). A
   write is a tool: its strict schema = URL kwargs + the form's fields (from an unbound instance, so fields added in
@@ -84,6 +84,7 @@ on Save does; there is no second copy of any business logic.
     `publish_changes`, `send_notification` (also scheduling), `send_scheduled_notification`,
     `edit_scheduled_notification`, `publish_website`, `publish_website_version`, `unpublish_website`,
     `studio_site_settings` (the public address), `approve_held_site`, `reject_held_site`, `take_down_studio_site`,
+    `reinstate_studio_site`, `resolve_studio_reports` (closes abuse reports for good),
     `feature_on_home`, `set_home_card_cities`, `revoke_pitch_page_link` (turns off a public pitch page; making one,
     `pitch_page_link`, runs at once: it is unlisted and nothing is sent).
   - Outside people or money: `hand_over_test_event`, `approve_event_claim`, `approve_upgrade_request`,
@@ -92,7 +93,7 @@ on Save does; there is no second copy of any business logic.
     owned by you, runs at once: Undo takes it back), `save_event_overrides`, `save_platform_pricing`, `save_ai_limits`, `set_ai_limit_override`,
     `remove_ai_limit_override`, `invite_team_member`, `cancel_team_invite`, `remove_team_member`, `change_team_role`,
     `transfer_event_ownership`, `assign_event_owner`, `leave_event`.
-  - Security: `revoke_connected_app`, `reset_studio_preview_links`.
+  - Security: `revoke_connected_app`, `reset_studio_preview_links`. Outside Attnd: `symbolicate_report` (GitHub Actions).
   - Someone else's background work (Platform → Jobs): `stop_job` (a customer's running import or Ask Attnd run),
     `retry_job` (reruns a job and spends AI credit).
   - Permanent: `delete_event`, `delete_prospect`, `remove_prospect_contact`, `discard_ai_changes` (the suggestions

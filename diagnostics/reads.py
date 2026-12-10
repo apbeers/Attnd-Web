@@ -161,7 +161,7 @@ def _register():
         ('log_stats', 'The log tables: sizes, the storage cap, records per level and source (24 h), error groups.',
          'Records per level and source in the last 24 hours, error groups per status.', _obj(), log_stats),
     ):
-        capability(name, description, PERM, params, help=help_text, area=AREA, exposure='core',
+        capability(name, description, PERM, params, help=help_text, area=AREA,
                    title=name.replace('_', ' ').capitalize())(_safe(fn))
 
 

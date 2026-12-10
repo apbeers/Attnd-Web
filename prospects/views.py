@@ -90,20 +90,22 @@ def _filtered(request):
     return qs.order_by(*SORTS.get(f['sort'], SORTS['fit'])), f
 
 
-@agent_action('create_test_events', 'Import selected prospects as testing-only events (AI import). Big batches '
-              'queue: a few import at a time, the rest wait (task_status shows each). A website that can\'t be read '
-              'falls back to the prospect\'s own details by itself; the prospect\'s start date is the next edition.',
+@agent_action('create_test_events', 'Import selected prospects as testing-only events (AI import).',
+              help='Big batches queue: a few import at a time, the rest wait (task_status shows each). A website '
+                   "that can't be read falls back to the prospect's own details by itself; the prospect's start date "
+                   'is the next edition.',
               page_confirm=True,
               summary=S.create_test_events, fixed={'action': 'create_test_events'},
               params={'ids': P('array', 'prospect ids', items={'type': 'integer'}),
                       'from_prospect_fields': P('boolean', "true = import from each prospect's own details (name, "
                                                 'dates, city, venue, summary, notes) instead of its website',
                                                 nullable=True)},
-              title='Started test event imports', mcp=True)
-@agent_action('dismiss_prospect', 'Dismiss prospects (status Dismissed): not a fit, gone, or not interested. They '
-              'stay in the list (so discovery doesn\'t add them again); delete_prospect is for mistakes only.',
+              title='Started test event imports')
+@agent_action('dismiss_prospect', 'Dismiss prospects (status Dismissed): not a fit, gone, or not interested.',
+              help="They stay in the list (so discovery doesn't add them again); delete_prospect is for mistakes "
+                   'only.',
               fixed={'action': 'dismiss'}, params={'ids': P('array', 'prospect ids', items={'type': 'integer'})},
-              title='Dismissed prospects', mcp=True)
+              title='Dismissed prospects')
 @agent_action('set_prospects_status', 'Set the pipeline status of selected prospects.', fixed={'action': 'status'},
               params={'ids': P('array', 'prospect ids', items={'type': 'integer'}),
                       'status': P('string', 'the new status', enum=['new', 'reviewing', 'test_event_created',
@@ -189,18 +191,20 @@ def _bulk(request):
               params={'date': P('string', 'YYYY-MM-DD; empty or null clears the follow-up', nullable=True),
                       'note': P('string', 'what to follow up on (≤ 200 characters)', nullable=True)},
               title='Set a follow-up', mcp=True)
-@agent_action('hand_over_test_event', "Hand a prospect's testing-only event to its organizer: invites the email as "
-              'the owner (the event becomes theirs when they sign up or sign in with it; at once for an existing '
-              'account), clears testing-only, keeps it unpaid with the free phone limit, marks the prospect Claimed. '
-              'Attnd emails nobody: send them the sign-up link yourself.', confirm=True,
+@agent_action('hand_over_test_event', "Hand a prospect's testing-only event to its organizer.",
+              help='Invites the email as the owner (the event becomes theirs when they sign up or sign in with it; '
+                   'at once for an existing account), clears testing-only, keeps it unpaid with the free phone '
+                   'limit, marks the prospect Claimed. Attnd emails nobody: send them the sign-up link yourself.',
+              confirm=True,
               summary=S.hand_over_test_event, fixed={'action': 'handover'},
               params={'email': P('string', "the organizer's email (the new owner)")},
               title='Handed over a test event', mcp=True)
-@agent_action('create_test_event', 'Import one prospect as a testing-only event (AI import). Sources: its website '
-              '(default), or source_url, pasted source_text, or from_prospect_fields (its own name, dates, city, venue, '
-              'summary, notes); a website that can\'t be read falls back to its details by itself. The prospect\'s '
-              'start date is the next edition (the event is moved to it). replace = import again for a prospect that '
-              'has a test event (the new one keeps the join code; the old one is archived).',
+@agent_action('create_test_event', 'Import one prospect as a testing-only event (AI import).',
+              help='Sources: its website (default), or source_url, pasted source_text, or from_prospect_fields (its '
+                   "own name, dates, city, venue, summary, notes); a website that can't be read falls back to its "
+                   "details by itself. The prospect's start date is the next edition (the event is moved to it). "
+                   'replace = import again for a prospect that has a test event (the new one keeps the join code; '
+                   'the old one is archived).',
               summary=S.create_test_event, fixed={'action': 'create_test_event'},
               params={'source_url': P('string', 'another page to import from instead of the website', nullable=True),
                       'source_text': P('string', 'pasted text about the event (schedule, places, dates)',
@@ -210,19 +214,21 @@ def _bulk(request):
                       'replace': P('boolean', 'true = replace its existing test event (not once handed over)',
                                    nullable=True)},
               title='Started a test event import', mcp=True)
-@agent_action('align_test_event_dates', "Move a prospect's test event and its schedule to the prospect's start date "
-              '(the next edition; times of day kept, in the event\'s time zone), e.g. when the import found last '
-              "year's dates. Undo reverses it.", fixed={'action': 'align_dates'},
-              title='Moved a test event to its next dates', mcp=True)
+@agent_action('align_test_event_dates', "Move a prospect's test event and its schedule to the prospect's start date.",
+              help="Move a prospect's test event and its schedule to the prospect's start date (the next edition; "
+                   "times of day kept, in the event's time zone), e.g. when the import found last year's dates. Undo "
+                   'reverses it.',
+              fixed={'action': 'align_dates'},
+              title='Moved a test event to its next dates')
 @agent_action('toggle_prospect_contact_dnc', 'Mark a prospect contact do-not-contact (value "on"), or contactable '
               'again ("off"); without a value it flips.', fixed={'action': 'dnc'},
               params={'contact': P('integer', 'the contact id'),
                       'value': P('string', 'on = do not contact, off = contactable', nullable=True, enum=['on', 'off'])},
-              title='Changed do-not-contact', mcp=True)
+              title='Changed do-not-contact')
 @agent_action('remove_prospect_contact', 'Remove a prospect contact (typos, wrong person). Refused for a '
               'do-not-contact contact: it is what keeps the address blocked.', confirm=True,
               fixed={'action': 'delete_contact'}, params={'contact': P('integer', 'the contact id')},
-              title='Removed a contact', mcp=True)
+              title='Removed a contact')
 @agent_action('prospect_page', 'One prospect: details, contacts, activity.', kind='read')
 @staff_required
 def prospect_detail(request, pk):
@@ -360,9 +366,10 @@ def _duplicate_answer(request, found, back):
                              'duplicate': True, 'existing': found}, status=409, back=back)
 
 
-@agent_action('create_prospect', 'Add a prospect by hand (an event discovery missed). Checks duplicates by website '
-              'and name first and refuses a match (returns the existing one). Contacts whose email is on the '
-              'do-not-contact list are saved as do not contact. Then: create_test_event, draft_prospect_pitch.',
+@agent_action('create_prospect', 'Add a prospect by hand (an event discovery missed).',
+              help='Checks duplicates by website and name first and refuses a match (returns the existing one). '
+                   'Contacts whose email is on the do-not-contact list are saved as do not contact. Then: '
+                   'create_test_event, draft_prospect_pitch.',
               params={**_PROSPECT_PARAMS, 'contacts': P('array', 'organizer contacts', nullable=True,
                                                         items=_CONTACT_ITEM)},
               build=S.build_prospect, json=True, title='Added a prospect', mcp=True)
@@ -388,8 +395,9 @@ def prospect_new(request):
                                                    'traits': manual.TRAITS})
 
 
-@agent_action('edit_prospect', "Change a prospect's fields (null keeps a field). A new name or website is checked "
-              'for duplicates; the dedupe keys follow the name, website and start year.',
+@agent_action('edit_prospect', "Change a prospect's fields (null keeps a field).",
+              help='A new name or website is checked for duplicates; the dedupe keys follow the name, website and '
+                   'start year.',
               params=_PROSPECT_PARAMS, build=S.build_prospect, json=True, title='Edited a prospect', mcp=True)
 @agent_action('prospect_edit_page', "A prospect's edit form and contacts.", kind='read')
 @staff_required
@@ -443,10 +451,11 @@ def prospect_contact(request, pk):
     return _answer(request, {'contact': manual._contact_row(contact), 'text': text.strip()}, back=back)
 
 
-@agent_action('delete_prospect', 'Delete a prospect for good (a mistake or a duplicate; dismiss_prospect otherwise). '
-              'Its test event stays. Refused once handed over, claimed, won or pitched, and while it has a '
-              'do-not-contact contact.', confirm=True, summary=S.delete_prospect, json=True,
-              title='Deleted a prospect', mcp=True)
+@agent_action('delete_prospect', 'Delete a prospect for good (a mistake or a duplicate; dismiss_prospect otherwise).',
+              help='Its test event stays. Refused once handed over, claimed, won or pitched, and while it has a '
+                   'do-not-contact contact.',
+              confirm=True, summary=S.delete_prospect, json=True,
+              title='Deleted a prospect')
 @staff_required
 @require_POST
 def prospect_delete(request, pk):
@@ -462,16 +471,19 @@ def prospect_delete(request, pk):
 
 
 @agent_action('feature_on_home', 'Show prospect test events on the attnd.app home page gallery ("Happening near …", '
-              'with Claim it) whatever their start date (featured: true), or stop featuring them (false). Unfeatured '
-              'test events show only when they start within 120 days, the 8 nearest. Featured ones still need: '
-              'published, known dates, not over, a map pin, not claimed; a visitor whose location is known sees '
-              'those within 150 miles. Refuses events that aren\'t prospect test events; the result says per event '
-              'whether it shows now and why not. One approval for the whole batch.', confirm=True,
+              'with Claim it) whatever their start date.',
+              help='Show prospect test events on the attnd.app home page gallery ("Happening near …", with Claim it) '
+                   'whatever their start date (featured: true), or stop featuring them (false). Unfeatured test '
+                   'events show only when they start within 120 days, the 8 nearest. Featured ones still need: '
+                   'published, known dates, not over, a map pin, not claimed; a visitor whose location is known sees '
+                   "those within 150 miles. Refuses events that aren't prospect test events; the result says per "
+                   'event whether it shows now and why not. One approval for the whole batch.',
+              confirm=True,
               summary=S.feature_on_home, build=S.build_feature_on_home,
               params={'event_ids': P('array', 'test event ids (list_prospects test_event_id)',
                                      items={'type': 'integer'}),
                       'featured': P('boolean', 'true = show on the home page, false = stop featuring')},
-              json=True, title='Changed the home page gallery', mcp=True, idempotent=True)
+              json=True, title='Changed the home page gallery', idempotent=True)
 @staff_required
 @require_POST
 def feature_on_home(request):
@@ -495,11 +507,13 @@ def feature_on_home(request):
     return _answer(request, testing.feature_on_home(ids[:testing.MAX_FEATURE_IDS], featured, request.user), back=back)
 
 
-@agent_action('set_home_card_cities', 'Set the city a home page gallery card shows ("Happening near <city>" and '
-              'the card\'s place line) when the automatic one is wrong or missing: labels is a list of {event_id, '
-              'city}; an empty city clears the override (back to the prospect\'s city or the parsed address). Only '
-              'prospect test events and showcase events. The result says per event the label the card shows now and '
-              'its source (override / locality / address). One approval for the whole batch.', confirm=True,
+@agent_action('set_home_card_cities', 'Set the city a home page gallery card shows.',
+              help='Set the city a home page gallery card shows ("Happening near <city>" and the card\'s place line) '
+                   'when the automatic one is wrong or missing: labels is a list of {event_id, city}; an empty city '
+                   "clears the override (back to the prospect's city or the parsed address). Only prospect test "
+                   'events and showcase events. The result says per event the label the card shows now and its '
+                   'source (override / locality / address). One approval for the whole batch.',
+              confirm=True,
               summary=S.set_home_card_cities, build=S.build_set_home_card_cities,
               params={'labels': P('array', 'one per event: event_id (list_prospects test_event_id or '
                                            'preview_home_page event_id) and city ("" clears)',
@@ -507,7 +521,7 @@ def feature_on_home(request):
                                          'required': ['event_id', 'city'],
                                          'properties': {'event_id': {'type': 'integer'},
                                                         'city': {'type': 'string', 'maxLength': 60}}})},
-              json=True, title='Changed home page card cities', mcp=True)
+              json=True, title='Changed home page card cities')
 @staff_required
 @require_POST
 def set_home_card_cities(request):
@@ -527,10 +541,11 @@ def set_home_card_cities(request):
     return _answer(request, testing.set_home_card_cities(labels, request.user), back=back)
 
 
-@agent_action('draft_prospect_pitch', 'Draft an outreach email to a prospect\'s organizer offering the free test event '
-              'Attnd made (with its join QR code). Only a draft: nothing is sent. CAN-SPAM: it names the sender, says '
-              'it is promotional and has an opt-out line (the mailing address once LEGAL_ADDRESS is set). Refused for '
-              'do-not-contact contacts and for prospects without a test event.',
+@agent_action('draft_prospect_pitch', "Draft an outreach email to a prospect's organizer offering the free test "
+              'event Attnd made (with its join QR code).',
+              help='Only a draft: nothing is sent. CAN-SPAM: it names the sender, says it is promotional and has an '
+                   'opt-out line (the mailing address once LEGAL_ADDRESS is set). Refused for do-not-contact '
+                   'contacts and for prospects without a test event.',
               params={'contact': P('integer', 'the contact id (default: the first contact with an email who isn\'t '
                                               'do-not-contact)', nullable=True),
                       'sender_name': P('string', 'the name to sign with (default: yours)', nullable=True)},
@@ -552,17 +567,19 @@ def pitch(request, pk):
                                            'log_pitch (status sent).'}})
 
 
-@agent_action('pitch_page_link', "Make (or get) the prospect's pitch page link, attnd.app/for/<token>/: a noindex page "
-              'with their test event (name, dates, city, cover), a phone preview with its join QR, the See it work '
-              'steps, the clickable app prototype, the prices and Claim it. One live link per prospect (an existing one '
-              'is returned); the token is unguessable. The result has the link and its anonymous counts (views, '
-              'prototype taps, QR shown, CTA clicked). Refused without a test event, for dismissed prospects and when '
-              'every contact with an email is do not contact. Nothing is sent: put the link in your own email.',
+@agent_action('pitch_page_link', "Make (or get) the prospect's pitch page link, attnd.app/for/<token>/.",
+              help='A noindex page with their test event (name, dates, city, cover), a phone preview with its join '
+                   'QR, the See it work steps, the clickable app prototype, the prices and Claim it. One live link '
+                   'per prospect (an existing one is returned); the token is unguessable. The result has the link '
+                   'and its anonymous counts (views, prototype taps, QR shown, CTA clicked). Refused without a test '
+                   'event, for dismissed prospects and when every contact with an email is do not contact. Nothing '
+                   'is sent: put the link in your own email.',
               fixed={'action': 'create'}, json=True, title='Made a pitch page link', mcp=True)
-@agent_action('revoke_pitch_page_link', "Revoke the prospect's pitch page link: the public page answers a friendly "
-              '404 from then on (a new pitch_page_link makes a new link).', confirm=True,
+@agent_action('revoke_pitch_page_link', "Revoke the prospect's pitch page link.",
+              help='The public page answers a friendly 404 from then on (a new pitch_page_link makes a new link).',
+              confirm=True,
               summary=S.revoke_pitch_page_link, fixed={'action': 'revoke'}, json=True,
-              title='Revoked a pitch page link', mcp=True)
+              title='Revoked a pitch page link')
 @staff_required
 @require_POST
 def pitch_link(request, pk):
@@ -588,8 +605,8 @@ def pitch_link(request, pk):
                    back=back)
 
 
-@agent_action('mark_email_do_not_contact', 'Mark every prospect contact with this email address do not contact (e.g. '
-              'after an unsubscribe reply). Attnd keeps honouring it in every list and draft.',
+@agent_action('mark_email_do_not_contact', 'Mark every prospect contact with this email address do not contact.',
+              help='E.g. after an unsubscribe reply. Attnd keeps honouring it in every list and draft.',
               params={'email': P('string', 'the email address')}, json=True, title='Marked do not contact',
               mcp=True)
 @staff_required
@@ -605,8 +622,9 @@ def dnc_email(request):
 
 
 @agent_action('log_pitch', 'Log what happened to a pitch draft: sent (by hand), replied, declined or bounced, with '
-              'the date (default now). Sent sets the next follow-up (+4 days, +10 after a second); replied, '
-              'declined or bounced clears it.',
+              'the date (default now).',
+              help='Sent sets the next follow-up (+4 days, +10 after a second); replied, declined or bounced clears '
+                   'it.',
               params={'status': P('string', 'the new status', enum=['draft', 'sent', 'replied', 'declined', 'bounced']),
                       'date': P('string', 'YYYY-MM-DD (default today)', nullable=True)},
               json=True, title='Logged a pitch', mcp=True)
@@ -639,8 +657,10 @@ def pitch_status(request, pitch_id):
                          'next_follow_up': follow.isoformat() if follow else None})
 
 
-@agent_action('prospect_pipeline', 'The sales funnel (found → test event → pitched → replied → handed over → paid; '
-              'last 30 / 90 days and all time) and the follow-ups due today or overdue.', kind='read')
+@agent_action('prospect_pipeline', 'The sales funnel and the follow-ups due today or overdue.',
+              help='The sales funnel (found → test event → pitched → replied → handed over → paid; last 30 / 90 days '
+                   'and all time) and the follow-ups due today or overdue.',
+              kind='read')
 @staff_required
 def pipeline(request):
     from prospects import followups
@@ -654,22 +674,26 @@ def pipeline(request):
 
 
 @agent_action('sales_playbook', 'The sales playbook (docs/ops/go-to-market.md): who we sell to, the offer, the daily '
-              'and weekly loop, the email rules. Read it first for prospecting and sales.', kind='read')
+              'and weekly loop, the email rules.',
+              help='Read it first for prospecting and sales.',
+              kind='read')
 @staff_required
 def playbook(request):
     from prospects import playbook as book
     return render(request, 'prospects/playbook.html', {'tab': 'playbook', 'text': book.text()})
 
 
-@agent_action('draft_event_recap', 'Draft a post-event recap email to an ended event\'s owner / organizer with its '
-              'real numbers (phones joined, interactions, most liked, notifications and reach), a next-year line '
-              '(copy / roll over) and the Studio offer. Only a draft: nothing is sent. Refused before the event ends '
-              'and for do-not-contact addresses.',
+@agent_action('draft_event_recap', "Draft a post-event recap email to an ended event's owner / organizer with its "
+              'real numbers.',
+              help="Draft a post-event recap email to an ended event's owner / organizer with its real numbers "
+                   '(phones joined, interactions, most liked, notifications and reach), a next-year line (copy / '
+                   'roll over) and the Studio offer. Only a draft: nothing is sent. Refused before the event ends '
+                   'and for do-not-contact addresses.',
               params={'event_id': P('integer', 'the event id'),
                       'to': P('string', 'send to this address (default: the owner, or the prospect contact for a '
                                         'test event)', nullable=True),
                       'sender_name': P('string', 'the name to sign with (default: yours)', nullable=True)},
-              json=True, title='Drafted a recap', mcp=True)
+              json=True, title='Drafted a recap')
 @staff_required
 @require_POST
 def recap(request):
@@ -691,7 +715,7 @@ def recap(request):
 
 
 @agent_action('run_prospect_discovery', 'Start a prospect discovery run now (AI web search; costs up to the daily cap).',
-              title='Started prospect discovery', mcp=True)
+              title='Started prospect discovery')
 @agent_action('prospect_runs', 'Prospect discovery runs and today\'s spend.', kind='read')
 @staff_required
 def runs(request):
@@ -742,6 +766,8 @@ def settings_view(request):
         'max_minutes': settings.PROSPECT_RUN_MAX_MINUTES})
 
 
+@agent_action('prospects_export', "The prospects and their organizer contacts as rows (the CSV export; staff).",
+              kind='read', data='csv', help="Query: the list's filters (q, status…).")
 @staff_required
 def export_csv(request):
     qs, _ = _filtered(request)
@@ -766,9 +792,9 @@ def export_csv(request):
 
 @agent_action('approve_event_claim', 'Hand a prospect test event to the person who claimed it (owner = them; the '
               'free limit stays until paid).', confirm=True, fixed={'action': 'approve'},
-              params={'claim': P('integer', 'The claim id')}, title='Approved a claim', mcp=True)
+              params={'claim': P('integer', 'The claim id')}, title='Approved a claim')
 @agent_action('decline_event_claim', 'Decline a claim of a prospect test event.', fixed={'action': 'decline'},
-              params={'claim': P('integer', 'The claim id')}, title='Declined a claim', mcp=True)
+              params={'claim': P('integer', 'The claim id')}, title='Declined a claim')
 @agent_action('prospect_claims', 'Claims of prospect test events from the home page, waiting first.', kind='read')
 @staff_required
 def claims_view(request):

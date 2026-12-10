@@ -119,9 +119,10 @@ def _render(request, template, tab, context):
 # Search
 # ---------------------------------------------------------------------------
 
-@agent_action('logs_search', 'Search the unified logs (staff): ?event= (code or id), level, source, name '
-              '(net.* prefix), req, session, anon, user (email or id), diag, task, text, since / until (2h, 7d or '
-              'an ISO time).', kind='read')
+@agent_action('logs_search', 'Search the unified logs (staff).',
+              help='?event= (code or id), level, source, name (net.* prefix), req, session, anon, user (email or '
+                   'id), diag, task, text, since / until (2h, 7d or an ISO time).',
+              kind='read')
 @staff_required
 def search(request):
     filters = {k: request.GET.get(k, '').strip() for k in FILTERS if request.GET.get(k, '').strip()}
@@ -203,8 +204,8 @@ def _status_summary(ctx):
     return f'Mark error group #{ctx.get("args", {}).get("group_id", "?")} as {status}'
 
 
-@agent_action('set_error_group_status', 'Mark an error group new, known or fixed (staff). Fixed remembers the release, '
-              'so the error reopens when it comes back on a newer one.',
+@agent_action('set_error_group_status', 'Mark an error group new, known or fixed (staff).',
+              help='Fixed remembers the release, so the error reopens when it comes back on a newer one.',
               params={'status': P('string', 'new, known or fixed', enum=['new', 'known', 'fixed'])},
               title='Changed an error group')
 @change_groups
@@ -269,8 +270,10 @@ def waterfall(request_row, spans):
     return bars
 
 
-@agent_action('logs_request', 'One request by its X-Request-Id (staff): facts, spans, server lines, the app lines '
-              'around it, the same session\'s previous and next requests.', kind='read')
+@agent_action('logs_request', 'One request by its X-Request-Id (staff).',
+              help="Facts, spans, server lines, the app lines around it, the same session's previous and next "
+                   'requests.',
+              kind='read')
 @staff_required
 def request_detail(request, req_id):
     data = query.request_detail(req_id)
@@ -300,8 +303,9 @@ def request_detail(request, req_id):
 # An event's timeline
 # ---------------------------------------------------------------------------
 
-@agent_action('logs_event_timeline', "One event's timeline across the server and the phones (staff): ?event= (code "
-              'or id), ?around= (an ISO time; default now), ?minutes= (each side, default 5).', kind='read')
+@agent_action('logs_event_timeline', "One event's timeline across the server and the phones (staff).",
+              help='?event= (code or id), ?around= (an ISO time; default now), ?minutes= (each side, default 5).',
+              kind='read')
 @staff_required
 def event_timeline(request):
     value = request.GET.get('event', '').strip()

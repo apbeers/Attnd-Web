@@ -54,8 +54,9 @@ def _pricing_form(post=None):
 
 
 @agent_action('platform_admin', 'The platform admin (superusers): prices, customers, upgrade requests, event '
-              'overrides, AI spend and the health glance. ?tab=overview|pricing|customers|requests|events|ai, '
-              '?q= searches customers or events.', kind='read')
+              'overrides, AI spend and the health glance.',
+              help='?tab=overview|pricing|customers|requests|events|ai, ?q= searches customers or events.',
+              kind='read')
 @requires('platform_admin.view_platformsettings')
 def home(request):
     """The Platform page: its own tabs for platform admins, AI spend for staff; every other area is its own page
@@ -185,8 +186,9 @@ def _override_form(event, override, post=None):
 
 
 @agent_action('save_event_overrides', "Set one event's plan (free / standard / studio), free phone limit, website "
-              "publishing, Studio AI cap, nearby listing, website watching, its owner's AI credit and notes "
-              '(superusers).', confirm=True, form=OverrideForm, prefill='platform:event', title='Changed an event\'s overrides', mcp=True)
+              'publishing, Studio AI cap, nearby listing.',
+              help="Website watching, its owner's AI credit and notes (superusers).",
+              confirm=True, form=OverrideForm, prefill='platform:event', title='Changed an event\'s overrides')
 @superuser_required
 @require_POST
 def save_event(request, event_id):
@@ -238,6 +240,8 @@ def customer(request, user_id):
         'payments': PaymentRecord.objects.filter(event__user=user).select_related('event')})
 
 
+@agent_action('customers_export', 'The customers list as rows (the CSV export; superusers).', kind='read', data='csv',
+              help='Query: q (search).')
 @superuser_required
 def customers_csv(request):
     rows = data.customer_rows(data.customers(request.GET.get('q', ''), limit=100000))
@@ -256,8 +260,10 @@ def customers_csv(request):
     return response
 
 
-@agent_action('send_invoice', "Email an invoice for an event's plan (superusers): the event's open invoice for that plan, or "
-              'a new one at the current price (or `amount`), with its PDF. Always asks first.', confirm=True,
+@agent_action('send_invoice', "Email an invoice for an event's plan (superusers).",
+              help="The event's open invoice for that plan, or a new one at the current price (or `amount`), with "
+                   'its PDF. Always asks first.',
+              confirm=True,
               title='Sent an invoice', mcp=True,
               params={'plan': P('string', 'standard or studio'), 'to': P('string', 'the email address to send it to'),
                       'amount': P('number', 'USD (default: the plan\'s price)', nullable=True)})
@@ -319,12 +325,14 @@ def record_payment(request, event_id):
     return redirect('platform:event', event_id=event.pk)
 
 
-@agent_action('refund_invoice', "Refund an event's paid invoice (superusers). A card payment is refunded through "
-              'Stripe (a Refund on its PaymentIntent: the money goes back to the card); a payment recorded by hand is '
-              'only marked refunded (pay it back yourself). Default: everything still refundable, which for a card '
-              'payment is what Stripe charged (the price plus the sales tax Managed Payments added); `amount` for a '
-              'partial refund. The invoice stays Paid and shows Refunded / Partly refunded. `back_to_free` (default '
-              'false) also puts the event back on Free, with a full refund only. Always asks first.', confirm=True,
+@agent_action('refund_invoice', "Refund an event's paid invoice (superusers).",
+              help='A card payment is refunded through Stripe (a Refund on its PaymentIntent: the money goes back to '
+                   'the card); a payment recorded by hand is only marked refunded (pay it back yourself). Default: '
+                   'everything still refundable, which for a card payment is what Stripe charged (the price plus the '
+                   'sales tax Managed Payments added); `amount` for a partial refund. The invoice stays Paid and '
+                   'shows Refunded / Partly refunded. `back_to_free` (default false) also puts the event back on '
+                   'Free, with a full refund only. Always asks first.',
+              confirm=True,
               summary=S.refund_invoice, title='Refunded an invoice', mcp=True,
               params={'invoice': P('string', "the invoice number, e.g. ATT-2026-0001 (default: the event's latest "
                                              'paid invoice with money left to refund)', nullable=True),
@@ -368,11 +376,12 @@ def refund_invoice(request, event_id):
     return back
 
 
-@agent_action('set_event_price', "Set one event's own price for a plan (superusers): every price its organizer sees "
-              'or pays for that plan (upgrade request, invoices, Pay now / Stripe Checkout, the labels) uses it '
-              "instead of the platform price. At least 0.50 (Stripe's card minimum); no price = back to the platform "
-              "price. The event's open invoices for that plan at another amount become void (the next Pay now is "
-              'issued at the new price).', confirm=True, form=EventPriceForm, summary=S.set_event_price,
+@agent_action('set_event_price', "Set one event's own price for a plan (superusers).",
+              help='Every price its organizer sees or pays for that plan (upgrade request, invoices, Pay now / '
+                   "Stripe Checkout, the labels) uses it instead of the platform price. At least 0.50 (Stripe's card "
+                   "minimum); no price = back to the platform price. The event's open invoices for that plan at "
+                   'another amount become void (the next Pay now is issued at the new price).',
+              confirm=True, form=EventPriceForm, summary=S.set_event_price,
               title="Set an event's price", mcp=True)
 @superuser_required
 @require_POST
@@ -393,16 +402,17 @@ def set_event_price(request, event_id):
     return redirect('platform:event', event_id=event.pk)
 
 
-@agent_action('create_event', 'Create a regular draft event (not a testing-only one) that you own (superusers): name, '
-              "start, optional end, time zone, optional address. It shows on your Your events like one you made; "
-              'set_event_price can then give it its own price, and its Billing page takes payment. To make it for '
-              'someone else use create_event_for_owner.', form=StaffEventForm, exclude_fields=('owner_email',),
+@agent_action('create_event', 'Create a regular draft event (not a testing-only one) that you own (superusers).',
+              help='Name, start, optional end, time zone, optional address. It shows on your Your events like one '
+                   'you made; set_event_price can then give it its own price, and its Billing page takes payment. To '
+                   'make it for someone else use create_event_for_owner.',
+              form=StaffEventForm, exclude_fields=('owner_email',),
               fixed={'for': 'self'}, title='Created an event', mcp=True)
-@agent_action('create_event_for_owner', 'Create a regular draft event owned by someone else (superusers): like '
-              'create_event, plus the owner\'s account email (they must have signed up and confirmed it). They see it '
-              'on Your events and can edit, publish and pay for it.', confirm=True, form=StaffEventForm,
-              fixed={'for': 'owner'}, summary=S.create_event_for_owner, title='Created an event for an organizer',
-              mcp=True)
+@agent_action('create_event_for_owner', 'Create a regular draft event owned by someone else (superusers).',
+              help="Like create_event, plus the owner's account email (they must have signed up and confirmed it). "
+                   'They see it on Your events and can edit, publish and pay for it.',
+              confirm=True, form=StaffEventForm,
+              fixed={'for': 'owner'}, summary=S.create_event_for_owner, title='Created an event for an organizer')
 @superuser_required
 @require_POST
 def create_event(request):

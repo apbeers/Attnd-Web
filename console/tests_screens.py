@@ -144,4 +144,4 @@ class ScreensEditorTests(TestCase):
             self.assertIn(name, writes)
             self.assertEqual(writes[name].url_name, 'console:event_screens')
         self.assertEqual(writes['update_screen_layout'].fixed, {'mode': 'json'})
-        self.assertIn('place_detail', writes['update_screen_layout'].description)
+        self.assertIn('place_detail', writes['update_screen_layout'].description + writes['update_screen_layout'].help)

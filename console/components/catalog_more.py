@@ -49,9 +49,11 @@ def _expand_reviews(user, event_id=None, **_):
             for pk in event.changesets.filter(status=ChangeSet.PENDING).order_by('-created_at').values_list('pk', flat=True)]
 
 
-@component('changeset_review', 'AI suggestions', "The AI's suggested changes from the event's websites / files waiting "
-           'for review: each change old → new; tick the ones to keep and Apply, or Discard all (both ask to confirm). '
-           'With only event_id: every pending review.', ids=('event_id', 'changeset_id'), expand=_expand_reviews,
+@component('changeset_review', 'AI suggestions', "The AI's suggested changes from the event's websites / files "
+           'waiting for review.',
+           help='Each change old → new; tick the ones to keep and Apply, or Discard all (both ask to confirm). With '
+                'only event_id: every pending review.',
+           ids=('event_id', 'changeset_id'), expand=_expand_reviews,
            actions=(('apply_ai_changes', 'Apply'), ('discard_ai_changes', 'Discard all')), act_args=_review_args,
            page=lambda ids: reverse('console:changeset', args=[ids['changeset_id']]))
 def changeset_review(user, event_id=None, changeset_id=None, event=None, changeset=None):
@@ -102,8 +104,9 @@ EMPTY_NOTES = {
 }
 
 
-@component('app_layout', 'App layout', "How the event looks in the apps: preset, tabs, default tab, list and schedule "
-           'styles, map options, accent colour. Saves as you change it.',
+@component('app_layout', 'App layout', 'How the event looks in the apps: preset, tabs, default tab, list and '
+           'schedule styles, map options, accent colour.',
+           help='Saves as you change it.',
            page=lambda ids: reverse('console:display', args=[ids['event_id']]))
 def app_layout(user, event_id=None, event=None, form=None):
     from console.forms.event_forms import DisplayForm
@@ -150,9 +153,10 @@ def app_layout(user, event_id=None, event=None, form=None):
             'resolved': {'preset': str(resolved.get('resolved_preset', '')), 'tabs': ', '.join(resolved.get('tabs') or [])}}
 
 
-@component('event_theme', 'Colour theme', "The event's own colours (API-023): primary (buttons, links), secondary "
-           '(soft tints) and tertiary (highlights) for light and dark mode as exact hex codes with contrast notes, a '
-           'preview, Generate with AI, Reset to Attnd\'s colours, and switches for the website and the apps.',
+@component('event_theme', 'Colour theme', "The event's own colours (API-023).",
+           help='Primary (buttons, links), secondary (soft tints) and tertiary (highlights) for light and dark mode '
+                "as exact hex codes with contrast notes, a preview, Generate with AI, Reset to Attnd's colours, and "
+                'switches for the website and the apps.',
            actions=(('reset_event_theme', 'Reset to Attnd’s colours'),), ai_subject='colour theme',
            ai_prompt='Pick colours for this event from its website, logo and photos.',
            page=lambda ids: reverse('console:event_theme', args=[ids['event_id']]))
@@ -208,8 +212,9 @@ def event_theme(user, event_id=None, event=None, form=None, full=False):
     }
 
 
-@component('event_theme_editor', 'Colour theme editor', "The full manual editor of an event's colours: the six hex "
-           'codes with pickers and contrast notes, a preview per mode, Save, Generate with AI with an instruction, Reset.',
+@component('event_theme_editor', 'Colour theme editor', "The full manual editor of an event's colours.",
+           help='The six hex codes with pickers and contrast notes, a preview per mode, Save, Generate with AI with '
+                'an instruction, Reset.',
            actions=(('reset_event_theme', 'Reset to Attnd’s colours'),), ai_subject='colour theme',
            ai_prompt='Pick colours for this event from its website, logo and photos.', template='components/event_theme.html',
            page=lambda ids: reverse('console:event_theme', args=[ids['event_id']]))
@@ -218,7 +223,9 @@ def event_theme_editor(user, event_id=None, event=None, form=None):
 
 
 @component('website_watching', 'Website watching', "The event's source websites, whether Attnd watches them for "
-           'changes (review / small fixes automatically / everything automatically) and Check for updates now.',
+           'changes.',
+           help="The event's source websites, whether Attnd watches them for changes (review / small fixes "
+                'automatically / everything automatically) and Check for updates now.',
            page=lambda ids: reverse('console:event', args=[ids['event_id']]))
 def website_watching(user, event_id=None, event=None):
     from console.forms.event_forms import RefreshForm, SourcesForm
@@ -253,9 +260,10 @@ def website_watching(user, event_id=None, event=None):
             'has_sources': bool(event.source_urls)}
 
 
-@component('event_context_form', 'Details for the assistant', "The event's Details for the assistant (what attendees' "
-           'phones answer questions from, offline): about, FAQ, amenities, accessibility, policies, getting there, '
-           'weather plan, links.', page=lambda ids: reverse('console:event_edit', args=[ids['event_id']]),
+@component('event_context_form', 'Details for the assistant', "The event's Details for the assistant (what "
+           "attendees' phones answer questions from, offline).",
+           help='About, FAQ, amenities, accessibility, policies, getting there, weather plan, links.',
+           page=lambda ids: reverse('console:event_edit', args=[ids['event_id']]),
            chat_only='The canvas cut-down of event_form (the Details page shows the whole form).')
 def event_context_form(user, event_id=None, event=None):
     from events import context as ctx
@@ -282,9 +290,10 @@ def event_flyer(user, event_id=None, event=None):
 # f. Sharing kit · g. Lifecycle · h. Versions · i. Exports
 # ---------------------------------------------------------------------------
 
-@component('sharing_kit', 'Sharing kit', 'Everything to share the event: the join link and code (copy), the QR code '
-           '(PNG / SVG download), a printable poster and table tent (A4 or Letter), and "Add this to your website": '
-           'the embed snippet (an iframe with the join QR) for live, listed events.',
+@component('sharing_kit', 'Sharing kit', 'Everything to share the event.',
+           help='The join link and code (copy), the QR code (PNG / SVG download), a printable poster and table tent '
+                '(A4 or Letter), and "Add this to your website": the embed snippet (an iframe with the join QR) for '
+                'live, listed events.',
            page=lambda ids: reverse('console:event_poster', args=[ids['event_id']]))
 def sharing_kit(user, event_id=None, event=None):
     from django.conf import settings
@@ -306,9 +315,10 @@ def sharing_kit(user, event_id=None, event=None):
                        {'label': 'Table tent · A4', 'url': f'{poster}?layout=tent&paper=a4'}]}
 
 
-@component('event_lifecycle', 'Status and visibility', "Publish, move back to draft, end (archive), list in nearby "
-           'events or unlist, hide from your lists or show again, transfer ownership, delete (not with kept '
-           'invoices: hide instead); each asks to confirm (unlisting and showing again don\'t).',
+@component('event_lifecycle', 'Status and visibility', 'Publish, move back to draft, end (archive), list in nearby '
+           'events or unlist, hide from your lists or show again.',
+           help='Transfer ownership, delete (not with kept invoices: hide instead); each asks to confirm (unlisting '
+                "and showing again don't).",
            actions=(('publish_event', 'Publish'), ('unpublish_event', 'Move back to draft'), ('archive_event', 'End (archive)'),
                     ('pay_invoice', 'Remove the limit'),
                     ('list_event_nearby', 'List in nearby events'), ('unlist_event', 'Unlist'),
@@ -374,7 +384,8 @@ def event_lifecycle(user, event_id=None, event=None):
 
 
 @component('event_versions', 'Versions', "Earlier versions of an event's content (details, locations, schedule) to "
-           'restore as a whole (asks to confirm), and Save a snapshot.',
+           'restore as a whole (asks to confirm).',
+           help='And Save a snapshot.',
            actions=(('restore_version', 'Restore'), ('save_snapshot', 'Save a snapshot')),
            page=lambda ids: reverse('console:history', args=[ids['event_id']]))
 def event_versions(user, event_id=None, event=None):

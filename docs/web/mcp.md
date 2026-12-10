@@ -12,13 +12,36 @@ owns:
 Claude (web, Desktop, mobile, Cowork, Claude Code) and other assistants run Attnd's tools as a staff member over
 MCP. Dev (`https://dev.attnd.app/mcp`) and production (`https://attnd.app/mcp`; `MCP_ENABLED=1` on both, owner
 Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are separate servers with separate clients, tokens and data; everything derives from `SITE_URL`.
-- **Layers (no duplicated logic)**: the chat and MCP are parallel entry points over the same pieces. Tool definitions
-  live in `agent/tools.py` (`tools_for` for the chat, `mcp_tools_for` for MCP: the chat's reads, `search_everything`,
-  `get_component`, and registry writes marked `@agent_action(..., mcp=True)`); every MCP call runs through the chat's
-  own dispatcher (`agent.tools.run_tool` → `agent.loop._call` → `agent/internal.py` → the real views), as an Ask
-  Attnd run with `source='mcp'` (left out of the chat's own requests; its call is in the session history below). A new MCP tool =
-  `mcp=True` on its registry action, nothing else. The protocol layer (`mcp_server/server.py`) only translates
-  between the SDK's types and `mcp_server/service.py` (plain sync Django).
+- **Layers (no duplicated logic)**: the chat and MCP are parallel entry points over the same pieces. The tool list is
+  generated from the capabilities ([capabilities](capabilities.md)): `service.tools(user)` = the
+  **core** capabilities the person may list (`exposure='core'`, alias `mcp=True`: the harness reads, the everyday
+  event, sales and business tools, the named card sets, `show_component`, the app-only `card_action`), then the four
+  **gateway** tools; every other capability is **catalog** (the default) and reached through the gateway, or off with
+  a reason (the chat-only harness tools, `get_component`). Every MCP call runs through the chat's own dispatcher
+  (`service.dispatch` → `agent.tools.run_tool` → `agent.loop._call` → `agent/internal.py` → the real views), as an Ask
+  Attnd run with `source='mcp'` (left out of the chat's own requests; its call is in the session history below). A
+  new capability is on MCP with nothing else to do (through the gateway); making it a tool of its own is
+  `exposure='core'`, within the core budget (60 tools, 25K tokens; the `capability-exposure` rule). The protocol
+  layer (`mcp_server/server.py`) only translates between the SDK's types and `mcp_server/service.py` (plain sync
+  Django). A core tool is called by its name; anything else by name answers "Unknown tool" with how to reach it.
+- **Gateway** (`mcp_server/gateway.py`): `find_actions(query, area?)` (the person's
+  capabilities by words, at most 12, with each one's area, kind, whether Attnd asks first and how to run it; an
+  empty query lists the areas), `describe_action(name)` (its arguments as JSON Schema, help, whether it asks or needs
+  a recent sign-in, its example and the cards that offer it), `run_read(name, args)` (any read: `page:<name>` pages
+  with their URL ids and query parameters, `show:<name>` cards with their ids or `items`, function reads, card sets;
+  annotated read-only, so a host can always allow it; a write is refused) and `run_action(name, args)` (a write;
+  not marked destructive: Attnd's own gate asks for always-ask ones, exactly as when called directly, the approval
+  prompt or the link). `run_action` on a catalog write that wasn't described in this MCP session answers with its
+  schema instead (`status: describe_first`) and runs on the next call. Names are the capability names, so the
+  prefixes `page:` and `show:` work as listed. Its `McpCall` row names the capability (`tool`) and the gateway tool
+  (`gateway`); find and describe count as reads. **Data reads**: pages that declare `data=` return data, not page
+  text: CSV exports as rows (`event_export`, `customers_export`, `ai_calls_export`, `prospects_export`, up to 500
+  rows with `truncated`), JSON (`event_phones`), JSON lines (`diagnostics_session_export`), the join and preview QR
+  codes as MCP image content (`event_qr_code`, `event_preview_qr_code`: a PNG the client shows, plus its URL) and the
+  poster as a link (`event_poster`, opened signed in). **What to promote**: `gateway_usage` (platform staff, through
+  `run_read`) and `uv run python manage.py gateway_report [--month YYYY-MM] [--json]` list the month's most-run
+  gateway capabilities with their people, errors and approvals waited for. Tests: `mcp_server/tests_gateway.py`
+  (`mcp_server/testing.py` calls a capability the way a client would, by its tool or through the gateway).
 - **Sessions and history** (Dec 2, 2026; `agent/mcp_history.py`, models `agent.McpSession` / `agent.McpCall`):
   Attnd sees only tool calls and their results over MCP, never the conversation in the client, so this is "what
   Claude did in Attnd", not a transcript. `service.call` records **every** call, reads included (business tools,
@@ -129,7 +152,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   that renders these cards (Claude on the web, Desktop and mobile) proxies tool calls; one that can't gets the
   read-only card with "Open in the Attnd console", so no credential ever goes into the HTML. Tests:
   `mcp_server/tests_cards.py`.
-- **Annotations** (`service.annotate`): every read tool says `readOnlyHint: true` (and not destructive, idempotent, closed world), so clients allow reads by default (Claude: "Always allow") and ask only about writes. Hints come from the capabilities (`agent/capabilities.py`): writes are the registry's `mcp=True` actions and `card_action`: `readOnlyHint: false`, `destructiveHint` = `ask='always'`, `idempotentHint` = the action's `idempotent` (default: a set-a-value name, `IDEMPOTENT_PREFIXES` in agent/registry.py; never creates or sends). History names MCP changes `mcp` (the model) and `mcp_card` (a card's button). Claude reads the hints when the connector is added or reconnected. Tests: `mcp_server.tests.AnnotationTests`.
+- **Annotations** (`service.annotate`): every read tool says `readOnlyHint: true` (and not destructive, idempotent, closed world), so clients allow reads by default (Claude: "Always allow") and ask only about writes. Hints come from the capabilities (`agent/capabilities.py`): writes are the registry's core actions, `card_action` and `run_action` (never destructive: the gate asks): `readOnlyHint: false`, `destructiveHint` = `ask='always'`, `idempotentHint` = the action's `idempotent` (default: a set-a-value name, `IDEMPOTENT_PREFIXES` in agent/registry.py; never creates or sends). History names MCP changes `mcp` (the model) and `mcp_card` (a card's button). Claude reads the hints when the connector is added or reconnected. Tests: `mcp_server.tests.AnnotationTests`.
 - **Tools**: editing (`edit_event`: name, description, start / end, time zone, address with the map pin looked up
   for a new address unless different coordinates are given (the old pin sent back counts as none),
   `geocode_event_address` (`event_id`: the current address looked up again, the pin moved, the place found or "not
@@ -162,7 +185,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   [`platform-and-billing.md`](platform-and-billing.md) → App usage), `task_status` (an AI job or
   `studio-<n>` build; prospect imports for any staff member with Prospects; a job whose worker is gone is recovered
   on sight). AI jobs: `restart_import` (`job_id`; prospect imports also `source_url`, `source_text`,
-  `from_prospect_fields`) and `stop_import` (`job_id`) for stuck or failed imports (`docs/web/background-work.md`). Writes over MCP (registry `mcp=True`; the always-ask ones return the confirmation link):
+  `from_prospect_fields`) and `stop_import` (`job_id`) for stuck or failed imports (`docs/web/background-work.md`). Writes over MCP (core or through `run_action`; the always-ask ones wait for the approval prompt or the link):
   approve / decline upgrade requests, `save_event_overrides` (remove the phone limit), `record_payment`,
   `send_invoice` (new: `platform:send_invoice`, the open invoice or a new one, emailed with its PDF), `send_receipt`,
   `refund_invoice` (an event's paid invoice: through Stripe for a card payment, recorded for a manual one; full =
@@ -185,14 +208,15 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   when `LEGAL_ADDRESS` is set. Stored as `PitchDraft` (shown on the prospect, "not sent") and an activity line;
   refused for do-not-contact contacts, prospects without a test event or dismissed / lost ones. Attnd never sends it.
   Recaps (`draft_event_recap`) work the same way for ended events.
-- **Instructions** (`service.INSTRUCTIONS`, sent at initialize): changes inside Attnd that Undo takes back run at
-  once; always-ask actions show an approval prompt in the
+- **Instructions** (`service.instructions()`, sent at initialize; generated: the intro, the core tools by area and
+  the catalog areas with their counts, then the sales rules): use the gateway for anything without a tool of its own
+  (find, describe, run); changes inside Attnd that Undo takes back run at once; always-ask actions show an approval prompt in the
   chat where the client supports it, else a link the person opens (the assistant can't approve); a gap that needs the
   console is worth telling the owner; for prospecting and sales, read `sales_playbook` first
   and follow it, draft and ask before every email (the owner sends from his own Gmail), check `list_do_not_contact`
   before drafting, and record pipeline state (follow-ups, pitch logs, handovers) with the tools; for an event
   discovery missed: `find_prospect_duplicates` → `create_prospect` → `create_test_event` → `draft_prospect_pitch`.
-- **Prospects** (staff): the pipeline tools are `mcp=True` (status, notes, do-not-contact, test events, claim
+- **Prospects** (staff): the pipeline tools are on MCP (core or through the gateway) (status, notes, do-not-contact, test events, claim
   decisions, prospects and contacts by hand; `create_test_event(s)` take other sources (`source_url`, `source_text`,
   `from_prospect_fields`, `replace`), `align_test_event_dates`; test events run at once; handovers, claim approvals,
   contact removal, prospect deletes and `feature_on_home` (`event_ids`, `featured`: prospect test events on the

@@ -7,9 +7,10 @@ from console.components import component, form_json
 from console.components.catalog import _tz, editable_event, fmt
 
 
-@component('event_billing', 'Billing', "An event's plan and payments: Pay now (Stripe, once set up) or Upgrade, every "
-           'invoice with its number, date, amount, refunds and PDF, Send a receipt (always asks), Card and receipts (Stripe\'s '
-           'customer portal, once paid by card) and the CSV export. Owner and event admins.',
+@component('event_billing', 'Billing', "An event's plan and payments.",
+           help='Pay now (Stripe, once set up) or Upgrade, every invoice with its number, date, amount, refunds and '
+                "PDF, Send a receipt (always asks), Card and receipts (Stripe's customer portal, once paid by card) "
+                'and the CSV export. Owner and event admins.',
            actions=(('pay_invoice', 'Pay now'), ('request_upgrade', 'Upgrade'), ('send_receipt', 'Send a receipt'),
                     ('billing_portal', 'Card and receipts')),
            page=lambda ids: reverse('console:event_billing', args=[ids['event_id']]))
@@ -65,9 +66,12 @@ def event_billing(user, event_id=None, event=None):
             'csv': reverse('console:event_invoices_csv', args=[event.pk])}
 
 
-@component('billing_queue', 'Upgrade requests and payments', 'Platform admins: pending upgrade and "remove the limit" '
-           'requests (event, plan, price, who asked) and the latest payments recorded by hand or through Stripe. Read '
-           'only; approve or decline on the Platform page.', ids=(), permission='platform_admin.change_platformsettings',
+@component('billing_queue', 'Upgrade requests and payments', 'Platform admins: pending upgrade and "remove the '
+           'limit" requests.',
+           help='Platform admins: pending upgrade and "remove the limit" requests (event, plan, price, who asked) '
+                'and the latest payments recorded by hand or through Stripe. Read only; approve or decline on the '
+                'Platform page.',
+           ids=(), permission='platform_admin.change_platformsettings',
            audience='superuser',
            chat_only='The Platform page draws these lists itself; the chat and MCP show this read-only summary.')
 def billing_queue(user):

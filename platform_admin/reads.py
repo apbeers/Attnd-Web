@@ -19,6 +19,9 @@ registered console actions (and their confirmation when Attnd always asks).
 
 The event reads (list_ai_reviews, task_status, event_data, the named cards) are agent/reads.py; the prospects
 pipeline prospects/reads.py; the logs diagnostics/reads.py; the home page home/reads.py.
+
+* `gateway_usage(month?)`: the MCP gateway's most-run capabilities in a month (agent/mcp_history.py), which decides
+  what becomes a tool of its own (docs/web/capabilities.md → Promotion; also `manage.py gateway_report`).
 """
 
 from datetime import timedelta, timezone as dt_timezone
@@ -161,7 +164,7 @@ def _list_organizers(user, a):
 
 @capability('list_support_messages', '"Talk to a person" messages from organizers (newest first; unhandled only unless '
                                      'include_handled).', ADMIN, _obj({'include_handled': {'type': 'boolean'}}),
-            area=PLATFORM, exposure='core')
+            area=PLATFORM)
 def _list_support_messages(user, a):
     return list_support_messages(user, bool(a.get('include_handled')))
 
@@ -174,7 +177,7 @@ def _list_support_messages(user, a):
           'min_version': {'type': 'string', 'description': 'e.g. 2.0.205'},
           'route': {'type': 'string', 'description': 'Optional /api/v2/ route, ids as {id}'},
           'days': {'type': 'integer', 'description': 'The window in days (default 30, up to 400)'}}),
-    area=PLATFORM, exposure='core',
+    area=PLATFORM,
     help='For a platform and a minimum app version (compared by number: 2.0.189 < 2.0.205 < 2.1.0), the active devices '
          'in the window below it (count, by version, App vs App Clip; devices that sent no version are counted apart), '
          'the events they are in, and with `route` (an /api/v2/ URL pattern like /api/v2/events/{id}/bundle/) the '
@@ -197,7 +200,7 @@ def deprecation_check(user, a):
           'mode': {'type': 'string', 'enum': ['paths', 'diff'], 'description': 'paths (default) or diff'},
           'from': {'type': 'string', 'description': "diff: a release id (from the answer's releases)"},
           'to': {'type': 'string', 'description': 'diff: a release id or current (default)'}}),
-    area=PLATFORM, exposure='core',
+    area=PLATFORM,
     help='Give `node` (an id such as api:field:locations[].context.hours, db:column:events_location.name, '
          'web:view:console:location_edit, ios:screen:…) or `search` (words) and get its upstream (where its data comes '
          'from) and downstream (where it goes) paths as levels of nodes with typed edges (reads, writes, maps_to, '
@@ -221,7 +224,7 @@ def trace(user, a):
           'event': {'type': 'integer', 'description': 'Only jobs for this event id'},
           'include_scheduler': {'type': 'boolean', 'description': 'Also list scheduler steps that went fine'},
           'limit': {'type': 'integer', 'description': 'Recent jobs to list (default 30, up to 100)'}}),
-    area=PLATFORM, exposure='core',
+    area=PLATFORM,
     help='Without `job_id`, the running and recent jobs (AI imports, Studio and Ask Attnd runs, scheduler steps, queued '
          'tasks, prospect discovery: who or what each ran for, start, duration, status, peak memory, AI cost and '
          'tokens, changes), totals per kind over 24 h and 7 days (failure rate, time, AI cost), scheduler health (last '
@@ -232,3 +235,16 @@ def jobs(user, a):
     from platform_admin import jobs as job_list
     return job_list.tool(user, a)
 
+
+
+@capability('gateway_usage', "The MCP gateway's most-run capabilities in a month (what to promote to a tool of its "
+                             'own).', STAFF,
+            _obj({'month': {'type': 'string', 'description': 'YYYY-MM (default: the last full month)'},
+                  'limit': {'type': 'integer', 'description': 'At most this many (default 25, up to 100)'}}),
+            help='From the MCP calls Attnd records (McpCall): per capability run through run_read / run_action, the '
+                 'calls, the people and the errors, plus describe_action and find_actions counts. Promotion to core '
+                 'is decided from this (docs/web/capabilities.md).', area=PLATFORM)
+def gateway_usage(user, a):
+    from agent import mcp_history
+    limit = a.get('limit') if isinstance(a.get('limit'), int) and not isinstance(a.get('limit'), bool) else 25
+    return mcp_history.gateway_usage(str(a.get('month') or ''), max(1, min(100, limit)))

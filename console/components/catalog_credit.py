@@ -43,8 +43,10 @@ def ai_credit_meter(user):
                            'cost': _usd(r['cost']), 'calls': r['calls']} for r in rows]}
 
 
-@component('ai_spend_summary', 'AI spend', "This month's AI spend across Attnd (staff only): total, against the alert "
-           'amount, by feature, by model, the people and events that used most, the latest calls.', ids=(),
+@component('ai_spend_summary', 'AI spend', "This month's AI spend across Attnd (staff only).",
+           help='Total, against the alert amount, by feature, by model, the people and events that used most, the '
+                'latest calls.',
+           ids=(),
            audience='staff', permission='credit.view_aispend', page=lambda ids: reverse('credit:spend'))
 def ai_spend_summary(user, month=None):
     from credit import ledger
@@ -95,8 +97,9 @@ def _limits_bind(user, ids, data):
     return form
 
 
-@component('ai_limits_form', 'AI limits', 'The live AI limits (staff only): the monthly credit per person, the '
-           'allowance before signing up, the platform alert, and the safety caps per day. Saving always asks.',
+@component('ai_limits_form', 'AI limits', 'The live AI limits (staff only).',
+           help='The monthly credit per person, the allowance before signing up, the platform alert, and the safety '
+                'caps per day. Saving always asks.',
            ids=(), audience='staff', permission='credit.change_ailimits', actions=(('save_ai_limits', 'Save limits'),), form=_limits_bind,
            page=lambda ids: reverse('credit:spend') + '#limits')
 def ai_limits_form(user, form=None):
@@ -119,7 +122,9 @@ def ai_limits_form(user, form=None):
 
 
 @component('ai_limit_overrides', 'AI credit overrides', 'People with their own monthly AI credit or no limit (staff '
-           'only), what they used this month; set one or go back to the default. Both always ask.', ids=(),
+           'only), what they used this month; set one or go back to the default.',
+           help='Both always ask.',
+           ids=(),
            audience='staff', permission='credit.change_ailimits', actions=(('set_ai_limit_override', 'Save override'), ('remove_ai_limit_override', 'Remove')),
            page=lambda ids: reverse('credit:spend') + '#overrides')
 def ai_limit_overrides(user, form=None):

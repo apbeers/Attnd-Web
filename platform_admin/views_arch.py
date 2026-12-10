@@ -9,9 +9,10 @@ from design.brand import brand_response
 from platform_admin import architecture as arch
 
 
-@agent_action('platform_architecture', "Attnd's architecture (superusers): every client, Django app, data store and "
-              'outside service with its connections, live status, flows and the data model. ?format=md = a Markdown '
-              'snapshot.', kind='read')
+@agent_action('platform_architecture', "Attnd's architecture (superusers).",
+              help='Every client, Django app, data store and outside service with its connections, live status, '
+                   'flows and the data model. ?format=md = a Markdown snapshot.',
+              kind='read')
 @requires('platform_admin.view_architecture')
 def architecture(request):
     if request.GET.get('format') == 'md':
@@ -49,16 +50,19 @@ def _options():
     }
 
 
-@agent_action('platform_app_options', 'Every server-driven option the apps read (superusers): display config, tabs, '
-              'styles, the screen layout catalogue (sections, parts, versions), theme roles, Live Activity settings, '
-              'with their defaults.', kind='read')
+@agent_action('platform_app_options', 'Every server-driven option the apps read (superusers).',
+              help='Display config, tabs, styles, the screen layout catalogue (sections, parts, versions), theme '
+                   'roles, Live Activity settings, with their defaults.',
+              kind='read')
 @requires('platform_admin.view_architecture')
 def app_options(request):
     return render(request, 'platform_admin/app_options.html', {'o': _options()})
 
 
-@agent_action('platform_brand', "Attnd's brand center (staff): logo, mark, app icon (SVG and PNG), colours, type, voice, "
-              "do's and don'ts, a zip of everything; the public copy is /brand/.", kind='read')
+@agent_action('platform_brand', "Attnd's brand center (staff).",
+              help="Logo, mark, app icon (SVG and PNG), colours, type, voice, do's and don'ts, a zip of everything; "
+                   'the public copy is /brand/.',
+              kind='read')
 @requires('platform_admin.view_platformsettings')
 def brand(request):
     return brand_response(request, 'platform_admin/brand.html')

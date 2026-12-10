@@ -74,6 +74,8 @@ async def list_tools(ctx, params):
 
 def _tool_result(out):
     result = {'content': [{'type': 'text', 'text': out['text']}], 'isError': bool(out['is_error'])}
+    if out.get('image'):  # a data page that is an image (a QR code): MCP image content
+        result['content'].append({'type': 'image', **out['image']})
     if out.get('structured') is not None:
         result['structuredContent'] = out['structured']
     return t.CallToolResult.model_validate(result)
@@ -181,7 +183,7 @@ async def read_resource(ctx, params):
 
 
 def build_server():
-    server = Server('attnd', version='1', title='Attnd', instructions=service.INSTRUCTIONS,
+    server = Server('attnd', version='1', title='Attnd', instructions=service.instructions(),
                     website_url=settings.SITE_URL, on_list_tools=list_tools, on_call_tool=call_tool,
                     on_list_resources=list_resources, on_read_resource=read_resource)
     server.extensions = {APPS_EXTENSION: {'mimeTypes': [service.APP_MIME_TYPE]}}

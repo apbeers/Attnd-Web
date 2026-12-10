@@ -38,10 +38,11 @@ def _start_form(action, label, style, busy):
     return data
 
 
-@component('website_overview', 'Website', "The event's Attnd Studio website: the live preview of the draft, which "
-           'version is live, its address once published, Publish / Unpublish (always ask). Without a built version: '
-           '"No website yet" with Build from your current website / Start from scratch. Changes are asked for in the '
-           'chat (design_website). Publishing needs the Studio plan: without it, Upgrade to publish (a request to Attnd).',
+@component('website_overview', 'Website', "The event's Attnd Studio website.",
+           help='The live preview of the draft, which version is live, its address once published, Publish / '
+                'Unpublish (always ask). Without a built version: "No website yet" with Build from your current '
+                'website / Start from scratch. Changes are asked for in the chat (design_website). Publishing needs '
+                'the Studio plan: without it, Upgrade to publish (a request to Attnd).',
            actions=(('publish_website', 'Publish the draft'), ('unpublish_website', 'Take the site offline'),
                     ('request_upgrade', 'Upgrade to publish'), ('pay_invoice', 'Pay for Studio'), ('fix_website_issues', 'Fix automatically'),
                     ('update_website_from_check', 'Update the site')),
@@ -146,8 +147,10 @@ def website_check(event, site, version):
 
 
 @component('website_analytics', 'Website visits', "Cookie-free numbers for the event's Studio website over the last "
-           '30 days: page views per day, the top pages, sites that sent visitors, Open in Attnd and app-store taps. '
-           'No visitor is identified.', audience='studio', permission='studio.change_site',
+           '30 days.',
+           help='Page views per day, the top pages, sites that sent visitors, Open in Attnd and app-store taps. No '
+                'visitor is identified.',
+           audience='studio', permission='studio.change_site',
            page=lambda ids: reverse('studio:editor', args=[ids['event_id']]) + '#website-analytics')
 def website_analytics(user, event_id=None, event=None):
     from studio import analytics
@@ -171,7 +174,8 @@ def website_source(event):
 
 
 @component('website_versions', 'Website versions', "Every version of the event's website (newest first, which one is "
-           'live and the draft), each with Preview, Restore as the draft and Publish (both always ask).',
+           'live and the draft).',
+           help='Each with Preview, Restore as the draft and Publish (both always ask).',
            actions=(('restore_website_version', 'Restore as the draft'), ('publish_website_version', 'Publish this one')),
            audience='studio', permission='studio.change_site', page=lambda ids: reverse('studio:editor', args=[ids['event_id']]))
 def website_versions(user, event_id=None, event=None):
@@ -224,7 +228,8 @@ def website_assets(user, event_id=None, event=None):
 
 
 @component('website_forms', 'Website form entries', "What visitors sent through the website's forms (sign-ups, "
-           'vendor applications…): the latest entries per form, CSV download, Delete an entry (always asks).',
+           'vendor applications…).',
+           help='The latest entries per form, CSV download, Delete an entry (always asks).',
            actions=(('delete_studio_form_entry', 'Delete'),),
            audience='studio', permission='studio.change_site', page=lambda ids: reverse('studio:editor', args=[ids['event_id']]) + '#website-forms')
 def website_forms(user, event_id=None, event=None):

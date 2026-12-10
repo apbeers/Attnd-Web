@@ -75,26 +75,83 @@ def result_count(structured):
 
 
 def is_write(user, tool):
-    """A registry write offered over MCP (the same split as the tool annotations, mcp_server/service.annotate)."""
-    from agent import registry
-    action = registry.registry()['writes'].get(tool)
-    return action is not None and bool(action.mcp)
+    """A capability that changes something (the same split as the tool annotations, mcp_server/service.annotate);
+    the gateway's run_action counts by the capability it ran."""
+    from agent import capabilities
+    cap = capabilities.get(tool)
+    return cap is not None and cap.kind == 'write' and cap.source == 'view'
 
 
-def record(user, grant, tool, args, out, started, run_id=None, event_id=None):
-    """One MCP call into its session. Never fails the call: a problem here is logged and the result goes back."""
+def current_session(grant):
+    """The connection's session the next call joins (the latest, unless SESSION_GAP has passed), or None."""
+    session = McpSession.objects.filter(grant_id=grant.pk).order_by('-last_at').first()
+    if session is None or session.last_at < timezone.now() - SESSION_GAP:
+        return None
+    return session
+
+
+def described(grant, name):
+    """Has the model seen this capability's arguments in this MCP session (describe_action, or a run_action that
+    answered with them)? mcp_server/gateway.py runs a gateway write only then."""
+    session = current_session(grant)
+    return session is not None and McpCall.objects.filter(
+        session=session, tool=name, gateway__in=('describe_action', 'run_action')).exists()
+
+
+def gateway_usage(month='', limit=25):
+    """The gateway's use in a calendar month (YYYY-MM; default the last full month): per capability run through
+    run_read / run_action, its calls, people, errors and waits, most-run first; plus describe_action and
+    find_actions counts. What becomes a tool of its own is decided from this (docs/web/capabilities.md)."""
+    import calendar
+    from datetime import datetime
+
+    from django.db.models import Count, Q
+    today = timezone.localdate()
+    try:
+        year, mon = (int(x) for x in month.split('-')[:2]) if month else (None, None)
+        datetime(year, mon, 1)
+    except (TypeError, ValueError):  # Not logged: no or a bad month means the last full month
+        first = today.replace(day=1) - timedelta(days=1)
+        year, mon = first.year, first.month
+    start = timezone.make_aware(datetime(year, mon, 1))
+    end = start + timedelta(days=calendar.monthrange(year, mon)[1])
+    calls = McpCall.objects.filter(created_at__gte=start, created_at__lt=end)
+    runs = (calls.filter(gateway__in=('run_read', 'run_action')).values('tool', 'gateway')
+            .annotate(calls=Count('id'), people=Count('session__user', distinct=True),
+                      errors=Count('id', filter=Q(outcome=McpCall.ERROR)),
+                      waits=Count('id', filter=~Q(outcome__in=(McpCall.OK, McpCall.ERROR))))
+            .order_by('-calls', 'tool')[:limit])
+    from agent import capabilities
+    rows = []
+    for r in runs:
+        cap = capabilities.get(r['tool'])
+        rows.append({'capability': r['tool'], 'via': r['gateway'], 'calls': r['calls'], 'people': r['people'],
+                     'errors': r['errors'], 'waited_for_approval': r['waits'],
+                     'area': cap.area if cap else '', 'kind': cap.kind if cap else ''})
+    counts = dict(calls.exclude(gateway='').values_list('gateway').annotate(n=Count('id')).values_list('gateway', 'n'))
+    return {'month': f'{year:04d}-{mon:02d}', 'capabilities': rows, 'gateway_calls': counts,
+            'all_calls': calls.count(),
+            'note': 'Most-run gateway capabilities first: the candidates to become tools of their own (a core tool '
+                    'is declared with exposure="core"; the core budget is checked by the capability-exposure rule).'}
+
+
+def record(user, grant, tool, args, out, started, run_id=None, event_id=None, gateway=''):
+    """One MCP call into its session. Never fails the call: a problem here is logged and the result goes back.
+    A gateway call (mcp_server/gateway.py) records the capability it ran as `tool` and the gateway tool as `gateway`."""
     try:
         with transaction.atomic():  # a savepoint: a failure here never spoils the caller's transaction
-            return _record(user, grant, tool, args, out, started, run_id, event_id)
+            return _record(user, grant, tool, args, out, started, run_id, event_id, gateway)
     except Exception as exc:
         log.caught(exc, 'server', where='agent.mcp_history.record', level='warning')
         return None
 
 
-def _record(user, grant, tool, args, out, started, run_id, event_id):
+def _record(user, grant, tool, args, out, started, run_id, event_id, gateway=''):
     now = timezone.now()
     # (a card's button or form, mcp_server card_action: a write whatever the registry's mcp flag says)
-    kind = McpCall.WRITE if out.get('write') or is_write(user, tool) else McpCall.READ
+    # (looking a capability up through the gateway, find_actions / describe_action, changes nothing)
+    looked_up = gateway in ('find_actions', 'describe_action')
+    kind = McpCall.WRITE if not looked_up and (out.get('write') or is_write(user, tool)) else McpCall.READ
     if out.get('step') is not None or out.get('card_step') is not None:
         outcome = McpCall.WAITING
     else:
@@ -112,7 +169,7 @@ def _record(user, grant, tool, args, out, started, run_id, event_id):
         last_at=now, calls=F('calls') + 1, changes=F('changes') + int(kind == McpCall.WRITE),
         errors=F('errors') + int(outcome == McpCall.ERROR), event_ids=events)
     return McpCall.objects.create(
-        session=session, tool=str(tool)[:64], kind=kind, summary=summarize(args), outcome=outcome,
+        session=session, tool=str(tool)[:80], gateway=gateway[:16], kind=kind, summary=summarize(args), outcome=outcome,
         result_count=result_count(out.get('structured')), result_size=len(str(out.get('text') or '')),
         duration_ms=max(0, int((now - started).total_seconds() * 1000)), event_id=event_id, run_id=run_id,
         step_id=out.get('step') or out.get('card_step'), created_at=started)

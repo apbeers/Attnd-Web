@@ -16,10 +16,11 @@ def _base(g, tab):
             'generated': (g.data.get('generated', '') if g else ''), 'counts': (g.data.get('counts') if g else None)}
 
 
-@agent_action('platform_graph_trace', "The platform connection graph (superusers): pick or search any node (an app "
-              'screen, an API field, a console page, a view, a table column, a job, an outside service…) and see '
-              'where its data comes from and where it goes, with typed edges and links to the code and docs. '
-              '?node=<id> or ?q=<words>, &depth=1-6, &kinds=reads,writes…', kind='read')
+@agent_action('platform_graph_trace', 'The platform connection graph (superusers).',
+              help='Pick or search any node (an app screen, an API field, a console page, a view, a table column, a '
+                   'job, an outside service…) and see where its data comes from and where it goes, with typed edges '
+                   'and links to the code and docs. ?node=<id> or ?q=<words>, &depth=1-6, &kinds=reads,writes…',
+              kind='read')
 @requires('platform_admin.view_architecture')
 def trace(request):
     g = G.load()
@@ -68,17 +69,21 @@ def _app(request, repo):
     return render(request, 'platform_admin/graph_app.html', ctx)
 
 
-@agent_action('platform_graph_ios', "The iOS app in the platform connection graph (superusers): layers and their "
-              'references, the architecture rules, screens and the API fields they read, the section and block '
-              'matrix, data flow (app → API → tables), stored keys, frameworks and files by layer.', kind='read')
+@agent_action('platform_graph_ios', 'The iOS app in the platform connection graph (superusers).',
+              help='Layers and their references, the architecture rules, screens and the API fields they read, the '
+                   'section and block matrix, data flow (app → API → tables), stored keys, frameworks and files by '
+                   'layer.',
+              kind='read')
 @requires('platform_admin.view_architecture')
 def ios(request):
     return _app(request, 'ios')
 
 
-@agent_action('platform_graph_android', "The Android app in the platform connection graph (superusers): packages and "
-              'their imports, the architecture rules, screens and the API fields they read, the section and block '
-              'matrix, data flow (app → API → tables), stored keys, libraries and files by package.', kind='read')
+@agent_action('platform_graph_android', 'The Android app in the platform connection graph (superusers).',
+              help='Packages and their imports, the architecture rules, screens and the API fields they read, the '
+                   'section and block matrix, data flow (app → API → tables), stored keys, libraries and files by '
+                   'package.',
+              kind='read')
 @requires('platform_admin.view_architecture')
 def android(request):
     return _app(request, 'android')
@@ -102,10 +107,12 @@ def trace_json(request):
     return JsonResponse(G.tool(args))
 
 
-@agent_action('platform_graph_screens', "Real screenshots of the apps' main screens and of console pages in the platform "
-              'connection graph (superusers): each element boxed, with what it is, the API fields and graph nodes '
-              "that feed it, the screen it opens and a link to its trace. ?app=ios|android|web&screen=<id>; the "
-              "capture's app commit is shown.", kind='read')
+@agent_action('platform_graph_screens', "Real screenshots of the apps' main screens and of console pages in the "
+              'platform connection graph (superusers).',
+              help='Each element boxed, with what it is, the API fields and graph nodes that feed it, the screen it '
+                   "opens and a link to its trace. ?app=ios|android|web&screen=<id>; the capture's app commit is "
+                   'shown.',
+              kind='read')
 @requires('platform_admin.view_architecture')
 def screens(request):
     g = G.load()
@@ -150,12 +157,13 @@ def _can_see_usage(user):
     return user.has_perm('events.view_all_usage')
 
 
-@agent_action('platform_graph_roots', "The platform connection graph in 3D as a root system (superusers): the apps' "
-              'screens are the canopy, the API the trunk, the server views, actions and jobs the main roots, the '
-              'tables and columns the deep root tips, outside services and docs to the sides. Search flies to a node; '
-              'picking one lights its upstream and downstream paths and shows its code, doc, trace and screenshot; '
-              'filters by kind and edge kind; a toggle highlights what changed since the previous production release. '
-              '#node=<id> links to a node.', kind='read')
+@agent_action('platform_graph_roots', 'The platform connection graph in 3D as a root system (superusers).',
+              help="The apps' screens are the canopy, the API the trunk, the server views, actions and jobs the main "
+                   'roots, the tables and columns the deep root tips, outside services and docs to the sides. Search '
+                   'flies to a node; picking one lights its upstream and downstream paths and shows its code, doc, '
+                   'trace and screenshot; filters by kind and edge kind; a toggle highlights what changed since the '
+                   'previous production release. #node=<id> links to a node.',
+              kind='read')
 @requires('platform_admin.view_architecture')
 def roots(request):
     from platform_admin import graph_roots
@@ -194,10 +202,12 @@ def _snapshot_choices():
     return [{'id': str(s.pk), 'label': H.describe(s), 'production': s.production} for s in H.snapshots()]
 
 
-@agent_action('platform_graph_changes', "What changed in the platform connection graph between two deploys "
-              '(superusers): nodes and edges added and removed by kind, and in red API fields or endpoints removed '
-              'or renamed and app screens that lost a field they read. Default: the current graph against the '
-              'previous production release; ?from=<release id>&to=<release id or current>.', kind='read')
+@agent_action('platform_graph_changes', 'What changed in the platform connection graph between two deploys '
+              '(superusers).',
+              help='Nodes and edges added and removed by kind, and in red API fields or endpoints removed or renamed '
+                   'and app screens that lost a field they read. Default: the current graph against the previous '
+                   'production release; ?from=<release id>&to=<release id or current>.',
+              kind='read')
 @requires('platform_admin.view_architecture')
 def changes(request):
     from platform_admin import graph_history as H

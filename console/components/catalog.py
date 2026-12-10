@@ -245,8 +245,10 @@ def _audience(event):
     )
 
 
-@component('event_stats', 'Event numbers', "When the event is on, its locations, schedule items, attendees joined, "
-           'active today, with notifications, iPhone/Android, and the most liked places and items.', page=event_url)
+@component('event_stats', 'Event numbers', 'When the event is on, its locations, schedule items, attendees joined, '
+           'active today, with notifications, iPhone/Android.',
+           help='And the most liked places and items.',
+           page=event_url)
 def event_stats(user, event_id=None, event=None):
     from events.usage_summary import most_hearted
     from events.display import event_stats as content_stats
@@ -287,8 +289,10 @@ def event_stats(user, event_id=None, event=None):
 
 
 @component('live_on_phone', 'Live on your phone', "The event's QR code, code and join link (open it in the Attnd "
-           'app), with the QR download and the poster; the Preview on my phone QR (that phone sees every change at '
-           'once and isn\'t counted as an attendee); how many phones have the latest version.', page=event_url,
+           'app), with the QR download and the poster.',
+           help="The Preview on my phone QR (that phone sees every change at once and isn't counted as an attendee); "
+                'how many phones have the latest version.',
+           page=event_url,
            actions=(('remove_preview_phone', 'Remove'),))
 def live_on_phone(user, event_id=None, event=None):
     from attnd.links import join_url, open_in_app_links
@@ -341,8 +345,9 @@ def event_map(user, event_id=None, event=None):
             'locations_url': reverse('console:locations', args=[event.pk])}
 
 
-@component('event_overview', 'Event overview', "An event at a glance: header, AI updates to review, numbers, a map of "
-           'its locations, the QR to open it live on your phone, its colour theme.',
+@component('event_overview', 'Event overview', 'An event at a glance: header, AI updates to review, numbers, a map '
+           'of its locations, the QR to open it live on your phone.',
+           help='Its colour theme.',
            parts=('event_header', 'event_status_line', 'live_on_phone', 'needs_review', 'event_stats', 'event_map', 'event_theme'),
            page=event_url,
            chat_only="A composite of the Overview page's own parts (header, review, numbers, map, QR, colours).")
@@ -377,8 +382,9 @@ def _expand_locations(user, event_id=None, **_):
              'hearts': hearts.get(loc.pk, 0)} for loc in locs.order_by('sort_order', 'name')]
 
 
-@component('location_row', 'Location', 'A location (stage, booth, vendor…) of an event: category, summary, tags, '
-           'map pin, likes, schedule items; Hide / Show and Delete. With only event_id: every location.',
+@component('location_row', 'Location', 'A location (stage, booth, vendor…) of an event: category, summary, tags, map '
+           'pin, likes, schedule items; Hide / Show and Delete.',
+           help='With only event_id: every location.',
            ids=('event_id', 'location_id'), detail='location_form', expand=_expand_locations,
            actions=(('toggle_location_hidden', 'Hide'), ('delete_location', 'Delete')),
            page=lambda ids: reverse('console:location_edit', args=[ids['event_id'], ids['location_id']]))
@@ -454,7 +460,8 @@ def _found_image(loc):
 
 
 @component('location_form', 'Location form', 'Add or edit a location: name, category, summary, description, tags, '
-           'address and map pin, website, image, hidden, details for the assistant. Without location_id: a new one.',
+           'address and map pin, website, image, hidden.',
+           help='Details for the assistant. Without location_id: a new one.',
            ids=('event_id',), optional_ids=('location_id',),
            actions=(('unlock_location', 'Let AI update it again'), ('find_location_image', 'Find a photo'),
                     ('remove_location_image', 'Remove photo'), ('delete_location', 'Delete')),
@@ -525,7 +532,8 @@ def _expand_items(user, event_id=None, location_id=None, **_):
 
 
 @component('schedule_item_row', 'Schedule item', 'A schedule item (set, talk, session…): day, time, location, tags, '
-           'likes; Hide / Show and Delete. With only event_id: the whole schedule.',
+           'likes; Hide / Show and Delete.',
+           help='With only event_id: the whole schedule.',
            ids=('event_id', 'item_id'), detail='schedule_item_form', expand=_expand_items,
            actions=(('toggle_schedule_item_hidden', 'Hide'), ('delete_schedule_item', 'Delete')),
            page=lambda ids: reverse('console:item_edit', args=[ids['event_id'], ids['item_id']]))
@@ -556,7 +564,8 @@ def item_form_for(user, event, item=None, data=None, initial=None):
 
 
 @component('schedule_item_form', 'Schedule item form', 'Add or edit a schedule item: name, start, end, location, '
-           'description, tags, hidden, details for the assistant. Without item_id: a new one.',
+           'description, tags, hidden, details for the assistant.',
+           help='Without item_id: a new one.',
            ids=('event_id',), optional_ids=('item_id',),
            actions=(('unlock_schedule_item', 'Let AI update it again'), ('delete_schedule_item', 'Delete')),
            page=lambda ids: (reverse('console:item_edit', args=[ids['event_id'], ids['item_id']])
@@ -599,9 +608,10 @@ def _expand_notifications(user, event_id=None, **_):
     return [{'event_id': event.pk, 'notification_id': n.pk, 'event': event, 'notification': n} for n in scheduled + sent]
 
 
-@component('notification_row', 'Notification', 'A notification (push notification) of an event: title, text, urgent, sent '
-           '(and how many devices got it) or scheduled; Send now / Delete for scheduled ones. With only event_id: '
-           'every notification.', ids=('event_id', 'notification_id'), expand=_expand_notifications,
+@component('notification_row', 'Notification', 'A notification (push notification) of an event.',
+           help='Title, text, urgent, sent (and how many devices got it) or scheduled; Send now / Delete for '
+                'scheduled ones. With only event_id: every notification.',
+           ids=('event_id', 'notification_id'), expand=_expand_notifications,
            actions=(('send_scheduled_notification', 'Send now'), ('edit_scheduled_notification', 'Save'),
                     ('delete_scheduled_notification', 'Delete')),
            page=lambda ids: reverse('console:notifications', args=[ids['event_id']]))
@@ -645,9 +655,10 @@ def _notification_bind(user, ids, data):
     return form
 
 
-@component('notification_form', 'Send a notification', 'Write a notification for the attendees (push notification + the '
-           "app's Updates tab): title, text, now or scheduled, urgent; how many devices it reaches. Sending always "
-           'asks to confirm.', actions=(('send_notification', 'Send'),), form=_notification_bind,
+@component('notification_form', 'Send a notification', 'Write a notification for the attendees (push notification + '
+           "the app's Updates tab).",
+           help='Title, text, now or scheduled, urgent; how many devices it reaches. Sending always asks to confirm.',
+           actions=(('send_notification', 'Send'),), form=_notification_bind,
            page=lambda ids: reverse('console:notifications', args=[ids['event_id']]))
 def notification_form(user, event_id=None, event=None, form=None):
     from events import push
@@ -676,9 +687,10 @@ HISTORY_MODELS = (('location_id', 'events.location'), ('item_id', 'events.schedu
                   ('notification_id', 'events.notification'))
 
 
-@component('object_history', 'History', "Who changed what and when: an event's history (every location, schedule "
-           'item, notification and team change), or one location / schedule item / notification with its id; field old → new, '
-           'Undo while a change can still be undone.', ids=('event_id',),
+@component('object_history', 'History', 'Who changed what and when.',
+           help="An event's history (every location, schedule item, notification and team change), or one location / "
+                'schedule item / notification with its id; field old → new, Undo while a change can still be undone.',
+           ids=('event_id',),
            optional_ids=('location_id', 'item_id', 'notification_id'),
            page=lambda ids: reverse('console:history', args=[ids['event_id']]))
 def object_history(user, event_id=None, location_id=None, item_id=None, notification_id=None, event=None,
@@ -707,7 +719,8 @@ def object_history(user, event_id=None, location_id=None, item_id=None, notifica
 # ---------------------------------------------------------------------------
 
 @component('event_form', 'Event details', "Edit an event's details: name, description, start, end, time zone, "
-           'address and map position, flyer, accent colour, logo, details for the assistant.',
+           'address and map position, flyer, accent colour, logo.',
+           help='Details for the assistant.',
            page=lambda ids: reverse('console:event_edit', args=[ids['event_id']]))
 def event_form(user, event_id=None, event=None, form=None):
     from console.forms.event_forms import EventForm
@@ -745,7 +758,10 @@ def _new_event_forms(user, ai_form=None, blank_form=None):
 
 
 @component('event_new_form', 'New event', 'Create an event: from its website(s), pasted text or a flyer with the AI '
-           'import (runs in the background, the task tray shows each step), or an empty draft.', ids=(),
+           'import.',
+           help='Create an event: from its website(s), pasted text or a flyer with the AI import (runs in the '
+                'background, the task tray shows each step), or an empty draft.',
+           ids=(),
            permission='signed_in',
            page=lambda ids: reverse('console:event_new'))
 def event_new_form(user, ai_form=None, blank_form=None):
@@ -772,8 +788,9 @@ def _row_actions(event, offered):
 
 
 @component('event_team', 'Team', "An event's team: the owner, admins and contributors with their roles, and pending "
-           'invitations by email; invite someone, change a role, remove someone, cancel an invitation (these always '
-           'ask to confirm).', form=_team_bind,
+           'invitations by email.',
+           help='Invite someone, change a role, remove someone, cancel an invitation (these always ask to confirm).',
+           form=_team_bind,
            actions=(('invite_team_member', 'Invite'), ('cancel_team_invite', 'Cancel'), ('remove_team_member', 'Remove'),
                     ('change_team_role', 'Change role'), ('transfer_event_ownership', 'Make owner'),
                     ('leave_event', 'Leave')),
@@ -835,9 +852,10 @@ def event_team(user, event_id=None, event=None, form=None):
     }
 
 
-@component('event_metrics', 'Metrics', "This event's usage from the apps (anonymous counts): devices joined, app "
-           'opens, views, searches, likes and the most liked places and items, the iOS / Android split and how many '
-           'devices push notifications reach.', page=lambda ids: reverse('console:usage', args=[ids['event_id']]))
+@component('event_metrics', 'Metrics', "This event's usage from the apps (anonymous counts).",
+           help='Devices joined, app opens, views, searches, likes and the most liked places and items, the iOS / '
+                'Android split and how many devices push notifications reach.',
+           page=lambda ids: reverse('console:usage', args=[ids['event_id']]))
 def event_metrics(user, event_id=None, event=None, usage=None):
     from events.usage_summary import event_usage
     from events.models import Device

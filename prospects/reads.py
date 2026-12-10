@@ -77,8 +77,7 @@ def prospect_follow_ups(user, a):
 
 @capability('prospect_funnel', 'The sales funnel: found → test event → pitched → replied → handed over → paid.', PERM,
             _obj(), help='Counts and conversion for the last 30 days, 90 days and all time (prospects found in the '
-                         'window), and the pipeline statuses. As a card: show_component prospect_funnel.', area=AREA,
-            exposure='core')
+                         'window), and the pipeline statuses. As a card: show_component prospect_funnel.', area=AREA)
 def prospect_funnel(user, a):
     from prospects import funnel
     return funnel.stats(user)

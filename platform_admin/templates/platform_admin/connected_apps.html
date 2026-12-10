@@ -41,6 +41,6 @@
     {% endrow %}{% endfor %}
     {% enddata_table %}</div>
   </section>
-  <details class="panel"><summary>Tools an assistant gets ({{ tools|length }})</summary><p class="small mono">{{ tools|join:", " }}</p></details>
+  <details class="panel"><summary>Tools an assistant gets ({{ tools|length }})</summary><p class="small mono">{{ tools|join:", " }}</p><p class="small">The gateway tools (find_actions, describe_action, run_read, run_action) reach {{ reachable }} more capabilities.</p></details>
 </div>
 {% endblock %}

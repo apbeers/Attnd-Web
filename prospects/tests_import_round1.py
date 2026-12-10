@@ -367,9 +367,10 @@ class McpReadTests(TestCase):
 
     def test_both_reads_are_annotated_read_only(self):
         from mcp_server import service
+        from agent import capabilities
         tools = {t['name']: t for t in service.tools(self.staff)}
-        for name in ('event_data', 'jobs'):
-            self.assertTrue(tools[name]['annotations']['readOnlyHint'], name)
+        self.assertTrue(tools['event_data']['annotations']['readOnlyHint'])
+        self.assertEqual(capabilities.get('jobs').kind, 'read')  # (through run_read, marked read-only)
 
     def test_jobs_shows_each_page_fetched(self):
         from background.models import JobRun

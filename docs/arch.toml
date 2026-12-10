@@ -326,6 +326,8 @@ revoke_pitch_page_link = "turns off a public pitch page a prospect may be readin
 set_home_card_cities = "public text on the attnd.app home page"
 reject_held_site = "a customer's site stays offline"
 take_down_studio_site = "takes a customer's site down"
+reinstate_studio_site = "a taken-down customer's site goes public again"
+resolve_studio_reports = "closes abuse reports for good (no Undo; staff stop seeing them as open)"
 # Reaches someone outside Attnd, or moves money.
 hand_over_test_event = "an outside organizer gets the event"
 approve_event_claim = "an outside person"
@@ -350,6 +352,8 @@ transfer_event_ownership = "ownership"
 assign_event_owner = "ownership"
 create_event_for_owner = "ownership: an outside organizer gets the event"
 leave_event = "your own access"
+# Reaches outside Attnd.
+symbolicate_report = "starts a GitHub Actions workflow"
 # Security-sensitive.
 revoke_connected_app = "OAuth grants"
 reset_studio_preview_links = "links people hold stop working"
@@ -711,6 +715,28 @@ description = "docs/web/capabilities.md matches the capabilities (agent/capabili
 doc = "docs/web/capabilities.md"
 hint = "uv run python manage.py docs_capabilities"
 trigger = ["**/views*.py", "agent/**", "console/components/**", "mcp_server/**", "console/recent_auth.py", "docs/web/capabilities.md"]
+
+[[rule]]
+id = "capability-exposure"
+area = "conventions"
+severity = "error"
+matcher = "django:capability_exposure"
+description = "Every capability is reachable or off with a reason; MCP tools come only from the registry; the core list fits its budget; always-ask is pinned."
+doc = "docs/web/capabilities.md"
+hint = "Declare exposure= on the capability (core / catalog / off with off_reason); move tools to catalog when core is over budget."
+trigger = ["**/views*.py", "**/reads.py", "agent/**", "console/components/**", "mcp_server/**", "docs/arch.toml"]
+core_tools = 60
+core_tokens = 25000
+
+[[rule]]
+id = "writes-declare-example"
+area = "conventions"
+severity = "warn"
+matcher = "django:writes_declare_example"
+description = "Every write declares example= (arguments that run it on the DEMO event) for describe_action and the evals."
+doc = "docs/web/capabilities.md"
+hint = "Add example={...} to the @agent_action: arguments that work on the DEMO event."
+trigger = ["**/views*.py"]
 
 # --- cross-repo: what the apps must agree on (run when ../Attnd-iOS and ../Attnd-Android are checked out next to this
 # repo, as web.yml does; otherwise skipped with a notice) -------------------------------------------------------------

@@ -167,4 +167,4 @@ cards('show_event_billing', "An event's plan (Free / Standard / Studio), payment
 cards('show_billing_queue', 'Platform admins: pending upgrade and "remove the limit" requests and the latest payments.',
       'billing_queue', lambda a: [('billing_queue', [{}])], NO_ARGS, title='Upgrade requests and payments',
       help='Payments recorded by hand in Platform, or through Stripe. Read only.', area='cards',
-      exposure={'mcp': 'core', 'chat': 'catalog'})
+      exposure={'chat': 'catalog'})

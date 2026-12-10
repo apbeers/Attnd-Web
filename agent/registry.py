@@ -41,7 +41,8 @@ Every console view is either registered here (with ``@agent_action`` on the view
 * ``help``: the longer text after the short ``description`` (at most 130 characters, what a model sees in every list);
   tool definitions send both, ``describe_action`` shows both, ``find_actions`` only the description.
 * ``data`` (reads): how the page answers a model as data instead of page text: ``'json'``, ``'csv'`` (rows as
-  JSON), ``'image'`` (an image: MCP image content) or ``'link'`` (the address to open, e.g. a printable poster).
+  JSON), ``'jsonl'`` (lines as JSON), ``'image'`` (an image: MCP image content) or ``'link'`` (the address to open
+  signed in, e.g. a printable poster).
 * ``audience``: who sees the tool / page: ``all`` (default for console and Studio-plan pages, the views' own checks
   still apply), ``studio`` (Studio access), ``staff`` (diagnostics, prospects, Studio reports), ``superuser``.
 """
@@ -76,10 +77,7 @@ EXCLUDED = {
     'console:manifest': 'The web app manifest, no content.',
     'console:log': "log.js posts the page's own script errors and failed fetches there; never a person or the agent.",
     'console:stripe_webhook': "Stripe's own server calls it (signed); never a person or the agent.",
-    'console:event_qr': 'A PNG image of the join QR code (the overview has the join link).',
-    'console:event_poster': 'A printable poster; the overview has the same join link and code.',
     'studio:version_preview': 'Redirects to a signed preview link on the sites host (outside the console).',
-    'platform:customers_csv': 'CSV download of the customers list; the Customers tab shows the same.',
     'platform:architecture_trace_json': "JSON of one node's paths in the connection graph for the diagrams; "
                                         'platform_graph_trace reads the same page and MCP has the trace tool.',
     'platform:architecture_screen_image': 'An image (one captured app or console screenshot); platform_graph_screens '
@@ -92,14 +90,8 @@ EXCLUDED = {
                                           'same changes and MCP trace has mode diff.',
     'platform:architecture_usage_json': "JSON of an API node's readers and usage for the Roots side panel; the Trace "
                                         'page shows the same and MCP deprecation_check takes the node.',
-    'credit:export': 'CSV download of the month\'s AI calls; the AI spend page shows the same numbers.',
-    'console:event_preview_qr': 'An image (the preview QR code), no content.',
-    'console:event_phones': 'JSON for the QR card\'s live phone line; the card shows the same.',
-    'prospects:export': 'CSV download of organizer contacts; the list and detail pages show the same data.',
-    'diagnostics:session_export': 'A .jsonl file download; the session page and entries.json have the entries.',
     'console:place_search': 'Address search for the location form\'s Find button (JSON); the agent fills addresses itself.',
     'console:location_fill': 'Suggestions for the location form from a website (JSON, saves nothing; the person reviews).',
-    'console:export': 'CSV downloads (schedule, locations, notifications, metrics); the pages show the same data.',
     'console:event_theme_css': 'JSON the page reads to swap its colours in place; event_theme_page shows the same theme.',
     'console:assistant': 'Ask Attnd\'s own full-screen chat page: the agent never drives itself.',
     'agent:start': 'Ask Attnd\'s own endpoints: the agent never drives itself.',
@@ -149,7 +141,7 @@ MAX_ENUM = 40
 
 ASK = ('never', 'page', 'always')
 TIERS = ('core', 'catalog', 'off')
-DATA_KINDS = ('json', 'csv', 'image', 'link')
+DATA_KINDS = ('json', 'csv', 'jsonl', 'image', 'link')
 
 
 @dataclass
@@ -213,7 +205,7 @@ class Action:
             raise ValueError(f'{self.name}: data= is for reads, one of {DATA_KINDS}')
         exposure = self.exposure
         if exposure is None:
-            exposure = {'mcp': 'core' if self.mcp else 'off'}
+            exposure = {'mcp': 'core' if self.mcp else 'catalog'}
         elif isinstance(exposure, str):
             exposure = {'mcp': exposure}
         exposure = dict(exposure)
@@ -222,6 +214,8 @@ class Action:
                 raise ValueError(f'{self.name}: exposure {surface}={tier!r}')
         if self.mcp and exposure.get('mcp') != 'core':
             raise ValueError(f'{self.name}: mcp=True disagrees with exposure')
+        if 'off' in exposure.values() and not self.off_reason:
+            raise ValueError(f'{self.name}: exposure off needs off_reason (why no model may reach it)')
         self.exposure = exposure
         self.mcp = exposure.get('mcp') == 'core'
 
@@ -277,6 +271,8 @@ class Read:
         for surface, tier in exposure.items():
             if surface not in ('mcp', 'chat') or tier not in TIERS:
                 raise ValueError(f'{self.name}: exposure {surface}={tier!r}')
+        if 'off' in exposure.values() and not self.off_reason:
+            raise ValueError(f'{self.name}: exposure off needs off_reason (why no model may reach it)')
         self.exposure = exposure
 
     def label(self):

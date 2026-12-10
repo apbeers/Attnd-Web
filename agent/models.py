@@ -217,7 +217,10 @@ class McpCall(models.Model):
     READ, WRITE = 'read', 'write'
 
     session = models.ForeignKey(McpSession, on_delete=models.CASCADE, related_name='call_rows', db_index=False)
-    tool = models.CharField(max_length=64)
+    # the capability that ran: the tool itself, or for a gateway call the inner one (page:…, show:…, a write…)
+    tool = models.CharField(max_length=80)
+    # the gateway tool that ran it (find_actions / describe_action / run_read / run_action), empty for a tool of its own
+    gateway = models.CharField(max_length=16, blank=True)
     kind = models.CharField(max_length=5, choices=[(READ, 'Read'), (WRITE, 'Change')], default=READ)
     summary = models.CharField(max_length=300, blank=True)  # ids, names, query text; never secrets or free text
     outcome = models.CharField(max_length=16, choices=OUTCOME_CHOICES, default=OK)

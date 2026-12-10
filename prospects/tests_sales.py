@@ -13,6 +13,7 @@ from django.utils import timezone
 from console.testing import TwoFactorClient
 from events.models import Event, EventInvite, Location
 from mcp_server import grants, service
+from mcp_server import testing as mcp_testing
 from mcp_server.tests import McpTestCase
 from prospects import followups
 from prospects.models import PitchDraft, Prospect, ProspectContact, RecapDraft
@@ -31,7 +32,7 @@ class SalesBase(McpTestCase):
                                                       source_url='https://river.example/team')
 
     def call(self, name, args=None, ok=True):
-        out = service.call(self.principal, name, args or {})
+        out = mcp_testing.call(self.principal, name, args or {})
         if ok:
             self.assertFalse(out['is_error'], out['text'])
         return out
@@ -333,7 +334,7 @@ class PlaybookTests(SalesBase):
         self.assertTrue(out['text'].startswith('# Go to market'))
         self.assertNotIn('read-when:', out['text'])
         self.assertIn(out['text'].strip(), doc)
-        self.assertIn('sales_playbook', service.INSTRUCTIONS)
+        self.assertIn('sales_playbook', service.instructions())
         page = self.staff_client().get(reverse('prospects:playbook'), secure=True)
         self.assertContains(page, 'Go to market')
 
@@ -506,11 +507,13 @@ class ByHandTests(SalesBase):
         self.assertTrue(p.contacts.filter(name='Lee', source_url='https://oakcliff.example').exists())
 
     def test_staff_only(self):
-        names = {t['name'] for t in service.tools(self.staff)}
+        from mcp_server import gateway
+        names = {t['name'] for t in service.tools(self.staff)} | set(gateway.reachable(self.staff))
         tools = {'create_prospect', 'edit_prospect', 'add_prospect_contact', 'edit_prospect_contact',
                  'remove_prospect_contact', 'dismiss_prospect', 'delete_prospect', 'find_prospect_duplicates'}
         self.assertTrue(tools <= names, tools - names)
-        self.assertFalse(tools & {t['name'] for t in service.tools(self.organizer)})
+        self.assertFalse(tools & ({t['name'] for t in service.tools(self.organizer)}
+                                  | set(gateway.reachable(self.organizer))))
         organizer = TwoFactorClient()
         organizer.force_login(self.organizer)
         for url in (reverse('prospects:new'), reverse('prospects:edit', args=[self.prospect.pk])):
@@ -520,7 +523,7 @@ class ByHandTests(SalesBase):
             self.assertEqual(organizer.post(url, {'name': 'X', 'action': 'add'}, secure=True).status_code, 404)
         self.assertTrue(Prospect.objects.filter(pk=self.prospect.pk).exists())
         self.assertFalse(Prospect.objects.filter(name='X').exists())
-        self.assertIn('create_prospect', service.INSTRUCTIONS)
+        self.assertIn('create_prospect', service.instructions())
 
 
 class HomeFeaturedTests(SalesBase):
@@ -637,7 +640,7 @@ class HomeFeaturedTests(SalesBase):
         self.assertFalse(Event.objects.filter(home_featured=True).exists())
         from agent import registry
         action = registry.registry()['writes']['feature_on_home']
-        self.assertTrue(action.confirm and action.mcp)
+        self.assertTrue(action.confirm and action.exposure['mcp'] != 'off')
         self.assertNotIn('feature_on_home', {t['name'] for t in service.tools(self.organizer)})
         from agent import summaries as S
         self.assertEqual(S.build_feature_on_home({'event_ids': ids, 'featured': False}, None),
@@ -716,7 +719,7 @@ class HomeCardCityTests(SalesBase):
         self.assertFalse(Event.objects.exclude(home_city='').exists())
         from agent import registry
         action = registry.registry()['writes']['set_home_card_cities']
-        self.assertTrue(action.confirm and action.mcp)
+        self.assertTrue(action.confirm and action.exposure['mcp'] != 'off')
         self.assertNotIn('set_home_card_cities', {t['name'] for t in service.tools(self.organizer)})
         from agent import summaries as S
         import json

@@ -9,9 +9,10 @@ from events.models import Event
 from studio import styles
 
 
-@agent_action('platform_site_styles', "Studio's site styles (staff): the five looks a first website design lands on "
-              '(layout, type, colour use, data library elements, do / don\'t) with previews in an event\'s colours. '
-              '?event=<id>.', kind='read')
+@agent_action('platform_site_styles', "Studio's site styles (staff).",
+              help='The five looks a first website design lands on (layout, type, colour use, data library elements, '
+                   "do / don't) with previews in an event's colours. ?event=<id>.",
+              kind='read')
 @requires('platform_admin.view_platformsettings')
 def site_styles(request):
     events = (Event.objects.for_user(request.user, 'events.change_event').filter(hidden_at__isnull=True)
