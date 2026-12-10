@@ -378,4 +378,5 @@ Fields in **bold** are required.
 | `ui.banner` | `ui` | debug | ios/android | **`kind`** (`update`/`urgent`/`offline`/`demo`/`ended`/`update_available`), **`shown`** (bool) | a banner appeared / was dismissed |
 | `ui.error.shown` | `ui` | warning | ios/android | **`kind`** (`join`/`lookup`/`refresh`/`scan`/`other`), `status` | an error message was shown to the user |
 | `ui.hang` | `ui` | warning | ios/android | **`ms`** | the main thread was blocked > 250 ms (debug sessions only) |
+| `ui.layout_loop` | `ui` | warning | ios | **`view`** (`reserved_region`), **`changes`** (changes allowed per second before the next was held) | a view that measures its own layout kept changing it (a layout feedback loop); the change is held for a second |
 | `ui.screen` | `ui` | debug | ios/android | **`name`** (`launch`/`map`/`locations`/`location`/`schedule`/`schedule_item`/`flyer`/`updates`/`options`/`search`/`plan`/`onboarding`/`update_required`), `id` | a screen / tab / sheet appeared |

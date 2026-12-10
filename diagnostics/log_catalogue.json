@@ -2989,6 +2989,20 @@
     "android"
    ]
   },
+  "ui.layout_loop": {
+   "category": "ui",
+   "level": "warning",
+   "required": [
+    "view",
+    "changes"
+   ],
+   "optional": [],
+   "fields_doc": "**`view`** (`reserved_region`), **`changes`** (changes allowed per second before the next was held)",
+   "when": "a view that measures its own layout kept changing it (a layout feedback loop); the change is held for a second",
+   "sources": [
+    "ios"
+   ]
+  },
   "ui.screen": {
    "category": "ui",
    "level": "debug",
