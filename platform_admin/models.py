@@ -161,7 +161,7 @@ class EventOverride(models.Model):
 
 
 class InvoiceCounter(models.Model):
-    """The last invoice number of a year (billing.next_number, locked while one is taken): only goes up."""
+    """A year's last invoice number (billing.next_number, locked): only goes up."""
     year = models.PositiveSmallIntegerField(primary_key=True)
     last = models.PositiveIntegerField(default=0)
 
@@ -170,8 +170,8 @@ class InvoiceCounter(models.Model):
 
 
 class Invoice(models.Model):
-    """One bill for an event: made when an upgrade is approved, a payment is recorded by hand, or Pay now starts a
-    Stripe Checkout. Numbers are sequential per year (ATT-2026-0001) and never reused."""
+    """One bill for an event (approved upgrade, manual payment, Checkout); ATT-2026-0001…, never reused. A refund
+    keeps it Paid."""
     OPEN, PAID, VOID = 'open', 'paid', 'void'
     STATUSES = [(OPEN, 'Open'), (PAID, 'Paid'), (VOID, 'Void')]
     MANUAL, STRIPE = 'manual', 'stripe'
@@ -227,8 +227,8 @@ class Invoice(models.Model):
 
 
 class EmailLog(models.Model):
-    """One row per recipient of every email sent (console.mail.send): who, the kind, the subject (6-digit codes
-    masked), the status and Mailgun's later events. Never the body (it may hold sign-in codes or links). Kept EMAIL_LOG_DAYS (90) days (run_scheduled_tasks → purge)."""
+    """One row per recipient of every email (console.mail.send): who, kind, subject (codes masked), status,
+    Mailgun's events; never the body. Kept EMAIL_LOG_DAYS (90) days."""
     SENT, LOGGED, BLOCKED, SKIPPED, FAILED = 'sent', 'logged', 'blocked', 'skipped', 'failed'
     DELIVERED, DEFERRED, BOUNCED, COMPLAINED, UNSUBSCRIBED = 'delivered', 'deferred', 'bounced', 'complained', 'unsubscribed'
     STATUSES = [(SENT, 'Sent'), (LOGGED, 'Logged only (email off)'), (BLOCKED, 'Not on the allow list'),
