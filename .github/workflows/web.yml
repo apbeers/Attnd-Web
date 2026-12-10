@@ -70,7 +70,7 @@ jobs:
         run: python -m pip install --upgrade uv && uv sync --frozen
       - name: Playwright (Chromium)
         run: |
-          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --silent playwright@1.63.0
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --silent playwright@1.65.2
           npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
       - name: Capture the console pages
         env:
@@ -166,7 +166,7 @@ jobs:
       - name: This run's console capture
         if: ${{ !cancelled() && needs.console-screens.result == 'success' }}
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: screens-web
           path: captures/web
@@ -220,7 +220,7 @@ jobs:
       - name: The platform graph of this run
         # Built by the test job (docs/system/platform-graph.md); heroku_deploy.sh adds it to the deployed tree only.
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: platform-graph
       - name: Wait while a customer journey runs
@@ -270,7 +270,7 @@ jobs:
       - name: The platform graph of this run
         # Built by the test job (docs/system/platform-graph.md); heroku_deploy.sh adds it to the deployed tree only.
         continue-on-error: true
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
           name: platform-graph
       - name: Push to Heroku

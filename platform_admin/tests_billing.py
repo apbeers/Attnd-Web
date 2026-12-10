@@ -131,6 +131,8 @@ class BillingTests(TestCase):
         invoice = Invoice.objects.get()
         self.assertEqual(create.call_args.kwargs['line_items'][0]['price_data']['unit_amount'], 29900)
         self.assertEqual(create.call_args.kwargs['line_items'][0]['price_data']['product_data']['tax_code'], 'txcd_10103001')
+        self.assertEqual(create.call_args.kwargs['managed_payments'], {'enabled': True})
+        self.assertEqual(create.call_args.kwargs['mode'], 'payment')
         event = {'type': 'checkout.session.completed', 'data': {'object': {
             'id': 'cs_1', 'client_reference_id': invoice.number, 'metadata': {'invoice': invoice.number},
             'payment_status': 'paid', 'customer': 'cus_1'}}}

@@ -110,8 +110,11 @@ owns:
   (`sk_test_` / `rk_test_`) and a `cus_` id (the customer journey's cleanup on dev). Without `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET`: "Payments aren't set up
   yet" and the upgrade requests as before. With them, every upgrade (Billing's Pay now / Upgrade to Studio, the Website tab's Upgrade
   to publish, Remove the limit) is a `pay_invoice` → Checkout, no request email; chat cards get JSON `{open}` and
-  go to Stripe. Line items carry `STRIPE_TAX_CODE` (default `txcd_10103001`, SaaS business use): Stripe **Managed
- Payments** is on (Stripe handles sales tax) and refuses items without one. A completed Stripe payment stores what was charged (`tax_usd`, `total_paid_usd`, `paid_method`,
+  go to Stripe. Every Checkout Session (`billing._create_session`, `mode='payment'`, one line item from `price_data`)
+  asks for Stripe **Managed Payments** with `managed_payments={'enabled': True}` (Stripe is the merchant of record and
+  handles sales tax; the request needs API version `2025-03-31.basil` or later, and stripe-python 17.1.0 sends its own
+  pinned `2026-11-18.endive`); line items carry `STRIPE_TAX_CODE` (default `txcd_10103001`, SaaS business use), which
+  Managed Payments needs on every item. A completed Stripe payment stores what was charged (`tax_usd`, `total_paid_usd`, `paid_method`,
   `stripe_payment_intent`, `stripe_charge`) and emails the owner (and `billed_to`) **Payment received** with every
   reference and the receipt PDF (once, also on a retried webhook). Sessions carry `metadata.server` (this host): a
   payment matches its invoice by number + server + event (before `InvoiceCounter` a number came back once its invoice

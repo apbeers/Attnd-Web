@@ -16,13 +16,14 @@ real users, CI runs the bare minimum needed to iterate:
 |---|---|---|
 | attnd-web | push to develop: **Checks & tests** (Linux) → **Deploy → Heroku dev**. Push to main: tests → deploy production | Integration · dev, Integration · prod (live tests); the weekly dependency upgrade (manual only) |
 | attnd-ios | push to develop: **Archive & upload** only (Dev → TestFlight, ~8 Mac min). Push to main: Test + Archive + Submit for App Review | The Test job on develop pushes (unit tests: run by hand with "Run workflow", or set CI_FULL); Integration · dev / prod |
-| attnd-android | **nothing automatic**: the whole pipeline runs only when started by hand (Actions → Android → Run workflow, pick the branch) | Every push/PR trigger; the integration matrix (needs CI_FULL) |
+| attnd-android | push to develop (since Dec 9, 2026, like iOS → TestFlight): **Unit tests & lint** + **Signed bundle** → **Publish to Play internal testing** (Linux, a few minutes); pull requests: Unit tests & lint (+ `assembleDebug`); `arch.yml` on every push and PR. **main has no push trigger**: a production release is Run workflow on main, with the owner's OK | The integration matrix (needs CI_FULL); automatic production releases on push to main |
 | manual workflows (all repos) | unchanged: store text, store screenshots, symbolicate (iOS), upgrade deps (web) | — |
 | Customer journey (web, manual) | `journey.yml` by hand only: setup → web (Playwright against dev.attnd.app) and android (attnd-android at `android_ref`: debug build on a headless KVM emulator, plain sdkmanager/avdmanager, no third-party action; `android_ref` `skip` leaves it out) and ios (attnd-ios at `ios_ref`: Debug simulator build on the `xcode-27` Mac runner, simctl-driven, never uploaded; `ios_ref` `skip` leaves it out) → teardown (always); never deploys, and web.yml's dev deploy waits while a journey runs (`scripts/ci/dev_lock.py`); artifacts `journey-web-<run>`, `journey-android-<run>` and `journey-ios-<run>` 14 days ([`journey.md`](journey.md)). Phase 4 (live pushes to the run's own devices on dev, changes during the event, offline, `attended` for the owner's phone) adds no job. Its release gate in web.yml (`journey-gate`) is off until the repository variable `JOURNEY_GATE` is `true` | the gate |
 | "See it work" story (manual) | iOS / Android store-screenshots.yml with input `story` (the story states from attnd-web develop's `home/story/apps.json`, artifacts `story-ios` / `story-android`, never uploaded to a store); then web `story.yml` (console capture with recorded AI, ffmpeg clips, artifact `story-set`, `publish_story` against attnd-dev only): [`web/see-it-work-story.md`](../web/see-it-work-story.md) | — |
 
 Working rules in lean mode (Claude follows these):
-- **Android**: never start an Android build unless the owner asks for one. Commits still go to develop.
+- **Android**: every push to develop builds and uploads to Play internal testing, so batch commits and push when a
+  change is ready to try on the phone. Never run the workflow on main (production) without the owner's OK.
 - **iOS**: batch commits and push when a change is ready to try on the phone (each push = one ~8-minute Mac archive).
   Before pushing, run the pure-logic tests in the Swift-on-Linux harness (the planner/assistant/tab/proposal tests);
   run the full XCTest suite by hand ("Run workflow" on develop) before a release, or when something risky changed.
@@ -37,17 +38,14 @@ Working rules in lean mode (Claude follows these):
 - The architecture check (`scripts/arch/check.py`, [`architecture-checks.md`](architecture-checks.md)): web.yml's
   Checks & tests job (after cloning the app repos' `develop` next to it for the cross-repo rules; skipped with a
   notice if that fails); iOS's own Linux workflow `arch.yml` on every push (so `docs/arch.toml` changes run it without
-  a Mac archive); Android's `android.yml` job **Architecture check** (Linux, seconds), manual like the rest of that
-  pipeline. The apps' docs check runs as the `docs-check` rule there (no longer a hard step in ios.yml / android.yml).
+  a Mac archive); Android's own Linux workflow `arch.yml` on every push and pull request (like iOS's). The apps' docs check runs as the `docs-check` rule there (no longer a hard step in ios.yml / android.yml).
 
 ## Full mode (restore before real customers)
 1. In each repo, set the repository variable **`CI_FULL` = `true`** (Settings → Secrets and variables → Actions →
    Variables), or: `gh variable set CI_FULL --body true --repo apbeers/Attnd-Web` (and `Attnd-iOS`, `Attnd-Android`).
    That re-enables: web Integration · dev + prod; iOS Test on every push + both integration suites; Android integration.
-2. Android: restore the push/pull_request triggers in `.github/workflows/android.yml` (the lean commit replaced them;
-   the full trigger block was: `push: branches [main, develop]` with `paths-ignore: ['**/*.md', 'scripts/ci/screenshots.sh',
-   'scripts/ci/compose_screenshots.py', 'store/en-US/captions.txt', '.github/workflows/store-*.yml']`, and
-   `pull_request: paths-ignore: ['**/*.md']`).
+2. Android: develop pushes and pull requests already run (since Dec 9, 2026). For automatic production releases, add
+   `main` to `push: branches` in `.github/workflows/android.yml` (only with the owner's OK).
 3. Web: re-add the weekly schedule to `upgrade-deps.yml` (`cron: '17 14 * * 1'`).
 4. iOS: dSYM retention back to 90 days if symbolication needs older builds.
 

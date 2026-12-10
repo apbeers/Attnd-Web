@@ -43,7 +43,11 @@ Upgrade Python packages with `uv run python scripts/upgrade_deps.py` (also runs 
 
 ## Tech Stack
 
-- **Python 3.15** managed with `uv` (`.python-version`; Heroku reads the same file)
+- **Python 3.15** managed with `uv` (`.python-version` says `3.15`, which Heroku's buildpack resolves to the newest
+  3.15.x on each deploy, 3.15.3 since Dec 8, 2026; `requires-python = ">=3.15"`). Every dependency is pinned exactly
+  in `pyproject.toml`, `stripe` too. Tools pinned outside it: Playwright for the journey (`pip install playwright==…`
+  in `journey.yml`) and the screenshot stories (`npm install playwright@…` in `web.yml` / `story.yml`); CI installs
+  the newest `uv`, and `scripts/dev_db.sh` runs `postgres:18` (the newest 18.x when pulled)
 - **Django 6.1** (no DRF)
 - **PostgreSQL 18 everywhere**: Heroku Postgres (essential-0), CI (`postgres:18` service) and local dev/tests (`scripts/dev_db.sh`, Docker). No SQLite: without `DATABASE_URL` the settings point at the local `postgres://attnd:attnd@localhost:5432/attnd`
 - **Cloudinary** for media storage in production (falls back to local filesystem)
