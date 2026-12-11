@@ -42,7 +42,7 @@ def event_billing(request, event):
 @agent_action('pay_invoice', "Pay an event's plan now: opens Stripe Checkout for an open invoice (made if needed). "
               "Before payments are set up it says so.", json=True,
               params={'plan': P('string', 'standard or studio')}, title='Started a payment',
-              example={'event_id': '$event', 'plan': 'standard'})
+              example={'event_id': '$event:draft', 'plan': 'standard'})
 @event_view(perm=MANAGE)
 @require_POST
 def pay_now(request, event):
@@ -95,7 +95,7 @@ def invoices_csv(request, event):
     return response
 
 
-@agent_action('send_receipt', 'Email an invoice or receipt (with its PDF) to someone.', confirm=True,
+@agent_action('send_receipt', 'Email an invoice or receipt (with its PDF) to someone.', ask='always',
               form=ReceiptForm, params={'invoice': P('string', 'the invoice number, e.g. ATT-2026-0001')},
               summary=S.send_receipt, title='Sent a receipt',
               example={'event_id': '$event', 'email': 'treasurer@example.org', 'invoice': '$invoice'})

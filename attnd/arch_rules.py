@@ -105,14 +105,14 @@ def console_urls_registered(rule, ctx):
 
 
 def always_ask_pin(rule, ctx):
-    """The always-ask set (ask='always', alias confirm=True) is exactly `actions` in docs/arch.toml; moving one is a
+    """The always-ask set (ask='always') is exactly `actions` in docs/arch.toml; moving one is a
     deliberate diff."""
     from agent import registry
     writes = registry.registry()['writes']
     pinned = rule.opt('actions', {})
     actual = {n for n, a in writes.items() if a.ask == 'always'}
     for name in sorted(actual - set(pinned)):
-        yield (*_where(writes[name].view), f'{name} always asks (confirm=True) but is not in the pinned set')
+        yield (*_where(writes[name].view), f'{name} always asks (ask="always") but is not in the pinned set')
     for name in sorted(set(pinned) - actual):
         if name in writes:
             yield (*_where(writes[name].view), f'{name} is pinned as always-ask but runs without asking')

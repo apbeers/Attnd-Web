@@ -20,11 +20,14 @@ with OAuth. Staff only at first. Dev and prod each get their own server, connect
 ## Decisions
 
 - **Audience:** Staff (the Staff group). Platform admins can see more later.
-- **Scope:** started small (a tool only with `mcp=True`); since Dec 10, 2026 every capability is reachable: core
+- **Scope:** started small (a tool only with `mcp=True`, now `exposure='core'`); since Dec 10, 2026 every capability is reachable: core
   ones are tools of their own, the rest go through the gateway (docs/web/mcp.md → Gateway).
 - **Order of tool groups:** events overview (read, then a `ui://` card), Prospects read, then Prospects writes.
 - **Writes:** every write that the chat would confirm also waits for the person: an approval prompt in the MCP
   client's chat (elicitation, Nov 30, 2026) or the confirm page. The model never confirms.
+- **Cards** (owner, Dec 11, 2026): an MCP App card's buttons and forms may run anything the person can do that the
+  card's component offers (`offered_by`); an always-ask one started from a card gets a confirmation link. Tool names
+  stay stable as components replace bespoke pages (`docs/web/capabilities.md`).
 - **Chat and MCP are parallel.** The chat keeps its own model loop (`agent/loop.py`). MCP has no model. They share
   the tool list (`agent/tools.py`), the runner (`agent/internal.py`), the confirm gate and the run record.
 - **Refresh outlives the browser session** (owner decision). A grant keeps its own principal: the person, the time of

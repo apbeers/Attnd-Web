@@ -6,7 +6,7 @@ through the host bridge (``tools/call``): no credential in the HTML, the person'
 The tool is app-only (``_meta.ui.visibility: ["app"]``): the model never sees it. What a click means is decided by
 ``agent.card_actions`` exactly as for the chat's working cards; then:
 
-* an always-ask action (``confirm=True``, or a form whose submit always asks) only makes a step waiting for the
+* an always-ask action (``ask='always'``, or a form whose submit always asks) only makes a step waiting for the
   person, answered on the confirmation page (``/console/mcp/confirm/<step>/``; the card shows "Confirm in Attnd").
   It never asks in the chat here: the host forwards the result to the card, not to the person;
 * anything else posts the form to its view as the person, through the grant's session (``agent.internal``), so the

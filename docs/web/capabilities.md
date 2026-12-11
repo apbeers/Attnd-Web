@@ -24,7 +24,7 @@ depends on `ask` / `reauth` alone, the origin only picks how the person answers 
 source. The MCP tool list is generated from it (`mcp_server/service.py` `tools`): the core capabilities the person
 may list, then the four gateway tools (`mcp_server/gateway.py`: `find_actions`, `describe_action`, `run_read`,
 `run_action`) that reach every catalog capability with the same dispatch and gate; MCP's annotations and instructions
-come from it too. A declaration is catalog unless it says `exposure='core'` (`mcp=True` is its alias) or off (with
+come from it too. A declaration is catalog unless it says `exposure='core'` or off (with
 `off_reason`). The chat uses the same tiers (`agent/tools.py`): core loaded up front, catalog deferred and found
 with the API's tool search.
 The console's buttons derive from it too: every `{% action_button %}` / `{% action_form %}` that POSTs names its
@@ -34,11 +34,11 @@ component's `actions` and `renders`, `agent/card_actions.py`).
 `agent/tests_capabilities.py` is the contract: every capability well formed and listed by its permission, components
 offer only real writes and declare every address they draw (`OfferedByTests`), the always-ask set is the pinned one, MCP lists exactly the core capabilities each person may
 list with annotations from their fields, the core list fits its budget (60 tools, 25K tokens), every capability is
-reachable on MCP or off with a reason, and `KNOWN_GAPS` only shrinks (empty since phase 3). The
+reachable on MCP or off with a reason, and there are no gaps (`test_no_gaps`; none since phase 3). The
 `capability-exposure` architecture rule checks the same at commit time. Every write declares `example=`, naming the
 DEMO fixture's objects by reference (`'$event'`, `'$location:Taco Row'`: `agent/examples.py`), or `no_example=` with
-the reason (`writes-declare-example`); `ExampleTests` runs each through the gate from all four origins (`OUTSIDE`:
-the few needing a service tests lack end in the view's refusal naming it). `gateway_usage` (and `manage.py gateway_report`) shows the gateway's most-run capabilities by
+the reason (`writes-declare-example`, an error); `ExampleTests` runs each through the gate from all four origins and
+every one succeeds (Stripe, Google, Apple Music, GitHub and the photo finder are mocked at their edge, `outside()`). `gateway_usage` (and `manage.py gateway_report`) shows the gateway's most-run capabilities by
 month: the candidates for core.
 
 **ask**: never / page (only the page's button asks) / always (the person confirms first, on every surface).

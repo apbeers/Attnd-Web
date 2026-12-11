@@ -39,7 +39,7 @@ Every AI call goes into one ledger and counts toward a monthly credit per person
   (`/console/ai-spend/`, `credit:spend`, the Platform sub-tab "AI spend" and the canvas Platform tab): `ai_spend_summary` (month, by feature /
   model / person / event, latest calls, CSV `credit:export`), `ai_limits_form` and `ai_limit_overrides`. Changing a
   limit or an override always asks (page `data-confirm`, Ask Attnd `save_ai_limits` / `set_ai_limit_override` /
-  `remove_ai_limit_override`, confirm=True) and is a History `LogEntry`.
+  `remove_ai_limit_override`, `ask='always'`) and is a History `LogEntry`.
 - **Anonymous visitors**: AI still needs an account (the home composer waits for sign-up); their visitor key is
   tracked anyway, and any spend under it moves into the account at sign-in (`credit/signals.py`).
 - Tests: `credit/tests.py`.

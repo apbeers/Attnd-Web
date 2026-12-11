@@ -563,7 +563,7 @@ def event_geocode(request, event):
               help='Start / end in local time in its time zone; the map pin follows a new address unless different '
                    'latitude / longitude are given (geocode_event_address looks the current one up again).',
               form=EventForm, prefill=True,
-              title='Edited event details', mcp=True,
+              title='Edited event details', exposure='core',
               example={'event_id': '$event',
                        'description': 'Three days of Texas food, live music and local makers. Free entry.'})
 @agent_action('event_details_page', "An event's details form with the current values.", kind='read')
@@ -601,11 +601,11 @@ def event_edit(request, event):
                                                            can_hide=event.can_manage_team(request.user)))
 
 
-@agent_action('publish_event', 'Publish an event so attendees can join it.', confirm=True, summary=S.publish_event,
-              fixed={'action': 'publish'}, title='Published the event', mcp=True,
+@agent_action('publish_event', 'Publish an event so attendees can join it.', ask='always', summary=S.publish_event,
+              fixed={'action': 'publish'}, title='Published the event', exposure='core',
               example={'event_id': '$event'})
-@agent_action('unpublish_event', 'Move an event back to draft (attendees can no longer open it).', confirm=True,
-              summary=S.unpublish_event, fixed={'action': 'unpublish'}, title='Moved the event to draft', mcp=True,
+@agent_action('unpublish_event', 'Move an event back to draft (attendees can no longer open it).', ask='always',
+              summary=S.unpublish_event, fixed={'action': 'unpublish'}, title='Moved the event to draft', exposure='core',
               example={'event_id': '$event'})
 @agent_action('archive_event', 'Archive an event (attendees see it as ended).', ask='always', idempotent=True,
               summary=S.archive_event, fixed={'action': 'archive'}, title='Archived the event',
@@ -755,7 +755,7 @@ def event_limit_request(request, event):
 
 
 @agent_action('mark_event_paid', 'Staff: mark an event paid (lifts the 20-phone free limit, allows nearby listing) '
-              'or back to unpaid.', confirm=True, params={'paid': P('boolean', 'true = paid, false = back to unpaid')},
+              'or back to unpaid.', ask='always', params={'paid': P('boolean', 'true = paid, false = back to unpaid')},
               summary=S.mark_paid,
               title='Changed whether the event is paid',
               example={'event_id': '$event', 'paid': False})
@@ -1043,11 +1043,11 @@ def locations(request, event):
 
 
 @agent_action('add_location', 'Add a location (stage, booth, vendor…) to an event.', form=LocationForm,
-              url_name='console:location_new', prefill=True, title='Added a location', mcp=True,
+              url_name='console:location_new', prefill=True, title='Added a location', exposure='core',
               example={'event_id': '$event', 'name': 'Shade Tent', 'category': 'Amenity',
                        'snippet': 'Free water and shade'})
 @agent_action('edit_location', 'Edit a location. Only pass what should change.', form=LocationForm,
-              url_name='console:location_edit', prefill=True, title='Edited a location', mcp=True,
+              url_name='console:location_edit', prefill=True, title='Edited a location', exposure='core',
               example={'event_id': '$event', 'location_id': '$location:Taco Row', 'snippet': '14 taco trucks'})
 @agent_action('new_location_page', 'The form for a new location.', kind='read', url_name='console:location_new')
 @agent_action('location_page', "A location's form with its current values and schedule.", kind='read',
@@ -1077,8 +1077,8 @@ def location_edit(request, event, location_id=None):
 
 
 @agent_action('delete_location', 'Delete a location (its schedule items keep no location; Undo brings both back).',
-              page_confirm=True,
-              summary=S.delete_location, fixed={'action': 'delete'}, title='Deleted a location', mcp=True,
+              ask='page',
+              summary=S.delete_location, fixed={'action': 'delete'}, title='Deleted a location', exposure='core',
               example={'event_id': '$event', 'location_id': '$location:Lemonade Stand'})
 @agent_action('toggle_location_hidden', 'Hide a location from attendees, or show it again.',
               fixed={'action': 'toggle_hidden'}, title='Hid / showed a location',
@@ -1176,12 +1176,12 @@ def schedule(request, event):
 
 
 @agent_action('add_schedule_item', 'Add a schedule item (a set, talk, session…) to an event.',
-              form=ScheduledItemForm, url_name='console:item_new', prefill=True, title='Added a schedule item', mcp=True,
+              form=ScheduledItemForm, url_name='console:item_new', prefill=True, title='Added a schedule item', exposure='core',
               example={'event_id': '$event', 'name': 'Sunset Yoga', 'start_time': '$time:day2 18:00',
                        'end_time': '$time:day2 19:00', 'location': '$location:Trinity Stage',
                        'tags_text': 'wellness, free'})
 @agent_action('edit_schedule_item', 'Edit a schedule item. Only pass what should change.', form=ScheduledItemForm,
-              url_name='console:item_edit', prefill=True, title='Edited a schedule item', mcp=True,
+              url_name='console:item_edit', prefill=True, title='Edited a schedule item', exposure='core',
               example={'event_id': '$event', 'item_id': '$item:Velvet Mesquite',
                        'description': 'Desert rock from Austin.'})
 @agent_action('new_schedule_item_page', 'The form for a new schedule item.', kind='read', url_name='console:item_new')
@@ -1220,8 +1220,8 @@ def _event_tags(event, limit=30):
     return event_vocabulary(event)[:limit]
 
 
-@agent_action('delete_schedule_item', 'Delete a schedule item (Undo brings it back).', page_confirm=True, summary=S.delete_item,
-              fixed={'action': 'delete'}, title='Deleted a schedule item', mcp=True,
+@agent_action('delete_schedule_item', 'Delete a schedule item (Undo brings it back).', ask='page', summary=S.delete_item,
+              fixed={'action': 'delete'}, title='Deleted a schedule item', exposure='core',
               example={'event_id': '$event', 'item_id': '$item:Velvet Mesquite'})
 @agent_action('toggle_schedule_item_hidden', 'Hide a schedule item from attendees, or show it again.',
               fixed={'action': 'toggle_hidden'}, title='Hid / showed a schedule item',
@@ -1253,8 +1253,8 @@ def item_action(request, event, item_id):
 @agent_action('send_notification', "Send a notification (push + the app's Updates tab) to the attendees now, or "
               'schedule it.',
               help='Urgent = for cancellations and safety only.',
-              confirm=True, summary=S.send_notification,
-              form=NotificationForm, prefill=True, title='Sent / scheduled a notification', mcp=True,
+              ask='always', summary=S.send_notification,
+              form=NotificationForm, prefill=True, title='Sent / scheduled a notification', exposure='core',
               example={'event_id': '$event', 'title': 'Gates open',
                        'body': 'Doors are open! Grab a map at the Info Booth.', 'when': 'now'})
 @agent_action('notifications_page', "An event's notifications (sent and scheduled) and how many devices they reach.",
@@ -1289,15 +1289,15 @@ def notifications(request, event):
         urgent_left=push.urgent_sends_left(event)))
 
 
-@agent_action('send_scheduled_notification', 'Send a scheduled notification now.', confirm=True,
+@agent_action('send_scheduled_notification', 'Send a scheduled notification now.', ask='always',
               summary=S.send_scheduled_notification, fixed={'action': 'send'}, title='Sent a scheduled notification',
               example={'event_id': '$event', 'notification_id': '$notification:Headliner soon'})
 @agent_action('delete_scheduled_notification', 'Delete a scheduled (not yet sent) notification (Undo brings it back).',
-              page_confirm=True,
+              ask='page',
               summary=S.delete_notification, fixed={'action': 'delete'}, title='Deleted a scheduled notification',
               example={'event_id': '$event', 'notification_id': '$notification:Day 2'})
 @agent_action('edit_scheduled_notification', "Change a scheduled (not yet sent) notification's title, text or send "
-              'time. Pass only what changes.', confirm=True, summary=S.edit_notification, form=NotificationEditForm,
+              'time. Pass only what changes.', ask='always', summary=S.edit_notification, form=NotificationEditForm,
               fixed={'action': 'edit'},
               title='Edited a scheduled notification',
               example={'event_id': '$event', 'notification_id': '$notification:Headliner soon',
@@ -1407,8 +1407,8 @@ def event_changes(request, event):
 @agent_action('publish_changes', "Publish an event's unpublished changes to the attendees' phones (they see them "
               'within seconds).',
               help="Notifications and the event's status never wait for this.",
-              confirm=True,
-              summary=S.publish_changes, title='Published the changes', mcp=True,
+              ask='always',
+              summary=S.publish_changes, title='Published the changes', exposure='core',
               example={'event_id': '$event'})
 @event_view
 @require_POST
@@ -1425,7 +1425,7 @@ def event_publish_changes(request, event):
 
 
 @agent_action('discard_changes', "Throw away an event's unpublished changes: the draft goes back to what attendees "
-              "see (undoable).", page_confirm=True, summary=S.discard_changes, title='Discarded the unpublished changes', exposure={'chat': 'core'},
+              "see (undoable).", ask='page', summary=S.discard_changes, title='Discarded the unpublished changes', exposure={'chat': 'core'},
               example={'event_id': '$event'})
 @event_view
 @require_POST
@@ -1759,7 +1759,7 @@ def event_theme_generate(request, event):
                                       nullable=True),
                       'source_text': P('string', 'pasted text about the event (lineup, menus, bios, hours)',
                                        nullable=True)},
-              title='Started filling in details', mcp=True,
+              title='Started filling in details', exposure='core',
               example={'event_id': '$event',
                        'source_text': 'Taco Row: 14 trucks, vegetarian at trucks 3, 7 and 11. Open 11 am to 10 pm.'})
 @event_view
@@ -1856,15 +1856,15 @@ def changesets(request, event):
               help='Fields the organizer edited by hand ("Your edit") are kept unless replace_my_edits is true (only '
                    'when they asked to replace their own edits). They go into the draft (Publish shows them to '
                    'attendees); Undo takes them back.',
-              page_confirm=True, summary=S.apply_changes, build=S.build_apply_changes,
+              ask='page', summary=S.apply_changes, build=S.build_apply_changes,
               params={'accept_change_ids': P('array', 'ids of the changes to accept (from the review page)',
                                              items={'type': 'integer'}),
                       'replace_my_edits': P('boolean', 'Also take the AI value for fields edited by hand', nullable=True),
                       'notify_attendees': P('boolean', 'Also tell attendees their app was updated', nullable=True)},
-              title='Applied AI suggestions', mcp=True,
+              title='Applied AI suggestions', exposure='core',
               example={'changeset_id': '$changeset:pending', 'accept_change_ids': ['$change:Lemonade Stand']})
-@agent_action('discard_ai_changes', 'Discard every pending AI suggestion of a review.', confirm=True,
-              summary=S.discard_changes, fixed={'action': 'discard'}, title='Discarded AI suggestions', mcp=True,
+@agent_action('discard_ai_changes', 'Discard every pending AI suggestion of a review.', ask='always',
+              summary=S.discard_changes, fixed={'action': 'discard'}, title='Discarded AI suggestions', exposure='core',
               example={'changeset_id': '$changeset:pending'})
 @agent_action('ai_changes_review', 'One AI review: the suggested changes with their ids.', kind='read')
 @signed_in
@@ -1964,7 +1964,7 @@ def _changes_for_review(cs):
               params={'summary': P('string', 'what the snapshot is for', nullable=True)}, title='Saved a snapshot',
               example={'event_id': '$event', 'summary': 'Before the Saturday lineup change'})
 @agent_action('restore_version', "Restore an event's content (details, locations, schedule) to a History version.",
-              page_confirm=True, summary=S.restore_version,
+              ask='page', summary=S.restore_version,
               params={'revision': P('integer', 'the History revision id')}, title='Restored a version',
               example={'event_id': '$event', 'revision': '$revision:Imported with AI'})
 @agent_action('history_page', "An event's History versions with their ids.", kind='read')
@@ -1983,10 +1983,10 @@ def history(request, event):
     return render(request, 'console/history.html', _ctx(event, 'history', revisions=revisions))
 
 
-@agent_action('invite_team_member', 'Give someone access to an event by email (owner/admins).', confirm=True,
+@agent_action('invite_team_member', 'Give someone access to an event by email (owner/admins).', ask='always',
               summary=S.invite, form=TeamInviteForm, fixed={'action': 'invite'}, title='Invited a team member',
               example={'event_id': '$event', 'email': 'stage.manager@example.org', 'role': 'contributor'})
-@agent_action('cancel_team_invite', 'Cancel a pending team invitation.', confirm=True, summary=S.cancel_invite,
+@agent_action('cancel_team_invite', 'Cancel a pending team invitation.', ask='always', summary=S.cancel_invite,
               fixed={'action': 'cancel_invite'}, params={'invite': P('integer', 'the invitation id')},
               title='Cancelled an invitation',
               example={'event_id': '$event', 'invite': '$invite'})
@@ -1995,7 +1995,7 @@ def history(request, event):
               fixed={'action': 'remove'}, params={'member': P('integer', 'the team member id')},
               title='Removed a team member',
               example={'event_id': '$event', 'member': '$member:contributor'})
-@agent_action('change_team_role', 'Change a team member\'s role (owner only).', confirm=True, summary=S.change_role,
+@agent_action('change_team_role', 'Change a team member\'s role (owner only).', ask='always', summary=S.change_role,
               fixed={'action': 'role'}, params={'member': P('integer', 'the team member id'),
                                                 'role': P('string', 'the new role', enum=['admin', 'contributor'])},
               title='Changed a role',
@@ -2004,10 +2004,10 @@ def history(request, event):
               ask='always', reauth=True, summary=S.transfer, fixed={'action': 'transfer'},
               params={'member': P('integer', 'the team member id')}, title='Transferred ownership',
               example={'event_id': '$event', 'member': '$member:admin'})
-@agent_action('leave_event', 'Leave an event\'s team.', confirm=True, summary=S.leave, fixed={'action': 'leave'},
+@agent_action('leave_event', 'Leave an event\'s team.', ask='always', summary=S.leave, fixed={'action': 'leave'},
               title='Left the event',
               example={'event_id': '$event'})
-@agent_action('assign_event_owner', 'Assign an owner to an event by email (site admins only).', confirm=True,
+@agent_action('assign_event_owner', 'Assign an owner to an event by email (site admins only).', ask='always',
               summary=S.assign_owner, fixed={'action': 'assign_owner'}, audience='superuser',
               permission='events.assign_event_owner',
               params={'email': P('string', 'the new owner\'s email')}, title='Assigned an owner',

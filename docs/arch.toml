@@ -755,7 +755,7 @@ chat_core_tokens = 25000
 [[rule]]
 id = "writes-declare-example"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "django:writes_declare_example"
 description = "Every write declares example= (arguments that run it on the DEMO event) for describe_action and the contract test, or no_example= with the reason."
 doc = "docs/web/capabilities.md"

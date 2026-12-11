@@ -15,7 +15,7 @@ page or the admin). For every console user. **Every tool runs the real console v
 person**, so permissions, validation, History, `content_version` bumps, pushes and signals are exactly what a click
 on Save does; there is no second copy of any business logic.
 - **Registry** (`agent/registry.py`): `@agent_action(name, description, kind='write'|'read', ask='never'|'page'|'always'
-  (aliases `confirm=True` / `page_confirm=True`), reauth=, idempotent=, exposure= (MCP: core / catalog default / off; `mcp=True` = core),
+  (the only way to say it: the old `confirm=` / `page_confirm=` aliases are gone), reauth=, idempotent=, exposure= (MCP: core / catalog default / off),
   example=, summary=callable, form=FormClass, prefix=, fixed={'action': 'delete'}, params={…}, build=callable, url_name=,
   prefill=True|'url:name', json=True, file_params=, returns_page=, audience=)` stacked on the view (outermost). A
   write is a tool: its strict schema = URL kwargs + the form's fields (from an unbound instance, so fields added in
@@ -30,8 +30,8 @@ on Save does; there is no second copy of any business logic.
   reason, and every view that handles POST needs a write action (or `POST_EXCLUDED`)**, else the
   architecture check reports it (`console-urls-ask-attnd`). Console buttons name their write (`capability=`, the
   registry gives the URL and whether the page asks: [`console.md`](console.md) → Action buttons); a raw confirm button
-  is reported by `data-confirm-declared` until its action (arch.toml `buttons`) declares either `confirm=True`
-  (always ask, below) or `page_confirm=True`: the button's dialog asks the person who clicks it (pages and chat cards
+  is reported by `data-confirm-declared` until its action (arch.toml `buttons`) declares either `ask='always'`
+  (always ask, below) or `ask='page'`: the button's dialog asks the person who clicks it (pages and chat cards
   alike), but Ask Attnd and MCP run it directly because it stays inside Attnd and Undo / History takes it back
   (never both; components' `confirm_text` buttons are held to the same rule in `console.tests_components`).
 - **Internal requests** (`agent/internal.py`): a `RequestFactory` request through the full middleware stack
@@ -80,7 +80,7 @@ on Save does; there is no second copy of any business logic.
   - Permanent: `delete_event`, `delete_prospect`, `remove_prospect_contact`, `discard_ai_changes` (the suggestions
     are gone; re-running the import is the only way back), `delete_studio_asset`, `delete_studio_form_entry`,
     `delete_diagnostics_session`, `delete_diagnostics_report`, `delete_symbol_mapping`; and Undo all itself.
-  Run directly (their page buttons keep their dialog, `page_confirm`): `delete_location`, `delete_schedule_item`,
+  Run directly (their page buttons keep their dialog, `ask='page'`): `delete_location`, `delete_schedule_item`,
   `delete_scheduled_notification` (Undo restores the row, a location with its items' links), `apply_ai_changes`
   (into the draft; History snapshot + Undo; its optional push is the silent `content_updated`), `discard_changes`,
   `restore_version` (both through `events.content.restore`, which saves a "Before restoring" revision and is its own
@@ -269,7 +269,7 @@ on Save does; there is no second copy of any business logic.
   (CSRF, header `X-Attnd-Component`; bound by `agent/static/agent/card-actions.js`, the script the MCP App cards
   share, [`mcp.md`](mcp.md) → Cards that work): success → the card re-renders, validation errors → the view's page is answered
   with just the component (console.middleware) and the form redraws with its errors. **Always-ask** actions
-  (`confirm=True`) are never forms in the chat (`page_confirm` ones are: they post to the view after the button's
+  (`ask='always'`) are never forms in the chat (`ask='page'` ones are: they post to the view after the button's
   dialog): `POST components/act/` (only actions the component offers right now: a button with exactly its values or
   a gated form's `confirm_action`, a composite's parts included, `agent/card_actions.py`;
   a gated form such as sending an update or a receipt is validated first) makes a `KIND_BUTTON` step waiting for Confirm, and

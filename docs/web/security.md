@@ -80,6 +80,12 @@ contributor) are object permissions from `PermissionMixin` (on the site's one au
   event with `editable_event`; platform ones the area's permission; the person's own cards `'signed_in'`). **Ask
   Attnd** tools take their view's permission (`agent_action(..., permission=)` when a view's action needs more, e.g.
   `assign_event_owner`). **Templates** ask `perms.<app>.<codename>`, never `user.is_staff` for access.
+- **Buttons and cards**: a console button names its write (`capability=`; the registry gives its URL
+  and whether it asks, rule `console-buttons-declare-capability`). A chat or MCP card's button or form runs only a
+  write its component offers (`offered_by` = the component's `actions` + `renders`, `agent/card_actions.py`; 409
+  otherwise) and only as the person, through the gate: a card may run anything that person can do, and an always-ask
+  write started from a card waits for them (the chat's confirm card, over MCP the approval prompt or a confirmation
+  link). Platform billing and Jobs cards are platform-admin / superuser components (`permission=`).
 - Inline checks inside a view use the same permissions (`event.can_edit` / `can_manage_team` are
   `has_perm('events.change_event' / 'events.manage_event', event)`; `studio.access.can_publish` =
   `studio.publish_site` + the Studio plan). `is_staff` / `is_superuser` stay only for role facts that aren't access

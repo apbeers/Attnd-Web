@@ -108,7 +108,7 @@ owns:
   **Retry** (failed or lost AI imports that didn't read an attached file: `jobs.restart` / a prospect's
   `testing.restart`; Studio runs: `studio.agent.retry` within the event's Studio budget, one run at a time; discovery:
   a new run; queued tasks: a copy of the row) always ask (page `data-confirm`, Ask Attnd `stop_job` / `retry_job`,
-  confirm=True) and log `task.job.action`; scheduler steps aren't retried (the next run is ≤ 10 min away). The
+  `ask='always'`) and log `task.job.action`; scheduler steps aren't retried (the next run is ≤ 10 min away). The
   scheduler's `jobs` step (`jobs.watch`) closes running rows whose worker is gone as `lost` (a newer run of the same
   key, its own row ended, or 6 h with nothing to ask), logs `task.job.stuck` once per run past its limit and
   `task.job.failing` when a kind's last 3 finished runs in 24 h all failed (error records: an error group per kind, so
@@ -223,7 +223,7 @@ owns:
   event page: prices, payments, invoices, Refund, Send an invoice; `platform_event` = both, chat only),
   `customer_row` (chat only; the tab stays a sortable table with the CSV) and `customer_detail` (the customer page);
   tests `platform_admin/tests_components.py`. Every change always asks (page `data-confirm`, Ask Attnd
-  `save_platform_pricing`, `approve_upgrade_request`, `decline_upgrade_request`, `save_event_overrides`, confirm=True,
+  `save_platform_pricing`, `approve_upgrade_request`, `decline_upgrade_request`, `save_event_overrides`, `ask='always'`,
   namespace audience `superuser`) and is a History `LogEntry`. Tests: `platform_admin/tests.py`.
 
 ## App usage: app versions and the deprecation check (`console:admin_usage`, `events/versions.py`)

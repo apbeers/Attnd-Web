@@ -94,7 +94,7 @@ def _filtered(request):
               help='Big batches queue: a few import at a time, the rest wait (task_status shows each). A website '
                    "that can't be read falls back to the prospect's own details by itself; the prospect's start date "
                    'is the next edition.',
-              page_confirm=True,
+              ask='page',
               summary=S.create_test_events, fixed={'action': 'create_test_events'},
               params={'ids': P('array', 'prospect ids', items={'type': 'integer'}),
                       'from_prospect_fields': P('boolean', "true = import from each prospect's own details (name, "
@@ -113,7 +113,7 @@ def _filtered(request):
                       'status': P('string', 'the new status', enum=['new', 'reviewing', 'test_event_created',
                                                                     'contacted', 'interested', 'won', 'lost',
                                                                     'dismissed'])},
-              title='Set prospect statuses', mcp=True,
+              title='Set prospect statuses', exposure='core',
               example={'ids': ['$prospect', '$prospect:Magnolia Night Market'], 'status': 'reviewing'})
 @agent_action('prospects_list', 'The prospects pipeline (filters as ?q=, ?status=, ?sort=).', kind='read')
 @staff_required
@@ -188,22 +188,22 @@ def _bulk(request):
                       'notes': P('string', 'notes (replaces them)', nullable=True),
                       'organization': P('string', 'partner organization / organizer grouping (e.g. a downtown '
                                                   'association); empty clears it', nullable=True)},
-              title='Saved a prospect', mcp=True,
+              title='Saved a prospect', exposure='core',
               example={'pk': '$prospect', 'status': 'contacted', 'notes': 'Sam asked for a call after the holidays.'})
 @agent_action('set_prospect_follow_up', "Set a prospect's next follow-up date (and a short note), or clear it. "
               'log_pitch sets it by itself after a sent pitch.', fixed={'action': 'follow_up'},
               params={'date': P('string', 'YYYY-MM-DD; empty or null clears the follow-up', nullable=True),
                       'note': P('string', 'what to follow up on (≤ 200 characters)', nullable=True)},
-              title='Set a follow-up', mcp=True,
+              title='Set a follow-up', exposure='core',
               example={'pk': '$prospect', 'date': '2027-01-15', 'note': 'Call Sam after the holidays'})
 @agent_action('hand_over_test_event', "Hand a prospect's testing-only event to its organizer.",
               help='Invites the email as the owner (the event becomes theirs when they sign up or sign in with it; '
                    'at once for an existing account), clears testing-only, keeps it unpaid with the free phone '
                    'limit, marks the prospect Claimed. Attnd emails nobody: send them the sign-up link yourself.',
-              confirm=True,
+              ask='always',
               summary=S.hand_over_test_event, fixed={'action': 'handover'},
               params={'email': P('string', "the organizer's email (the new owner)")},
-              title='Handed over a test event', mcp=True,
+              title='Handed over a test event', exposure='core',
               example={'pk': '$prospect', 'email': '$email:contributor'})
 @agent_action('create_test_event', 'Import one prospect as a testing-only event (AI import).',
               help='Sources: its website (default), or source_url, pasted source_text, or from_prospect_fields (its '
@@ -219,7 +219,7 @@ def _bulk(request):
                                                 nullable=True),
                       'replace': P('boolean', 'true = replace its existing test event (not once handed over)',
                                    nullable=True)},
-              title='Started a test event import', mcp=True,
+              title='Started a test event import', exposure='core',
               example={'pk': '$prospect:Magnolia Night Market', 'from_prospect_fields': True})
 @agent_action('align_test_event_dates', "Move a prospect's test event and its schedule to the prospect's start date.",
               help="Move a prospect's test event and its schedule to the prospect's start date (the next edition; "
@@ -235,7 +235,7 @@ def _bulk(request):
               title='Changed do-not-contact',
               example={'pk': '$prospect', 'contact': '$contact:Sam Lee', 'value': 'on'})
 @agent_action('remove_prospect_contact', 'Remove a prospect contact (typos, wrong person). Refused for a '
-              'do-not-contact contact: it is what keeps the address blocked.', confirm=True,
+              'do-not-contact contact: it is what keeps the address blocked.', ask='always',
               fixed={'action': 'delete_contact'}, params={'contact': P('integer', 'the contact id')},
               title='Removed a contact',
               example={'pk': '$prospect', 'contact': '$contact:Sam Lee'})
@@ -382,7 +382,7 @@ def _duplicate_answer(request, found, back):
                    'create_test_event, draft_prospect_pitch.',
               params={**_PROSPECT_PARAMS, 'contacts': P('array', 'organizer contacts', nullable=True,
                                                         items=_CONTACT_ITEM)},
-              build=S.build_prospect, json=True, title='Added a prospect', mcp=True,
+              build=S.build_prospect, json=True, title='Added a prospect', exposure='core',
               example={'name': 'Cowtown Chili Cook-Off', 'organizer': 'Stockyards Events', 'city': 'Fort Worth',
                        'start_date': '2027-03-06', 'website': 'https://example.org/cowtown-chili', 'fit_score': 7})
 @agent_action('prospect_new_page', 'The Add prospect form.', kind='read')
@@ -410,7 +410,7 @@ def prospect_new(request):
 @agent_action('edit_prospect', "Change a prospect's fields (null keeps a field).",
               help='A new name or website is checked for duplicates; the dedupe keys follow the name, website and '
                    'start year.',
-              params=_PROSPECT_PARAMS, build=S.build_prospect, json=True, title='Edited a prospect', mcp=True,
+              params=_PROSPECT_PARAMS, build=S.build_prospect, json=True, title='Edited a prospect', exposure='core',
               example={'pk': '$prospect', 'venue': 'Panther Island Pavilion'})
 @agent_action('prospect_edit_page', "A prospect's edit form and contacts.", kind='read')
 @staff_required
@@ -438,13 +438,13 @@ def prospect_edit(request, pk):
 
 @agent_action('add_prospect_contact', 'Add an organizer contact to a prospect. An email on the do-not-contact list '
               'is saved as do not contact (never pitch it).', fixed={'action': 'add'}, params=_CONTACT_PARAMS,
-              build=S.build_prospect, json=True, title='Added a contact', mcp=True,
+              build=S.build_prospect, json=True, title='Added a contact', exposure='core',
               example={'pk': '$prospect', 'name': 'Dana Ruiz', 'role': 'Volunteer coordinator',
                        'email': 'dana@lanternfest.example.org'})
 @agent_action('edit_prospect_contact', "Change a prospect contact's fields (null keeps a field). A new email on the "
               'do-not-contact list marks it do not contact.', fixed={'action': 'edit'},
               params={'contact': P('integer', 'the contact id'), **_CONTACT_PARAMS}, build=S.build_prospect,
-              json=True, title='Edited a contact', mcp=True,
+              json=True, title='Edited a contact', exposure='core',
               example={'pk': '$prospect', 'contact': '$contact:Sam Lee', 'phone': '+1 817 555 0142'})
 @staff_required
 @require_POST
@@ -470,7 +470,7 @@ def prospect_contact(request, pk):
 @agent_action('delete_prospect', 'Delete a prospect for good (a mistake or a duplicate; dismiss_prospect otherwise).',
               help='Its test event stays. Refused once handed over, claimed, won or pitched, and while it has a '
                    'do-not-contact contact.',
-              confirm=True, summary=S.delete_prospect, json=True,
+              ask='always', summary=S.delete_prospect, json=True,
               title='Deleted a prospect',
               example={'pk': '$prospect:Magnolia Night Market'})
 @staff_required
@@ -495,7 +495,7 @@ def prospect_delete(request, pk):
                    'published, known dates, not over, a map pin, not claimed; a visitor whose location is known sees '
                    "those within 150 miles. Refuses events that aren't prospect test events; the result says per "
                    'event whether it shows now and why not. One approval for the whole batch.',
-              confirm=True,
+              ask='always',
               summary=S.feature_on_home, build=S.build_feature_on_home,
               params={'event_ids': P('array', 'test event ids (list_prospects test_event_id)',
                                      items={'type': 'integer'}),
@@ -531,7 +531,7 @@ def feature_on_home(request):
                    "clears the override (back to the prospect's city or the parsed address). Only prospect test "
                    'events and showcase events. The result says per event the label the card shows now and its '
                    'source (override / locality / address). One approval for the whole batch.',
-              confirm=True,
+              ask='always',
               summary=S.set_home_card_cities, build=S.build_set_home_card_cities,
               params={'labels': P('array', 'one per event: event_id (list_prospects test_event_id or '
                                            'preview_home_page event_id) and city ("" clears)',
@@ -568,7 +568,7 @@ def set_home_card_cities(request):
               params={'contact': P('integer', 'the contact id (default: the first contact with an email who isn\'t '
                                               'do-not-contact)', nullable=True),
                       'sender_name': P('string', 'the name to sign with (default: yours)', nullable=True)},
-              json=True, title='Drafted a pitch', mcp=True,
+              json=True, title='Drafted a pitch', exposure='core',
               example={'pk': '$prospect', 'contact': '$contact:Sam Lee'})
 @staff_required
 @require_POST
@@ -594,11 +594,11 @@ def pitch(request, pk):
                    'and its anonymous counts (views, prototype taps, QR shown, CTA clicked). Refused without a test '
                    'event, for dismissed prospects and when every contact with an email is do not contact. Nothing '
                    'is sent: put the link in your own email.',
-              fixed={'action': 'create'}, json=True, title='Made a pitch page link', mcp=True,
+              fixed={'action': 'create'}, json=True, title='Made a pitch page link', exposure='core',
               example={'pk': '$prospect'})
 @agent_action('revoke_pitch_page_link', "Revoke the prospect's pitch page link.",
               help='The public page answers a friendly 404 from then on (a new pitch_page_link makes a new link).',
-              confirm=True,
+              ask='always',
               summary=S.revoke_pitch_page_link, fixed={'action': 'revoke'}, json=True,
               title='Revoked a pitch page link',
               example={'pk': '$prospect'})
@@ -630,7 +630,7 @@ def pitch_link(request, pk):
 @agent_action('mark_email_do_not_contact', 'Mark every prospect contact with this email address do not contact.',
               help='E.g. after an unsubscribe reply. Attnd keeps honouring it in every list and draft.',
               params={'email': P('string', 'the email address')}, json=True, title='Marked do not contact',
-              mcp=True,
+              exposure='core',
               example={'email': 'unsubscribe@lanternfest.example.org'})
 @staff_required
 @require_POST
@@ -650,7 +650,7 @@ def dnc_email(request):
                    'it.',
               params={'status': P('string', 'the new status', enum=['draft', 'sent', 'replied', 'declined', 'bounced']),
                       'date': P('string', 'YYYY-MM-DD (default today)', nullable=True)},
-              json=True, title='Logged a pitch', mcp=True,
+              json=True, title='Logged a pitch', exposure='core',
               example={'pitch_id': '$pitch', 'status': 'sent'})
 @staff_required
 @require_POST
@@ -820,7 +820,7 @@ def export_csv(request):
 
 
 @agent_action('approve_event_claim', 'Hand a prospect test event to the person who claimed it (owner = them; the '
-              'free limit stays until paid).', confirm=True, fixed={'action': 'approve'},
+              'free limit stays until paid).', ask='always', fixed={'action': 'approve'},
               params={'claim': P('integer', 'The claim id')}, title='Approved a claim',
               example={'claim': '$claim'})
 @agent_action('decline_event_claim', 'Decline a claim of a prospect test event.', fixed={'action': 'decline'},

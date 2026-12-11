@@ -46,7 +46,7 @@ only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how th
 - **Every view declares its permission** (`@event_view`, `@requires(...)`, `@signed_in`, `public(...)`); querysets go
   through `for_user`: [`docs/web/security.md`](docs/web/security.md) → Declaring permissions.
 - **Every console URL is an Ask Attnd action** (read and/or write) or in `agent/registry.py` EXCLUDED with a reason;
-  always-ask actions are `confirm=True`: [`docs/web/ask-attnd.md`](docs/web/ask-attnd.md).
+  always-ask actions are `ask='always'`: [`docs/web/ask-attnd.md`](docs/web/ask-attnd.md).
 - **Logging** through `diagnostics.log` with events from `diagnostics/log_catalogue.json` (edit the catalogue, then
   `python3 scripts/logging/gen.py`); no silent `except`: [`docs/shared/logging.md`](docs/shared/logging.md).
 - **Emails** only through `console.mail.send` with a kind; **AI calls** only through the shared helpers inside a

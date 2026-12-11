@@ -333,7 +333,9 @@ def _staff_extras(event, owner):
                                     build='131000', summary='IllegalStateException: boom',
                                     stack='java.lang.IllegalStateException: boom\n\tat a.b.c.b(SourceFile:2)')
     DiagnosticReport.objects.create(platform='ios', kind='crash', signature='demo-ios', app_version='2.0',
-                                    build='200', payload={'callStackTree': {'callStacks': []}})
+                                    build='200', payload={'callStackTree': {'callStacks': [{'threadAttributed': True, 'callStackRootFrames': [
+                                        {'binaryUUID': '9A1D7C1E-0B6F-4A55-8E1A-2B3C4D5E6F70', 'binaryName': 'Attnd',
+                                         'offsetIntoBinaryTextSegment': 123456, 'address': 4295000000}]}]}})
     SymbolFile.objects.create(app_version='2.0.131', build='131000', data=gzip.compress(MAPPING.encode()),
                               size=len(MAPPING), sha256='0' * 64)
     ErrorGroup.objects.create(fingerprint='d' * 40, source='server', event='server.exception', title='KeyError: x',

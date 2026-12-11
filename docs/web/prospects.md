@@ -132,7 +132,7 @@ organizer contacts their own pages publish, and make testing-only copies of them
   card's **Pitch page** (the link, Copy link, Open, "Viewed 3 times, last 2 days ago", prototype taps · QR shown ·
   CTA clicked) with **Make pitch page link** (`pitch_page_link`, runs at once: unlisted, nothing sent; an existing live
   link is returned) and **Revoke link** (`revoke_pitch_page_link`, always asks: it turns a public page off), both
-  `prospects:pitch_link` (`action=create|revoke`), `mcp=True`, JSON with the link and its counts. Revoked links stay
+  `prospects:pitch_link` (`action=create|revoke`), `exposure='core'`, JSON with the link and its counts. Revoked links stay
   revoked (a new link is a new token). **Expiry**: the page answers 404 while the prospect is dismissed, when every
   contact with an email is do not contact (the pitch draft's own rule), or without a published test event; nothing
   is deleted, so it comes back if that changes (unless revoked). Activity lines "Pitch page link made / revoked";
@@ -180,7 +180,7 @@ organizer contacts their own pages publish, and make testing-only copies of them
   `create_prospect` (`prospects:new`, the list's "Add prospect" page), `edit_prospect` (`prospects:edit`, the
   detail's "Edit" page), `add_prospect_contact` / `edit_prospect_contact` (`prospects:contact`, `action=add|edit`),
   `remove_prospect_contact` (`prospects:detail` `action=delete_contact`, always asks), `dismiss_prospect` (the list's
-  Dismiss: status Dismissed) and `delete_prospect` (`prospects:delete`, always asks); all staff-only, `mcp=True`,
+  Dismiss: status Dismissed) and `delete_prospect` (`prospects:delete`, always asks); all staff-only, `exposure='core'`,
   JSON for Ask Attnd / MCP and a message + redirect for the pages. Fields: name, organizer, organization, city, venue,
   start / end date (the next occurrence), website (the first of `urls`), fit 0–100, walkable, traits, summary, notes,
   status, contacts. Keys as discovery makes them (`discover.url_key` of the website, `discover.name_key` of the name +

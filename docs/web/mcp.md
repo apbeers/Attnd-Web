@@ -14,7 +14,7 @@ MCP. Dev (`https://dev.attnd.app/mcp`) and production (`https://attnd.app/mcp`; 
 Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are separate servers with separate clients, tokens and data; everything derives from `SITE_URL`.
 - **Layers (no duplicated logic)**: the chat and MCP are parallel entry points over the same pieces. The tool list is
   generated from the capabilities ([capabilities](capabilities.md)): `service.tools(user)` = the
-  **core** capabilities the person may list (`exposure='core'`, alias `mcp=True`: the harness reads, the everyday
+  **core** capabilities the person may list (`exposure='core'`: the harness reads, the everyday
   event, sales and business tools, the named card sets, `show_component`, the app-only `card_action`), then the four
   **gateway** tools; every other capability is **catalog** (the default) and reached through the gateway, or off with
   a reason (the chat-only harness tools, `get_component`). Every MCP call runs through the chat's own dispatcher
@@ -97,7 +97,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   **stateful session with SSE responses** (a second SDK manager, sessions in this process's memory, each tied to the
   grant that opened it) so the server can ask it something mid-call; its later requests carry `Mcp-Session-Id`.
 - **Always-ask actions** never run on the model's say-so. They are exactly Ask Attnd's always-ask set (registry
-  `confirm=True`, listed and pinned in docs/web/ask-attnd.md → Always ask; the same over MCP and in the chat): public
+  `ask='always'`, listed and pinned in docs/web/ask-attnd.md → Always ask; the same over MCP and in the chat): public
   or customer-facing changes, anything reaching an outside person or moving money, access / security, permanent
   deletes. Everything else (edits, undoable deletes of places, schedule items and scheduled notifications, applying AI
   suggestions, restoring a version, test events, prospects and contacts, follow-ups) runs at once and returns its

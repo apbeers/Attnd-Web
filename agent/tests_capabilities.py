@@ -1,8 +1,6 @@
 """The capability contract (agent/capabilities.py, docs/web/capabilities.md): every capability is declared once,
-listed by one rule, offered by real components and reachable from every surface, or its gap is in ``KNOWN_GAPS``.
-
-``KNOWN_GAPS`` only shrinks: a new gap fails (declare the capability properly), and so does a fixed gap that is still
-listed (take it off the list). The phases of the unified capabilities design close them (docs/web/capabilities.md).
+listed by one rule, offered by real components and reachable from every surface. There are no known gaps (the
+phases of the unified capabilities design closed them, docs/web/capabilities.md): a new one fails ``test_no_gaps``.
 """
 
 import tomllib
@@ -20,12 +18,6 @@ DATA_READS = {'event_export': 'csv', 'event_qr_code': 'image', 'event_poster': '
               'event_phones': 'json', 'ai_calls_export': 'csv', 'prospects_export': 'csv',
               'customers_export': 'csv', 'diagnostics_session_export': 'jsonl'}
 
-# mcp_off: capabilities no MCP tool reaches (closed in phase 3: the gateway and default catalog exposure).
-# chat_off: capabilities the in-console chat can't reach (closed in phase 2: function reads).
-# long_description: over the 130 characters a tool description may take in every model call (closed in phase 3: a
-# short description and the rest as help).
-KNOWN_GAPS = {'mcp_off': [], 'chat_off': [], 'long_description': []}
-
 # The core MCP tool list (owner, Dec 10, 2026: about 60 tools and 25K tokens), measured like agent/tests_limits.py.
 CORE_TOOLS = 60
 CORE_TOKENS = 25_000
@@ -41,6 +33,9 @@ def _raw_description(cap):
 
 
 def gaps():
+    """mcp_off: no MCP tool reaches it (closed in phase 3: the gateway and default catalog exposure); chat_off: the
+    in-console chat can't reach it (closed in phase 2: function reads); long_description: over the 130 characters a
+    tool description may take in every model call (closed in phase 3: a short description and the rest as help)."""
     caps = K.capabilities()
     return {
         'mcp_off': sorted(n for n, c in caps.items() if c.exposure['mcp'] == 'off' and c.source != 'harness'),
@@ -84,14 +79,10 @@ class InventoryTests(SimpleTestCase):
         self.assertTrue({'list_prospects', 'search_logs', 'whats_new', 'event_data', 'show_event_overview',
                          'preview_home_page'} <= set(registry.function_reads()))
 
-    def test_known_gaps_only_shrink(self):
-        found = gaps()
-        for kind, names in KNOWN_GAPS.items():
+    def test_no_gaps(self):
+        for kind, names in gaps().items():
             with self.subTest(kind):
-                new = sorted(set(found[kind]) - set(names))
-                fixed = sorted(set(names) - set(found[kind]))
-                self.assertEqual(new, [], f'new {kind} gaps: declare them properly (docs/web/capabilities.md)')
-                self.assertEqual(fixed, [], f'fixed {kind} gaps: take them off KNOWN_GAPS')
+                self.assertEqual(names, [], f'{kind} gaps: declare them properly (docs/web/capabilities.md)')
 
     def test_exports_qr_codes_and_posters_are_data_reads(self):
         reads = {a.name: a for a in registry.registry()['reads'].values()}
@@ -283,18 +274,15 @@ class OfferedByTests(TestCase):
 
 
 class DeclarationTests(SimpleTestCase):
-    def test_ask_and_its_aliases_are_one_declaration(self):
+    def test_ask_is_one_declaration(self):
         from agent.registry import Action
-        self.assertEqual(Action('x_one', 'd', confirm=True).ask, 'always')
-        self.assertEqual(Action('x_one', 'd', page_confirm=True).ask, 'page')
         self.assertEqual(Action('x_one', 'd').ask, 'never')
         a = Action('x_one', 'd', ask='always')
         self.assertTrue(a.confirm)
         self.assertFalse(a.page_confirm)
         self.assertTrue(Action('x_one', 'd', ask='page').page_confirm)
-        for bad in ({'ask': 'never', 'confirm': True}, {'ask': 'sometimes'}, {'confirm': True, 'page_confirm': True},
-                    {'reauth': True}, {'reauth': True, 'ask': 'page'}, {'kind': 'read', 'ask': 'always'},
-                    {'exposure': 'everywhere'}, {'mcp': True, 'exposure': 'off'}, {'exposure': 'off'}):
+        for bad in ({'ask': 'sometimes'}, {'reauth': True}, {'reauth': True, 'ask': 'page'},
+                    {'kind': 'read', 'ask': 'always'}, {'exposure': 'everywhere'}, {'exposure': 'off'}):
             with self.subTest(bad), self.assertRaises(ValueError):
                 Action('x_one', 'd', **bad)
 
@@ -305,9 +293,8 @@ class DeclarationTests(SimpleTestCase):
         self.assertTrue(Action('add_thing', 'd', idempotent=True).idempotent)
         self.assertTrue(Action('thing_page', 'd', kind='read').idempotent)
         self.assertEqual(Action('add_thing', 'd').exposure, {'mcp': 'catalog'})  # the gateway reaches it
-        core = Action('add_thing', 'd', mcp=True)
+        core = Action('add_thing', 'd', exposure='core')
         self.assertEqual((core.exposure, core.mcp), ({'mcp': 'core'}, True))
-        self.assertTrue(Action('add_thing', 'd', exposure='core').mcp)
         self.assertEqual(Action('add_thing', 'd', exposure={'mcp': 'off', 'chat': 'catalog'},
                                 off_reason='a test of the off tier').exposure['chat'],
                          'catalog')
@@ -398,15 +385,42 @@ class ExampleTests(TestCase):
     """Every write's example (agent/examples.py) runs on the DEMO event from every origin of the gate (agent/gate.py),
     each in its own savepoint: the model in the chat, a chat card, an MCP client and an MCP App card.
 
-    ``OUTSIDE``: examples that need a service tests don't have (no keys here): the gate and the view run, and the
-    answer is the view's own refusal that names the missing service (never a 404, a 500 or a form error)."""
+    ``outside()``: the outside services some examples need (Google, Apple Music, Stripe, GitHub, the photo finder)
+    are mocked at their edge, so those examples run their views fully and succeed too."""
 
-    OUTSIDE = {'find_location_image': 'Finding photos isn’t available right now',
-               'find_music_links': 'Apple Music links aren’t set up',
-               'geocode_event_address': 'no Google key',
-               'pay_invoice': "Payments aren't set up",
-               'symbolicate_report': 'GITHUB_SYMBOLICATE_TOKEN is not set',
-               'sync_stripe_books': 'no STRIPE_SECRET_KEY'}
+    @staticmethod
+    def outside():
+        """The mocks: each service answers as it would when set up (find_location_image, find_music_links,
+        geocode_event_address, pay_invoice, symbolicate_report, sync_stripe_books)."""
+        import contextlib
+        from unittest import mock
+
+        from django.test import override_settings
+
+        class Dispatched:  # GitHub's 204 to a workflow dispatch
+            status = 204
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+        stack = contextlib.ExitStack()
+        for target, value in (('events.place_images.enabled', True), ('events.place_images.find_for', 'found'),
+                              ('events.music.enabled', True), ('attnd.google.key_configured', True),
+                              ('console.views_events._geocode', {'lat': 30.2672, 'lng': -97.7431,
+                                                                 'address': '500 E Cesar Chavez St, Austin, TX'}),
+                              ('platform_admin.billing.stripe_enabled', True),
+                              ('platform_admin.billing.reconcile', None),
+                              ('platform_admin.billing.checkout_url', 'https://checkout.stripe.com/c/pay/cs_test_x'),
+                              ('diagnostics.symbolicate.urllib.request.urlopen', Dispatched()),
+                              ('platform_admin.books_stripe.configured', True),
+                              ('platform_admin.books_stripe.key_mode', 'test'),
+                              ('platform_admin.books_stripe.fetch', [])):
+            stack.enter_context(mock.patch(target, return_value=value))
+        stack.enter_context(override_settings(GITHUB_SYMBOLICATE_TOKEN='ghp_test', GITHUB_SYMBOLICATE_REPO='o/r'))
+        return stack
 
     @classmethod
     def setUpClass(cls):
@@ -483,6 +497,8 @@ class ExampleTests(TestCase):
 
         from agent import gate
         only = set(filter(None, __import__('os').environ.get('EXAMPLES_ONLY', '').split(',')))
+        stack = self.outside()
+        self.addCleanup(stack.close)
         for name, action in sorted(registry.registry()['writes'].items()):
             if action.example is None or (only and name not in only):
                 continue
@@ -492,7 +508,4 @@ class ExampleTests(TestCase):
                     with transaction.atomic():
                         step = self.run_example(action, origin)
                         transaction.set_rollback(True)
-                    if name in self.OUTSIDE and not step.ok:
-                        self.assertIn(self.OUTSIDE[name], step.result)
-                        continue
                     self.assertTrue(step.ok, f'{name} from {origin}: {step.result[:600]}')

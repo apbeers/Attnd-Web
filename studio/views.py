@@ -143,7 +143,7 @@ def start_from_scratch(request, event):
                    'Use it for any request about the website ("make the hero bigger", "add a sponsors page").',
               json=True,
               params={'instruction': P('string', 'what to change on the website, in the person\'s words')},
-              title='Started working on the website', mcp=True,
+              title='Started working on the website', exposure='core',
               example={'event_id': '$event',
                        'instruction': 'Make the lineup section bigger and add the Saturday headliner.'})
 @studio_event_view
@@ -261,11 +261,11 @@ def undo(request, event):
 @agent_action('publish_website', 'Publish the website draft (and its app look and flyer).',
               help='A site brought in from another website needs confirm_rights once (the person confirms they may '
                    'use its content).',
-              confirm=True,
+              ask='always',
               summary=S.studio_publish, url_name='studio:publish', title='Published the website',
               params={'confirm_rights': P('boolean', 'the person confirmed they own or may use the content', nullable=True)},
               example={'event_id': '$event', 'confirm_rights': True})
-@agent_action('publish_website_version', 'Publish one earlier website version.', confirm=True,
+@agent_action('publish_website_version', 'Publish one earlier website version.', ask='always',
               summary=S.studio_publish, url_name='studio:publish_version',
               params={'version': P('integer', 'the version id'),
                       'confirm_rights': P('boolean', 'the person confirmed they own or may use the content', nullable=True)},
@@ -458,7 +458,7 @@ def text_edit(request, event):
                          'undo': reverse('studio:undo', args=[event.pk])})
 
 
-@agent_action('unpublish_website', 'Take the website offline.', confirm=True, summary=S.studio_unpublish,
+@agent_action('unpublish_website', 'Take the website offline.', ask='always', summary=S.studio_unpublish,
               title='Took the website offline',
               example={'event_id': '$event'})
 @studio_event_view
@@ -493,13 +493,13 @@ def preview_link(request, event):
     return JsonResponse({'url': url, 'days': settings.STUDIO_PREVIEW_LINK_DAYS})
 
 
-@agent_action('studio_site_settings', "The website's address (slug) and form email notifications.", confirm=True,
+@agent_action('studio_site_settings', "The website's address (slug) and form email notifications.", ask='always',
               summary=S.studio_settings, params={'slug': P('string', 'the website address, 3-50 a-z 0-9 -'),
                                                   'notify_on_forms': P('boolean', 'email the team on form entries')},
               title='Saved the website settings',
               example={'event_id': '$event', 'slug': 'fw-food-music', 'notify_on_forms': False})
 @agent_action('reset_studio_preview_links', 'Stop every private preview link shared for the website.',
-              confirm=True, summary=S.studio_settings, fixed={'action': 'reset_previews'},
+              ask='always', summary=S.studio_settings, fixed={'action': 'reset_previews'},
               title='Reset the preview links',
               example={'event_id': '$event'})
 @studio_event_view
@@ -604,7 +604,7 @@ def asset_action(request, event, asset_id):
     return JsonResponse({'state': _state(site)})
 
 
-@agent_action('delete_studio_asset', 'Delete a file from the website\'s asset library.', confirm=True,
+@agent_action('delete_studio_asset', 'Delete a file from the website\'s asset library.', ask='always',
               params={'asset': P('string', 'the asset id')}, summary=S.studio_asset_delete, title='Deleted an asset',
               example={'event_id': '$event', 'asset': '$asset'})
 @studio_event_view
@@ -673,7 +673,7 @@ def form_csv(request, event, form_name):
     return response
 
 
-@agent_action('delete_studio_form_entry', 'Delete one website form entry.', confirm=True,
+@agent_action('delete_studio_form_entry', 'Delete one website form entry.', ask='always',
               params={'entry': P('integer', 'the entry id')}, summary=S.studio_entry_delete, title='Deleted a form entry',
               example={'event_id': '$event', 'entry': '$entry'})
 @studio_event_view
@@ -689,7 +689,7 @@ def form_delete(request, event):
 # Staff: abuse reports (Studio itself is admins only; the old beta-access page is gone)
 # ---------------------------------------------------------------------------
 
-@agent_action('take_down_studio_site', 'Take a reported Studio site down (staff).', confirm=True,
+@agent_action('take_down_studio_site', 'Take a reported Studio site down (staff).', ask='always',
               fixed={'action': 'suspend'}, params={'site': P('integer', 'the site id'),
                                                     'reason': P('string', 'reason', nullable=True)},
               title='Took a site down',
@@ -701,11 +701,11 @@ def form_delete(request, event):
               fixed={'action': 'resolve'}, params={'site': P('integer', 'the site id')}, title='Resolved reports',
               example={'site': '$site'})
 @agent_action('approve_held_site', 'Approve a Studio site the content scan held: its version goes live (staff).',
-              confirm=True, fixed={'action': 'approve'}, params={'site': P('integer', 'the site id')},
+              ask='always', fixed={'action': 'approve'}, params={'site': P('integer', 'the site id')},
               summary=S.studio_review, title='Approved a held site',
               example={'site': '$site:held'})
 @agent_action('reject_held_site', 'Reject a Studio site the content scan held: it stays offline (staff).',
-              confirm=True, fixed={'action': 'reject'}, params={'site': P('integer', 'the site id')},
+              ask='always', fixed={'action': 'reject'}, params={'site': P('integer', 'the site id')},
               summary=S.studio_review, title='Rejected a held site',
               example={'site': '$site:held'})
 @agent_action('studio_reports', 'Abuse reports about Studio sites and the sites taken down (staff).', kind='read')

@@ -57,7 +57,7 @@ def _summary(verb):
 @agent_action('stop_job', 'Stop a running background job that supports it (an AI import or update, an Ask Attnd '
               'run).',
               help='It is marked failed / stopped and its run saves nothing more.',
-              confirm=True,
+              ask='always',
               summary=_summary('Stop'), params={'job_id': P('integer', 'The job id (Platform → Jobs)')},
               title='Stopped a job',
               example={'job_id': '$jobrun:running'})
@@ -73,7 +73,7 @@ def job_stop(request, job_id):
 @agent_action('retry_job', 'Run a failed background job again.',
               help='Run a failed background job again (an AI import or update, a Studio run, prospect discovery, a '
                    'queued task) with the same inputs; it may spend AI credit.',
-              confirm=True,
+              ask='always',
               summary=_summary('Run again'), params={'job_id': P('integer', 'The job id (Platform → Jobs)')},
               title='Started a job again',
               example={'job_id': '$jobrun:failed'})
