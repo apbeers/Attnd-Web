@@ -86,6 +86,7 @@ Read before working on:
 - `docs/ops/llc-migration.md`: adding an account, key, certificate, service, domain, store listing or legal text
 - `docs/ops/privacy-policy-draft.md`: changing what data is collected or shared
 - `docs/plans/event-ops.md`: planning event ops features
+- `docs/plans/multi-brand.md`: planning a second product or brand on the platform
 - `docs/shared/assistant.md`: changing the in-app assistant in either app
 - `docs/shared/foldables.md`: changing layouts, panes, the map arrangement, tabletop or anything posture-related in either app
 - `docs/shared/glance.md`: changing glanceables, distances, the compass, walking, map pins, the updates badge or hearts in either app

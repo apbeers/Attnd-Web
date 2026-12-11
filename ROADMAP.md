@@ -316,3 +316,6 @@ Server: when ready, add `my_schedule` to `events/layout.py`'s catalogue as versi
   phone set), minSdk 35 → 36 (approved), and the parity port (My schedule, the iOS assistant architecture, API-021
   / 023 / 024 / 027 / 030 in the app).
 
+- **A second product on the platform (draft, Dec 11, 2026)**: a passport app (stamps at coffee shops, rewards) under
+  its own DBA, domain, Stripe account and apps, sharing attnd-web's platform: `docs/plans/multi-brand.md` (what it
+  takes, prep work worth doing now, owner questions). Not started.

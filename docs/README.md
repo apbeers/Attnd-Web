@@ -84,6 +84,7 @@ it, and link back here.
 | Doc | What it covers | Read when |
 |---|---|---|
 | [`event-ops.md`](plans/event-ops.md) | Work mode, roles, staff tools and modular features (agreed, not built). (plan) | planning event ops features |
+| [`multi-brand.md`](plans/multi-brand.md) | Draft, not started. What a second product (a passport app) on the Attnd platform takes: brand config, hosting, platform vs product code, billing, Books, MCP, the apps, stores and legal, and the prep work worth doing now. (plan) | planning a second product or brand on the platform |
 
 ### `docs/shared/`
 
