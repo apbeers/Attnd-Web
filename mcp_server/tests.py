@@ -168,6 +168,54 @@ class OAuthTests(McpTestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIsNone(grants.principal('not-a-token'))
 
+    def test_a_password_alone_never_reaches_the_consent_page(self):
+        """Launch audit B2: a session signed in with the password but not past the second step is sent to the
+        second step at /oauth/authorize/ (GET and POST), so no grant can come from a password alone."""
+        from oauth2_provider.models import Grant
+
+        from console.models import TwoFactorDevice
+        params = {'client_id': self.app.client_id, 'response_type': 'code', 'redirect_uri': CALLBACK,
+                  'code_challenge': 'x' * 43, 'code_challenge_method': 'S256'}
+        browser = Client()
+        browser.force_login(self.staff)  # no authenticator yet: enrollment first
+        response = browser.get(reverse('oauth2_provider:authorize'), params, secure=True)
+        self.assertEqual(response.status_code, 302)
+        self.assertTrue(response['Location'].startswith(reverse('two_factor_setup')), response['Location'])
+        TwoFactorDevice.objects.create(user=self.staff, secret='JBSWY3DPEHPK3PXP', confirmed=True)
+        browser.force_login(self.staff)
+        for response in (browser.get(reverse('oauth2_provider:authorize'), params, secure=True),
+                         browser.post(reverse('oauth2_provider:authorize'), {**params, 'allow': 'Authorize'},
+                                      secure=True)):
+            self.assertEqual(response.status_code, 302)
+            self.assertTrue(response['Location'].startswith(reverse('two_factor_verify')), response['Location'])
+        self.assertFalse(Grant.objects.exists())
+        self.assertFalse(McpGrant.objects.exists())
+
+    def test_the_grant_session_is_past_the_second_step_only_when_the_consent_was(self):
+        from importlib import import_module
+
+        from django.core.cache import cache
+
+        from console import twofactor
+        SessionStore = import_module(settings.SESSION_ENGINE).SessionStore
+        self.connect()
+        grant = McpGrant.objects.get()
+        self.assertEqual(SessionStore(grant.session_key).get(twofactor.SESSION_KEY), str(self.staff.pk))
+        self.assertIsNone(cache.get(grants._consent_key(self.staff)))  # the consent's mark is used up
+        # a session made without a verified consent is not marked
+        self.assertIsNone(SessionStore(grants.new_session(self.staff)).get(twofactor.SESSION_KEY))
+
+    def test_a_code_from_an_unverified_consent_is_refused(self):
+        """Should a code ever be issued without the second step (the mark missing or expired), the exchange is refused
+        for staff and no grant is made."""
+        from django.core.cache import cache
+        with mock.patch.object(grants, 'note_consent', lambda request: cache.delete(grants._consent_key(request.user))):
+            with self.assertRaises(AssertionError):  # connect() expects a 200 from the token endpoint
+                self.connect()
+        self.assertFalse(McpGrant.objects.exists())
+        self.assertFalse(grants.second_step_ok(self.staff))
+        self.assertTrue(grants.second_step_ok(self.organizer))  # no second step at all: nothing to skip
+
     def test_signed_out_people_are_sent_to_sign_in(self):
         response = Client().get(reverse('oauth2_provider:authorize'), {'client_id': self.app.client_id},
                                 secure=True)

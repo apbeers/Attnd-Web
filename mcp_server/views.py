@@ -54,6 +54,11 @@ class Authorize(oauth_views.AuthorizationView):
     def dispatch(self, request, *args, **kwargs):
         if request.user.is_authenticated and not request.user.has_perm(grants.PERMISSION):
             raise Http404  # staff only: no entry point for anyone else (attnd/permissions.py)
+        if request.user.is_authenticated:
+            from console import twofactor
+            if twofactor.pending_step(request) is not None:  # TwoFactorMiddleware already sends these away
+                raise Http404
+            grants.note_consent(request)  # the code exchange checks it (oauth.Validator.validate_code)
         if request.method == 'GET' and not request.GET.get('client_id'):  # opened by hand, not by an assistant
             return render(request, 'mcp_server/authorize.html', {'start_here': True,
                                                                  'server': settings.MCP_RESOURCE_URL})

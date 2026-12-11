@@ -35,7 +35,8 @@ to the console (`console/tests_signin_flow.py`). People only ever see and sign i
   single use, an HMAC of code + address stored, sends limited per account `email_confirm_user`, wrong codes
   `otp_user`). **Check your email** (`/accounts/confirm-email/`, `views_auth.confirm_email`) takes the code, resends
   it, switches to another address ("Wrong address?", same checks as sign-up) or signs out; `TwoFactorMiddleware` sends
-  an unconfirmed account there from the console, the admin, `/claim/` and `/oauth/authorize/` (a confirmed account is
+  an unconfirmed account there from the console, the admin, `/claim/` and `/oauth/authorize/` (the MCP consent page
+  also needs the second step, like the console; a confirmed account is
   remembered in the session, `_email_confirmed`, set at sign-in and on confirming, so pages pay no query). Until it confirms,
   `claim_invites` (also run at every sign-in), `prospects.handover`, `prospects.claims.request_claim`, the team page's
   direct add / owner assignment and `home.onboarding.consume` skip it (Prospects and home ask through

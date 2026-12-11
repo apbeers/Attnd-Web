@@ -83,7 +83,8 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   Endpoints: `/oauth/authorize/` (consent, staff only, 404 for others), `/oauth/token/` (rate limited),
   `/oauth/revoke/`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource[/mcp]`.
 - **Grants** (`McpGrant`, `mcp_server/grants.py`): the code exchange (`oauth.Validator._create_refresh_token`) starts
-  one per connection with **its own Django session** signed in as the person (two-factor done, no recent sign-in),
+  one per connection with **its own Django session** signed in as the person (two-factor done when the consent's
+  session was, which staff's always is: see mcp-design.md → Two-factor; no recent sign-in),
  so it outlives the browser (connect once). Checked on every call and refresh: active, `mcp_server.use_mcp`
   (Staff role), the session still theirs (a password change or sign-out everywhere ends it), younger than
   `MCP_GRANT_MAX_DAYS`; otherwise revoked. Platform admins have `mcp_server.manage_mcp` (everyone's connections).

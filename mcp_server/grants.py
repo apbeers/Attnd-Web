@@ -29,6 +29,7 @@ logger = logging.getLogger('attnd.mcp')
 
 PERMISSION = 'mcp_server.use_mcp'  # platform_admin.hooks.MCP_PERMISSION names it too (the Connected apps page)
 TOUCH_EVERY = timedelta(minutes=1)  # last_used_at is written at most this often
+CONSENT_TTL = 300  # seconds the consent's second-step mark waits for the code exchange (codes live 60 s)
 
 
 @dataclass
@@ -45,14 +46,43 @@ def max_age():
     return timedelta(days=settings.MCP_GRANT_MAX_DAYS)
 
 
-def new_session(user):
-    """A session signed in as `user` with the second step done, lasting as long as a grant may."""
+def _consent_key(user):
+    return f'mcp:consent-2fa:{user.pk}'
+
+
+def note_consent(request):
+    """The consent page (views.Authorize) remembers, for the code exchange that follows within a minute, whether the
+    person passed the second step in that browser (the shared cache: the exchange may reach another process)."""
+    from django.core.cache import cache
+
+    from console import twofactor
+    if twofactor.is_verified(request):
+        cache.set(_consent_key(request.user), True, CONSENT_TTL)
+    else:
+        cache.delete(_consent_key(request.user))
+
+
+def second_step_ok(user):
+    """May a code exchange for `user` start a grant? Yes when the consent came from a session past the second step, or
+    when the account has no second step at all (an organizer without one; staff always need it)."""
+    from django.core.cache import cache
+
+    from console import twofactor
+    if cache.get(_consent_key(user)):
+        return True
+    return not twofactor.is_required(user) and not twofactor.has_second_factor(user)
+
+
+def new_session(user, verified=False):
+    """A session signed in as `user`, lasting as long as a grant may; marked past the second step only when the
+    consent was (`verified`), never because a grant was made."""
     from console import twofactor
     session = _engine().SessionStore()
     session[SESSION_KEY] = str(user.pk)
     session[BACKEND_SESSION_KEY] = settings.AUTHENTICATION_BACKENDS[0]
     session[HASH_SESSION_KEY] = user.get_session_auth_hash()
-    session[twofactor.SESSION_KEY] = str(user.pk)
+    if verified:
+        session[twofactor.SESSION_KEY] = str(user.pk)
     session['_attnd_mcp'] = True
     session.set_expiry(int(max_age().total_seconds()))
     session.create()
@@ -60,9 +90,14 @@ def new_session(user):
 
 
 def start(user, application, token_family, redirect_uri=''):
-    """The client exchanged its code: a new grant with its own session."""
+    """The client exchanged its code: a new grant with its own session (past the second step when the consent was;
+    the consent's mark is used up)."""
+    from django.core.cache import cache
+    verified = bool(cache.get(_consent_key(user)))
+    cache.delete(_consent_key(user))
     grant = McpGrant.objects.create(
-        user=user, application=application, token_family=token_family, session_key=new_session(user),
+        user=user, application=application, token_family=token_family,
+        session_key=new_session(user, verified=verified),
         client_name=(application.name or urlsplit(application.client_id).hostname or 'MCP client')[:120],
         redirect_host=(urlsplit(redirect_uri).hostname or '')[:255])
     _alert(grant)

@@ -67,8 +67,13 @@ with OAuth. Staff only at first. Dev and prod each get their own server, connect
 - Idle limit 30 days; maximum grant life 90 days, then re-consent. (Owner to confirm the numbers.)
 - Token storage: SHA-256 hashes only, with a separate secret.
 - Revoke on the Connected apps page. "Sign out everywhere" and a password or passkey change revoke all grants.
-- The consent screen is behind sign-in (so 2FA applies) and shows the redirect's hostname clearly (MCP spec
-  2025-11-25, authorisation).
+- The consent screen is behind sign-in and the second step: `TwoFactorMiddleware` treats `/oauth/authorize/` like
+  the console (a password-only session goes to the code prompt or enrollment), and `Authorize.dispatch` refuses one
+  too. It shows the redirect's hostname clearly (MCP spec 2025-11-25, authorisation).
+- **Two-factor**: the consent remembers whether its session was past the second step (`grants.note_consent`, the
+  shared cache, 5 minutes); the code exchange is refused (`invalid_grant`, `oauth.Validator.validate_code`) unless it
+  was or the account has no second step at all (never for staff), and the grant's session is marked past the second
+  step only when the consent was (launch audit, Dec 11, 2026: it used to be marked for every grant).
 
 ## Endpoints
 
