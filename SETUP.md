@@ -26,6 +26,11 @@ Do these steps once, in order. Each step says which values go where. For any sin
 | 7. Production cleanup | ⏸ Deferred. Production still runs the old code, where deleting a user also deletes their events. After the first web release to `main`: list users and demo events, then delete them with a go-ahead (real events become unassigned). **Keep** DEMO and the App Review sample events FWFM2026, ATIS2026, DACN2026 (owner, Nov 19, 2026), and their owner account `fixtureuser`. |
 
 **Open owner tasks (remind the owner at the start of each working session until done):**
+- [ ] Let dev email `andrew@attnd.app` (Dec 10, 2026): dev sends through its Mailgun sandbox, which refused the
+      staff alert emails to `andrew@attnd.app` (`STAFF_ALERT_EMAILS`, [`docs/web/emails.md`](docs/web/emails.md) →
+      Staff alerts). In Mailgun (dev's account, the attnd-dev add-on) → Sending → the sandbox domain → Authorized
+      Recipients, add `andrew@attnd.app` and click the confirmation link that arrives there. Production (`mg.attnd.app`)
+      already delivers to it.
 - [ ] Let the books read Stripe (Platform → Books, Dec 10, 2026; [`docs/web/bookkeeping.md`](docs/web/bookkeeping.md)):
       in the Stripe Dashboard (live mode) → Developers → API keys, edit the restricted key **"Attnd production"** and
       set **Balance: Read** (required: the sync lists `/v1/balance_transactions`), plus **Payouts: Read**,
