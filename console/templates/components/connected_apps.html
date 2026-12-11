@@ -1,0 +1,6 @@
+{% load console_tags %}{# connected_apps: every MCP connection this person may see, each a connected_app_row, and the recently ended ones. #}<div class="stack component component--connected_apps">
+  <h2 class="title-3">Connections{% if d.everyone %} (everyone){% endif %}</h2>
+  <div class="panel">{% for p in d.parts %}{% component p.component data=p %}
+  {% empty %}<p class="small muted">No assistants connected.</p>{% endfor %}</div>
+  {% if d.ended %}<details><summary class="small">Recently ended ({{ d.ended|length }})</summary>{% item_list class="list small" %}{% for g in d.ended %}{% item %}{{ g.name }}{% if d.everyone %} · {{ g.person }}{% endif %} · ended {{ g.ended }} · {{ g.reason }}{% enditem %}{% endfor %}{% enditem_list %}</details>{% endif %}
+</div>

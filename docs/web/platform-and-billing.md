@@ -118,7 +118,9 @@ owns:
 - **Connected apps** (`platform:connected_apps`, `platform_admin/views_mcp.py`, `mcp_server.use_mcp`): the MCP
   grants ([`mcp-design.md`](mcp-design.md)). The page reads and revokes them through `platform_admin/hooks.py`
   (`mcp_grants`, `revoke_mcp_grant`), which `mcp_server/apps.py` provides: the Platform admin never imports the MCP
-  server above it. **Recent sessions** (Dec 2, 2026, replacing the last 30 MCP runs): the last 30 MCP sessions
+  server above it. The connections are components (`platform_admin/components.py`, also chat / MCP cards):
+  `connected_apps` (every connection the person may see, and the recently ended ones) of `connected_app_row` (one
+  connection with Revoke, which always asks). **Recent sessions** (Dec 2, 2026, replacing the last 30 MCP runs): the last 30 MCP sessions
   ([`mcp.md`](mcp.md) → Sessions and history) in a `data_table`: started, person (admins), assistant, length,
   changes (with "N waiting" / "N failed" badges), reads, events touched and **Open** →
   `platform:connected_app_session` (`/console/platform/connected-apps/sessions/<id>/`, `@requires(mcp_server.use_mcp)`, the

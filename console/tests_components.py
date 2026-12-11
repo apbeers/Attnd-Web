@@ -111,7 +111,8 @@ class RegistryTests(ComponentTestCase):
         self.assertEqual(set(C.registry()) - staff_only - studio - superuser, set(self.ids))
         self.assertEqual(staff_only, {'prospect_row', 'prospect_detail', 'prospect_run_row', 'prospect_settings_form',
                                       'prospect_funnel',
-                                      'ai_spend_summary', 'ai_limits_form', 'ai_limit_overrides'})
+                                      'ai_spend_summary', 'ai_limits_form', 'ai_limit_overrides',
+                                      'connected_app_row', 'connected_apps'})
 
     def test_every_action_is_a_registered_agent_action(self):
         writes = agent_registry.registry()['writes']

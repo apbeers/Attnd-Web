@@ -1,0 +1,5 @@
+{% load console_tags %}{# connected_app_row: one MCP connection with Revoke (always asks). #}<div class="cluster component component--connected_app_row" data-id="{{ d.id }}">
+  <span class="grow"><span class="strong">{{ d.name }}</span>{% if d.show_person or surface == 'chat' %} · <span class="mono">{{ d.person }}</span>{% endif %}{% if not d.active %} <span class="badge">Ended</span>{% endif %}<br>
+    <span class="small muted">connected <time datetime="{{ d.connected_iso }}">{{ d.connected }}</time> · {% if d.last_used %}last used {{ d.last_used }}{% else %}never used{% endif %}{% if d.returns_to %} · returns to <span class="mono">{{ d.returns_to }}</span>{% endif %}{% if d.ended %} · ended {{ d.ended }}{% endif %}</span></span>
+  {% if d.actions %}{% include 'components/_actions.html' with actions=d.actions %}{% endif %}
+</div>

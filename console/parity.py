@@ -59,6 +59,7 @@ BESPOKE = {
     'console:event_qr': 'The join QR code PNG (live_on_phone shows it; a data read, event_qr_code).',
     'console:event_preview_qr': 'The Preview on my phone QR code PNG (live_on_phone shows it; event_preview_qr_code).',
     'console:event_phones': 'JSON for the preview phones list (live_on_phone draws it; a data read, event_phones).',
+    'platform:connected_app_session': "One MCP session's calls (a bespoke staff table; connected_apps links to it).",
     'platform:customers_csv': 'A CSV download of the customers (the Customers tab links to it).',
     'credit:export': "A CSV download of a month's AI calls (the AI spend page links to it; ai_calls_export).",
 }
@@ -71,7 +72,6 @@ BESPOKE_AREAS = {
     'platform:emails': 'Platform → Emails: previews of every email (a bespoke staff screen).',
     'platform:staff_alerts': 'Platform → Staff alerts: the switchboard and the alert log (a bespoke staff screen).',
     'platform:visitors': 'Platform → Visitors: a bespoke staff table.',
-    'platform:connected_app': 'Platform → Connected apps: a bespoke staff screen (next to become components).',
     'platform:components': 'Platform → Components: the component gallery (a bespoke staff screen).',
     'platform:site_styles': 'Platform → Site styles: a bespoke staff screen.',
     'books:': 'Platform → Books: a bespoke staff screen (tabs, the report tables, statement lines).',
@@ -137,6 +137,8 @@ def sample_ids(event):
     out['upgrade_request_id'] = list(UpgradeRequest.objects.order_by('pk').values_list('pk', flat=True)[:1])
     from background.models import JobRun
     out['job_id'] = list(JobRun.objects.order_by('-pk').values_list('pk', flat=True)[:1])
+    from platform_admin import hooks
+    out['grant_id'] = list(hooks.mcp_grants().filter(revoked_at=None).order_by('pk').values_list('pk', flat=True)[:1])
     return {k: v for k, v in out.items() if v}
 
 

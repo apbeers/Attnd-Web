@@ -321,6 +321,12 @@ class ServiceTests(McpTestCase):
         self.assertContains(page, 'Claude')
         self.assertContains(page, settings.MCP_RESOURCE_URL)
         grant = McpGrant.objects.get()
+        self.assertContains(page, 'component--connected_app_row')  # each connection is a component with Revoke
+        self.assertContains(page, f'name="grant_id" value="{grant.pk}"')
+        from console import components as C
+        row = C.load(self.staff, 'connected_app_row', {'grant_id': grant.pk})
+        self.assertEqual([(a['name'], a['confirm']) for a in row['actions']], [('revoke_connected_app', True)])
+        self.assertEqual(len(C.load(self.staff, 'connected_apps', {})['parts']), 1)
         client.post(reverse('platform:connected_app_revoke'), {'grant_id': grant.pk}, secure=True)
         grant.refresh_from_db()
         self.assertIsNotNone(grant.revoked_at)

@@ -425,3 +425,61 @@ def jobs_overview(user):
             'overdue_steps': list(health['overdue']),
             'db_warning': bool(db and db.get('warning')), 'db_total': (db or {}).get('total'),
             'db_limit': (db or {}).get('limit'), 'url': reverse('platform:jobs')}
+
+
+# ---------------------------------------------------------------------------
+# Connected apps (staff: mcp_server.use_mcp): MCP connections with Revoke (always asks). Staff see their own,
+# mcp_server.manage_mcp everyone's (platform_admin/views_mcp.py _visible).
+# ---------------------------------------------------------------------------
+
+def _grants(user):
+    from platform_admin import hooks
+    if not (getattr(user, 'is_authenticated', False) and user.has_perm(hooks.MCP_PERMISSION)):
+        raise Http404
+    from platform_admin.views_mcp import _visible
+    return _visible(user)
+
+
+def _active_grants(user):
+    return [{'grant_id': g.pk, 'grant': g} for g in _grants(user).filter(revoked_at__isnull=True)[:100]]
+
+
+@component('connected_app_row', 'Connected app', "One MCP connection (Claude or another assistant): who it acts "
+           'for, when it connected and was last used, with Revoke.',
+           help='Revoke always asks; its tokens stop working at once. Staff see their own connections, MCP admins '
+                "everyone's. With no ids: every active connection.",
+           ids=('grant_id',), expand=_active_grants, audience='staff', permission='mcp_server.use_mcp',
+           actions=(('revoke_connected_app', 'Revoke'),), page=lambda ids: reverse('platform:connected_apps'))
+def connected_app_row(user, grant_id=None, grant=None):
+    from django.utils.timesince import timesince
+    grant = grant or _grants(user).select_related('user').filter(pk=grant_id).first()
+    if grant is None:
+        raise Http404
+    name = grant.client_name or 'MCP client'
+    active = grant.revoked_at is None
+    return {'id': grant.pk, 'name': name, 'person': grant.user.email,
+            'show_person': user.has_perm('mcp_server.manage_mcp'),
+            'connected': f'{grant.created_at:%b %-d, %H:%M}', 'connected_iso': grant.created_at.isoformat(),
+            'last_used': f'{timesince(grant.last_used_at)} ago' if grant.last_used_at else '',
+            'returns_to': grant.redirect_host, 'active': active,
+            'ended': f'{grant.revoked_at:%b %-d, %H:%M} · {grant.revoked_reason}' if not active else '',
+            'actions': [{'name': 'revoke_connected_app', 'style': 'danger', 'fields': {'grant_id': grant.pk},
+                         'confirm_text': f'Revoke {name}’s connection for {grant.user.email}? It has to connect '
+                                         'again.'}] if active else []}
+
+
+@component('connected_apps', 'Connected apps', 'Every MCP connection this person may see (Claude and other '
+           'assistants), each with Revoke, and the recently ended ones.',
+           help="Staff see their own, MCP admins everyone's. Revoke always asks.",
+           ids=(), audience='staff', permission='mcp_server.use_mcp', parts=('connected_app_row',),
+           page=lambda ids: reverse('platform:connected_apps'))
+def connected_apps(user):
+    from console.components import get
+    rows = _grants(user).select_related('user', 'application')
+    parts = [{**get('connected_app_row').data(user, grant=g), 'component': 'connected_app_row',
+              'ids': {'grant_id': g.pk}} for g in rows.filter(revoked_at__isnull=True)[:100]]
+    ended = [{'name': g.client_name or 'MCP client', 'person': g.user.email,
+              'ended': f'{g.revoked_at:%b %-d, %H:%M}', 'reason': g.revoked_reason}
+             for g in rows.filter(revoked_at__isnull=False).order_by('-revoked_at')[:20]]
+    return {'name': 'Connected apps', 'parts': parts, 'ended': ended,
+            'everyone': user.has_perm('mcp_server.manage_mcp'), 'url': reverse('platform:connected_apps')}
