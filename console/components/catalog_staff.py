@@ -277,7 +277,7 @@ def _needs(user, permission):
            help='Saving switches kinds on or off (never asks; History shows the change). STAFF_ALERTS_OFF on the server '
                 'still overrides. Each kind goes to the people holding its permission, plus STAFF_ALERT_EMAILS.',
            ids=(), audience='superuser', permission=ALERTS_ADMIN, renders=('save_staff_alerts',),
-           page=lambda ids: reverse('platform:staff_alerts'))
+           opens=('platform:staff_alerts',), page=lambda ids: reverse('platform:staff_alerts'))
 def staff_alerts(user):
     from django.conf import settings
 

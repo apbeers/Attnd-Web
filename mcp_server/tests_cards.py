@@ -187,7 +187,7 @@ class CardActionToolTests(McpTestCase):
         self.assertEqual(cards.card_from_ref(self.principal, ref),
                          ('location_row', {'event_id': self.event.pk, 'location_id': self.stage.pk}))
         app = service.overview_app_html()
-        self.assertIn('window.attndCardActions = { bind, fieldsOf }', app)  # the chat's own script, inlined
+        self.assertIn('window.attndCardActions = { bind, fieldsOf, stack }', app)  # the chat's own script, inlined
         self.assertIn("'tools/call', { name: 'card_action'", app)
         self.assertIn('hostCapabilities.serverTools', app)
         self.assertIn('clientInfo', app)
@@ -294,3 +294,201 @@ class CardActionToolTests(McpTestCase):
             out = service.call(self.principal, 'card_action', {'card': ref, 'url': url, 'fields': {'plan': 'standard'}})
         self.assertFalse(out['is_error'], out['text'])
         self.assertEqual(out['structured']['open'], 'https://checkout.stripe.com/c/x')
+
+
+class Links(HTMLParser):
+    """Every link in a card: (data-card-open, its ids, href, target, text)."""
+
+    def __init__(self):
+        super().__init__()
+        self.links, self._open = [], None
+
+    def handle_starttag(self, tag, attrs):
+        if tag == 'a':
+            a = dict(attrs)
+            self._open = [a.get('data-card-open') or '', json.loads(a.get('data-card-ids') or '{}'), a.get('href') or '',
+                          a.get('target') or '', '']
+            self.links.append(self._open)
+
+    def handle_data(self, data):
+        if self._open is not None:
+            self._open[4] += data.strip()
+
+    def handle_endtag(self, tag):
+        if tag == 'a':
+            self._open = None
+
+
+class FormValues(HTMLParser):
+    """The values a card's first component form would post (inputs, checked boxes, textareas, selected options)."""
+
+    def __init__(self):
+        super().__init__()
+        self.values, self.action, self._in, self._textarea, self._select = {}, None, False, None, None
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if tag == 'form' and 'data-component-form' in a and self.action is None:
+            self.action, self._in = a.get('action') or '', True
+        elif not self._in:
+            return
+        elif tag == 'input' and a.get('name') and a.get('type') not in ('file', 'submit', 'button'):
+            if a.get('type') in ('checkbox', 'radio') and 'checked' not in a:
+                return
+            self.values[a['name']] = a.get('value') or ('on' if a.get('type') == 'checkbox' else '')
+        elif tag == 'textarea' and a.get('name'):
+            self._textarea = a['name']
+            self.values[a['name']] = ''
+        elif tag == 'select' and a.get('name'):
+            self._select = a['name']
+            self.values.setdefault(a['name'], '')
+        elif tag == 'option' and self._select and 'selected' in a:
+            self.values[self._select] = a.get('value') or ''
+
+    def handle_data(self, data):
+        if self._textarea:
+            self.values[self._textarea] += data
+
+    def handle_endtag(self, tag):
+        if tag == 'form' and self._in:
+            self._in = False
+        elif tag == 'textarea':
+            self._textarea = None
+        elif tag == 'select':
+            self._select = None
+
+
+class InCardLinkTests(McpTestCase):
+    """Links in cards (Dec 11, 2026): a link to a page a component draws opens that component's card in place (the
+    app calls show_component, a read as the person); its forms save through card_action like any card's; pages that
+    aren't a component's (the poster, the QR download) stay links (docs/web/mcp.md → Links in cards)."""
+
+    def setUp(self):
+        super().setUp()
+        from events.models import UsageCount
+        from scrape.models import Change, ChangeSet
+        self.principal = grants.principal(self.connect()['access_token'])
+        self.event.status, self.event.paid = Event.STATUS_PUBLISHED, True
+        self.event.save()
+        self.stage = Location.objects.create(event=self.event, name='Main Stage', latitude=32.7, longitude=-97.3)
+        Location.objects.create(event=self.event, name='Somewhere')  # no pin: "1 without a pin"
+        self.set = ScheduledItem.objects.create(event=self.event, name='Opening Set', location=self.stage,
+                                                start_time=self.event.start_time)
+        for metric, detail in (('location_heart', self.stage.pk), ('schedule_item_heart', self.set.pk)):
+            UsageCount.objects.create(event=self.event, bucket=timezone.now(), metric=metric, detail=str(detail), count=3)
+        self.review = ChangeSet.objects.create(event=self.event, summary='Lemonade Stand', status=ChangeSet.PENDING)
+        Change.objects.create(changeset=self.review, entity='location', op='create', label='Lemonade Stand',
+                              data={'name': 'Lemonade Stand'})
+
+    def overview_links(self):
+        out = service.call(self.principal, 'show_event_overview', {'event_id': self.event.pk})
+        self.assertFalse(out['is_error'], out['text'])
+        parser = Links()
+        parser.feed(out['structured']['html'])
+        return parser.links
+
+    def test_the_overview_links_open_their_cards_in_place(self):
+        links = self.overview_links()
+        opens = {(name, json.dumps(ids, sort_keys=True)) for name, ids, *_ in links if name}
+        e = self.event.pk
+
+        def has(name, **ids):
+            self.assertIn((name, json.dumps({'event_id': e, **ids}, sort_keys=True)), opens, sorted(opens))
+        has('location_form', location_id=self.stage.pk)  # most liked: a place and a schedule item
+        has('schedule_item_form', item_id=self.set.pk)
+        has('event_metrics')  # Usage
+        has('changeset_review')  # Review: every pending AI review
+        has('changeset_review', changeset_id=self.review.pk)  # the pending change itself (its id + the card's event)
+        has('event_theme_editor')  # the colours' Edit
+        has('location_row')  # "1 without a pin": the locations
+        by_text = {text: (name, href, target) for name, _, href, target, text in links}
+        self.assertEqual(by_text['Lemonade Stand'][0], 'changeset_review')
+        self.assertEqual(by_text['1 without a pin'][0], 'location_row')
+        # Website-only: the poster (a printable page) and the QR download stay links to the website.
+        poster = [link for link in links if '/poster/' in link[2]]
+        qr = [link for link in links if 'qr.png' in link[2]]
+        self.assertTrue(poster and qr, links)
+        self.assertEqual({link[0] for link in poster + qr}, {''})
+        self.assertTrue(all(link[3] == '_blank' for link in poster + qr))
+        # every link is still a real address (a new tab, or a host without tool calls, opens the website)
+        self.assertTrue(all(link[2].startswith('http') for link in links if link[0]))
+
+    def test_following_a_link_shows_the_edit_card_and_its_save_edits_the_draft(self):
+        from events import drafts
+        name, ids = next((n, i) for n, i, *_ in self.overview_links() if n == 'location_form')
+        out = service.call(self.principal, 'show_component', {'component': name, 'items': [ids]})
+        self.assertFalse(out['is_error'], out['text'])
+        html = out['structured']['html']
+        self.assertIn('data-component="location_form"', html)
+        ref = html.split('data-card="', 1)[1].split('"', 1)[0]
+        self.assertEqual(cards.card_from_ref(self.principal, ref), ('location_form', ids))
+        form = FormValues()
+        form.feed(html)
+        self.assertEqual(form.values.get('name'), 'Main Stage')
+        drafts.publish(self.event, self.staff)  # what attendees have now
+        self.assertEqual(drafts.changes(self.event), [])
+        fields = {**form.values, 'name': 'Main Stage North'}
+        saved = service.call(self.principal, 'card_action', {'card': ref, 'url': form.action, 'fields': fields})
+        self.assertFalse(saved['is_error'], saved['text'])
+        self.assertEqual(saved['structured']['status'], 'done')
+        self.stage.refresh_from_db()
+        self.assertEqual(self.stage.name, 'Main Stage North')
+        self.assertEqual(McpCall.objects.latest('pk').tool, 'edit_location')
+        # A draft: attendees still have the last Publish until the person publishes, and Publish still asks.
+        self.assertIn('Main Stage North', json.dumps(drafts.changes(self.event), default=str))
+        ref, html = self._card('unpublished_changes', {'event_id': self.event.pk})
+        controls = Controls()
+        controls.feed(html)
+        self.assertIn('publish_changes', [a for a, _ in controls.buttons])
+        out = service.call(self.principal, 'card_action', {'card': ref, 'action': 'publish_changes', 'params': {}})
+        self.assertEqual(out['structured']['status'], 'waiting_for_confirmation', out['text'])
+        self.assertTrue(drafts.changes(self.event))
+
+    def _card(self, name, ids):
+        out = service.call(self.principal, 'show_component', {'component': name, 'items': [ids]})
+        self.assertFalse(out['is_error'], out['text'])
+        html = out['structured']['html']
+        return html.split('data-card="', 1)[1].split('"', 1)[0], html
+
+    def test_review_shows_the_change_with_apply_and_discard(self):
+        name, ids = next((n, i) for n, i, *_, text in self.overview_links() if text == 'Lemonade Stand')
+        ref, html = self._card(name, ids)
+        self.assertIn('Lemonade Stand', html)
+        controls = Controls()
+        controls.feed(html)
+        self.assertIn('discard_ai_changes', [a for a, _ in controls.buttons])
+        apply = A.offered(self.staff, name, ids, url=controls.forms[0]['action'], posted=controls.forms[0]['hidden'])
+        self.assertEqual((apply.action.name, apply.gated), ('apply_ai_changes', False))  # asks on the page, as before
+        out = service.call(self.principal, 'card_action', {'card': ref, 'action': 'discard_ai_changes', 'params': {}})
+        self.assertEqual(out['structured']['status'], 'waiting_for_confirmation', out['text'])  # always asks
+        self.review.refresh_from_db()
+        self.assertEqual(self.review.status, 'pending')
+
+    def test_a_link_opens_only_what_the_person_may_see(self):
+        stranger = grants.principal(self.connect(user=User.objects.create_user(
+            'stranger', 'stranger@example.com', 'pw-long-enough-9', is_staff=True))['access_token'])
+        ids = {'event_id': self.event.pk, 'location_id': self.stage.pk}
+        out = service.call(stranger, 'show_component', {'component': 'location_form', 'items': [ids]})
+        self.assertTrue(out['is_error'])
+        self.assertNotIn('Main Stage', out['text'])
+
+    def test_the_app_opens_marked_links_in_place_with_back(self):
+        app = service.overview_app_html()
+        self.assertIn('window.attndCardActions = { bind, fieldsOf, stack }', app)
+        self.assertIn("'tools/call', { name: 'show_component'", app)
+        self.assertIn('a[data-card-open]', app)
+        self.assertIn(':not([data-card-back])', app)  # Back stays visible among the page-only buttons it hides
+        # The console's chat takes the same request from the same binding (no second copy of the link handling).
+        from django.contrib.staticfiles import finders
+        with open(finders.find('agent/agent.js'), encoding='utf-8') as f:
+            chat = f.read()
+        self.assertIn("r.kind === 'open' ? openInCard(r)", chat)
+        self.assertIn('window.attndCardActions.stack(r.card, items.map(makeCard))', chat)
+
+    def test_the_console_page_keeps_plain_links(self):
+        client = TwoFactorClient()
+        client.force_login(self.staff)
+        page = client.get(reverse('console:event', args=[self.event.pk]), secure=True)
+        self.assertEqual(page.status_code, 200)
+        self.assertNotIn(b'data-card-open', page.content)
+        self.assertContains(page, reverse('console:usage', args=[self.event.pk]))

@@ -16,7 +16,7 @@ from django.views.decorators.http import require_POST
 from agent import summaries as S
 from agent.registry import agent_action, param as P
 from credit import history
-from platform_admin import data, plans
+from platform_admin import billing, data, plans
 from platform_admin.forms import EventPriceForm, OverrideForm, PricingForm, StaffEventForm
 from platform_admin.models import EventOverride, PaymentRecord, PlatformSettings, UpgradeRequest
 
@@ -191,6 +191,11 @@ def save_event(request, event_id):
     form = _override_form(event, override, request.POST)
     if not form.is_valid():
         messages.error(request, 'Check the form: ' + '; '.join(f'{k}: {v[0]}' for k, v in form.errors.items()))
+        return redirect('platform:event', event_id=event.pk)
+    paid_kind, paid_invoice = billing.paid_plan(event)
+    if plans.RANK[form.cleaned_data['plan']] < plans.RANK[paid_kind]:
+        messages.error(request, f'Not saved: {paid_invoice.number} paid for {plans.LABELS[paid_kind]} and isn’t '
+                                f'refunded. Refund it in full with Back to Free (refund_invoice) to lower the plan.')
         return redirect('platform:event', event_id=event.pk)
     created = not override.pk
     override = form.save(commit=False)

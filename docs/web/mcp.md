@@ -128,8 +128,8 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `event_tile`, `location_row`; ≤ 12 id sets) return the component's JSON as text and its HTML (the same template;
   a test event whose import couldn't read its site carries that line in its status line, `import_unread`, and one still on the prospect's guessed dates "Dates not announced yet (estimated)", `import_dates`)
   for the `ui://attnd/card.html` app (`text/html;profile=mcp-app`, console.css inline; the old
-  `ui://attnd/event-overview.html` still reads; links open through the host in a new tab; buttons and forms work
-  where the host can call tools, below).
+  `ui://attnd/event-overview.html` still reads; links open through the host in a new tab, except links to a page a
+  component draws, which open that card in place; buttons and forms work where the host can call tools, below).
   `mcp_server/cards.py` makes the HTML work in the client's sandboxed iframe (no cookies, no Attnd origin, Nov 25,
   2026): the event's time zone is active while loading and drawing, the join / preview QR codes are inline `data:`
   PNGs, every address is absolute (`SITE_URL`), and the event map is a static SVG of OpenStreetMap tiles with the
@@ -161,6 +161,23 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   that renders these cards (Claude on the web, Desktop and mobile) proxies tool calls; one that can't gets the
   read-only card with "Open in the Attnd console", so no credential ever goes into the HTML. Tests:
   `mcp_server/tests_cards.py`.
+- **Links in cards** (`console.components` → Links in cards, `card-actions.js`): a link in a card to
+  a console page a component draws opens that component's card in the card's place, with **← Back**, instead of the
+  website: a location or schedule item opens its edit form (`location_form`, `schedule_item_form`), Review and an AI
+  change the review with Apply / Discard (`changeset_review`), Usage `event_metrics`, "1 without a pin" the locations
+  (`location_row`), the colours' Edit `event_theme_editor`. Nothing per link: the components' own `page` (and
+  `opens`, below) give the table, and the chat rendering marks those links (`data-card-open`, `data-card-ids`). The
+  app opens one by calling **`show_component`** through the host (a read: loaded as the person, so only what they may
+  see; the new card is wrapped with its own reference like any card), and its buttons and forms then go through
+  `card_action` as above (the same 409 for writes it doesn't offer, the same always-ask gate: Publish still asks;
+  saves are drafts until Publish; History and Undo as before). If the call fails, the link opens the website.
+  **Website-only** stay links: links that say `target` / `download` (the Poster, the QR download), file addresses
+  (CSV, PDF, PNG), `PAGE_ONLY` pages (the Studio editor, the poster), join links and anything no component draws.
+  **Reconnecting**: not needed. No tool or resource changed shape (`show_component` was already listed; the app is
+  the same `ui://attnd/card.html`, read through `resources/read` and drawn per call); a deploy restarts the dynos, so
+  the server's cached copy of the app HTML (`overview_app_html`) is fresh. A card already drawn in an older reply keeps
+  the HTML it was drawn with: ask Claude to show the overview again. Tests: `mcp_server.tests_cards.InCardLinkTests`,
+  `console.tests_components.LinksInCardsTests`.
 - **Annotations** (`service.annotate`): every read tool says `readOnlyHint: true` (and not destructive, idempotent, closed world), so clients allow reads by default (Claude: "Always allow") and ask only about writes. Hints come from the capabilities (`agent/capabilities.py`): writes are the registry's core actions, `card_action` and `run_action` (never destructive: the gate asks): `readOnlyHint: false`, `destructiveHint` = `ask='always'`, `idempotentHint` = the action's `idempotent` (default: a set-a-value name, `IDEMPOTENT_PREFIXES` in agent/registry.py; never creates or sends). History names MCP changes `mcp` (the model) and `mcp_card` (a card's button). Claude reads the hints when the connector is added or reconnected. Tests: `mcp_server.tests.AnnotationTests`.
 - **Tools**: editing (`edit_event`: name, description, start / end, time zone, address with the map pin looked up
   for a new address unless different coordinates are given (the old pin sent back counts as none),

@@ -142,5 +142,11 @@ The agent, its tools, confirms, the full-screen canvas and components in the cha
   `submitForm`), the MCP App calls `card_action` through the host ([`mcp.md`](mcp.md) → Cards that work). What a
   click means is decided on the server by `agent/card_actions.py` for both (`offered`: the component loaded again as
   the person; only what it draws right now; a form's address resolves to its registry write, which must be one the
-  registry says the component offers, `offered_by` = its `actions` and `renders`; `ask='always'` always waits). Tests: `mcp_server/tests_cards.py` (every component's forms and buttons map to a registered write with
+  registry says the component offers, `offered_by` = its `actions` and `renders`; `ask='always'` always waits).
+  **Links in cards**: the same binding turns a click on a link the server marked (`a[data-card-open]`:
+  a console page a component draws, `console.components.mark_links` on every chat rendering) into an `open` request;
+  in the chat that component's cards (the components endpoint, as the person) take the card's place under **← Back**
+  (`attndCardActions.stack`, shared with the MCP App), on the canvas it opens in its tab or the overlay as before, and a
+  row's title link still shows its detail (`pick`). A new tab (⌘/Ctrl/Shift-click) still opens the page; a failed
+  open goes to the page. Tests: `mcp_server/tests_cards.py` (every component's forms and buttons map to a registered write with
   valid arguments).

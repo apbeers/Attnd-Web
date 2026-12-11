@@ -177,7 +177,8 @@ def _expand_events(user, **ids):
 
 
 @component('event_tile', 'Event', 'One of your events: dates, code, status, counts (the console home list). Without '
-           'an event_id: all your events.', detail='event_overview', expand=_expand_events, page=event_url)
+           'an event_id: all your events.', detail='event_overview', expand=_expand_events,
+           opens=('console:dashboard',), page=event_url)
 def event_tile(user, event_id=None, event=None):
     if event is None or not hasattr(event, 'n_locations'):
         event = annotated_events(user, hidden=True).filter(pk=event_id or event.pk).first()
@@ -352,7 +353,7 @@ def event_map(user, event_id=None, event=None):
            'of its locations, the QR to open it live on your phone.',
            help='Its colour theme.',
            parts=('event_header', 'event_status_line', 'live_on_phone', 'needs_review', 'event_stats', 'event_map', 'event_theme'),
-           page=event_url,
+           opens=('console:event',), page=event_url,
            chat_only="A composite of the Overview page's own parts (header, review, numbers, map, QR, colours).")
 def event_overview(user, event_id=None, event=None):
     event = editable_event(user, event_id, event)
@@ -390,6 +391,7 @@ def _expand_locations(user, event_id=None, **_):
            help='With only event_id: every location.',
            ids=('event_id', 'location_id'), detail='location_form', expand=_expand_locations,
            actions=(('toggle_location_hidden', 'Hide'), ('delete_location', 'Delete')),
+           opens=('console:locations',),
            page=lambda ids: reverse('console:location_edit', args=[ids['event_id'], ids['location_id']]),
            renders=('edit_location', 'find_location_image', 'remove_location_image', 'unlock_location'))
 def location_row(user, event_id=None, location_id=None, event=None, location=None, hearts=None):
@@ -541,6 +543,7 @@ def _expand_items(user, event_id=None, location_id=None, **_):
            help='With only event_id: the whole schedule.',
            ids=('event_id', 'item_id'), detail='schedule_item_form', expand=_expand_items,
            actions=(('toggle_schedule_item_hidden', 'Hide'), ('delete_schedule_item', 'Delete')),
+           opens=('console:schedule',),
            page=lambda ids: reverse('console:item_edit', args=[ids['event_id'], ids['item_id']]),
            renders=('edit_schedule_item', 'unlock_schedule_item'))
 def schedule_item_row(user, event_id=None, item_id=None, event=None, item=None, hearts=None):
@@ -621,7 +624,7 @@ def _expand_notifications(user, event_id=None, **_):
            ids=('event_id', 'notification_id'), expand=_expand_notifications,
            actions=(('send_scheduled_notification', 'Send now'), ('edit_scheduled_notification', 'Save'),
                     ('delete_scheduled_notification', 'Delete')),
-           page=lambda ids: reverse('console:notifications', args=[ids['event_id']]))
+           opens=('console:notifications',), page=lambda ids: reverse('console:notifications', args=[ids['event_id']]))
 def notification_row(user, event_id=None, notification_id=None, event=None, notification=None):
     from events.models import Notification
     event = editable_event(user, event_id, event)
@@ -699,7 +702,7 @@ HISTORY_MODELS = (('location_id', 'events.location'), ('item_id', 'events.schedu
                 'schedule item / notification with its id; field old → new, Undo while a change can still be undone.',
            ids=('event_id',),
            optional_ids=('location_id', 'item_id', 'notification_id'),
-           page=lambda ids: reverse('console:history', args=[ids['event_id']]),
+           opens=('console:history',), page=lambda ids: reverse('console:history', args=[ids['event_id']]),
            renders=('restore_version', 'save_snapshot'))
 def object_history(user, event_id=None, location_id=None, item_id=None, notification_id=None, event=None,
                    location=None, item=None, notification=None, limit=None):
@@ -729,7 +732,7 @@ def object_history(user, event_id=None, location_id=None, item_id=None, notifica
 @component('event_form', 'Event details', "Edit an event's details: name, description, start, end, time zone, "
            'address and map position, flyer, accent colour, logo.',
            help='Details for the assistant.',
-           page=lambda ids: reverse('console:event_edit', args=[ids['event_id']]),
+           opens=('console:event_edit',), page=lambda ids: reverse('console:event_edit', args=[ids['event_id']]),
            renders=('edit_event',))
 def event_form(user, event_id=None, event=None, form=None):
     from console.forms.event_forms import EventForm
@@ -866,7 +869,7 @@ def event_team(user, event_id=None, event=None, form=None):
 @component('event_metrics', 'Metrics', "This event's usage from the apps (anonymous counts).",
            help='Devices joined, app opens, views, searches, likes and the most liked places and items, the iOS / '
                 'Android split and how many devices push notifications reach.',
-           page=lambda ids: reverse('console:usage', args=[ids['event_id']]))
+           opens=('console:usage',), page=lambda ids: reverse('console:usage', args=[ids['event_id']]))
 def event_metrics(user, event_id=None, event=None, usage=None):
     from events.usage_summary import event_usage
     from events.models import Device

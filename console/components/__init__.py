@@ -18,6 +18,9 @@ A component has three parts:
    now (``[{'name': 'delete_location', 'label': 'Delete'}]``); ``resolve_actions`` adds the URL, the fixed POST
    values and the ``confirm`` flag from the agent registry (confirms stay server-enforced).
 
+``page`` (and ``opens``) say which console page a component stands for: in a chat rendering (the Ask Attnd chat and
+the MCP App cards) a link to that page opens the component's card in place instead (Links in cards, below).
+
 ``detail`` names the component a tap in the chat shows (``event_tile`` → ``event_overview``). Pages render with
 ``{% component "event_tile" event=e %}`` (console_tags); the chat through ``agent/components.py``.
 """
@@ -26,6 +29,7 @@ import json
 import re
 import secrets
 from dataclasses import dataclass
+from functools import lru_cache
 
 from django.http import Http404
 from django.template.loader import render_to_string
@@ -50,7 +54,9 @@ class Component:
     detail: str = ''  # what a tap in the chat shows
     parts: tuple = ()  # a composite of these components
     expand: object = None  # (user, **parent ids) -> [ids, …]: a list component given only its parent
-    page: object = None  # (ids) -> the page's URL ("Open page ↗")
+    page: object = None  # (ids) -> the page's URL ("Open page ↗"); a link to it in a card opens this card (`links`)
+    opens: tuple = ()  # more console URL names a link in a card opens as this component (a list's page; or this one
+    # among several components that share a page): see Links in cards below
     form: object = None  # (user, ids, data) -> bound form, for chat submissions that wait for a confirmation
     template: str = ''
     chat: bool = True  # may Ask Attnd show it
@@ -282,6 +288,8 @@ def render(name, data, request=None, surface='page', part=None, uid=''):
     template = comp.template + (f'#{part}' if part else '')
     html = render_to_string(template, {'d': data, 'surface': surface, 'uid': uid, 'request': request},
                             request=request)
+    if surface == 'chat':  # links to pages a component draws open that card in place (pages keep plain links)
+        html = mark_links(html, (name, (data or {}).get('ids') or {}))
     frame = working_card(name, data) if surface == 'chat' and not part else None
     if frame:  # an editable form in the Ask Attnd chat: the framed working card (docs/web/ask-attnd.md)
         from django.utils.safestring import mark_safe
@@ -320,6 +328,188 @@ def working_card(name, data):
     new = label.startswith('New ')
     return {'label': label, 'name': '' if new else str(data.get('name') or subject), 'new': new,
             'icon': WORKING_ICONS.get(name, 'edit')}
+
+
+# ---------------------------------------------------------------------------
+# Links in cards (Dec 11, 2026): a link to a page a component draws opens that component's card in place
+# ---------------------------------------------------------------------------
+# Each component's `page` names the console page it is drawn on, and `opens` adds pages it stands for that aren't its
+# `page` (a list's page: the Locations page → location_row) or picks it among components sharing one page. From those
+# declarations alone, `link_target(href)` maps a console address to (component, ids): no per-link code. A chat
+# rendering marks each such <a> with data-card-open / data-card-ids (`mark_links`), and card-actions.js opens it in
+# the card (the MCP App: show_component through the host; the chat: the components endpoint), with Back. Loading it
+# checks the person like any card; its forms post through the same card mapping (agent/card_actions.py). Links that
+# say target / download (Poster, file downloads) and addresses no component draws stay links to the website.
+
+# Pages that stay pages even where a component draws them: full-page tools and printables (a link to them opens the
+# website). URL name → why.
+PAGE_ONLY = {
+    'studio:editor': 'the Studio website editor is a full-page tool',
+    'console:event_poster': 'the poster is a printable page',
+}
+
+_SAMPLE = 900001  # sample ids (one per id name) that a page address is built with, to read the address's shape
+
+
+@dataclass(frozen=True)
+class Link:
+    component: str
+    url_name: str
+    pattern: object  # compiled: the path with each id as a named group
+    query: str
+    fragment: str
+    explicit: bool  # declared with `opens` (wins over pages several components share)
+
+
+def _link(comp, url, samples, explicit, url_name=''):
+    from urllib.parse import urlsplit
+
+    from django.urls import Resolver404, resolve
+    parts = urlsplit(url)
+    try:
+        match = resolve(parts.path)
+    except Resolver404:  # Not logged: a page outside Django's URLs (none today); no link for it
+        return None
+    path = re.escape(parts.path)
+    for key, value in samples.items():
+        path = path.replace(str(value), f'(?P<{key}>\\d+)', 1)
+    name = url_name or (f'{match.namespace}:{match.url_name}' if match.namespace else match.url_name)
+    return Link(comp.name, name, re.compile(f'^{path}$'), parts.query, parts.fragment, explicit)
+
+
+def _samples(keys):
+    return {k: _SAMPLE + i for i, k in enumerate(keys)}
+
+
+def _declared_links(comp):
+    """The Links one component declares: its page (with its required ids, and with every id) and its `opens`."""
+    from itertools import combinations
+
+    from django.urls import NoReverseMatch
+    out = []
+    if comp.page:
+        for keys in dict.fromkeys((tuple(comp.ids), tuple(comp.all_ids))):
+            samples = _samples(keys)
+            try:
+                url = comp.page(samples)
+            except (KeyError, NoReverseMatch):  # Not logged: this id set doesn't make a page address
+                continue
+            link = _link(comp, url, samples, False)
+            if link:
+                out.append(link)
+    alias = {v: k for k, v in (comp.kwarg_map or {}).items()}
+    for url_name in comp.opens:  # the URL's own kwargs, from the component's ids (fewest first: a list's page)
+        for n in range(len(comp.all_ids) + 1):
+            found = None
+            for keys in combinations(comp.all_ids, n):
+                samples = _samples(keys)
+                try:
+                    url = reverse(url_name, kwargs={alias.get(k, k): v for k, v in samples.items()})
+                except NoReverseMatch:  # Not logged: not this id set; the next one is tried
+                    continue
+                found = _link(comp, url, samples, True, url_name)
+                break
+            if found:
+                out.append(found)
+                break
+        else:
+            raise ValueError(f'component {comp.name}: opens {url_name}, which no set of its ids reverses')
+    return out
+
+
+_LINKS = None
+
+
+def links():
+    """(the link table: {(pattern, query, fragment): Link}, the shapes several components share with no winner).
+    A shape's winner: the component that declares it in `opens`; else, of the components whose page it is, the one
+    left after dropping those whose `detail` is another of them (a row → its form) and the parts of a composite among
+    them (the overview's header, numbers…)."""
+    global _LINKS
+    if _LINKS is None:
+        groups = {}
+        for comp in registry().values():
+            if comp.chat:
+                for link in _declared_links(comp):
+                    if link.url_name in PAGE_ONLY:
+                        continue
+                    groups.setdefault((link.pattern.pattern, link.query, link.fragment), []).append(link)
+        table, ambiguous = {}, []
+        for key, found in groups.items():
+            explicit = {f.component: f for f in found if f.explicit}
+            if len(explicit) > 1:
+                raise ValueError(f'{key[0]}: opened by {", ".join(sorted(explicit))}; one may say opens=')
+            if explicit:
+                table[key] = next(iter(explicit.values()))
+                continue
+            names = {f.component for f in found}
+            dropped = {n for n in names if get(n).detail in names}
+            dropped |= {p for n in names for p in get(n).parts}
+            left = [f for f in found if f.component not in dropped]
+            if len({f.component for f in left}) == 1:
+                table[key] = left[0]
+            else:
+                ambiguous.append((key[0], key[1], key[2], sorted(names)))
+        _LINKS = (table, ambiguous)
+    return _LINKS
+
+
+def link_target(href):
+    """(component, ids) a link in a card opens in place, or None (no component draws that page: it stays a link)."""
+    from django.conf import settings
+    href = str(href or '').strip()
+    site = settings.SITE_URL.rstrip('/')
+    if href.startswith(site + '/'):
+        href = href[len(site):]
+    if not href.startswith('/') or href.startswith('//'):
+        return None
+    return _path_target(href)
+
+
+@lru_cache(maxsize=4096)
+def _path_target(href):
+    from urllib.parse import urlsplit
+    parts = urlsplit(href)
+    table, _ = links()
+    hits = []
+    for (_, query, fragment), link in table.items():
+        m = link.pattern.match(parts.path)
+        if m and query == parts.query and fragment in (parts.fragment, ''):
+            hits.append((fragment != parts.fragment, link, m))  # the page with this #part first, else the page itself
+    if not hits:
+        return None
+    _, link, m = min(hits, key=lambda h: h[0])
+    return link.component, {k: int(v) for k, v in m.groupdict().items()}
+
+
+A_TAG = re.compile(r'<a\b([^>]*)>')
+HREF = re.compile(r'\shref="([^"]*)"')
+NOT_IN_CARD = re.compile(r'\s(?:target|download|data-card-open)\b')
+
+
+def mark_links(html, here=None):
+    """A chat rendering's links to pages a component draws, marked to open that card in place. `here` is the card's
+    own (component, ids): never a link to itself, and it lends the ids an address leaves out (a review's address names
+    only the review; the card's event_id completes it). A link whose card would still miss an id stays a link."""
+    from html import escape, unescape
+    here_name, here_ids = here or ('', {})
+
+    def mark(m):
+        attrs = m.group(1)
+        href = HREF.search(attrs)
+        if not href or NOT_IN_CARD.search(attrs):
+            return m.group(0)
+        hit = link_target(unescape(href.group(1)))
+        if hit is None:
+            return m.group(0)
+        name, ids = hit
+        comp = get(name)
+        ids = {**{k: v for k, v in (here_ids or {}).items() if k in comp.all_ids and k not in ids}, **ids}
+        if (name, ids) == (here_name, here_ids) or (not comp.expand and any(k not in ids for k in comp.ids)):
+            return m.group(0)
+        ids_json = escape(json.dumps(ids, sort_keys=True, separators=(',', ':')))
+        return f'<a data-card-open="{name}" data-card-ids="{ids_json}"{attrs}>'
+    return A_TAG.sub(mark, html)
 
 
 # ---------------------------------------------------------------------------
@@ -466,4 +656,4 @@ def form_json(form, layout, action='', submit=(), confirm_action='', locked=()):
 
 
 __all__ = ['component', 'registry', 'get', 'load', 'instances', 'render', 'model_json', 'form_json', 'keys',
-           'page_url', 'IdError', 'Http404', 'new_uid']
+           'page_url', 'IdError', 'Http404', 'new_uid', 'links', 'link_target', 'mark_links']

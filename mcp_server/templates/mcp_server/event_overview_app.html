@@ -11,7 +11,7 @@
      buttons and forms work (card-actions.js → card_action). Page-only controls (scripts of the console) stay hidden. */
   html:not([data-interactive]) :is(form, button, [data-confirm], .action-bar) { display: none !important; }
   html[data-interactive] :is(form:not([data-component-form]), .ai-offer, [data-add-with-ai], [data-working-toggle],
-    [data-working-summary], button:not([data-component-act]):not([disabled]):not(form[data-component-form] button),
+    [data-working-summary], button:not([data-component-act]):not([data-card-back]):not([disabled]):not(form[data-component-form] button),
     form[data-component-form] button[type="button"]) { display: none !important; }
   #attnd-app[aria-busy="true"]::before { content: "Loading…"; color: var(--color-muted, #666); }
   .attnd-card + .attnd-card { margin-top: 12px; }
@@ -88,7 +88,27 @@
     setTimeout(function () { delete guard.dataset.armed; guard.innerHTML = label; }, 5000);
     return false;
   }
+  // A link to a page a component draws (data-card-open): that component's card, in place of this one, with Back. It is
+  // a read (show_component, as the person: only what they may see); the opened card's buttons and forms work like any.
+  function open(r) {
+    var card = r.card;
+    card.classList.add('is-busy');
+    card.setAttribute('aria-busy', 'true');
+    request('tools/call', { name: '{{ component_tool }}', arguments: { component: r.component, items: [r.ids] } }).then(function (result) {
+      card.classList.remove('is-busy');
+      card.removeAttribute('aria-busy');
+      var data = (result && result.structuredContent) || {};
+      if (!result || result.isError || typeof data.html !== 'string' || !data.html) { openLink(r.url); return; }
+      var box = document.createElement('div');
+      box.innerHTML = data.html;
+      window.attndCardActions.stack(card, Array.prototype.slice.call(box.children));
+      window.scrollTo(0, 0);
+      resize();
+      if (data.title) request('ui/update-model-context', { content: [{ type: 'text', text: 'In the Attnd card, the person opened: ' + data.title }] });
+    });
+  }
   function run(r) {
+    if (r.kind === 'open') { open(r); return; }
     if (!confirmedTap(r.submitter)) return;
     var card = r.card;
     var args = { card: card.dataset.card };
@@ -129,11 +149,12 @@
       if (text && !result.isError) request('ui/update-model-context', { content: [{ type: 'text', text: 'In the Attnd card, the person: ' + text }] });
     });
   }
-  window.attndCardActions.bind(root, { card: function (el) { return interactive ? el.closest('.attnd-card[data-card]') : null; }, run: run });
+  window.attndCardActions.bind(root, { card: function (el) { return interactive ? el.closest('.attnd-card[data-card]') : null; },
+                                       run: run, back: function () { resize(); } });
 
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href]');
-    if (!a) return;
+    if (!a || e.defaultPrevented) return;
     e.preventDefault();
     openLink(a.href);
   });

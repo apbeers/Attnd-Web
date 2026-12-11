@@ -418,3 +418,70 @@ class ModelJsonActionTests(TestCase):
                                          'plain']})
         self.assertIn('save_display', text)
         self.assertIn('publish_changes — asks to confirm', text)
+
+
+class LinksInCardsTests(ComponentTestCase):
+    """Links in cards (Dec 11, 2026): the components' own `page` / `opens` declarations map a console address to the
+    card a link opens in place; only chat renderings mark links, pages keep plain ones."""
+
+    def test_every_page_a_component_draws_has_one_card(self):
+        table, ambiguous = C.links()
+        self.assertEqual(ambiguous, [])  # a page several components share: one of them says opens=
+        for link in table.values():
+            self.assertTrue(C.get(link.component).chat, link)
+            self.assertNotIn(link.url_name, C.PAGE_ONLY, link)
+
+    def test_addresses_map_to_their_cards(self):
+        e, loc, item = self.event.pk, self.stage.pk, self.item.pk
+        cases = {
+            reverse('console:location_edit', args=[e, loc]): ('location_form', {'event_id': e, 'location_id': loc}),
+            reverse('console:item_edit', args=[e, item]): ('schedule_item_form', {'event_id': e, 'item_id': item}),
+            reverse('console:location_new', args=[e]): ('location_form', {'event_id': e}),
+            reverse('console:locations', args=[e]): ('location_row', {'event_id': e}),
+            reverse('console:usage', args=[e]): ('event_metrics', {'event_id': e}),
+            reverse('console:event_theme', args=[e]): ('event_theme_editor', {'event_id': e}),
+            reverse('console:changesets', args=[e]): ('changeset_review', {'event_id': e}),
+            reverse('console:changeset', args=[self.changeset.pk]): ('changeset_review',
+                                                                    {'changeset_id': self.changeset.pk}),
+            reverse('console:event', args=[e]): ('event_overview', {'event_id': e}),
+            reverse('console:event', args=[e]) + '#free-limit': ('event_overview', {'event_id': e}),
+            reverse('console:display', args=[e]) + '#screens': ('app_screens', {'event_id': e}),
+            'https://attnd.app' + reverse('console:usage', args=[e]): None,  # another site's address
+        }
+        with override_settings(SITE_URL='https://dev.attnd.app'):
+            for href, expected in cases.items():
+                self.assertEqual(C.link_target(href), expected, href)
+            self.assertEqual(C.link_target('https://dev.attnd.app' + reverse('console:usage', args=[e])),
+                             ('event_metrics', {'event_id': e}))
+        for href in (reverse('console:event_poster', args=[e]), reverse('console:event_qr', args=[e]) + '?download=1',
+                     reverse('console:event_invoices_csv', args=[e]), reverse('console:locations', args=[e]) + '?x=1',
+                     'https://example.com/', '//evil.example/console/'):
+            self.assertIsNone(C.link_target(href), href)
+
+    def test_only_chat_renderings_mark_links_and_never_to_themselves(self):
+        data = C.load(self.owner, 'needs_review', {'event_id': self.event.pk})
+        page = C.render('needs_review', data, self.request(), surface='page')
+        chat = C.render('needs_review', data, self.request(), surface='chat', uid='c1-')
+        self.assertNotIn('data-card-open', page)
+        self.assertIn('data-card-open="changeset_review"', chat)
+        # the review's own address names only the review: the card's event completes it
+        ids = json.dumps({'changeset_id': self.changeset.pk, 'event_id': self.event.pk}, sort_keys=True,
+                         separators=(',', ':')).replace('"', '&quot;')
+        self.assertIn(f'data-card-ids="{ids}"', chat)
+        here = ('event_overview', {'event_id': self.event.pk})
+        html = C.mark_links(f'<a href="{reverse("console:event", args=[self.event.pk])}">Overview</a>'
+                            f'<a href="{reverse("console:event_poster", args=[self.event.pk])}">Poster</a>'
+                            f'<a target="_blank" href="{reverse("console:usage", args=[self.event.pk])}">Usage</a>'
+                            f'<a download href="{reverse("console:usage", args=[self.event.pk])}">CSV</a>', here)
+        self.assertNotIn('data-card-open', html)
+
+    def test_the_canvas_opens_the_same_cards(self):
+        """The full-screen canvas's page routes come from the same table (agent/canvas.py), unchanged."""
+        from agent import canvas
+        routes = {name: (pattern, tab) for pattern, name, tab in canvas.routes()}
+        self.assertEqual(routes['location_row'], (r'^/console/events/(?P<event_id>\d+)/locations/$', 'Locations'))
+        self.assertEqual(routes['changeset_review'], (r'^/console/events/(?P<event_id>\d+)/changes/$', 'Review'))
+        self.assertEqual(routes['event_tile'], (r'^/console/$', 'Events'))
+        self.assertEqual(canvas.match(reverse('console:item_edit', args=[self.event.pk, self.item.pk])),
+                         ('schedule_item_form', {'event_id': self.event.pk, 'item_id': self.item.pk}, None))
+        self.assertEqual(len(canvas.routes()), len(canvas.CANVAS_PAGES))

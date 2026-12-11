@@ -122,34 +122,46 @@ def build(request, event=None):
     return out
 
 
-# Console pages the canvas (and the agent) can show as components: path → (component, ids, tab). agent.js gets this
-# list from the page (data-routes) instead of keeping a copy.
-ROUTES = [
-    (r'^/console/events/(?P<event_id>\d+)/locations/new/$', 'location_form', None),
-    (r'^/console/events/(?P<event_id>\d+)/locations/(?P<location_id>\d+)/$', 'location_form', None),
-    (r'^/console/events/(?P<event_id>\d+)/schedule/new/$', 'schedule_item_form', None),
-    (r'^/console/events/(?P<event_id>\d+)/schedule/(?P<item_id>\d+)/$', 'schedule_item_form', None),
-    (r'^/console/events/(?P<event_id>\d+)/edit/$', 'event_form', None),
-    (r'^/console/events/(?P<event_id>\d+)/history/$', 'object_history', 'History'),
-    (r'^/console/events/(?P<event_id>\d+)/locations/$', 'location_row', 'Locations'),
-    (r'^/console/events/(?P<event_id>\d+)/schedule/$', 'schedule_item_row', 'Schedule'),
-    (r'^/console/events/(?P<event_id>\d+)/notifications/$', 'notification_row', 'Notifications'),
-    (r'^/console/events/(?P<event_id>\d+)/team/$', 'event_team', 'Team'),
-    (r'^/console/events/(?P<event_id>\d+)/usage/$', 'event_metrics', 'Metrics'),
-    (r'^/console/events/(?P<event_id>\d+)/billing/$', 'event_billing', 'Billing'),
-    (r'^/console/events/(?P<event_id>\d+)/display/$', 'app_layout', 'Settings'),
-    (r'^/console/events/(?P<event_id>\d+)/theme/$', 'event_theme_editor', None),
-    (r'^/console/events/(?P<event_id>\d+)/changes/$', 'changeset_review', 'Review'),
-    (r'^/console/events/(?P<event_id>\d+)/$', 'event_overview', 'Overview'),
-    (r'^/console/new/$', 'event_new_form', None),
-    (r'^/console/$', 'event_tile', 'Events'),
+# Console pages the canvas (and the agent) can show as components, with the canvas tab that lists them. Which component
+# and ids a page is comes from the components' own declarations (`page` / `opens`: console.components.links, the same
+# table that opens links in cards); agent.js gets the list from the page (data-routes) instead of keeping a copy.
+CANVAS_PAGES = [
+    ('console:location_new', None), ('console:location_edit', None), ('console:item_new', None),
+    ('console:item_edit', None), ('console:event_edit', None), ('console:history', 'History'),
+    ('console:locations', 'Locations'), ('console:schedule', 'Schedule'), ('console:notifications', 'Notifications'),
+    ('console:team', 'Team'), ('console:usage', 'Metrics'), ('console:event_billing', 'Billing'),
+    ('console:display', 'Settings'), ('console:event_theme', None), ('console:changesets', 'Review'),
+    ('console:event', 'Overview'), ('console:event_new', None), ('console:dashboard', 'Events'),
 ]
+
+
+def _routes():
+    """[(pattern, component, tab)] for CANVAS_PAGES, from the components' link table."""
+    table, _ = C.links()
+    out = []
+    for url_name, tab in CANVAS_PAGES:
+        found = [link for (_, query, fragment), link in table.items()
+                 if not query and not fragment and link.url_name == url_name]
+        if len(found) != 1:
+            raise ValueError(f'canvas page {url_name}: no single component draws it ({len(found)})')
+        out.append((found[0].pattern.pattern, found[0].component, tab))
+    return out
+
+
+_ROUTES = None
+
+
+def routes():
+    global _ROUTES
+    if _ROUTES is None:
+        _ROUTES = _routes()
+    return _ROUTES
 
 
 def match(path):
     """(component, ids, tab) for a console path the components can show, else None."""
     import re
-    for pattern, name, tab in ROUTES:
+    for pattern, name, tab in routes():
         m = re.match(pattern, path or '')
         if m:
             return name, {k: int(v) for k, v in m.groupdict().items()}, tab
@@ -158,4 +170,4 @@ def match(path):
 
 def routes_json():
     """For agent.js: [[pattern, component, tab], …] (JavaScript reads the named groups the same way)."""
-    return json.dumps([[p.replace('(?P<', '(?<'), name, tab] for p, name, tab in ROUTES])
+    return json.dumps([[p.replace('(?P<', '(?<'), name, tab] for p, name, tab in routes()])

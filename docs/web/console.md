@@ -17,15 +17,15 @@ shared:
   JSON` (permission checks like the views: `Http404` for someone else's event; pages pass objects their view already
   loaded), a **template** that reads only that JSON (`d`; `surface` = `page` / `chat`; `uid` prefixes ids in the chat;
   container queries in console.css, `.component` is `container: component / inline-size`; template partials let a page
-  place parts apart: `{% component "event_stats" event=event part="numbers" %}`) and **actions** = registered Ask Attnd
-  actions (`resolve_actions` adds url, fixed POST values and `confirm` from `agent/registry.py`; `actions` = its
-  buttons, `renders` = the writes its forms post to: the registry's `offered_by`, all a card of it may run). Each
+  place parts apart: `{% component "event_stats" … part="numbers" %}`) and **actions** = registered Ask Attnd
+  actions (`resolve_actions` adds url, fixed values and `confirm` from the registry; `actions` = its
+  buttons, `renders` = the writes its forms post to: the registry's `offered_by`, all a card of it may run). `page` /
+  `opens`: its pages ([mcp](mcp.md) → Links in cards). Each
   declares its own ids (`ids` / `optional_ids`, named `<entity>_id`; `id_names()` is their union for the chat's show
   tool). The set: the gallery (Platform → Components); e.g. `event_tile` (tap → `event_overview`), `event_overview` (a
   composite; an unread import says so, `_import_unread`, estimated dates too, `import_dates`), `event_new_form` (no
   ids: the AI import, or an empty draft). The **generic form
-  component** (`form_json` + `_form.html`, `_form_rows.html`, `_field.html`,
-  `_widget.html`) turns a bound Django form into JSON (fields, labels, help, values, choices, errors, required, the
+  component** (`form_json` + `_form.html` and its partials) turns a bound Django form into JSON (fields, labels, help, values, choices, errors, required, the
   widget's exact attributes, a layout of rows) and draws it with the same names and ids as Django, so the agent's
   prefill and `maps.js` see the same form; the location map picker and address autocomplete stay page-only (the page's
   script), the chat gets plain address + latitude/longitude fields. `data-show-if="when:later"` (console.js) replaces
