@@ -34,19 +34,6 @@ def _back(tab, **extra):
     return redirect(reverse('platform:home') + '?' + urlencode({'tab': tab, **extra}))
 
 
-def _as_component(form, action, confirm, confirm_action):
-    """A platform form drawn by the generic form component (_form.html): Save asks with the page's confirm dialog,
-    as the action always asks (confirm=True)."""
-    from console.components import form_json
-    return form_json(form, [bf.name for bf in form], action=action, confirm_action=confirm_action,
-                     submit=[{'label': 'Save', 'style': 'primary', 'confirm': confirm}])
-
-
-def _pricing_component(form):
-    return _as_component(form, reverse('platform:pricing'), 'Change the prices and limits for everyone?',
-                         'save_platform_pricing')
-
-
 def _pricing_form(post=None):
     from credit.ledger import limits
     conf = PlatformSettings.load()
@@ -72,8 +59,7 @@ def home(request):
     q = (request.GET.get('q') or '').strip()
     ctx = {'tabs': TABS, 'tab': tab, 'q': q, 'area': areas.HOME_TABS[tab]}
     if tab == 'pricing':
-        ctx['form'] = _pricing_form()
-        ctx['pricing'] = _pricing_component(ctx['form'])
+        ctx['form'] = _pricing_form()  # drawn by the platform_pricing component
     elif tab == 'customers':
         ctx['rows'] = data.customer_rows(data.customers(q, request.GET.get('sort') or '-date_joined', 300))
         ctx['sort'] = request.GET.get('sort') or '-date_joined'
@@ -104,9 +90,8 @@ def home(request):
 def save_pricing(request):
     from credit.models import AiLimits
     if request.method != 'POST':  # the form on its own (Ask Attnd's prefill reads it here)
-        form = _pricing_form()
         return render(request, 'platform_admin/home.html', {'tabs': TABS, 'tab': 'pricing', 'area': 'pricing',
-                                                            'form': form, 'pricing': _pricing_component(form)})
+                                                            'form': _pricing_form()})
     conf = PlatformSettings.load()
     if conf._state.adding:
         conf.save()
@@ -168,13 +153,8 @@ def event_detail(request, event_id):
     event = get_object_or_404(Event.objects.select_related('user'), pk=event_id)
     override = EventOverride.of(event) or EventOverride(event=event)
     form = _override_form(event, override)
-    return render(request, 'platform_admin/event.html', {
-        'tabs': TABS, 'tab': 'events', 'event': event, 'form': form,
-        'overrides': _as_component(form, reverse('platform:event_save', args=[event.pk]),
-                                   "Change this event's plan and overrides?", 'save_event_overrides'),
-        'plan': plans.LABELS[plans.plan_of(event)], 'prices': _price_rows(event),
-        'payments': PaymentRecord.objects.filter(event=event), 'requests': event.upgrade_requests.all(),
-        'invoices': event.invoices.select_related('refunded_by')})
+    # The page is two components (platform_admin/components.py): platform_event_overrides, platform_event_billing.
+    return render(request, 'platform_admin/event.html', {'tabs': TABS, 'tab': 'events', 'event': event, 'form': form})
 
 
 def _price_rows(event):
@@ -241,13 +221,8 @@ def save_event(request, event_id):
               'they used.', kind='read')
 @superuser_required
 def customer(request, user_id):
-    from events.models import Event
-    user = get_object_or_404(get_user_model(), pk=user_id)
-    rows = data.customer_rows([u for u in data.customers(user.email) if u.pk == user.pk])
-    events = [{'event': e, 'plan': plans.LABELS[plans.plan_of(e)]} for e in Event.objects.filter(user=user)]
-    return render(request, 'platform_admin/customer.html', {
-        'tabs': TABS, 'tab': 'customers', 'customer': user, 'row': rows[0] if rows else None, 'events': events,
-        'payments': PaymentRecord.objects.filter(event__user=user).select_related('event')})
+    user = get_object_or_404(get_user_model(), pk=user_id)  # drawn by the customer_detail component
+    return render(request, 'platform_admin/customer.html', {'tabs': TABS, 'tab': 'customers', 'customer': user})
 
 
 @agent_action('customers_export', 'The customers list as rows (the CSV export; superusers).', kind='read', data='csv',

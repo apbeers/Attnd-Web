@@ -214,9 +214,13 @@ owns:
   publishing, Studio daily AI cap, nearby listing, website watching, the owner's AI credit (`AiLimitOverride`), notes;
   `EventOverride`, read by `events.free_limit` (through `events.hooks.event_override`, provided in
   `platform_admin/apps.py`), `studio.ai.daily_cap` and `studio.access.can_go_live` the same way), **AI spend** (the
-  credit components; `/console/ai-spend/` still works). Pricing and Event overrides are drawn by the generic form
-  component (`form_json` + `_form.html`, `confirm_action`), the buttons by the action button component
-  ([`console.md`](console.md)). Every change always asks (page `data-confirm`, Ask Attnd
+  credit components; `/console/ai-spend/` still works). The billing pages are components
+  (`platform_admin/components.py`, audience `superuser`, permission `change_platformsettings`), so the chat and MCP
+  cards draw them with working forms and buttons: `platform_pricing` (Pricing), `upgrade_request_row` (one request,
+  Approve / Decline), `platform_new_event` (New event), `platform_event_overrides` and `platform_event_billing` (the
+  event page: prices, payments, invoices, Refund, Send an invoice; `platform_event` = both, chat only),
+  `customer_row` (chat only; the tab stays a sortable table with the CSV) and `customer_detail` (the customer page);
+  tests `platform_admin/tests_components.py`. Every change always asks (page `data-confirm`, Ask Attnd
   `save_platform_pricing`, `approve_upgrade_request`, `decline_upgrade_request`, `save_event_overrides`, confirm=True,
   namespace audience `superuser`) and is a History `LogEntry`. Tests: `platform_admin/tests.py`.
 

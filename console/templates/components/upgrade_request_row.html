@@ -1,0 +1,5 @@
+{% load console_tags %}{# upgrade_request_row: one upgrade or "remove the limit" request (platform admins); Approve / Decline always ask. #}<div class="cluster component component--upgrade_request_row" data-id="{{ d.id }}">
+  <span class="grow"><a class="strong" href="{{ d.url }}">{{ d.event }}</a> <span class="mono small muted">{{ d.code }}</span> → {{ d.kind }} · {{ d.price }}{% if not d.pending %} <span class="badge">{{ d.status }}</span>{% endif %}<br>
+    <span class="small muted">{{ d.by|default:"—" }} · {{ d.ago }} ago{% if d.message %} · {{ d.message|truncatechars:160 }}{% endif %}</span></span>
+  {% if d.actions %}{% include 'components/_actions.html' with actions=d.actions %}{% endif %}
+</div>

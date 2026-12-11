@@ -59,12 +59,22 @@ BESPOKE = {
     'console:event_qr': 'The join QR code PNG (live_on_phone shows it; a data read, event_qr_code).',
     'console:event_preview_qr': 'The Preview on my phone QR code PNG (live_on_phone shows it; event_preview_qr_code).',
     'console:event_phones': 'JSON for the preview phones list (live_on_phone draws it; a data read, event_phones).',
+    'platform:customers_csv': 'A CSV download of the customers (the Customers tab links to it).',
     'credit:export': "A CSV download of a month's AI calls (the AI spend page links to it; ai_calls_export).",
 }
 # Whole areas that are bespoke staff / Studio screens: their pages and the buttons on them (url name prefix → reason).
 BESPOKE_AREAS = {
     'diagnostics:': 'Diagnostics: a bespoke staff screen (CLAUDE.md → Components).',
-    'platform:': 'The Platform admin: bespoke staff screens (Health is the platform_health component).',
+    'platform:architecture': 'Platform → Architecture: the graph, traces and screens (a bespoke staff screen).',
+    'platform:app_options': 'Platform → App options: a bespoke staff screen.',
+    'platform:brand': 'Platform → Brand: a bespoke staff screen.',
+    'platform:emails': 'Platform → Emails: previews of every email (a bespoke staff screen).',
+    'platform:staff_alerts': 'Platform → Staff alerts: the switchboard and the alert log (a bespoke staff screen).',
+    'platform:visitors': 'Platform → Visitors: a bespoke staff table.',
+    'platform:connected_app': 'Platform → Connected apps: a bespoke staff screen (next to become components).',
+    'platform:job': 'Platform → Jobs: a bespoke staff screen (next to become components).',
+    'platform:components': 'Platform → Components: the component gallery (a bespoke staff screen).',
+    'platform:site_styles': 'Platform → Site styles: a bespoke staff screen.',
     'books:': 'Platform → Books: a bespoke staff screen (tabs, the report tables, statement lines).',
     'prospects:': 'Prospects: bespoke staff screens with a bulk-select table (rows and detail are components).',
     'studio:reports': 'Studio abuse reports: a bespoke staff screen.',
@@ -123,6 +133,9 @@ def sample_ids(event):
         out['prospect_run_id'] = list(ProspectRun.objects.order_by('pk').values_list('pk', flat=True)[:1])
     except Exception:  # Not logged: parity check samples: no prospects to sample is fine
         pass
+    from platform_admin.models import UpgradeRequest
+    out['customer_id'] = [event.user_id] if event.user_id else []
+    out['upgrade_request_id'] = list(UpgradeRequest.objects.order_by('pk').values_list('pk', flat=True)[:1])
     return {k: v for k, v in out.items() if v}
 
 
@@ -156,6 +169,8 @@ def chat_coverage(user, event):
     for cname, comp in sorted(C.for_user(user).items()):
         for tool, _label in comp.actions:
             out.setdefault(tool, set()).add(f'{cname} (button)')
+        for tool in comp.renders:  # a form (or a button) the component's template posts to
+            out.setdefault(tool, set()).add(f'{cname} (form)')
         found_data = []
         for items in _samples(comp, samples):
             try:
@@ -180,7 +195,7 @@ def chat_coverage(user, event):
 
 
 KWARG_SAMPLES = {'event_id': 'event_id', 'location_id': 'location_id', 'item_id': 'item_id',
-                 'changeset_id': 'changeset_id', 'notification_id': 'notification_id'}
+                 'changeset_id': 'changeset_id', 'notification_id': 'notification_id', 'user_id': 'customer_id'}
 COMPONENT_CLASS = re.compile(r'\bcomponent--([a-z_]+)\b')
 
 

@@ -1,0 +1,9 @@
+{% load console_tags %}{# customer_detail: one customer's account, events and payments (platform admins). #}<div class="stack component component--customer_detail">
+  <div class="stack stack--tight"><h2 class="title-3">{{ d.name }}</h2>
+    <p class="small muted">Joined {{ d.joined }} · last active {{ d.last_active }}{% if d.ai_month %} · AI ${{ d.ai_month }} this month (limit {{ d.ai_limit }}), ${{ d.ai_total }} in all · paid ${{ d.paid }}{% endif %}</p>
+    {% if d.features %}<div class="cluster small">{% for f in d.features %}<span class="chip">{{ f.label }} · {{ f.value }}</span>{% endfor %}</div>{% endif %}</div>
+  <section class="stack stack--tight"><h3 class="title-4">Events</h3>
+    {% if d.events %}<ul class="list list--inset">{% for e in d.events %}<li class="cluster"><a class="grow" href="{{ e.url }}">{{ e.name }}</a><span class="badge">{{ e.plan }}</span><span class="small muted">{{ e.status }}</span></li>{% endfor %}</ul>{% else %}<p class="small muted">No events.</p>{% endif %}</section>
+  <section class="stack stack--tight"><h3 class="title-4">Payments</h3>
+    {% for p in d.payments %}<p class="small">{{ p.date }} · {{ p.event }} · {{ p.plan }} · ${{ p.amount }}</p>{% empty %}<p class="small muted">None recorded.</p>{% endfor %}</section>
+</div>

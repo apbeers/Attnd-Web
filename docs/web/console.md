@@ -253,7 +253,7 @@ shared:
   chat reaches it (a component's declared action, or a button / form URL in a component's JSON). The rule reports a
   write has no way in from a component and isn't in `TOOL_ONLY` (Ask Attnd calls it; e.g. the top bar's chat switch,
   Undo in toasts) or `SHOWN_WHEN` (a button a component draws only in some states), when a page is drawn by no
-  component and isn't `BESPOKE` / in `BESPOKE_AREAS` (diagnostics, Platform, Prospects, Studio's code editor), or when
+  component and isn't `BESPOKE` / in `BESPOKE_AREAS` (diagnostics, Platform screens other than billing, Prospects, Studio's code editor), or when
   `docs/web/parity.md` is stale (`UPDATE_PARITY=1 uv run python scripts/arch/check.py --rule console-parity`; it runs
   on a throwaway test database). A new feature =
   a registered action + a component that offers it, or an entry there with its reason.

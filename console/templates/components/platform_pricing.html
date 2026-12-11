@@ -1,0 +1,5 @@
+{% load console_tags %}{# platform_pricing: the plan prices and limits (platform admins). Saving always asks (page: data-confirm; chat: the confirm card). #}<div class="stack component component--platform_pricing">
+  <h2 class="title-4">{{ d.name }}</h2>
+  <p class="small muted">Used everywhere a price shows (Remove the limit, Upgrade to publish, invoices, Checkout); an event with its own price keeps it.</p>
+  {% include 'components/_form.html' with form=d.form %}
+</div>

@@ -1,0 +1,5 @@
+{% load console_tags %}{# platform_event_overrides: one event's plan and overrides (platform admins). Saving always asks. #}<div class="stack component component--platform_event_overrides">
+  <div class="cluster"><h2 class="title-3 grow">{{ d.name }} <span class="mono small muted">{{ d.code }}</span></h2><span class="badge">{{ d.plan }}</span>{% if surface == 'page' %}<a class="button button--outline button--small" href="{{ d.console_url }}">Open in the console</a>{% endif %}</div>
+  <p class="small muted">Owner: {% if d.owner %}<a href="{{ d.owner_url }}">{{ d.owner }}</a>{% else %}unassigned{% endif %}</p>
+  {% include 'components/_form.html' with form=d.form %}
+</div>

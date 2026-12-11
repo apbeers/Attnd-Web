@@ -21,3 +21,288 @@ def platform_health(user):
             'failed_jobs': h['failed_jobs'], 'push_failures': h['push_failures'],
             'google': [{'api': k, 'counts': str(v)} for k, v in (h['google'] or {}).items()],
             'url': reverse('platform:home')}
+
+
+# ---------------------------------------------------------------------------
+# Billing (platform admins): prices, upgrade requests, one event's payments / invoices / refunds, customers. Pages
+# draw them (Platform → Pricing, Upgrade requests, Event overrides, a customer) and so do the chat and MCP cards, whose
+# buttons and forms run the same always-ask writes (agent/card_actions.py).
+# ---------------------------------------------------------------------------
+
+ADMIN = 'platform_admin.change_platformsettings'
+
+
+def _admin(user):
+    if not (getattr(user, 'is_authenticated', False) and user.has_perm(ADMIN)):
+        raise Http404
+
+
+def _money(value):
+    from platform_admin import plans
+    return plans.money(value)
+
+
+def _pricing_bind(user, ids, post):
+    from platform_admin.views import _pricing_form
+    _admin(user)
+    form = _pricing_form(post)
+    form.is_valid()
+    return form
+
+
+@component('platform_pricing', 'Prices and limits', 'Platform admins: the plan prices, the free phone limit and AI '
+           'imports a day for new accounts.',
+           help='Used everywhere a price shows (Remove the limit, Upgrade to publish, invoices, Checkout); an event '
+                'with its own price keeps it. Saving always asks.',
+           ids=(), audience='superuser', permission=ADMIN, form=_pricing_bind,
+           renders=('save_platform_pricing',), page=lambda ids: reverse('platform:home') + '?tab=pricing')
+def platform_pricing(user, form=None):
+    from console.components import form_json
+    from platform_admin.views import _pricing_form
+    _admin(user)
+    form = form or _pricing_form()
+    data = form_json(form, [('grid', 'standard_price_usd', 'studio_price_usd'),
+                            ('grid', 'free_device_limit', 'new_account_daily_imports')],
+                     action=reverse('platform:pricing'), confirm_action='save_platform_pricing',
+                     submit=[{'label': 'Save', 'style': 'primary',
+                              'confirm': 'Change the prices and limits for everyone?'}])
+    data['no_ai'] = True  # numbers a person decides
+    return {'name': 'Prices and limits', 'form': data}
+
+
+def _requests(user):
+    from platform_admin.models import UpgradeRequest
+    _admin(user)
+    return [{'upgrade_request_id': r.pk, 'upgrade_request': r} for r in
+            UpgradeRequest.objects.filter(status=UpgradeRequest.PENDING).select_related('event', 'requested_by')[:50]]
+
+
+@component('upgrade_request_row', 'Upgrade request', 'Platform admins: one pending upgrade or "remove the limit" '
+           'request with Approve / Decline.',
+           help='The event, the plan and its price, who asked and when, their message. Approve sets the plan and '
+                'records the payment at that price; both always ask. With no ids: every pending request.',
+           ids=('upgrade_request_id',), expand=_requests, audience='superuser', permission=ADMIN,
+           actions=(('approve_upgrade_request', 'Approve'), ('decline_upgrade_request', 'Decline')),
+           page=lambda ids: reverse('platform:home') + '?tab=requests')
+def upgrade_request_row(user, upgrade_request_id=None, upgrade_request=None):
+    from django.utils.timesince import timesince
+
+    from platform_admin.models import UpgradeRequest
+    _admin(user)
+    r = upgrade_request or UpgradeRequest.objects.select_related('event', 'requested_by').filter(pk=upgrade_request_id).first()
+    if r is None:
+        raise Http404
+    pending = r.status == UpgradeRequest.PENDING
+    price = _money(r.price_usd)
+    actions = [{'name': 'approve_upgrade_request', 'style': 'primary', 'fields': {'request_id': r.pk},
+                'confirm_text': f'Approve {r.get_kind_display()} for {r.event.name} ({price})? It sets the plan and '
+                                'records the payment.'},
+               {'name': 'decline_upgrade_request', 'style': 'ghost', 'fields': {'request_id': r.pk},
+                'confirm_text': 'Decline this request?'}] if pending else []
+    return {'id': r.pk, 'event_id': r.event_id, 'event': r.event.name, 'code': r.event.event_code,
+            'kind': r.get_kind_display(), 'price': price, 'status': r.get_status_display(), 'pending': pending,
+            'by': r.requested_by.email if r.requested_by_id else '', 'ago': timesince(r.created_at),
+            'message': r.message[:300], 'url': reverse('platform:event', args=[r.event_id]), 'actions': actions}
+
+
+def _event(user, event_id, event):
+    from events.models import Event
+    _admin(user)
+    if event is None:
+        event = Event.objects.select_related('user').filter(pk=event_id).first()
+        if event is None:
+            raise Http404
+    return event
+
+
+def _overrides_bind(user, ids, post):
+    from platform_admin.models import EventOverride
+    from platform_admin.views import _override_form
+    event = _event(user, ids.get('event_id'), None)
+    form = _override_form(event, EventOverride.of(event) or EventOverride(event=event), post)
+    form.is_valid()
+    return form
+
+
+@component('platform_event_overrides', 'Plan and overrides', "Platform admins: one event's plan, phone limit, "
+           'publishing, AI caps, nearby listing, website watching and notes.',
+           help='Saving always asks.',
+           ids=('event_id',), audience='superuser', permission=ADMIN, form=_overrides_bind,
+           renders=('save_event_overrides',), page=lambda ids: reverse('platform:event', args=[ids['event_id']]))
+def platform_event_overrides(user, event_id=None, event=None, form=None):
+    from console.components import form_json
+    from platform_admin import plans
+    from platform_admin.models import EventOverride
+    from platform_admin.views import _override_form
+    event = _event(user, event_id, event)
+    form = form or _override_form(event, EventOverride.of(event) or EventOverride(event=event))
+    data = form_json(form, [bf.name for bf in form], action=reverse('platform:event_save', args=[event.pk]),
+                     confirm_action='save_event_overrides',
+                     submit=[{'label': 'Save', 'style': 'primary', 'confirm': "Change this event's plan and overrides?"}])
+    data['no_ai'] = True
+    return {'event_id': event.pk, 'name': event.name, 'code': event.event_code, 'plan': plans.LABELS[plans.plan_of(event)],
+            'owner': event.user.email if event.user_id else '', 'owner_id': event.user_id or '',
+            'owner_url': reverse('platform:customer', args=[event.user_id]) if event.user_id else '',
+            'console_url': reverse('console:event', args=[event.pk]), 'form': data}
+
+
+def _invoices(event):
+    from django.utils import timezone
+
+    from console.components.catalog import _tz, fmt
+    out = []
+    with timezone.override(_tz(event)):
+        for i in event.invoices.select_related('refunded_by')[:50]:
+            out.append({'number': i.number, 'plan': i.get_plan_display(), 'charged': f'{i.charged_usd:,.2f}',
+                        'status': i.get_status_display(), 'paid': i.status == i.PAID, 'method': i.get_method_display(),
+                        'refund': i.refund_status, 'refund_label': i.get_refund_status_display() if i.refund_status else '',
+                        'refunded': f'{i.refunded_usd:,.2f}', 'refunded_at': fmt(i.refunded_at, 'M j, Y'),
+                        'refunded_by': i.refunded_by.email if i.refunded_by_id else '', 'stripe_refund': i.stripe_refund,
+                        'date': fmt(i.issued_at, 'M j, Y'),
+                        'pdf': reverse('console:event_invoice_pdf', args=[event.pk, i.number])})
+    return out
+
+
+@component('platform_event_billing', 'Prices, payments and invoices', "Platform admins: one event's prices, "
+           'payments, invoices and refunds, with the forms to change them.',
+           help="Every form always asks. A card payment's refund goes back through Stripe (everything left = what "
+                'Stripe charged, tax included); one made by hand is only marked refunded.',
+           ids=('event_id',), audience='superuser', permission=ADMIN,
+           renders=('set_event_price', 'record_payment', 'refund_invoice', 'send_invoice'),
+           page=lambda ids: reverse('platform:event', args=[ids['event_id']]))
+def platform_event_billing(user, event_id=None, event=None):
+    from console.components import form_json
+    from platform_admin import billing
+    from platform_admin.forms import EventPriceForm, RecordPaymentForm, RefundForm, SendInvoiceForm
+    from platform_admin.models import Invoice, PaymentRecord
+    from platform_admin.views import _price_rows
+    event = _event(user, event_id, event)
+
+    def form(f, layout, url, action, label, confirm):
+        data = form_json(f, layout, action=reverse(url, args=[event.pk]), confirm_action=action,
+                         submit=[{'label': label, 'style': 'secondary', 'confirm': confirm}])
+        data['no_ai'] = True
+        return data
+    refundable = [i for i in event.invoices.filter(status=Invoice.PAID) if i.refundable_usd > 0]
+    owner = event.user.email if event.user_id else ''
+    return {
+        'event_id': event.pk, 'name': f'Billing · {event.name}', 'prices': _price_rows(event),
+        'price_form': form(EventPriceForm(), [('grid', 'plan', 'price')], 'platform:event_price', 'set_event_price',
+                           'Set the price', "Change what this event's organizer pays? Open invoices at another "
+                                            'amount become void.'),
+        'payments': [{'date': f'{p.paid_at:%b %-d, %Y}', 'plan': p.get_plan_display(), 'amount': f'{p.amount_usd:,.2f}',
+                      'note': p.note} for p in PaymentRecord.objects.filter(event=event)[:50]],
+        'payment_form': form(RecordPaymentForm(), [('grid', 'plan', 'amount'), 'note'], 'platform:record_payment',
+                             'record_payment', 'Record a payment',
+                             'Record this payment? The plan applies and a paid invoice is made.'),
+        'invoices': _invoices(event),
+        'refund_form': form(RefundForm(invoices=refundable), ['invoice', ('grid', 'amount', 'note'), 'back_to_free'],
+                            'platform:refund_invoice', 'refund_invoice', 'Refund',
+                            'Refund this invoice? A card payment goes back to the card through Stripe; a payment '
+                            'made by hand is only marked refunded.') if refundable else None,
+        'invoice_form': form(SendInvoiceForm(initial={'to': owner}), [('grid', 'plan', 'to'), 'amount'],
+                             'platform:send_invoice', 'send_invoice', 'Send the invoice',
+                             'Email this invoice (with its PDF)?'),
+        'stripe': billing.stripe_enabled(),
+        'requests': [{'date': f'{r.created_at:%b %-d}', 'kind': r.get_kind_display(), 'status': r.get_status_display()}
+                     for r in event.upgrade_requests.all()[:20]],
+    }
+
+
+@component('platform_event', 'Event on the Platform', "Platform admins: one event's plan and overrides, prices, "
+           'payments, invoices and refunds.',
+           ids=('event_id',), audience='superuser', permission=ADMIN,
+           parts=('platform_event_overrides', 'platform_event_billing'),
+           page=lambda ids: reverse('platform:event', args=[ids['event_id']]),
+           chat_only='A composite of the Platform event page\'s two parts (overrides, billing).')
+def platform_event(user, event_id=None, event=None):
+    from console.components import get
+    event = _event(user, event_id, event)
+    parts = [{**get(name).data(user, event=event), 'component': name, 'ids': {'event_id': event.pk}}
+             for name in ('platform_event_overrides', 'platform_event_billing')]
+    return {'id': event.pk, 'name': event.name, 'parts': parts}
+
+
+def _new_event_bind(user, ids, post):
+    from platform_admin.forms import StaffEventForm
+    _admin(user)
+    form = StaffEventForm(post)
+    form.is_valid()
+    return form
+
+
+@component('platform_new_event', 'New event', 'Platform admins: create a regular draft event, owned by you or by an '
+           "organizer's confirmed account.",
+           help='Not testing-only: it shows on the owner\'s Your events and its Billing page takes payment. Always asks.',
+           ids=(), audience='superuser', permission=ADMIN, form=_new_event_bind,
+           renders=('create_event', 'create_event_for_owner'), page=lambda ids: reverse('platform:home') + '?tab=events')
+def platform_new_event(user, form=None):
+    from console.components import form_json
+    from platform_admin.forms import StaffEventForm
+    _admin(user)
+    data = form_json(form or StaffEventForm(), [('grid', 'name', 'timezone'), ('grid', 'start', 'end'), 'address',
+                                                 'owner_email'],
+                     action=reverse('platform:event_create'), confirm_action='create_event_for_owner',
+                     submit=[{'label': 'Create the event', 'style': 'secondary',
+                              'confirm': 'Create this event? With an owner email, that person owns it.'}])
+    data['hidden'] = {'for': 'owner'}
+    data['no_ai'] = True
+    return {'name': 'New event', 'form': data}
+
+
+def _customers(user):
+    from platform_admin import data
+    _admin(user)
+    return [{'customer_id': u.pk} for u in data.customers('', '-date_joined', 30)]
+
+
+def _customer(user, customer_id):
+    from django.contrib.auth import get_user_model
+    _admin(user)
+    person = get_user_model().objects.filter(pk=customer_id).first()
+    if person is None:
+        raise Http404
+    return person
+
+
+@component('customer_row', 'Customer', 'Platform admins: one customer (an account with events): events, plans, paid, '
+           'AI this month.',
+           help='With no ids: the newest 30. The Customers tab searches and sorts them all, with the CSV.',
+           ids=('customer_id',), expand=_customers, detail='customer_detail', audience='superuser', permission=ADMIN,
+           page=lambda ids: reverse('platform:customer', args=[ids['customer_id']]),
+           chat_only="The Customers tab is a sortable table with the CSV; the chat and the customer's page show rows.")
+def customer_row(user, customer_id=None):
+    from platform_admin import data
+    person = _customer(user, customer_id)
+    rows = data.customer_rows([u for u in data.customers(person.email) if u.pk == person.pk])
+    r = rows[0] if rows else {}
+    return {'id': person.pk, 'email': person.email, 'joined': f'{person.date_joined:%b %-d, %Y}',
+            'events': r.get('events', 0), 'plans': r.get('plans', ''), 'paid': f"{r.get('paid_usd') or 0:,.0f}",
+            'ai_month': f"{r.get('ai_month') or 0:,.2f}", 'url': reverse('platform:customer', args=[person.pk])}
+
+
+@component('customer_detail', 'Customer detail', 'Platform admins: one customer: AI spend and limit, what they used, '
+           'their events with plans and their payments.',
+           ids=('customer_id',), audience='superuser', permission=ADMIN,
+           page=lambda ids: reverse('platform:customer', args=[ids['customer_id']]))
+def customer_detail(user, customer_id=None, customer=None):
+    from django.utils.timesince import timesince
+
+    from events.models import Event
+    from platform_admin import data, plans
+    from platform_admin.models import PaymentRecord
+    person = customer or _customer(user, customer_id)
+    _admin(user)
+    rows = data.customer_rows([u for u in data.customers(person.email) if u.pk == person.pk])
+    r = rows[0] if rows else None
+    return {'id': person.pk, 'name': person.email, 'joined': f'{person.date_joined:%b %-d, %Y}',
+            'last_active': f'{timesince(person.last_login)} ago' if person.last_login else 'never',
+            'ai_month': f"{r['ai_month']:,.2f}" if r else '', 'ai_total': f"{r['ai_total']:,.2f}" if r else '',
+            'ai_limit': r['ai_limit'] if r else '', 'paid': f"{r['paid_usd']:,.0f}" if r else '',
+            'features': [{'label': k, 'value': v} for k, v in (r['features'] if r else {}).items()],
+            'events': [{'id': e.pk, 'name': e.name, 'plan': plans.LABELS[plans.plan_of(e)],
+                        'status': e.get_status_display(), 'url': reverse('platform:event', args=[e.pk])}
+                       for e in Event.objects.filter(user=person)],
+            'payments': [{'date': f'{p.paid_at:%b %-d, %Y}', 'event': p.event.name, 'plan': p.get_plan_display(),
+                          'amount': f'{p.amount_usd:,.0f}'}
+                         for p in PaymentRecord.objects.filter(event__user=person).select_related('event')]}

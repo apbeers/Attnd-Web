@@ -104,7 +104,9 @@ class RegistryTests(ComponentTestCase):
         studio = {n for n, c in C.registry().items() if c.audience == 'studio'}
         self.assertEqual(studio, {'website_overview', 'website_versions', 'website_assets', 'website_forms', 'website_analytics'})
         superuser = {n for n, c in C.registry().items() if c.audience == 'superuser'}
-        self.assertEqual(superuser, {'platform_health', 'billing_queue'})
+        self.assertEqual(superuser, {'platform_health', 'billing_queue', 'platform_pricing', 'upgrade_request_row',
+                                     'platform_event_overrides', 'platform_event_billing', 'platform_event',
+                                     'platform_new_event', 'customer_row', 'customer_detail'})
         self.assertEqual(set(C.registry()) - staff_only - studio - superuser, set(self.ids))
         self.assertEqual(staff_only, {'prospect_row', 'prospect_detail', 'prospect_run_row', 'prospect_settings_form',
                                       'prospect_funnel',
