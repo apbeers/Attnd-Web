@@ -358,6 +358,32 @@ Used only by attnd-ios's `symbolicate.yml`, which the panel dispatches with a on
 
 ---
 
+## Ask Attnd answer reports (API-033)
+
+### `POST events/<id>/assistant/reports/`
+"Report this answer" under an answer of the on-device assistant (Google Play's policy for AI-generated content; both
+apps). Same auth as the rest of v2. The answer was written on the phone, so the body carries its text.
+```json
+{"answer": "Taco Row is by the north gate.", "question": "where are the tacos", "reason": "wrong",
+ "note": "It's next to the main stage", "device_id": "uuid", "platform": "android", "app_version": "2.0.190"}
+```
+→ `200 {"status": "ok"}`
+
+- `answer` (string, required): the answer's text as shown (components as their visible text). Cut at **8,000**
+  characters; send it whole, the server cuts.
+- `question` (optional): the attendee's message the answer replied to, cut at **2,000**.
+- `reason` (optional): `wrong`, `harmful`, `inappropriate` or `other`; an unknown value is stored as `other`.
+- `note` (optional): what the attendee typed, cut at **1,000**.
+- `device_id` (the install id the app sends to `join/` and `devices/`), `platform` (`ios` / `android`),
+  `app_version`: optional, as elsewhere.
+- `400` without a non-empty `answer` or with a body that isn't a JSON object; `404` for an unknown or draft event;
+  `429` with `Retry-After` after 10 reports an hour from one device or 30 from one network. A CI key (DEMO only) or a
+  `ci-` device gets the same `200` and nothing is stored.
+- Staff see the report on Diagnostics → Answer reports and get a staff alert; nobody else sees it.
+- **Client behaviour:** see `docs/shared/assistant.md` → Reporting an answer.
+
+---
+
 
 ## Tickets (API-017, parked)
 

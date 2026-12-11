@@ -99,6 +99,7 @@ Fields in **bold** are required.
 | `assistant.model.download` | `assistant` | info | ios/android | **`state`** (`started`/`progress`/`finished`/`failed`), `pct` | Gemini Nano download |
 | `assistant.model.status` | `assistant` | info | ios/android | **`status`** (`available`/`downloadable`/`downloading`/`unavailable`), `reason` | Apple Intelligence / Gemini Nano availability |
 | `assistant.prompt_trimmed` | `assistant` | debug | ios/android | **`dropped`**, `tokens`, `budget` | the on-device model prompt was trimmed to fit its token budget (`dropped` = turns / items left out) |
+| `assistant.report` | `assistant` | info | ios/android | **`result`** (`sent`/`failed`/`refused`), `reason` (`wrong`/`harmful`/`inappropriate`/`other`, none when not chosen), `answer_len` | the attendee sent "Report this answer" for an assistant answer (API-033; never the text) |
 | `assistant.request` | `assistant` | info | ios/android | **`kind`** (`intent`/`appfunction`/`ask`/`spotlight`/`shortcut`), **`name`** (intent / function name), **`ms`**, **`ok`** (bool), `results`, `query_len` | a Siri intent, AppFunction or Ask finished (`intent`/`spotlight`/`shortcut`: removed on iOS Nov 19, 2026) |
 | `assistant.turn` | `assistant` | info | ios/android | **`path`** (`model`/`rules`), **`intent`** (router intent, e.g. `search`/`plan_edit`/`like`/`why_not`/`question`), **`ms`**, **`blocks`**, `query_len`, `fallback` (bool: model output invalid → rules), `tool_calls` | one assistant turn finished (event assistant, spec §3; never the text in production) |
 

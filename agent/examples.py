@@ -8,8 +8,8 @@ and stays true on any database that has the DEMO event (``manage.py load_demo_ev
 * ``'$member:contributor'`` / ``'$member:admin'``, ``'$invite'``, ``'$changeset:pending'``, ``'$revision'``,
   ``'$job:failed'``, ``'$device'``, ``'$undo'``: its team, AI review, History, AI import, preview phone, Undo.
 * Staff areas: ``'$prospect'``, ``'$contact'``, ``'$pitch'``, ``'$claim'``, ``'$upgrade'``, ``'$invoice'``,
-  ``'$jobrun:failed'``, ``'$diagnostics'``, ``'$report'``, ``'$symbols'``, ``'$error_group'``, ``'$override'``,
-  ``'$grant'``, ``'$site'``, ``'$asset'``, ``'$entry'``, ``'$version'``, ``'$studio_run'``, ``'$attachment'``,
+  ``'$jobrun:failed'``, ``'$diagnostics'``, ``'$report'``, ``'$answer_report'``, ``'$symbols'``, ``'$error_group'``,
+  ``'$override'``, ``'$grant'``, ``'$site'``, ``'$asset'``, ``'$entry'``, ``'$version'``, ``'$studio_run'``, ``'$attachment'``,
   ``'$test_event'``, ``'$email:helper'``.
 
 ``resolve(value)`` turns them into ids (lists and dicts too); ``build(owner)`` makes the fixture the contract test
@@ -182,6 +182,7 @@ def _staff_kinds():
         'diagnostics': diagnostics,
         'report': lambda label: model_pk('diagnostics.DiagnosticReport', f'{label} diagnostics report',
                                          platform=label or 'android')(label),
+        'answer_report': model_pk('diagnostics.AnswerReport', 'Ask Attnd answer report'),
         'override': model_pk('credit.AiLimitOverride', 'AI limit override'),
         'grant': model_pk('mcp_server.McpGrant', 'connected app', revoked_at=None),
         'symbols': model_pk('diagnostics.SymbolFile', 'symbol file'),
@@ -312,7 +313,7 @@ def _staff_extras(event, owner):
     from background.models import JobRun
     from console import undo
     from credit.models import AiLimitOverride
-    from diagnostics.models import DiagnosticReport, DiagnosticSession, ErrorGroup, SymbolFile
+    from diagnostics.models import AnswerReport, DiagnosticReport, DiagnosticSession, ErrorGroup, SymbolFile
     from events.models import Location
     from mcp_server import grants
     from platform_admin.models import Invoice, UpgradeRequest
@@ -336,6 +337,9 @@ def _staff_extras(event, owner):
                                     build='200', payload={'callStackTree': {'callStacks': [{'threadAttributed': True, 'callStackRootFrames': [
                                         {'binaryUUID': '9A1D7C1E-0B6F-4A55-8E1A-2B3C4D5E6F70', 'binaryName': 'Attnd',
                                          'offsetIntoBinaryTextSegment': 123456, 'address': 4295000000}]}]}})
+    AnswerReport.objects.create(event_id=event.pk, event_name=event.name, platform='ios', app_version='2.0.180',
+                                question='Where are the tacos?', answer='Taco Row is next to the Main Stage.',
+                                reason='wrong')
     SymbolFile.objects.create(app_version='2.0.131', build='131000', data=gzip.compress(MAPPING.encode()),
                               size=len(MAPPING), sha256='0' * 64)
     ErrorGroup.objects.create(fingerprint='d' * 40, source='server', event='server.exception', title='KeyError: x',

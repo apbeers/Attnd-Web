@@ -421,6 +421,23 @@
     "android"
    ]
   },
+  "assistant.report": {
+   "category": "assistant",
+   "level": "info",
+   "required": [
+    "result"
+   ],
+   "optional": [
+    "reason",
+    "answer_len"
+   ],
+   "fields_doc": "**`result`** (`sent`/`failed`/`refused`), `reason` (`wrong`/`harmful`/`inappropriate`/`other`, none when not chosen), `answer_len`",
+   "when": "the attendee sent \"Report this answer\" for an assistant answer (API-033; never the text)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
   "assistant.request": {
    "category": "assistant",
    "level": "info",

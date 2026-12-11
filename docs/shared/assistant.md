@@ -395,6 +395,22 @@ planner. Chip "Swap it in" (`plan_edit add`) unless there is no plan or it is pl
 - New lines are followed only while the person is at the bottom; sending always scrolls down.
 - Wide windows: the chat beside the last shown component, large (else Your Day); taller than wide → the chat alone.
 
+## 14a. Reporting an answer (API-033)
+
+Every answer in the chat can be reported (Google Play's policy for AI-generated content; App Review too):
+- **Report this answer** on each answer turn (the turn's menu or a long press; a small flag button where there is
+  room), for model and router answers alike. Not on the person's own messages, Your Day or stored turns that no
+  longer decode.
+- A sheet with one choice of four reasons, **Wrong or made up** (`wrong`), **Harmful or dangerous** (`harmful`),
+  **Offensive or inappropriate** (`inappropriate`), **Something else** (`other`), none selected at first (the reason
+  is optional), an optional note (≤ 1,000 characters), **Send** and Cancel.
+- Send posts `events/<id>/assistant/reports/` (`API_V2.md`): `answer` = the turn's visible text (text, then each
+  component's title and lines, as shown), `question` = the person's message it answered, `reason`, `note`,
+  `device_id`, `platform`, `app_version`. In the background, one retry on a network error, nothing kept across
+  launches. Then "Thanks, the Attnd team will look at it." whatever the result; never an error dialog.
+- The answer stays in the chat. A reported turn shows "Reported" in its menu instead of the item (this chat only).
+- Logged as `assistant.report` (reason, `answer_len`, result); never the text. Never in screenshot mode.
+
 ## 15. Logging
 
 Through each app's `AppLog` with the catalogue events ([`logging.md`](logging.md)); never the typed text in production
@@ -402,7 +418,7 @@ Through each app's `AppLog` with the catalogue events ([`logging.md`](logging.md
 `assistant.block` (debug), `assistant.action` (name, result applied / confirmed / declined / undone / failed, confirm),
 `assistant.answer` (debug), `assistant.error` (model and tool-loop failures), `assistant.prompt_trimmed`,
 `assistant.model.status`, `assistant.model.download` (Android), `plan.edit`, `plan.undo`, `live.running_late`,
-`live.checkoff` (auto / tap), `share.created`, `share.opened` (viewed / use / merge).
+`live.checkoff` (auto / tap), `share.created`, `share.opened` (viewed / use / merge), `assistant.report` (§14a).
 
 ## 16. Tests
 

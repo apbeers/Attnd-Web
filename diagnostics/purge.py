@@ -7,7 +7,7 @@ and by hand with `manage.py logs purge [--dry-run]` (or the older `purge_diagnos
    - kept requests: errors 90 days, slow 30, sampled and debug-session ones 7; spans 30 days;
    - task runs: failed 90 days, the rest 14; job runs (background.JobRun, Platform → Jobs) 90 days; error groups 90
      days after they were last seen;
-   - crash reports and endpoint timings 30 days; all but the newest DIAGNOSTICS_MAX_SYMBOL_FILES mappings; debug
+   - crash reports and endpoint timings 30 days; Ask Attnd answer reports (API-033) 180 days; all but the newest DIAGNOSTICS_MAX_SYMBOL_FILES mappings; debug
      sessions with nothing left.
 2. **The cap** (settings.DIAGNOSTICS_MAX_BYTES, 300 MB, measured with pg_total_relation_size): while over it, the
    oldest rows of the lowest value go first until the estimate is under 80 %: debug / info lines → sampled requests
@@ -25,11 +25,12 @@ from django.db.models import Q
 from django.utils import timezone
 
 from diagnostics import storage
-from diagnostics.models import (LEVEL_ERROR, LEVEL_WARNING, DiagnosticReport, DiagnosticSession, EndpointTiming,
-                                ErrorGroup, LogRecord, RequestLog, Span, SymbolFile, TaskRun)
+from diagnostics.models import (LEVEL_ERROR, LEVEL_WARNING, AnswerReport, DiagnosticReport, DiagnosticSession,
+                                EndpointTiming, ErrorGroup, LogRecord, RequestLog, Span, SymbolFile, TaskRun)
 
 logger = logging.getLogger('diagnostics.capture')  # not captured: the purge must not write log records about itself
 REPORT_DAYS = 30
+ANSWER_REPORT_DAYS = 180
 TIMING_DAYS = 30
 SPAN_DAYS = 30
 GROUP_DAYS = 90
@@ -93,7 +94,7 @@ def purge(now=None, dry_run=False):
     now = now or timezone.now()
     batch = getattr(settings, 'DIAGNOSTICS_PURGE_BATCH', 5000)
     result = {'entries': 0, 'sessions': 0, 'requests': 0, 'spans': 0, 'tasks': 0, 'job_runs': 0, 'groups': 0,
-              'reports': 0, 'timings': 0, 'symbols': 0, 'capped_rows': 0, 'vacuumed': False}
+              'reports': 0, 'answer_reports': 0, 'timings': 0, 'symbols': 0, 'capped_rows': 0, 'vacuumed': False}
     result['entries'] = _log_retention(now, batch, dry_run)
     for keep, days in REQUEST_DAYS.items():
         result['requests'] += _batch(RequestLog.objects.filter(keep=keep, ts__lt=now - timedelta(days=days)), 'ts',
@@ -110,6 +111,8 @@ def purge(now=None, dry_run=False):
                               batch, dry_run)
     result['reports'] = _batch(DiagnosticReport.objects.filter(received_at__lt=now - timedelta(days=REPORT_DAYS)),
                                'received_at', batch, dry_run)
+    result['answer_reports'] = _batch(AnswerReport.objects.filter(
+        received_at__lt=now - timedelta(days=ANSWER_REPORT_DAYS)), 'received_at', batch, dry_run)
     result['timings'] = _batch(EndpointTiming.objects.filter(hour__lt=now - timedelta(days=TIMING_DAYS)), 'hour',
                                batch, dry_run)
     result['symbols'] = trim_symbol_files(dry_run)

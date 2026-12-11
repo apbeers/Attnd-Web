@@ -8,6 +8,7 @@
   <a class="tabs__tab" href="{% url 'diagnostics:log_tasks' %}"{% if tab == 'tasks' %} aria-current="page"{% endif %}>Tasks</a>
   <a class="tabs__tab" href="{% url 'diagnostics:overview' %}"{% if tab == 'sessions' %} aria-current="page"{% endif %}>Debug sessions</a>
   <a class="tabs__tab" href="{% url 'diagnostics:reports' %}"{% if tab == 'reports' %} aria-current="page"{% endif %}>Crash &amp; hang reports</a>
+  <a class="tabs__tab" href="{% url 'diagnostics:answer_reports' %}"{% if tab == 'answers' %} aria-current="page"{% endif %}>Answer reports</a>
   <a class="tabs__tab" href="{% url 'diagnostics:endpoints' %}"{% if tab == 'endpoints' %} aria-current="page"{% endif %}>Endpoint timings</a>
   <a class="tabs__tab" href="{% url 'diagnostics:symbols' %}"{% if tab == 'symbols' %} aria-current="page"{% endif %}>Android mappings</a>
 </nav>

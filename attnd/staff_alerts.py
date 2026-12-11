@@ -61,6 +61,8 @@ KINDS = {
                       'Customers'),
     'support': Kind('Support message ("Talk to a person")', 'agent.receive_support_messages', 'contact', 'SUP',
                     'Customers'),
+    'answer_report': Kind('An attendee reported an Ask Attnd answer (at most one an hour per event)', ALERTS,
+                          'staff_answer_report', 'AIR', 'Customers'),
     # Money
     'payment': Kind('Payment received (Stripe)', ALERTS, 'staff_payment', 'PAY', 'Money'),
     'payment_failed': Kind('Payment failed or Checkout expired', ALERTS, 'staff_payment_failed', 'PFL', 'Money'),

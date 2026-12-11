@@ -111,6 +111,7 @@ and codes, ids for a code, "may this person edit it", the API-014 performance ta
 | `DiagnosticReport` | crash / hang / exit report | `received_at`, `signature` | 30 d |
 | `SymbolFile` | Android R8 mapping (gzip) per build | (platform, kind, build) unique | the newest 20 (`DIAGNOSTICS_MAX_SYMBOL_FILES`) |
 | `EndpointTiming` | route × method × hour histogram | (hour, method, route) unique | 30 d |
+| `AnswerReport` | Ask Attnd answer an attendee reported (API-033) | `received_at`, (status, received_at) | 180 d |
 
 - **Columns vs the record**: `LogRecord.name` = `event` (`event` would read like the event FK), `fields` = `f`,
   `session_key` = `session_id` (`session_id` is the debug session's FK column), `app_version` = `app`; `flags` holds
@@ -208,7 +209,21 @@ text is untrusted: templates escape it and the pages have no scripts of their ow
 `events/usage.py` `PERF_METRICS`), a debug session page `s/<code>/` (summaries, canvas lanes timeline, filters, entry
 list, network waterfall, server lines joined by `req_id`, `.jsonl` export, delete), crash reports grouped by
 signature (`reports/`, one report with retrace or Symbolicate), endpoint p50 / p95 (`endpoints/`), Android mappings
-with paste-and-retrace (`symbols/`). The JS only uses `textContent`; no inline scripts.
+with paste-and-retrace (`symbols/`), Ask Attnd answer reports (`answers/`, below). The JS only uses `textContent`; no
+inline scripts.
+
+### Ask Attnd answer reports (API-033, `answer_reports.py`)
+
+"Report this answer" in the apps' assistant chat (Google Play's policy for AI-generated content) posts
+`events/<id>/assistant/reports/` (`events/apis_v2.AnswerReportV2`: the v2 auth, `answer_report_ip` 30 / hour per
+network and `answer_report_device` 10 / hour per device id, `429` with `Retry-After`; a CI key or a `ci-` device is
+answered and nothing is stored). `answer_reports.receive` cuts the text to its caps (answer 8,000, question 2,000,
+note 1,000 characters), stores an unknown `reason` as `other`, and refuses only a missing answer (`400`). The answer
+was written on the phone, so the report is the only copy the server has: it keeps the app's install id (`device_id`)
+for support and the per-device limit. Staff read them on **Diagnostics → Answer reports** (`answers/`, New by
+default; reads `diagnostics_answer_reports`, `diagnostics_answer_report`) and mark one reviewed or new again
+(`review_answer_report`, `reopen_answer_report`, never ask). Each report fires the staff alert `answer_report`, at
+most once an hour per event. Kept 180 days.
 
 ## Symbols
 

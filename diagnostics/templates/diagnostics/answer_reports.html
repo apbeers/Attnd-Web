@@ -1,0 +1,30 @@
+{% extends 'console/base.html' %}
+{% load static console_tags %}
+{% block title %}Answer reports · Diagnostics{% endblock %}
+{% block content %}
+{% include 'diagnostics/_nav.html' with tab='answers' %}
+<div class="stack">
+<p class="muted small">Ask Attnd answers attendees reported with "Report this answer" in the apps (API-033). The answer was written on the phone by the on-device model; the report carries its text. {{ new_count }} new. Kept 180 days.</p>
+{% action_form method="get" class="panel cluster" %}
+  <label class="field field--small"><span class="field__label">Status</span><select name="status">
+    <option value="new"{% if status == 'new' %} selected{% endif %}>New</option>
+    <option value="reviewed"{% if status == 'reviewed' %} selected{% endif %}>Reviewed</option>
+    <option value="all"{% if status == 'all' %} selected{% endif %}>All</option></select></label>
+  <label class="field field--small"><span class="field__label">Reason</span><select name="reason"><option value="">Any</option>
+    {% for r in reasons %}<option value="{{ r }}"{% if filters.reason == r %} selected{% endif %}>{{ r }}</option>{% endfor %}</select></label>
+  <label class="field field--small"><span class="field__label">Event id</span><input name="event" inputmode="numeric" value="{{ filters.event }}"></label>
+  <button class="button button--primary">Filter</button><a class="button button--ghost" href="{% url 'diagnostics:answer_reports' %}">Clear</a>
+{% endaction_form %}
+<div class="panel panel--flush">{% data_table "Received" "Event" "Reason" "Question" "Answer" "App:hidden" empty="No answer reports." %}
+  {% for r in reports %}{% row %}
+    <td class="nowrap">{{ r.received_at|date:"M j, g:i A" }}</td>
+    <td>{{ r.event_name|default:r.event_id }}</td>
+    <td>{{ r.reason|default:"(none)" }}{% if r.status == 'reviewed' %} <span class="badge badge--neutral">reviewed</span>{% endif %}</td>
+    <td>{{ r.question|truncatechars:80 }}</td>
+    <td><a href="{% url 'diagnostics:answer_report' r.id %}">{{ r.answer|truncatechars:120 }}</a></td>
+    <td class="small">{{ r.platform }} {{ r.app_version }}</td>
+  {% endrow %}{% endfor %}
+{% enddata_table %}
+{% include 'console/_pager.html' with label='Answer report pages' newer='Newer' older='Older' %}</div>
+</div>
+{% endblock %}

@@ -11,6 +11,8 @@ urlpatterns = [
     path('events/<int:event_id>/changes/', apis_v2.ChangesV2.as_view(), name='changes'),  # API-026 preview phones
     path('events/<int:event_id>/leave/', apis_v2.LeaveV2.as_view(), name='leave'),
     path('events/<int:event_id>/usage/', apis_v2.UsageV2.as_view(), name='usage'),
+    path('events/<int:event_id>/assistant/reports/', apis_v2.AnswerReportV2.as_view(),
+         name='assistant_reports'),  # API-033 "Report this answer"
     path('devices/', apis_v2.DeviceV2.as_view(), name='device'),
     # API-013: debug log uploads and anonymous crash/hang reports.
     path('diagnostics/logs/', apis_v2.DiagnosticLogsV2.as_view(), name='diagnostics_logs'),

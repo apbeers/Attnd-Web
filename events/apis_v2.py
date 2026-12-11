@@ -9,6 +9,7 @@ API v2 — one request loads everything the app shows.
     POST /api/v2/devices/                     {"device_id", "platform", "push_token"?, "app_version"?, "subscribed"?}
     POST /api/v2/diagnostics/logs/            a log batch (API-013, API-032; diagnostics/ingest.py)
     POST /api/v2/diagnostics/reports/         anonymous crash / hang / exit reports
+    POST /api/v2/events/<id>/assistant/reports/  "Report this answer" for Ask Attnd (API-033; diagnostics.answer_reports)
 
 Authentication is identical to v1 (static key or attestation JWT), plus CI keys limited to the DEMO
 event (API-008, see ApiKeyRequired).
@@ -31,7 +32,7 @@ from django.views import View
 from django.views.decorators.csrf import csrf_exempt
 
 from attnd.ratelimit import RateLimit, client_ip
-from diagnostics import ingest
+from diagnostics import answer_reports, ingest
 from diagnostics.api import refused
 from diagnostics.ingest import Refused
 from events import client_info, content, request_counts
@@ -391,3 +392,31 @@ class DiagnosticReportsV2(ApiKeyRequired, View):
         except Refused as error:  # Not logged: the refusal (size, rate, shape) is the answer to the app
             return refused(error)
         return JsonResponse({'status': 'ok', 'accepted': accepted, 'rejected': rejected})
+
+
+# ---------------------------------------------------------------------------
+# Ask Attnd answer reports (API-033): "Report this answer" in the apps' assistant chat
+# ---------------------------------------------------------------------------
+
+@method_decorator(csrf_exempt, name='dispatch')
+class AnswerReportV2(ApiKeyRequired, View):
+    """POST events/<id>/assistant/reports/  {"answer", "question"?, "reason"?, "note"?, "device_id"?, "platform"?,
+    "app_version"?} → {"status": "ok"}. Rate-limited per network and per device; a CI key or a `ci-` device gets the
+    same answer and nothing is stored (API-008)."""
+    ci_scope = 'event'
+
+    def post(self, request, event_id):
+        event = live_events().filter(id=event_id).first()
+        if event is None:
+            return JsonResponse({'error': 'Not found'}, status=404)
+        try:
+            body = ingest.read_json(request, max_body=64 * 1024, max_decompressed=256 * 1024)
+            device_id = body.get('device_id') if isinstance(body.get('device_id'), str) else ''
+            for name, ident in (('answer_report_ip', client_ip(request)), ('answer_report_device', device_id)):
+                limit = RateLimit(name)
+                if ident and limit.hit(ident) > limit.limit:
+                    raise Refused(429, 'Too many reports, try again later', retry_after=limit.window)
+            answer_reports.receive(event, body, save=not is_ci_request(request) and not is_ci_device(device_id))
+        except Refused as error:  # Not logged: the refusal (size, rate, shape) is the answer to the app
+            return refused(error)
+        return JsonResponse({'status': 'ok'})

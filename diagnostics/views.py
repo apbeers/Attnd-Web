@@ -22,7 +22,7 @@ from agent.registry import agent_action, param as P
 
 from console import paging
 from diagnostics import hooks, records, retrace, storage, summary, symbolicate, timing
-from diagnostics.models import (APP_CATEGORIES, LEVELS, REASONS, SERVER_CATEGORY, DiagnosticReport,
+from diagnostics.models import (APP_CATEGORIES, LEVELS, REASONS, SERVER_CATEGORY, AnswerReport, DiagnosticReport,
                                 DiagnosticSession, SymbolFile)
 
 
@@ -202,6 +202,47 @@ def report_detail(request, pk):
         'payload_json': json.dumps(report.payload, indent=2)[:200_000] if report.payload else '',
         'same': DiagnosticReport.objects.filter(signature=report.signature).count(),
     })
+
+
+@agent_action('diagnostics_answer_reports', 'Ask Attnd answers attendees reported from the apps (staff).',
+              kind='read')
+@staff_required
+def answer_reports(request):
+    """API-033: "Report this answer" from the apps' assistant, newest first; New first by default."""
+    status = request.GET.get('status', AnswerReport.NEW)
+    rows = AnswerReport.objects.all()
+    if status in (AnswerReport.NEW, AnswerReport.REVIEWED):
+        rows = rows.filter(status=status)
+    if request.GET.get('reason') in AnswerReport.REASONS:
+        rows = rows.filter(reason=request.GET['reason'])
+    if (request.GET.get('event') or '').isdigit():
+        rows = rows.filter(event_id=int(request.GET['event']))
+    pager = paging.page(request, rows)
+    return render(request, 'diagnostics/answer_reports.html', {
+        'section': 'diagnostics', 'reports': pager, 'pager': pager, 'filters': request.GET, 'status': status,
+        'reasons': AnswerReport.REASONS, 'new_count': AnswerReport.objects.filter(status=AnswerReport.NEW).count()})
+
+
+@agent_action('review_answer_report', 'Mark a reported Ask Attnd answer as reviewed.', fixed={'action': 'reviewed'},
+              title='Marked an answer report reviewed', example={'pk': '$answer_report'})
+@agent_action('reopen_answer_report', 'Mark a reviewed Ask Attnd answer report as new again.',
+              fixed={'action': 'new'}, title='Reopened an answer report', example={'pk': '$answer_report'})
+@agent_action('diagnostics_answer_report', 'One reported Ask Attnd answer (staff).', kind='read')
+@staff_required
+def answer_report(request, pk):
+    report = get_object_or_404(AnswerReport, pk=pk)
+    if request.method == 'POST':
+        if request.POST.get('action') == 'reviewed':
+            report.status, report.reviewed_at = AnswerReport.REVIEWED, timezone.now()
+            messages.success(request, 'Marked reviewed.')
+        elif request.POST.get('action') == 'new':
+            report.status, report.reviewed_at = AnswerReport.NEW, None
+            messages.success(request, 'Marked new again.')
+        report.save(update_fields=['status', 'reviewed_at'])
+        return redirect('diagnostics:answer_report', pk=report.pk)
+    return render(request, 'diagnostics/answer_report.html', {
+        'section': 'diagnostics', 'report': report,
+        'same_event': AnswerReport.objects.filter(event_id=report.event_id).count() if report.event_id else 0})
 
 
 @agent_action('diagnostics_endpoints', 'API endpoint timings p50/p95 (staff).', kind='read')

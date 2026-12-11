@@ -1,0 +1,29 @@
+{% extends 'console/base.html' %}
+{% load static console_tags %}
+{% block title %}Answer report {{ report.id }} · Diagnostics{% endblock %}
+{% block content %}
+{% include 'diagnostics/_nav.html' with tab='answers' %}
+<div class="stack stack--loose">
+<div class="panel">
+  <div class="cluster cluster--loose">
+    <div class="grow">
+      <h2 class="title-3">Reported answer: {{ report.reason|default:"no reason given" }}</h2>
+      <p class="small muted">{{ report.event_name|default:"event" }} ({{ report.event_id|default:"?" }}) · {{ report.platform|default:"?" }} app {{ report.app_version|default:"?" }}
+        · received {{ report.received_at|date:"M j, g:i A" }}
+        {% if report.device_id %} · device <span class="mono">{{ report.device_id }}</span>{% endif %}
+        · {{ report.status }}{% if report.reviewed_at %} {{ report.reviewed_at|date:"M j, g:i A" }}{% endif %}</p>
+      {% if report.event_id %}<p class="small"><a href="{% url 'diagnostics:answer_reports' %}?status=all&event={{ report.event_id }}">{{ same_event }} report{{ same_event|pluralize }} from this event</a></p>{% endif %}
+    </div>
+    {% if report.status == 'new' %}{% action_button "Mark reviewed" capability="review_answer_report" variant="primary" %}
+    {% else %}{% action_button "Mark new again" capability="reopen_answer_report" variant="outline" %}{% endif %}
+  </div>
+</div>
+<div class="panel stack">
+  <h2 class="title-4">Question</h2>
+  <p>{{ report.question|default:"(not sent)"|linebreaksbr }}</p>
+  <h2 class="title-4">Answer</h2>
+  <p>{{ report.answer|linebreaksbr }}</p>
+  {% if report.note %}<h2 class="title-4">The attendee's note</h2><p>{{ report.note|linebreaksbr }}</p>{% endif %}
+</div>
+</div>
+{% endblock %}

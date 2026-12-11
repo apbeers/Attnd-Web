@@ -269,6 +269,8 @@ RATE_LIMITS = {
     'diagnostics_ip': _rate('diagnostics_ip', '600/600'),  # debug log uploads per IP, 10 min (API-013)
     'diagnostics_reports_ip': _rate('diagnostics_reports_ip', '60/3600'),  # crash/hang report uploads per IP
     'diagnostics_anon': _rate('diagnostics_anon', '20/3600'),  # production error uploads per anon_id (API-032)
+    'answer_report_ip': _rate('answer_report_ip', '30/3600'),  # Ask Attnd answer reports per IP (API-033)
+    'answer_report_device': _rate('answer_report_device', '10/3600'),  # … and per device id
     'studio_form_ip': _rate('studio_form_ip', '10/600'),       # Studio site form posts per IP per site, 10 min
     'studio_form_site': _rate('studio_form_site', '300/3600'),  # Studio site form posts per site, 1 hour
     'studio_report_ip': _rate('studio_report_ip', '5/3600'),    # "Report this site" per IP, 1 hour

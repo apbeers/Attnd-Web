@@ -88,6 +88,7 @@ link to the record.
 | `signup` | SGN | `console.views.SignUpView` | account | Platform → customer | `New organizer: new@harvestfair.com` |
 | `new_event` | EVT | `Event` post_save (on commit), organizers only | event | Platform → event | `New event: Harvest Fair by maria@riverfest.org` |
 | `support` | SUP | `agent.views.contact` ("Talk to a person"; reply-to the sender) | message | Platform → Staff alerts | `Attnd help request from maria@riverfest.org` |
+| `answer_report` | AIR | `diagnostics.answer_reports.receive` ("Report this answer" in the apps, API-033) | event + hour | Diagnostics → Answer reports → report | `Ask Attnd answer reported: River Fest` |
 | **Money** | | | | | |
 | `payment` | PAY | `billing.complete_session` (the call that pays) | invoice | Platform → event #invoices | `Payment received: $299.00 for River Fest` |
 | `payment_failed` | PFL | webhook: Checkout expired / delayed payment failed / PaymentIntent declined, open invoices only | Stripe object + type | Platform → event | `Payment failed: River Fest (ATT-2026-0007)` |

@@ -219,6 +219,30 @@ class CustomerAlertTests(AlertCase):
         self.assertEqual([m for m in mail.outbox if row.ref in m.subject][0].reply_to, ['maria@riverfest.org'])
         self.staff_only(row)
 
+    @override_settings(API_KEY='alert-key', STATIC_API_KEY_ENABLED=True)
+    def test_answer_report(self):
+        """API-033: a reported Ask Attnd answer alerts once an hour per event, however many reports arrive."""
+        from django.core.cache import cache
+
+        from diagnostics.models import AnswerReport
+        cache.clear()
+
+        def fire(answer='Taco Row is closed.'):
+            return self.client.post(f'/api/v2/events/{self.event.id}/assistant/reports/',
+                                    json.dumps({'answer': answer, 'reason': 'wrong', 'device_id': 'd-1'}),
+                                    content_type='application/json', secure=True,
+                                    HTTP_AUTHORIZATION='Bearer alert-key')
+        with mock.patch('console.mail.email_enabled', return_value=True):
+            self.assertEqual(fire().status_code, 200)
+            self.assertEqual(fire('A second report').status_code, 200)
+        row = self.sent('answer_report')
+        first = AnswerReport.objects.order_by('pk').first()
+        self.assertEqual(staff_alerts.parse(row.ref)['ids'], [self.event.id, first.pk])
+        self.assertIn('River Fest', row.subject)
+        self.assertEqual(AnswerReport.objects.count(), 2)
+        self.staff_only(row)
+        self.off('answer_report', fire)
+
 
 # --- Money ------------------------------------------------------------------------------------------------------
 

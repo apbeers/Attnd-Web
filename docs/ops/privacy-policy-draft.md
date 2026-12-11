@@ -37,6 +37,8 @@ read it before the LLC launch (docs/ops/llc-migration.md).
 
 ## What changed against the live policy
 
+- (Dec 11, 2026, API-033) Report this answer: a reported assistant answer, its question, reason, note and the app ID
+  reach us (180 days).
 - (Dec 11, 2026) First-party visit counts on attnd.app (a cookie) and Studio sites (no cookie, a daily hash), 90 days.
 - (Nov 29, 2026, logging v2, already on the live page too) Apps send crash, error and performance reports
   automatically and anonymously (a random code that changes monthly); console activity is recorded with the account;
@@ -83,6 +85,9 @@ The iPhone app and its App Clip (the instant version that opens from a QR code) 
   questions to the in-app assistant are kept on your device. The assistant uses the AI built into your phone (Apple
   Intelligence or Gemini Nano); what you ask is never sent to us or to any AI company. If you share your plan, the link
   contains only the event code and the ids of the items you chose.
+- **Reporting an assistant answer, only if you do.** When you tap Report this answer, the app sends us that answer,
+  the question it answered, the reason and note you chose, your app ID and the app version, so the Attnd team can
+  check it. Deleted after 180 days.
 - **App and device verification.** The app uses Apple App Attest or Google Play Integrity so our server knows requests
   come from the genuine app. Apple or Google tell us whether the checks pass; we keep the result and a key identifier,
   not personal information.
@@ -169,6 +174,7 @@ that. If you ask to claim an event listed on our site, we keep your request and 
 | Anonymous usage counts | as long as the event's statistics are shown |
 | Crash and performance reports | 30 days |
 | Debug logs | 14 days (7 days from our test builds) |
+| Assistant answers you reported | 180 days |
 | Visit counts on attnd.app and Studio sites (pages, referring site, device type, city) | 90 days |
 | Home page composer drafts | 1 day |
 | Undo history | 24 hours (the event's change history stays with the event) |
