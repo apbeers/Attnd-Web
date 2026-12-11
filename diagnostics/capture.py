@@ -260,14 +260,15 @@ def _write(items):
                 continue
             record['_ts'] = _dt(record.get('ts'))
             record.setdefault('release', record.get('build') or record.get('app') or '')
-            group = None
+            group, reason = None, None
             if level_of(record) >= ERROR and not record.get('crumb'):
                 group, reason = errors.assign(record, now)
                 if group is not None:
                     groups[group.fingerprint] = group
-                    if reason:
-                        alerts.append((group, reason))
-            rows.append(record_row(record, now, group))
+            row = record_row(record, now, group)
+            rows.append(row)
+            if group is not None and reason:
+                alerts.append((group, reason, row))  # the row has its id once bulk_create ran (the alert's reference)
         task_ids = {}
         tasks = []
         for task in by_kind['task']:

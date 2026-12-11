@@ -80,7 +80,7 @@ KINDS = {
 }
 OPTIONAL_KINDS = {k: label for k, (label, cat) in KINDS.items() if cat == OPTIONAL}
 UNSUBSCRIBE_SALT = 'attnd.email.unsubscribe'
-_CODE = re.compile(r'\b\d{6}\b')
+_CODE = re.compile(r'(?<![\w-])\d{6}(?![\w-])')  # a sign-in code, not part of an id such as ATTND-ERR-DEV-1-123456
 
 
 def is_optional(kind):

@@ -21,7 +21,9 @@ from console import mail, paging
 from platform_admin.models import EmailLog
 
 @agent_action('platform_emails', 'The Emails log (staff): every email the platform sent, to whom, its kind, subject, '
-              'status and Mailgun events (never the body). Filter with ?kind=, ?status=, ?q= (address).', kind='read')
+              'status and Mailgun events (never the body).',
+              help='Filter with ?kind=, ?status=, ?q= (address).',
+              kind='read')
 @requires('platform_admin.view_emaillog')
 def emails(request):
     rows = EmailLog.objects.all()

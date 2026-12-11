@@ -1,8 +1,8 @@
 """The tool list Ask Attnd offers the model, built once from the registry.
 
-One definition, many runners: the in-app chat's loop (agent/loop.py) and the MCP server (mcp/, phase 3) both take
-their tools from here, so a tool is offered by the same rules everywhere (who may run it, the area it belongs to,
-whether it is always loaded). Nothing in this module runs a tool; runners do that through agent/internal.py.
+One definition, many runners: the in-app chat's loop (agent/loop.py) takes its tools from here, and the MCP server
+generates its list from the same capabilities (agent/capabilities.py, mcp_server/service.py ``tools``), so a tool is
+offered by the same rules everywhere (who may run it, the area it belongs to, whether it is always loaded). Nothing in this module runs a tool; runners do that through agent/internal.py.
 """
 
 from agent import registry
@@ -71,36 +71,45 @@ def _areas_for(run):
     return {area for area, words in AREAS.items() if f'/{area}/' in page or any(w in text for w in words)}
 
 
+def chat_tier(spec, area):
+    """How the chat reaches a write or function read (`spec`: a registry Action or Read): 'core' (always loaded),
+    'catalog' (an area's: loaded once the request or page names it, AREAS) or a declared tier."""
+    if spec.exposure.get('chat'):
+        return spec.exposure['chat']
+    return 'catalog' if area in AREAS and spec.name not in ALWAYS_LOADED else 'core'
+
+
+def _loaded(spec, area, areas):
+    tier = chat_tier(spec, area)
+    return tier == 'core' or (tier == 'catalog' and area in AREAS and area in areas)
+
+
+def function_tools(user, areas=None):
+    """The function reads (``@capability``) the chat offers this person: their own tool each, in the same tiers as
+    the writes."""
+    areas = set(AREAS) if areas is None else areas
+    return [{'name': r.name, 'description': r.definition()['description'], 'parameters': r.params}
+            for r in registry.function_reads().values()
+            if r.fn is not None and registry.allowed(r, user) and _loaded(r, r.area, areas)]
+
+
 def tools_for(user, run=None):
     from agent import components
     areas = _areas_for(run)
-    writes = [a for a in registry.writes_for(user).values()
-              if (a.url_name or '').split(':')[0] not in AREAS or (a.url_name or '').split(':')[0] in areas
-              or a.name in ALWAYS_LOADED]
+    writes = [a for a in registry.writes_for(user).values() if _loaded(a, (a.url_name or '').split(':')[0], areas)]
     from agent.proposals import TOOL as PROPOSE_TOOL
     from agent.search_tool import TOOL as SEARCH_TOOL
-    return FIXED_TOOLS + [PROPOSE_TOOL, SEARCH_TOOL] + components.tool_definitions(user) + [registry.tool_definition(a) for a in writes]
+    return (FIXED_TOOLS + [PROPOSE_TOOL, SEARCH_TOOL] + components.tool_definitions(user) + function_tools(user, areas)
+            + [registry.tool_definition(a) for a in writes])
 
 
 # ---------------------------------------------------------------------------
-# MCP clients (mcp_server/): the same tools, chosen on purpose
+# MCP clients (mcp_server/ generates its list from agent/capabilities.py)
 # ---------------------------------------------------------------------------
 
-# Ask Attnd's own reads that make sense without the chat (no ask_user / finish / show / fill_form / remember /
-# propose_changes: those talk to the person in the chat).
+# Ask Attnd's own reads that make sense without the chat, as MCP tools of their own (agent/capabilities.py: no
+# ask_user / finish / show / fill_form / remember / propose_changes: those talk to the person in the chat).
 MCP_FIXED = ('list_events', 'search_events', 'read_page', 'list_pages', 'platform_help')
-MCP_COMPONENT_TOOLS = ('get_component',)
-
-
-def mcp_tools_for(user):
-    """The tool definitions an MCP client may call as this person: the chat's reads above, the full-text search,
-    component data, and the registry's writes marked ``mcp=True`` that this person may run."""
-    from agent import components
-    from agent.search_tool import TOOL as SEARCH_TOOL
-    fixed = [t for t in FIXED_TOOLS if t['name'] in MCP_FIXED]
-    comps = [t for t in components.tool_definitions(user) if t['name'] in MCP_COMPONENT_TOOLS]
-    writes = [registry.tool_definition(a) for a in registry.writes_for(user).values() if a.mcp]
-    return fixed + [SEARCH_TOOL] + comps + writes
 
 
 def run_tool(run, name, args, call_id):

@@ -18,22 +18,10 @@ from django.urls import reverse
 
 from mcp_server import cards
 
-DESCRIPTION = ('Run a button or form of an Attnd card the person tapped (only the card itself calls this). '
-               'Always-ask actions return a confirmation link instead of running.')
-
-
 def definition():
-    return {
-        'name': 'card_action', 'title': 'Attnd card button', 'description': DESCRIPTION,
-        'inputSchema': {'type': 'object', 'additionalProperties': False, 'required': ['card'], 'properties': {
-            'card': {'type': 'string', 'description': 'The card reference (data-card)'},
-            'action': {'type': 'string', 'description': 'An always-ask button or form: the action name'},
-            'params': {'type': 'object', 'description': "The button's own values",
-                       'additionalProperties': {'type': 'string'}},
-            'url': {'type': 'string', 'description': "A form's address"},
-            'fields': {'type': 'object', 'description': "The form's values: name → value or [values]"}}},
-        '_meta': {'ui': {'resourceUri': 'ui://attnd/card.html', 'visibility': ['app']}},
-    }
+    """The tool as declared with the capabilities (agent/capabilities.py ``MCP_TOOLS``), app-only."""
+    from agent.capabilities import mcp_tool
+    return {**mcp_tool('card_action'), '_meta': {'ui': {'resourceUri': 'ui://attnd/card.html', 'visibility': ['app']}}}
 
 
 def _result(text, status, is_error=False, **structured):

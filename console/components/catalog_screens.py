@@ -188,8 +188,9 @@ def screens_json(event, locations=None, items=None):
 
 
 @component('app_screens', 'Screens', 'Which sections the apps show on each screen (Home tab, event info, schedule '
-           'item, place, map, Options) and in which order: switches, header parts, titles, list sizes, orders for a '
-           'category or tag, and a phone preview. Saves as you change it.',
+           'item, place, map, Options) and in which order.',
+           help='Switches, header parts, titles, list sizes, orders for a category or tag, and a phone preview. '
+                'Saves as you change it.',
            actions=(('reset_screen_layout', 'Reset to automatic'), ('remove_screen_override', 'Remove')),
            page=lambda ids: reverse('console:display', args=[ids['event_id']]) + '#screens')
 def app_screens(user, event_id=None, event=None):
@@ -200,9 +201,10 @@ def app_screens(user, event_id=None, event=None):
             'home_on': 'home' in tabs, 'display_url': reverse('console:display', args=[event.pk])}
 
 
-@component('live_activity_settings', 'Live Activity', "What the Lock Screen Live Activity follows by default (my "
-           "schedule, everything, or one place), which buttons it shows, and its text when it can't update. Urgent "
-           'announcements always show. Saves as you change it.', actions=(),
+@component('live_activity_settings', 'Live Activity', 'What the Lock Screen Live Activity follows by default (my '
+           'schedule, everything, or one place), which buttons it shows.',
+           help="And its text when it can't update. Urgent announcements always show. Saves as you change it.",
+           actions=(),
            page=lambda ids: reverse('console:display', args=[ids['event_id']]) + '#live-activity')
 def live_activity_settings(user, event_id=None, event=None, form=None):
     from console.views_events import LiveActivityForm
@@ -219,9 +221,10 @@ def live_activity_settings(user, event_id=None, event=None, form=None):
     return {'event_id': event.pk, 'name': f'Live Activity · {event.name}', 'form': data}
 
 
-@component('unpublished_changes', 'Unpublished changes', "What changed in an event since its last Publish (the draft: "
-           "the organizer's preview phones see it; attendees see the last Publish): field-level rows draft → "
-           "published, how many phones, Publish (asks) and Discard (asks).",
+@component('unpublished_changes', 'Unpublished changes', 'What changed in an event since its last Publish.',
+           help="What changed in an event since its last Publish (the draft: the organizer's preview phones see it; "
+                'attendees see the last Publish): field-level rows draft → published, how many phones, Publish '
+                '(asks) and Discard (asks).',
            actions=(('publish_changes', 'Publish'), ('discard_changes', 'Discard')),
            page=lambda ids: reverse('console:event_changes', args=[ids['event_id']]))
 def unpublished_changes(user, event_id=None, event=None):

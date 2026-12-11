@@ -6,6 +6,8 @@ so they never disagree. Every function returns plain JSON-able dicts / lists (da
                                           same app session's previous and next requests
     error_groups(filters)                 error groups, newest first, with counts
     error_group(group_id)                 one group + its latest occurrences, each with the 10 lines before it
+    by_reference(ref)                     an error alert's reference (ATTND-ERR-DEV-42-918273): its group + that
+                                          occurrence with the 10 lines before and after it
     slow_routes(filters)                  p50 / p95 / max per route (EndpointTiming) + example slow request ids
     event_timeline(event, around, minutes)  one event's records, requests and task runs in a window
     session(session_id)                   an app launch (session_id) or a debug session (D-XXXXX)
@@ -287,23 +289,39 @@ def group_events(group_ids, per_group=5):
     return out
 
 
+def _same_context(record):
+    """The Q of a record's context (its request, task, app launch or install), else None."""
+    if record.req_id:
+        return Q(req_id=record.req_id)
+    if record.task:
+        return Q(task=record.task)
+    if record.session_key:
+        return Q(session_key=record.session_key)
+    if record.anon_id:
+        return Q(anon_id=record.anon_id)
+    if record.diag:
+        return Q(diag=record.diag)
+    return None
+
+
 def _before(record, n=10):
     """The n lines before a record from the same context: its request, task, app launch or install."""
-    if record.req_id:
-        same = Q(req_id=record.req_id)
-    elif record.task:
-        same = Q(task=record.task)
-    elif record.session_key:
-        same = Q(session_key=record.session_key)
-    elif record.anon_id:
-        same = Q(anon_id=record.anon_id)
-    elif record.diag:
-        same = Q(diag=record.diag)
-    else:
+    same = _same_context(record)
+    if same is None:
         return []
     rows = (LogRecord.objects.filter(same).filter(Q(ts__lt=record.ts) | Q(ts=record.ts, id__lt=record.id))
             .exclude(pk=record.pk).order_by('-ts', '-id')[:n])
     return [record_dict(r) for r in reversed(list(rows))]
+
+
+def _after(record, n=10):
+    """The n lines after a record from the same context."""
+    same = _same_context(record)
+    if same is None:
+        return []
+    rows = (LogRecord.objects.filter(same).filter(Q(ts__gt=record.ts) | Q(ts=record.ts, id__gt=record.id))
+            .exclude(pk=record.pk).order_by('ts', 'id')[:n])
+    return [record_dict(r) for r in rows]
 
 
 def error_group(group_id, occurrences=10):
@@ -316,6 +334,28 @@ def error_group(group_id, occurrences=10):
     return {'group': group_dict(group), 'releases': by_release, 'task_runs': tasks,
             'events': group_events([group.pk], per_group=20).get(group.pk, []),
             'occurrences': [{'record': record_dict(r), 'before': _before(r)} for r in latest]}
+
+
+def by_reference(ref, occurrences=5):
+    """An error alert's reference (ATTND-ERR-<ENV>-<group>-<record>, diagnostics.errors.reference): error_group() plus
+    `occurrence` = that record with the 10 lines before and after it (None when it was purged or isn't in the group),
+    and `ref`. None when the group is gone. A reference from the other server is a QueryError naming its Heroku app."""
+    from diagnostics import context, errors
+    parsed = errors.parse_reference(ref)
+    if parsed is None:
+        raise QueryError('Not an error reference (ATTND-ERR-<ENV>-<group id>-<record id>).')
+    if parsed['env'] and parsed['env'] != context.env():
+        raise QueryError(f"{parsed['ref']} is from the {parsed['env']} server: look it up on Heroku app "
+                         f"{errors.HEROKU_APPS.get(parsed['env'], parsed['env'])}.")
+    data = error_group(parsed['group_id'], occurrences)
+    if data is None:
+        return None
+    record = (LogRecord.objects.filter(pk=parsed['record_id'], group_id=parsed['group_id']).first()
+              if parsed['record_id'] else None)
+    data['ref'] = parsed['ref']
+    data['occurrence'] = ({'record': record_dict(record), 'before': _before(record), 'after': _after(record)}
+                          if record is not None else None)
+    return data
 
 
 # ---------------------------------------------------------------------------

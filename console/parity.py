@@ -54,6 +54,12 @@ BESPOKE = {
     'console:event_invoices_csv': 'A CSV download of the invoices (event_billing links to it).',
     'console:event_invoice_pdf': 'An invoice PDF download (event_billing links to it).',
     'console:admin_usage': 'Usage across every event (platform admins): a bespoke staff table.',
+    'console:export': 'A CSV download of the schedule, locations, notifications or metrics (event_exports links to '
+                      'it; a data read, event_export).',
+    'console:event_qr': 'The join QR code PNG (live_on_phone shows it; a data read, event_qr_code).',
+    'console:event_preview_qr': 'The Preview on my phone QR code PNG (live_on_phone shows it; event_preview_qr_code).',
+    'console:event_phones': 'JSON for the preview phones list (live_on_phone draws it; a data read, event_phones).',
+    'credit:export': "A CSV download of a month's AI calls (the AI spend page links to it; ai_calls_export).",
 }
 # Whole areas that are bespoke staff / Studio screens: their pages and the buttons on them (url name prefix → reason).
 BESPOKE_AREAS = {

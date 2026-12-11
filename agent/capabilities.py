@@ -6,11 +6,12 @@ several places; this module reads all of them and describes each the same way, r
 * ``source='view'``: the registry's console views (agent/registry.py ``@agent_action``): writes by their tool name,
   readable pages as ``page:<name>``.
 * ``source='component'``: every console component (console/components) as a read, ``show:<name>``.
-* ``source='harness'``: the chat's own tools (read_page, ask_user, finish, show, fill_form…). Those that only make
-  sense in the chat are off on MCP with their reason (``HARNESS``).
-* The MCP server's own tools come from mcp_server/capabilities.py through ``agent.hooks.mcp_capabilities`` (the
-  layering keeps agent below MCP): its function reads (``source='function'``), the card tools that draw a fixed set
-  of components (``source='component'``) and show_component / card_action (``source='harness'``).
+* ``source='function'``: reads that are functions (``@capability`` in each app's ``reads.py``: business feeds, the
+  logs, the prospects pipeline); ``source='component'`` also covers the named card sets (``cards()``: a fixed set of
+  components, show_event_overview…).
+* ``source='harness'``: the runners' own tools: the chat's (read_page, ask_user, finish, show, fill_form…; those
+  that only make sense in the chat are off on MCP with their reason, ``HARNESS``) and MCP's (show_component,
+  card_action; off in the chat with their reason, ``MCP_TOOLS``).
 
 Each capability says who may list it (``permission``, one ``allowed()`` for every source), whether Attnd asks first
 (``ask``: never / page / always), whether it needs a recent sign-in (``reauth``), whether running it twice ends in the
@@ -50,8 +51,9 @@ class Capability:
     off_reason: str = ''  # why a harness tool is off on MCP
     offered_by: tuple = ()  # components whose buttons or forms offer it
     url_name: str = ''
-    example: dict = None  # arguments that run it on the DEMO event (none yet: phase 3)
-    target: object = None  # the registry Action, the Component, or the tool definition
+    example: dict = None  # arguments that run it on the DEMO event
+    help: str = ''  # the longer text after the description
+    target: object = None  # the registry Action or Read, the Component, or the tool definition
 
     def allowed(self, user):
         return allowed(self, user)
@@ -59,6 +61,8 @@ class Capability:
     def schema(self):
         """The JSON schema of its arguments (derived, as the runners do)."""
         from agent import registry
+        if isinstance(self.target, registry.Read):
+            return self.target.params
         if self.source == 'view' and self.kind == 'write':
             return registry.tool_schema(self.target)
         if self.source == 'view':
@@ -94,7 +98,8 @@ HARNESS = {
     'search_events': ('read', 'signed_in', ''),
     'platform_help': ('read', 'signed_in', ''),
     'search_everything': ('read', 'signed_in', ''),
-    'get_component': ('read', 'signed_in', ''),
+    'get_component': ('read', 'signed_in', 'MCP has show_component and run_read show:<name>, which return the same '
+                                            'data.'),
     'ask_user': ('read', 'signed_in', _CHAT_ONLY),
     'finish': ('read', 'signed_in', _CHAT_ONLY),
     'show': ('read', 'signed_in', 'Draws cards in the chat; MCP has show_component (the same cards in an MCP App).'),
@@ -106,13 +111,83 @@ HARNESS = {
 }
 
 
+_MCP_ONLY = 'An MCP client\'s tool; the chat has its own (show, the write tools).'
+# MCP's own tools (mcp_server/service.py runs them), off in the chat: name -> (kind, chat reason, definition)
+MCP_TOOLS = {
+    'show_component': ('read', 'The chat draws the same cards with show.', {
+        'name': 'show_component', 'title': 'Show Attnd cards',
+        'description': 'Show Attnd console components as cards (the same ones the console and Ask Attnd draw).',
+        'help': 'E.g. event_tile for event tiles (items [{}] = every event), location_row / schedule_item_row (items '
+                '[{"event_id": 3}] = all of them), notification_row, event_stats. Returns their data as text too. Read '
+                'only: changes go through the other tools.',
+        'inputSchema': {'type': 'object', 'additionalProperties': False, 'required': ['component', 'items'],
+                        'properties': {
+                            'component': {'type': 'string'},
+                            'items': {'type': 'array', 'maxItems': 12, 'items': {
+                                'type': 'object', 'additionalProperties': {'type': 'integer'}},
+                                'description': 'One id set per card, e.g. [{"event_id": 3, "location_id": 12}]; a '
+                                               'list component with only its parent shows all of them'}}}}),
+    'card_action': ('write', 'A button or form of an MCP App card; the chat\'s cards post to their views directly.', {
+        'name': 'card_action', 'title': 'Attnd card button',
+        'description': 'Run a button or form of an Attnd card the person tapped (only the card itself calls this).',
+        'help': 'Always-ask actions return a confirmation link instead of running.',
+        'inputSchema': {'type': 'object', 'additionalProperties': False, 'required': ['card'], 'properties': {
+            'card': {'type': 'string', 'description': 'The card reference (data-card)'},
+            'action': {'type': 'string', 'description': 'An always-ask button or form: the action name'},
+            'params': {'type': 'object', 'description': "The button's own values",
+                       'additionalProperties': {'type': 'string'}},
+            'url': {'type': 'string', 'description': "A form's address"},
+            'fields': {'type': 'object', 'description': "The form's values: name → value or [values]"}}}}),
+    # The gateway (mcp_server/gateway.py): every capability the person may run that isn't a tool of its own.
+    'find_actions': ('read', 'The chat loads its tools by area (agent/tools.py); phase 4 gives it the same tiers.', {
+        'name': 'find_actions', 'title': 'Find Attnd actions',
+        'description': 'Find what else you can read or do in Attnd (every console action, page, card and export) by '
+                       'words.',
+        'help': 'Then describe_action for its arguments and run_read / run_action to run it. Leave query empty to see '
+                'the areas.',
+        'inputSchema': {'type': 'object', 'additionalProperties': False, 'required': ['query'], 'properties': {
+            'query': {'type': 'string', 'description': 'What you want, in a few words (e.g. "export schedule csv")'},
+            'area': {'type': 'string', 'description': 'Only this area (find_actions with an empty query lists them)'}}}}),
+    'describe_action': ('read', 'The chat sees its tools\' schemas directly.', {
+        'name': 'describe_action', 'title': 'Describe an Attnd action',
+        'description': 'What one action or read takes and does: its arguments (JSON schema), whether Attnd asks first, '
+                       'an example.',
+        'help': 'Required before run_action for anything found with find_actions.',
+        'inputSchema': {'type': 'object', 'additionalProperties': False, 'required': ['name'], 'properties': {
+            'name': {'type': 'string', 'description': 'A name from find_actions (page:… and show:… included)'}}}}),
+    'run_read': ('read', 'The chat runs its reads as tools of their own.', {
+        'name': 'run_read', 'title': 'Run an Attnd read',
+        'description': 'Run a read found with find_actions (a page, a card show:…, a feed or an export) as the person.',
+        'help': 'Read only: it never changes anything; a write is refused (use run_action).',
+        'inputSchema': {'type': 'object', 'additionalProperties': False, 'required': ['name', 'args'], 'properties': {
+            'name': {'type': 'string', 'description': 'The read\'s name (page:… and show:… included)'},
+            'args': {'type': 'object', 'description': 'Its arguments, as describe_action shows'}}}}),
+    'run_action': ('write', 'The chat runs its writes as tools of their own.', {
+        'name': 'run_action', 'title': 'Run an Attnd action',
+        'description': 'Run an action found with find_actions as the person, after describe_action.',
+        'help': 'Actions Attnd always asks about wait for the person\'s approval, exactly as their own tools do.',
+        'inputSchema': {'type': 'object', 'additionalProperties': False, 'required': ['name', 'args'], 'properties': {
+            'name': {'type': 'string', 'description': 'The action\'s name'},
+            'args': {'type': 'object', 'description': 'Its arguments, as describe_action shows'}}}}),
+}
+GATEWAY = ('find_actions', 'describe_action', 'run_read', 'run_action')
+
+
+def mcp_tool(name):
+    """MCP's own tool definition (name, title, description with its help, inputSchema)."""
+    import copy
+    tool = copy.deepcopy(MCP_TOOLS[name][2])
+    tool['description'] = ' '.join(p for p in (tool['description'], tool.pop('help', '')) if p)
+    return tool
+
+
 def _harness():
     from agent import components as agent_components
     from agent.proposals import TOOL as PROPOSE_TOOL
     from agent.search_tool import TOOL as SEARCH_TOOL
-    from agent.tools import FIXED_TOOLS, MCP_COMPONENT_TOOLS, MCP_FIXED
+    from agent.tools import FIXED_TOOLS, MCP_FIXED
     defs = {t['name']: t for t in FIXED_TOOLS + [PROPOSE_TOOL, SEARCH_TOOL] + agent_components.tool_definitions()}
-    on_mcp = set(MCP_FIXED) | set(MCP_COMPONENT_TOOLS) | {SEARCH_TOOL['name']}
+    on_mcp = set(MCP_FIXED) | {SEARCH_TOOL['name']}
     out = []
     for name, (kind, perm, reason) in HARNESS.items():
         tool = defs[name]
@@ -123,6 +198,12 @@ def _harness():
             exposure={'mcp': mcp, 'chat': chat}, reach={'mcp': name if mcp != 'off' else '',
                                                         'chat': name if chat != 'off' else ''},
             off_reason=reason if mcp == 'off' else '', target=tool))
+    for name, (kind, reason, tool) in MCP_TOOLS.items():
+        out.append(Capability(
+            name=name, title=tool['title'], description=tool['description'], help=tool.get('help', ''), kind=kind,
+            source='harness', permission='signed_in', idempotent=kind == 'read', area='harness',
+            exposure={'mcp': 'core', 'chat': 'off'}, reach={'mcp': name, 'chat': ''}, off_reason=reason,
+            target=tool))
     return out
 
 
@@ -135,17 +216,21 @@ def _first(text, limit=130):
 # Views (agent/registry.py)
 # ---------------------------------------------------------------------------
 
+def mcp_reach(name, kind, tier):
+    """The MCP tool a capability is reached through: its own (core), the gateway's run_read / run_action
+    (catalog), or none (off)."""
+    return name if tier == 'core' else '' if tier == 'off' else ('run_read' if kind == 'read' else 'run_action')
+
+
 def _area(url_name):
     return (url_name or '').split(':')[0] or 'console'
 
 
-def _chat_tier(action):
-    """The chat loads every write it may run, except an area's (Studio, Prospects, Diagnostics) until the request
-    names it (agent/tools.py AREAS); a declared chat tier wins."""
-    from agent.tools import ALWAYS_LOADED, AREAS
-    if action.exposure.get('chat'):
-        return action.exposure['chat']
-    return 'catalog' if _area(action.url_name) in AREAS and action.name not in ALWAYS_LOADED else 'core'
+def _chat_tier(action, area=None):
+    """The chat loads every write and function read it may run, except an area's (Studio, Prospects, Diagnostics)
+    until the request names it (agent/tools.py ``chat_tier``); a declared chat tier wins."""
+    from agent.tools import chat_tier
+    return chat_tier(action, _area(action.url_name) if area is None else area)
 
 
 def _views(offered):
@@ -153,20 +238,20 @@ def _views(offered):
     reg = registry.registry()
     out = []
     for action in reg['writes'].values():
-        mcp, chat = action.exposure.get('mcp', 'off'), _chat_tier(action)
+        mcp, chat = action.exposure.get('mcp', 'catalog'), _chat_tier(action)
         out.append(Capability(
             name=action.name, title=action.label(), description=_first(action.description, 400), kind='write',
             source='view', permission=action.permission, ask=action.ask, reauth=action.reauth,
             idempotent=action.idempotent, area=_area(action.url_name), exposure={'mcp': mcp, 'chat': chat},
-            reach={'mcp': action.name if mcp != 'off' else '', 'chat': action.name},
+            reach={'mcp': mcp_reach(action.name, 'write', mcp), 'chat': action.name}, off_reason=action.off_reason,
             offered_by=tuple(sorted(offered.get(action.name, ()))), url_name=action.url_name,
-            example=action.example, target=action))
+            example=action.example, help=action.help, target=action))
     for url_name, action in reg['reads'].items():
         out.append(Capability(
             name=f'page:{action.name}', title=action.label(), description=_first(action.description, 400),
             kind='read', source='view', permission=action.permission, idempotent=True, area=_area(url_name),
-            exposure={'mcp': 'catalog', 'chat': 'catalog'}, reach={'mcp': 'read_page', 'chat': 'read_page'},
-            url_name=url_name, target=action))
+            exposure={'mcp': 'catalog', 'chat': 'catalog'}, reach={'mcp': 'run_read', 'chat': 'read_page'},
+            url_name=url_name, help=action.help, target=action))
     return out
 
 
@@ -181,10 +266,34 @@ def _components():
         tier = 'catalog' if comp.chat else 'off'
         out.append(Capability(
             name=f'show:{comp.name}', title=comp.title, description=_first(comp.description, 400), kind='read',
-            source='component', permission=comp.permission, idempotent=True,
+            source='component', permission=comp.permission, idempotent=True, help=comp.help,
             area=comp.audience or ('event' if 'event_id' in comp.ids else 'console'),
             exposure={'mcp': tier, 'chat': tier},
-            reach={'mcp': 'show_component' if comp.chat else '', 'chat': 'show' if comp.chat else ''}, target=comp))
+            off_reason='' if comp.chat else 'Drawn only by its own page (chat=False): no card to show.',
+            reach={'mcp': 'run_read' if comp.chat else '', 'chat': 'show' if comp.chat else ''}, target=comp))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Function reads and named card sets (@capability / cards() in each app's reads.py)
+# ---------------------------------------------------------------------------
+
+def _functions():
+    from agent import registry
+    out = []
+    for read in registry.function_reads().values():
+        mcp = read.exposure.get('mcp', 'catalog')
+        if read.cards:  # a card set: the chat draws the same components with show
+            chat, chat_reach = read.exposure.get('chat', 'catalog'), 'show'
+        else:
+            chat = _chat_tier(read, read.area)
+            chat_reach = read.name
+        out.append(Capability(
+            name=read.name, title=read.label(), description=read.description, help=read.help, kind='read',
+            source='component' if read.cards else 'function', permission=read.permission, idempotent=True,
+            area=read.area or 'console', exposure={'mcp': mcp, 'chat': chat},
+            reach={'mcp': mcp_reach(read.name, 'read', mcp), 'chat': chat_reach if chat != 'off' else ''},
+            off_reason=read.off_reason, example=read.example, target=read))
     return out
 
 
@@ -211,8 +320,7 @@ class DuplicateCapability(Exception):
 def capabilities():
     """{name: Capability} for every source, in a stable order (views, components, functions, harness)."""
     out = {}
-    from agent import hooks
-    for cap in _views(_offered()) + _components() + list(hooks.mcp_capabilities()) + _harness():
+    for cap in _views(_offered()) + _components() + _functions() + _harness():
         if cap.name in out:
             raise DuplicateCapability(f'{cap.name}: declared by {out[cap.name].source} and {cap.source}')
         out[cap.name] = cap
@@ -225,6 +333,16 @@ def get(name):
 
 def for_user(user):
     return {n: c for n, c in capabilities().items() if allowed(c, user)}
+
+
+def mcp_tool_names(user):
+    """The MCP tools this person gets: their core capabilities (mcp_server/service.py ``tools`` lists them)."""
+    return sorted(c.name for c in for_user(user).values() if c.exposure['mcp'] == 'core')
+
+
+def mcp_reachable_count(user):
+    """How many more capabilities the gateway reaches for this person (catalog on MCP)."""
+    return sum(1 for c in for_user(user).values() if c.exposure['mcp'] == 'catalog')
 
 
 def counts(caps=None):
@@ -251,6 +369,7 @@ summary: Every capability (console views, components, function reads, the runner
 read-when: adding an action, component or MCP tool, or changing who may run it, whether it asks, or where it is offered
 owns:
   - "agent/capabilities.py"
+  - "agent/reads.py"
   - "agent/management/commands/docs_capabilities.py"
 ---
 
@@ -261,20 +380,28 @@ Generated by `agent/capabilities.py` (refresh: `uv run python manage.py docs_cap
 
 A capability is anything a person, or a model acting as them, can read or do. `agent/capabilities.py` reads every
 place one is declared and describes each the same way: the registry's views (writes by tool name, readable pages as
-`page:<name>`), every component as a read (`show:<name>`), the MCP card tools, MCP's function reads (business, logs,
-prospects) and the runners' own tools (harness; the chat-only ones are off on MCP with a reason). MCP's tool
+`page:<name>`), every component as a read (`show:<name>`), the function reads and named card sets (`@capability` /
+`cards()` in each app's `reads.py`: agent, platform_admin, prospects, diagnostics, home) and the runners' own tools
+(harness; the chat-only ones are off on MCP and MCP's own off in the chat, with a reason). MCP's tool
 annotations read it; one listing rule (`attnd.permissions.listable`) and one gate (`agent/gate.py`: whether to ask
 depends on `ask` / `reauth` alone, the origin only picks how the person answers and what History says) serve every
-source. The later phases derive the MCP tool list and the chat's tiers from it.
+source. The MCP tool list is generated from it (`mcp_server/service.py` `tools`): the core capabilities the person
+may list, then the four gateway tools (`mcp_server/gateway.py`: `find_actions`, `describe_action`, `run_read`,
+`run_action`) that reach every catalog capability with the same dispatch and gate; MCP's annotations and instructions
+come from it too. A declaration is catalog unless it says `exposure='core'` (`mcp=True` is its alias) or off (with
+`off_reason`). The chat's tiers follow in phase 4.
 `agent/tests_capabilities.py` is the contract: every capability well formed and listed by its permission, components
 offer only real writes, the always-ask set is the pinned one, MCP lists exactly the core capabilities each person may
-list with annotations from their fields, and `KNOWN_GAPS` (not on MCP, not in the chat, descriptions over 130
-characters) only shrinks.
+list with annotations from their fields, the core list fits its budget (60 tools, 25K tokens), every capability is
+reachable on MCP or off with a reason, and `KNOWN_GAPS` only shrinks (empty since phase 3). The
+`capability-exposure` architecture rule checks the same at commit time; `writes-declare-example` warns about writes
+without `example=`. `gateway_usage` (and `manage.py gateway_report`) shows the gateway's most-run capabilities by
+month: the candidates for core.
 
 **ask**: never / page (only the page's button asks) / always (the person confirms first, on every surface).
-**flags**: `R` needs a recent sign-in, `I` idempotent (writes). **MCP / chat**: core = a tool of its own, catalog =
-through a generic tool (`read_page`, `show_component` / `show`), off. **offered by**: the components whose buttons or
-forms offer it.
+**flags**: `R` needs a recent sign-in, `I` idempotent (writes). **MCP**: core = a tool of its own, catalog = through
+the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own, catalog = through a generic tool
+(`read_page`, `show`), off. **offered by**: the components whose buttons or forms offer it.
 """
 
 

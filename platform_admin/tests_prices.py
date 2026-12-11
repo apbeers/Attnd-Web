@@ -183,6 +183,7 @@ class RegistryTests(TestCase):
         from agent.registry import registry
         writes = registry()['writes']
         self.assertTrue(writes['set_event_price'].confirm and writes['set_event_price'].mcp)
-        self.assertTrue(writes['create_event_for_owner'].confirm and writes['create_event_for_owner'].mcp)
+        self.assertTrue(writes['create_event_for_owner'].confirm)  # (through the gateway's run_action)
+        self.assertEqual(writes['create_event_for_owner'].exposure['mcp'], 'catalog')
         self.assertFalse(writes['create_event'].confirm)
         self.assertTrue(writes['create_event'].mcp)

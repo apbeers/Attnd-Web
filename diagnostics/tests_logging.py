@@ -6,6 +6,7 @@ from datetime import timedelta
 from io import StringIO
 from unittest.mock import MagicMock, patch
 
+from django.conf import settings
 from django.contrib.auth.models import Group, User
 from django.core import mail
 from django.core.cache import cache
@@ -287,6 +288,7 @@ class UploadV2Tests(TestCase):
         self.assertIsNotNone(error.group_id)
         self.assertEqual(error.error['fingerprint'], ErrorGroup.objects.get().fingerprint)
         self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(errors.reference(error.group_id, error.pk), mail.outbox[0].subject)  # the uploaded occurrence
 
     def test_unknown_events_and_missing_fields_are_flagged_not_dropped(self):
         resp = self.post(body([v2(event='brand.new.thing', cat='wat'), v2(f={'method': 'GET'})]))
@@ -372,6 +374,67 @@ class ErrorGroupTests(TestCase):
         errors.send_alerts([(group, reason)])
         self.assertEqual(mail.outbox[-1].to, ['alerts@example.com'])
         self.assertIn('back after a fix', mail.outbox[-1].subject)
+
+    @SYNC
+    def test_alerts_go_to_the_role_and_error_alert_emails_with_a_reference_and_a_link(self):
+        admin = User.objects.create_user('a1', 'alerts@example.com')
+        admin.groups.add(Group.objects.get(name='Platform admins'))
+        # SITE_URL stays as it is: the process facts (context.process) are cached per process.
+        with override_settings(STAFF_ALERT_EMAILS=['andrew@attnd.app', 'ALERTS@example.com']):
+            self.assertEqual(errors.alert_recipients(), ['alerts@example.com', 'andrew@attnd.app'])  # each once
+            with context.scope(req_id='req-alert123'):
+                log.info('mail.sent', 'before it', kind='x', status='sent', recipients=1)
+                try:
+                    raise KeyError('nope')
+                except KeyError:
+                    logging.getLogger('events.something').exception('It broke')
+        record = LogRecord.objects.get(name='server.exception')
+        ref = f'ATTND-ERR-{context.env().upper()}-{record.group_id}-{record.pk}'
+        self.assertEqual(sorted(m.to[0] for m in mail.outbox), ['alerts@example.com', 'andrew@attnd.app'])  # one each
+        message = mail.outbox[-1]
+        self.assertTrue(message.subject.endswith(f'[{ref}]'), message.subject)
+        html = message.alternatives[0][0]
+        url = f'{settings.SITE_URL}/console/diagnostics/logs/errors/{record.group_id}/?ref={ref}#ref'
+        for text in (message.body, html):
+            self.assertIn(ref, text)
+            self.assertIn(url, text)
+            self.assertIn('req-alert123', text)
+        self.assertIn(f'python manage.py logs ref {ref}', message.body)
+        self.assertIn(f'Heroku app {errors.HEROKU_APPS[context.env()]}', message.body)
+        self.assertEqual(message.extra_headers['X-Attnd-Kind'], 'error_alert')
+        with override_settings(STAFF_ALERTS_OFF=['error']):  # the kind's switch
+            self.assertEqual(errors.send_alerts([(record.group, 'new', record)]), 0)
+
+    def test_references_read_back(self):
+        self.assertEqual(errors.reference(42, 918273, 'dev'), 'ATTND-ERR-DEV-42-918273')
+        self.assertEqual(errors.reference(42, None, 'prod'), 'ATTND-ERR-PROD-42')
+        self.assertEqual(errors.parse_reference('Re: [Attnd dev] New error: x [attnd-err-dev-42-918273]'),
+                         {'env': 'dev', 'group_id': 42, 'record_id': 918273, 'ref': 'ATTND-ERR-DEV-42-918273'})
+        self.assertEqual(errors.parse_reference('ATTND-ERR-7')['group_id'], 7)
+        self.assertIsNone(errors.parse_reference('ATTND-ERR-'))
+        self.assertIsNone(errors.parse_reference('nothing here'))
+        group, _ = errors.assign(self.record())
+        record = LogRecord.objects.create(received_at=timezone.now(), ts=timezone.now(), level=LEVELS.index('error'),
+                                          cat='server', name='server.exception', source='server', group=group,
+                                          req_id='req-ref12345')
+        after = LogRecord.objects.create(received_at=timezone.now(), ts=timezone.now() + timedelta(seconds=1),
+                                         level=LEVELS.index('info'), cat='server', name='server.request',
+                                         source='server', req_id='req-ref12345')
+        ref = errors.reference(group.pk, record.pk)
+        data = query.by_reference(ref.lower())
+        self.assertEqual((data['ref'], data['group']['id'], data['occurrence']['record']['id']),
+                         (ref, group.pk, record.pk))
+        self.assertEqual([r['id'] for r in data['occurrence']['after']], [after.pk])
+        self.assertIsNone(query.by_reference(errors.reference(group.pk, after.pk))['occurrence'])  # not in the group
+        self.assertIsNone(query.by_reference(errors.reference(999999, 1)))
+        other = 'dev' if context.env() == 'prod' else 'prod'
+        with self.assertRaisesMessage(query.QueryError, errors.HEROKU_APPS[other]):
+            query.by_reference(errors.reference(group.pk, record.pk, other))
+        out = StringIO()
+        call_command('logs', 'ref', ref, stdout=out)
+        self.assertIn(f'Reference {ref}', out.getvalue())
+        self.assertIn('> ', out.getvalue())
+        self.assertIn('python manage.py logs request req-ref12345', out.getvalue())
 
     def test_spike_and_the_six_hour_gap(self):
         old = timezone.now() - timedelta(days=10)

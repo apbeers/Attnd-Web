@@ -122,6 +122,36 @@ class PageTests(LogData):
         self.group.refresh_from_db()
         self.assertEqual(self.group.status, 'fixed')
 
+    def test_an_alert_link_opens_its_occurrence(self):
+        ref = errors.reference(self.group.pk, self.error.pk)
+        parts = errors.alert_parts(self.group, 'new', self.error)
+        self.assertEqual(parts['ref'], ref)
+        self.assertTrue(parts['link'].endswith('#ref'))
+        path = parts['link'].split('#')[0]
+        self.client.force_login(self.organizer)
+        self.assertEqual(self.client.get(path).status_code, 404)  # staff only
+        self.client.force_login(self.staff)
+        page = self.client.get(path)
+        self.assertEqual(page.context['this']['record']['id'], self.error.pk)
+        self.assertEqual([r['id'] for r in page.context['this']['rows']][-1], self.error.pk)
+        self.assertEqual(len(page.context['this']['rows']), 3)  # the 2 lines before it in its request, then it
+        self.assertContains(page, 'id="ref"')
+        self.assertContains(page, 'log-row--current')
+        self.assertIn(f'reference: {ref}', page.context['copy'])
+        self.assertIn(f'python manage.py logs ref {ref}', page.context['copy'])
+        # The search's reference field (or a reference typed as text) opens the same page.
+        for params in ({'ref': ref}, {'text': ref.lower()}):
+            self.assertRedirects(self.client.get(reverse('diagnostics:logs'), params), f'{path}#ref',
+                                 fetch_redirect_response=False)
+        other = self.client.get(reverse('diagnostics:log_error', args=[self.group.pk]),
+                                {'ref': errors.reference(self.group.pk + 1, self.error.pk)})
+        self.assertIsNone(other.context['this'])
+        self.assertContains(other, 'not a reference to this error group')
+        self.error.delete()
+        gone = self.client.get(path)
+        self.assertIsNone(gone.context['this'])
+        self.assertContains(gone, 'no longer stored')
+
     def test_event_timeline_and_tasks(self):
         self.client.force_login(self.staff)
         page = self.client.get(reverse('diagnostics:log_event'), {'event': 'FAIR26', 'around': self.now.isoformat()})
@@ -153,29 +183,33 @@ class QueryAdditionTests(LogData):
 
 class McpLogToolsTests(LogData):
     def test_tools_are_staff_only_and_bounded(self):
-        from mcp_server import business
+        from agent import registry
         names = {'search_logs', 'get_request', 'list_error_groups', 'get_error_group', 'slow_endpoints',
                  'event_timeline', 'log_stats'}
-        self.assertTrue(names <= {t['name'] for t in business.definitions(self.staff)})
-        self.assertFalse(names & {t['name'] for t in business.definitions(self.organizer)})
-        self.assertEqual(business.run(self.organizer, 'search_logs', {}), {'error': 'Not available to you.'})
-        out = business.run(self.staff, 'search_logs', {'event': 'FAIR26', 'level': 'error', 'limit': 9999})
+        self.assertTrue(names <= {t['name'] for t in registry.function_definitions(self.staff)})
+        self.assertFalse(names & {t['name'] for t in registry.function_definitions(self.organizer)})
+        self.assertEqual(registry.call_function(self.organizer, 'search_logs', {}), {'error': 'Not available to you.'})
+        out = registry.call_function(self.staff, 'search_logs', {'event': 'FAIR26', 'level': 'error', 'limit': 9999})
         self.assertEqual(out['count'], 1)
         self.assertNotIn('received_at', out['records'][0])
-        self.assertIn('error', business.run(self.staff, 'search_logs', {'since': 'last tuesday'}))
-        self.assertEqual(business.run(self.staff, 'get_request', {'req_id': 'req-q1234567'})['request']['status'], 500)
-        self.assertIn('error', business.run(self.staff, 'get_request', {'req_id': 'nope'}))
-        self.assertEqual(business.run(self.staff, 'list_error_groups', {'status': 'new'})['count'], 1)
-        group = business.run(self.staff, 'get_error_group', {'group_id': self.group.pk})
+        self.assertIn('error', registry.call_function(self.staff, 'search_logs', {'since': 'last tuesday'}))
+        self.assertEqual(registry.call_function(self.staff, 'get_request', {'req_id': 'req-q1234567'})['request']['status'], 500)
+        self.assertIn('error', registry.call_function(self.staff, 'get_request', {'req_id': 'nope'}))
+        self.assertEqual(registry.call_function(self.staff, 'list_error_groups', {'status': 'new'})['count'], 1)
+        group = registry.call_function(self.staff, 'get_error_group', {'group_id': self.group.pk})
         self.assertEqual(len(group['occurrences']), 1)
-        self.assertIn('error', business.run(self.staff, 'get_error_group', {}))
-        self.assertIsInstance(business.run(self.staff, 'slow_endpoints', {})['routes'], list)
-        timeline = business.run(self.staff, 'event_timeline', {'event': 'FAIR26', 'around': self.now.isoformat()})
+        self.assertIn('error', registry.call_function(self.staff, 'get_error_group', {}))
+        by_ref = registry.call_function(self.staff, 'get_error_group', {'ref': errors.reference(self.group.pk, self.error.pk)})
+        self.assertEqual((by_ref['group']['id'], by_ref['occurrence']['record']['id']), (self.group.pk, self.error.pk))
+        self.assertEqual(len(by_ref['occurrence']['before']), 2)
+        self.assertIn('error', registry.call_function(self.staff, 'get_error_group', {'ref': 'not one'}))
+        self.assertIsInstance(registry.call_function(self.staff, 'slow_endpoints', {})['routes'], list)
+        timeline = registry.call_function(self.staff, 'event_timeline', {'event': 'FAIR26', 'around': self.now.isoformat()})
         self.assertTrue(timeline['items'])
-        self.assertIn('cap_bytes', business.run(self.staff, 'log_stats', {}))
+        self.assertIn('cap_bytes', registry.call_function(self.staff, 'log_stats', {}))
 
     def test_long_stacks_are_cut(self):
-        from mcp_server.logs_tools import compact
+        from diagnostics.reads import compact
         out = compact({'v': 2, 'error': {'type': 'X', 'stack': list(range(30))}})
         self.assertEqual((len(out['error']['stack']), out['error']['frames_cut'], 'v' in out), (6, 30, False))
 

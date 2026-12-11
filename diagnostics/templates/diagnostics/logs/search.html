@@ -18,6 +18,7 @@
     <label class="field field--small"><span class="field__label">Source</span><select name="source">
       <option value="">Any</option>{% for s in sources %}<option value="{{ s }}"{% if filters.source == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
     <label class="field field--small"><span class="field__label">Event name</span><input name="name" value="{{ filters.name }}" placeholder="net.* or error.caught" autocomplete="off"></label>
+    <label class="field field--small"><span class="field__label">Error reference</span><input name="ref" value="" placeholder="ATTND-ERR-DEV-42-918273" autocomplete="off"></label>
     <label class="field field--small"><span class="field__label">Request id</span><input name="req" value="{{ filters.req }}" autocomplete="off"></label>
     <label class="field field--small"><span class="field__label">Session (app launch or D-code)</span><input name="session" value="{{ filters.session }}" autocomplete="off"></label>
     <label class="field field--small"><span class="field__label">Install code (anon_id)</span><input name="anon" value="{{ filters.anon }}" autocomplete="off"></label>

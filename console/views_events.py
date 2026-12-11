@@ -224,7 +224,8 @@ def dashboard(request):
 
 
 @agent_action('create_event_with_ai', 'Create a new event with the AI import from its website(s), an attached '
-              'flyer/PDF and/or pasted text. Runs in the background (see background tasks).',
+              'flyer/PDF and/or pasted text.',
+              help='Runs in the background (see background tasks).',
               form=AIImportForm, prefix='ai', fixed={'mode': 'ai'}, json=True, title='Started an AI import')
 @agent_action('create_blank_event', 'Create a new, empty draft event.', form=BlankEventForm, prefix='blank',
               fixed={'mode': 'blank'}, title='Created an event')
@@ -345,20 +346,23 @@ def _job_for(user, job_id):
     raise Http404
 
 
-@agent_action('restart_import', 'Start an AI import or update again: a stuck one ("Importing…" for a long time: it '
-              'is stopped first, its old run abandoned), a failed one, or a finished one. For a prospect\'s test '
-              'event import, new sources may be given (source_url, source_text, from_prospect_fields); the prospect '
-              'follows the new job. Returns the new task (task_status shows it).', fixed={'action': 'restart'},
+@agent_action('restart_import', 'Start an AI import or update again.',
+              help='A stuck one ("Importing…" for a long time: it is stopped first, its old run abandoned), a failed '
+                   "one, or a finished one. For a prospect's test event import, new sources may be given "
+                   '(source_url, source_text, from_prospect_fields); the prospect follows the new job. Returns the '
+                   'new task (task_status shows it).',
+              fixed={'action': 'restart'},
               params={'job_id': P('string', 'the task id (an AI import / update job)'),
                       'source_url': P('string', 'prospect imports: another page to read instead', nullable=True),
                       'source_text': P('string', 'prospect imports: pasted text about the event', nullable=True),
                       'from_prospect_fields': P('boolean', "prospect imports: read the prospect's own details "
                                                 'instead of its website', nullable=True)},
-              json=True, title='Started an import again', mcp=True)
-@agent_action('stop_import', 'Stop a queued or running AI import or update that is stuck: it is marked failed (its '
-              'old run, if any, is abandoned and saves nothing). restart_import starts it again.',
+              json=True, title='Started an import again')
+@agent_action('stop_import', 'Stop a queued or running AI import or update that is stuck.',
+              help='It is marked failed (its old run, if any, is abandoned and saves nothing). restart_import starts '
+                   'it again.',
               fixed={'action': 'stop'}, params={'job_id': P('string', 'the task id')}, json=True,
-              title='Stopped an import', mcp=True)
+              title='Stopped an import')
 @signed_in
 @require_POST
 def task_restart(request, job_id):
@@ -510,9 +514,11 @@ def _geocode(address):
 
 
 @agent_action('geocode_event_address', "Look the event's current address up on the map again (Google geocoding) and "
-              'move its map pin there, e.g. when a changed address kept the old pin. Reports the place found, or '
-              'that it wasn\'t found (the pin is then left as it is). History / Undo record it.', json=True,
-              title='Moved the map pin to the address', mcp=True)
+              'move its map pin there.',
+              help="E.g. when a changed address kept the old pin. Reports the place found, or that it wasn't found "
+                   '(the pin is then left as it is). History / Undo record it.',
+              json=True,
+              title='Moved the map pin to the address')
 @event_view
 @require_POST
 def event_geocode(request, event):
@@ -544,11 +550,11 @@ def event_geocode(request, event):
     return redirect('console:event_edit', event_id=event.pk)
 
 
-@agent_action('edit_event', "Edit an event's details: name, description, start / end (local time in its time zone), "
-              'time zone, address (the map pin follows a new address unless different latitude / longitude are '
-              'given; geocode_event_address looks the current one up again), '
-              'flyer, accent colour, logo, assistant details. Only pass what should change. History / Undo record '
-              'it; a published event\'s attendees see it after publish_changes.', form=EventForm, prefill=True,
+@agent_action('edit_event', "Edit an event's details: name, description, start / end, time zone, address, flyer, "
+              'accent colour, logo, assistant details.',
+              help='Start / end in local time in its time zone; the map pin follows a new address unless different '
+                   'latitude / longitude are given (geocode_event_address looks the current one up again).',
+              form=EventForm, prefill=True,
               title='Edited event details', mcp=True)
 @agent_action('event_details_page', "An event's details form with the current values.", kind='read')
 @event_view
@@ -590,14 +596,15 @@ def event_edit(request, event):
 @agent_action('unpublish_event', 'Move an event back to draft (attendees can no longer open it).', confirm=True,
               summary=S.unpublish_event, fixed={'action': 'unpublish'}, title='Moved the event to draft', mcp=True)
 @agent_action('archive_event', 'Archive an event (attendees see it as ended).', ask='always', idempotent=True,
-              summary=S.archive_event, fixed={'action': 'archive'}, title='Archived the event', exposure='core')
+              summary=S.archive_event, fixed={'action': 'archive'}, title='Archived the event')
 @agent_action('hide_event', 'Hide an event from your event lists (Show hidden brings it back; Billing keeps its '
-              'invoices). A published event is ended too (attendees see it as ended). The way to tidy away an event '
-              'that has invoices, which can\'t be deleted.', ask='always', idempotent=True, summary=S.hide_event,
-              fixed={'action': 'hide'}, title='Hid the event', exposure='core')
+              'invoices).',
+              help='A published event is ended too (attendees see it as ended). The way to tidy away an event that '
+                   "has invoices, which can't be deleted.",
+              ask='always', idempotent=True, summary=S.hide_event,
+              fixed={'action': 'hide'}, title='Hid the event')
 @agent_action('unhide_event', 'Show a hidden event in your event lists again (its status stays as it is).',
-              summary=S.unhide_event, fixed={'action': 'unhide'}, title='Showed the event again', idempotent=True,
-              exposure='core')
+              summary=S.unhide_event, fixed={'action': 'unhide'}, title='Showed the event again', idempotent=True)
 @agent_action('list_event_nearby', 'List an event publicly in "Find nearby events".', ask='always',
               idempotent=True, summary=S.list_event, fixed={'action': 'list'}, title='Listed the event nearby')
 @agent_action('unlist_event', 'Stop listing an event nearby (people can still join with the code).',
@@ -665,9 +672,10 @@ class UpgradeRequestForm(forms.Form):
                               widget=forms.Textarea(attrs={'rows': 3}))
 
 
-@agent_action('request_upgrade', "Ask Attnd to upgrade an event: kind 'standard' (paid: no phone limit, nearby "
-              "listing) or 'studio' (Standard + publishing its website). Shows the price; no payment here: Attnd emails "
-              'back and approves it.', form=UpgradeRequestForm, title='Asked for an upgrade')
+@agent_action('request_upgrade', 'Ask Attnd to upgrade an event.',
+              help="Kind 'standard' (paid: no phone limit, nearby listing) or 'studio' (Standard + publishing its "
+                   'website). Shows the price; no payment here: Attnd emails back and approves it.',
+              form=UpgradeRequestForm, title='Asked for an upgrade')
 @event_view
 @require_POST
 def event_upgrade_request(request, event):
@@ -699,7 +707,9 @@ class LimitRequestForm(forms.Form):
 
 
 @agent_action('request_limit_removal', "Ask the Attnd team to remove an unpaid event's free limit (20 phones) and "
-              'take it live. Emails the admins; an admin marks the event paid.', form=LimitRequestForm,
+              'take it live.',
+              help='Emails the admins; an admin marks the event paid.',
+              form=LimitRequestForm,
               title='Asked to remove the limit')
 @event_view
 @require_POST
@@ -728,7 +738,7 @@ def event_limit_request(request, event):
 @agent_action('mark_event_paid', 'Staff: mark an event paid (lifts the 20-phone free limit, allows nearby listing) '
               'or back to unpaid.', confirm=True, params={'paid': P('boolean', 'true = paid, false = back to unpaid')},
               summary=S.mark_paid,
-              title='Changed whether the event is paid', mcp=True)
+              title='Changed whether the event is paid')
 @event_view
 @require_POST
 def event_paid(request, event):
@@ -761,8 +771,10 @@ def event_sources(request, event):
     return redirect('console:event', event_id=event.pk)
 
 
-@agent_action('check_for_updates', 'Check the event\'s websites (and optional pasted text or an attached file) for '
-              'updates with the AI. Runs in the background; suggestions then wait for review.', form=RefreshForm,
+@agent_action('check_for_updates', "Check the event's websites (and optional pasted text or an attached file) for "
+              'updates with the AI.',
+              help='Runs in the background; suggestions then wait for review.',
+              form=RefreshForm,
               json=True, title='Started checking for updates')
 @event_view
 @require_POST
@@ -787,10 +799,11 @@ def event_refresh(request, event):
     return redirect('console:job', job_id=job.pk)
 
 
-@agent_action('duplicate_event', 'Copy an event as a new draft ("roll over last year\'s festival to 2027"): every '
-              'location, schedule item and assistant detail, moved to a new first day (clock times kept), the team '
-              'kept. Not copied: notifications, attendees, numbers. Show the event_rollover card first so the person '
-              'checks the dates.', form=DuplicateEventForm, title='Copied the event')
+@agent_action('duplicate_event', 'Copy an event as a new draft ("roll over last year\'s festival to 2027").',
+              help='Every location, schedule item and assistant detail, moved to a new first day (clock times kept), '
+                   'the team kept. Not copied: notifications, attendees, numbers. Show the event_rollover card first '
+                   'so the person checks the dates.',
+              form=DuplicateEventForm, title='Copied the event')
 @event_view
 @require_POST
 def event_duplicate(request, event):
@@ -807,8 +820,9 @@ def event_duplicate(request, event):
 
 
 @agent_action('import_into_event', 'Read pasted text or an attached file (flyer image, PDF, CSV / Excel schedule, an '
-              'email) into an existing event: the AI suggests changes (new and updated locations, schedule items, '
-              'details), which wait in Review. Only that source; nothing is removed. Runs in the background.',
+              'email) into an existing event.',
+              help='The AI suggests changes (new and updated locations, schedule items, details), which wait in '
+                   'Review. Only that source; nothing is removed. Runs in the background.',
               form=PasteImportForm, json=True, title='Started reading it into the event')
 @event_view
 @require_POST
@@ -840,8 +854,10 @@ def event_import(request, event):
     return redirect('console:job', job_id=job.pk)
 
 
-@agent_action('delete_event', 'Delete an event permanently (owner only). Refused for an event with a paid or open '
-              'invoice or a recorded payment: hide it instead (hide_event).', ask='always', reauth=True, summary=S.delete_event,
+@agent_action('delete_event', 'Delete an event permanently (owner only).',
+              help='Refused for an event with a paid or open invoice or a recorded payment: hide it instead '
+                   '(hide_event).',
+              ask='always', reauth=True, summary=S.delete_event,
               build=S.build_delete_event, title='Deleted the event')
 @event_view
 @require_POST
@@ -871,6 +887,8 @@ def event_delete(request, event):
     return redirect('console:dashboard')
 
 
+@agent_action('event_qr_code', "The event's join QR code as an image (PNG): scanning it opens the event in the Attnd app.",
+              kind='read', data='image')
 @event_view
 def event_qr(request, event):
     resp = HttpResponse(qr_png(join_url(event), box_size=16), content_type='image/png')
@@ -881,6 +899,8 @@ def event_qr(request, event):
     return resp
 
 
+@agent_action('event_preview_qr_code', "The Preview on my phone QR code (PNG): that phone sees the event's draft for 7 days.",
+              kind='read', data='image', help='Made for the person asking (a preview link of their own).')
 @event_view
 def event_preview_qr(request, event):
     """API-026: the "Preview on my phone" QR: the join link plus a preview token made for this person (7 days)."""
@@ -890,6 +910,8 @@ def event_preview_qr(request, event):
     return resp
 
 
+@agent_action('event_phones', "How many phones have the event's latest content, and its preview phones (JSON).",
+              kind='read', data='json')
 @event_view
 def event_phones(request, event):
     """JSON for the QR card's live line: "Updated on 31 of 37 phones" and the preview phones (polled while shown)."""
@@ -898,7 +920,8 @@ def event_phones(request, event):
 
 
 @agent_action('remove_preview_phone', "Remove one of the event's preview phones (an organizer's phone that sees "
-              'changes instantly): it leaves the event and stops previewing.',
+              'changes instantly).',
+              help='It leaves the event and stops previewing.',
               params={'device': P('string', "The preview phone's id (from the Live on your phone card).")},
               title='Removed a preview phone')
 @event_view
@@ -912,6 +935,9 @@ def event_preview_remove(request, event):
     return redirect('console:event', event.pk)
 
 
+@agent_action('event_poster', "The event's printable poster or table tent with its QR code and join code: the link to "
+                              'open and print.', kind='read', data='link',
+              help='Query: paper=a4 (default letter), layout=tent (default poster).')
 @event_view
 def event_poster(request, event):
     paper = 'a4' if request.GET.get('paper') == 'a4' else 'letter'
@@ -923,6 +949,8 @@ def event_poster(request, event):
 EXPORT_KINDS = ('schedule', 'locations', 'notifications', 'metrics')
 
 
+@agent_action('event_export', "An event's schedule, locations, notifications or metrics as rows (the CSV export).",
+              kind='read', data='csv', help='kind: schedule, locations, notifications or metrics.')
 @event_view
 def export_csv(request, event, kind):
     """An event's schedule, locations, notifications or metrics as CSV (formula-safe, like Prospects' export)."""
@@ -1021,11 +1049,12 @@ def location_edit(request, event, location_id=None):
               page_confirm=True,
               summary=S.delete_location, fixed={'action': 'delete'}, title='Deleted a location', mcp=True)
 @agent_action('toggle_location_hidden', 'Hide a location from attendees, or show it again.',
-              fixed={'action': 'toggle_hidden'}, title='Hid / showed a location', mcp=True)
+              fixed={'action': 'toggle_hidden'}, title='Hid / showed a location')
 @agent_action('unlock_location', 'Let AI refreshes update a location\'s hand-edited fields again.',
               fixed={'action': 'unlock'}, title='Unlocked a location')
-@agent_action('find_location_image', 'Look for a photo of a location (its venue website, the event\'s pages, Wikimedia '
-              'Commons), checked by AI; replaces an image Attnd found before, never one the organizer added.',
+@agent_action('find_location_image', "Look for a photo of a location (its venue website, the event's pages, "
+              'Wikimedia Commons), checked by AI.',
+              help='Replaces an image Attnd found before, never one the organizer added.',
               fixed={'action': 'find_image'}, title='Looked for a location photo')
 @agent_action('remove_location_image', 'Remove the photo Attnd found for a location; Attnd never looks again for it.',
               fixed={'action': 'remove_image'}, title='Removed a found photo')
@@ -1152,7 +1181,7 @@ def _event_tags(event, limit=30):
 @agent_action('delete_schedule_item', 'Delete a schedule item (Undo brings it back).', page_confirm=True, summary=S.delete_item,
               fixed={'action': 'delete'}, title='Deleted a schedule item', mcp=True)
 @agent_action('toggle_schedule_item_hidden', 'Hide a schedule item from attendees, or show it again.',
-              fixed={'action': 'toggle_hidden'}, title='Hid / showed a schedule item', mcp=True)
+              fixed={'action': 'toggle_hidden'}, title='Hid / showed a schedule item')
 @agent_action('unlock_schedule_item', 'Let AI refreshes update a schedule item\'s hand-edited fields again.',
               fixed={'action': 'unlock'}, title='Unlocked a schedule item')
 @event_view
@@ -1176,8 +1205,10 @@ def item_action(request, event, item_id):
 # Notifications
 # ---------------------------------------------------------------------------
 
-@agent_action('send_notification', 'Send a notification (push + the app\'s Updates tab) to the attendees now, or '
-              'schedule it. Urgent = for cancellations and safety only.', confirm=True, summary=S.send_notification,
+@agent_action('send_notification', "Send a notification (push + the app's Updates tab) to the attendees now, or "
+              'schedule it.',
+              help='Urgent = for cancellations and safety only.',
+              confirm=True, summary=S.send_notification,
               form=NotificationForm, prefill=True, title='Sent / scheduled a notification', mcp=True)
 @agent_action('notifications_page', "An event's notifications (sent and scheduled) and how many devices they reach.",
               kind='read')
@@ -1219,7 +1250,7 @@ def notifications(request, event):
 @agent_action('edit_scheduled_notification', "Change a scheduled (not yet sent) notification's title, text or send "
               'time. Pass only what changes.', confirm=True, summary=S.edit_notification, form=NotificationEditForm,
               fixed={'action': 'edit'},
-              title='Edited a scheduled notification', mcp=True)
+              title='Edited a scheduled notification')
 @event_view
 @require_POST
 def notification_action(request, event, notification_id):
@@ -1322,7 +1353,9 @@ def event_changes(request, event):
 
 
 @agent_action('publish_changes', "Publish an event's unpublished changes to the attendees' phones (they see them "
-              "within seconds). Notifications and the event's status never wait for this.", confirm=True,
+              'within seconds).',
+              help="Notifications and the event's status never wait for this.",
+              confirm=True,
               summary=S.publish_changes, title='Published the changes', mcp=True)
 @event_view
 @require_POST
@@ -1369,9 +1402,11 @@ class LiveActivityForm(forms.Form):
             (loc.pk, loc.name) for loc in event.location_set.order_by('sort_order', 'name')] if event else []
 
 
-@agent_action('update_live_activity', "What the Lock Screen Live Activity follows by default (my_schedule, everything "
-              "or one place: location_id), which buttons it shows (add, skip, map) and its stale text. Urgent "
-              "announcements always show (a safety rule).", form=LiveActivityForm, prefill=True,
+@agent_action('update_live_activity', 'What the Lock Screen Live Activity follows by default (my_schedule, '
+              'everything or one place: location_id).',
+              help='Which buttons it shows (add, skip, map) and its stale text. Urgent announcements always show (a '
+                   'safety rule).',
+              form=LiveActivityForm, prefill=True,
               title='Saved the Live Activity settings')
 @event_view
 @require_POST
@@ -1394,13 +1429,23 @@ def event_live_activity(request, event):
     return redirect(reverse('console:display', args=[event.pk]) + '#live-activity')
 
 
-@agent_action('update_screen_layout', 'Which sections an app screen shows and in which order (API-024). sections is a '
-              'JSON list in order; types not listed are turned off. Each entry: {"type": …, "show": [parts], '
-              '"title": "own heading", "limit": 1-20, "when": [conditions]}. Header parts: item_detail time, status, '
-              'tags; place_detail image, category, tags, address, distance, now_next; event_info website. Conditions: '
-              'before_start, during, after_end, not:after_end, has_plan, model_available, has:<fact>. Types per '
-              'screen: ' + _screen_types() + '. The Home tab must also be on in the app layout\'s tabs '
-              '(update_app_layout).',
+@agent_action('update_screen_layout', 'Which sections an app screen shows and in which order (API-024).',
+              help='sections is a JSON list in order; types not listed are turned off. Each entry: {"type": …, '
+                   '"show": [parts], "title": "own heading", "limit": 1-20, "when": [conditions]}. Header parts: '
+                   'item_detail time, status, tags; place_detail image, category, tags, address, distance, now_next; '
+                   'event_info website. Conditions: before_start, during, after_end, not:after_end, has_plan, '
+                   'model_available, has:<fact>. Types per screen: home: header, status, update_banner, my_schedule, '
+                   'urgent, countdown, now_next, plan_today, liked, whats_on, map, places, updates, faq, '
+                   'getting_there, about, links, flyer, website; event_info: header, about, faq, amenities, '
+                   'getting_there, accessibility, policies, weather_plan, links; item_detail: header, about, '
+                   'performers, good_to_know, links, place_link, countdown, ask_about; place_detail: header, '
+                   'walk_map, directions, ask_about, about, hours, good_to_know, menu, links, now_next, '
+                   'at_this_location; map_overlay: now_playing, selected_place, status, update_banner; '
+                   'options_event: header, website, event_info_link; schedule_tab: status, update_banner, '
+                   'my_schedule, happening_now, up_next, featured, timeline, by_day, by_place; places_tab: status, '
+                   'update_banner, featured, nearby, by_category, all_places; updates_tab: status, urgent, pinned, '
+                   'latest, earlier, faq, getting_there; onboarding: intro, welcome, location, notifications, '
+                   "lock_screen, plan. The Home tab must also be on in the app layout's tabs (update_app_layout).",
               params={'screen': _SCREEN, 'match': _MATCH,
                       'sections': P('string', 'JSON list of sections in order, e.g. [{"type": "menu"}, '
                                     '{"type": "hours"}, {"type": "header", "show": ["image", "category"]}]')},
@@ -1408,8 +1453,8 @@ def event_live_activity(request, event):
 @agent_action('reset_screen_layout', "Put an app screen back to Attnd's automatic layout (undoable).",
               params={'screen': _SCREEN}, fixed={'action': 'reset'}, title='Reset a screen to automatic')
 @agent_action('add_screen_override', 'Give the places of one category (or the items / places with one tag) their own '
-              'section order on an app screen, starting from the screen\'s order; then change it with '
-              'update_screen_layout and the same match.',
+              'section order on an app screen.',
+              help="Starting from the screen's order; then change it with update_screen_layout and the same match.",
               params={'screen': _SCREEN, 'match': P('string', "'category:<category>' or 'tag:<tag>'")},
               fixed={'action': 'add_override'}, title='Added an order for a category or tag')
 @agent_action('remove_screen_override', 'Remove the own section order of one category or tag from an app screen.',
@@ -1551,10 +1596,11 @@ def event_theme_css(request, event):
                          'swatches': [theme[m][r] for m in T.MODES for r in T.ROLES]})
 
 
-@agent_action('update_event_theme', "An event's colour theme as exact #RRGGBB codes: for light and for dark mode a "
-              'primary (buttons, active chips, links), a secondary (soft tints) and a tertiary (highlights, hovers). '
-              'Pass only what changes. Text contrast is adjusted automatically, so any colour is allowed. Saving '
-              'locks the theme against AI changes.', form=EventThemeForm, prefill=True, title='Saved the colours')
+@agent_action('update_event_theme', "An event's colour theme as exact #RRGGBB codes.",
+              help='For light and for dark mode a primary (buttons, active chips, links), a secondary (soft tints) '
+                   'and a tertiary (highlights, hovers). Pass only what changes. Text contrast is adjusted '
+                   'automatically, so any colour is allowed. Saving locks the theme against AI changes.',
+              form=EventThemeForm, prefill=True, title='Saved the colours')
 @agent_action('reset_event_theme', "Remove an event's custom colours: back to Attnd's purple (undoable).",
               fixed={'action': 'reset'}, title="Went back to Attnd's colours")
 @agent_action('event_theme_page', "An event's colour theme: the six colours, contrast notes and the two switches "
@@ -1588,8 +1634,9 @@ def event_theme(request, event):
     return render(request, 'console/event_theme.html', _ctx(event, 'overview', form=form))
 
 
-@agent_action('set_event_theme_switches', 'Turn the event\'s custom colour theme on or off for the website (console '
-              'event pages, join and shared-plan pages) and for the apps, independently. Pass only what changes.',
+@agent_action('set_event_theme_switches', "Turn the event's custom colour theme on or off for the website.",
+              help="Turn the event's custom colour theme on or off for the website (console event pages, join and "
+                   'shared-plan pages) and for the apps, independently. Pass only what changes.',
               form=EventThemeSwitchesForm, prefill='console:event_theme', title='Changed where the colours show')
 @event_view
 @require_POST
@@ -1605,11 +1652,12 @@ def event_theme_switches(request, event):
     return _theme_done(request, event, f'Custom colours: {where}.')
 
 
-@agent_action('generate_event_theme', "Pick the event's colours with the AI. It uses what the event already has by itself "
-              '(its source websites, its Attnd Studio site, logo, flyer and location photos): call it straight away, '
-              'never ask for a link or image first; the result says when the event has none of these (then you may '
-              'ask). Optional instruction ("warmer", "match our logo", "more contrast"). Runs in the background and '
-              'replaces the current colours (undo by setting them back with update_event_theme).',
+@agent_action('generate_event_theme', "Pick the event's colours with the AI.",
+              help='It uses what the event already has by itself (its source websites, its Attnd Studio site, logo, '
+                   'flyer and location photos): call it straight away, never ask for a link or image first; the '
+                   'result says when the event has none of these (then you may ask). Optional instruction ("warmer", '
+                   '"match our logo", "more contrast"). Runs in the background and replaces the current colours '
+                   '(undo by setting them back with update_event_theme).',
               form=ThemeGenerateForm, json=True, title='Started picking colours')
 @event_view
 @require_POST
@@ -1633,11 +1681,14 @@ def event_theme_generate(request, event):
     return redirect(reverse('console:event', args=[event.pk]) + '#theme')
 
 
-@agent_action('fill_in_details', "Read the event's websites again and add \"Details for the assistant\" (performers, "
-              'bios, prices, menus, hours, links) to every schedule item and place that has none; never touches what '
-              'a person wrote. Runs in the background (a task card). When the website refuses the reader: source_url '
-              '(another page to read instead) and / or source_text (pasted text about the event); a test event '
-              "whose pages give nothing falls back to its prospect's details by itself.", json=True,
+@agent_action('fill_in_details', 'Read the event\'s websites again and add "Details for the assistant" where they '
+              'are missing.',
+              help='Read the event\'s websites again and add "Details for the assistant" (performers, bios, prices, '
+                   'menus, hours, links) to every schedule item and place that has none; never touches what a person '
+                   'wrote. Runs in the background (a task card). When the website refuses the reader: source_url '
+                   '(another page to read instead) and / or source_text (pasted text about the event); a test event '
+                   "whose pages give nothing falls back to its prospect's details by itself.",
+              json=True,
               params={'source_url': P('string', 'another page to read instead of the event\'s websites',
                                       nullable=True),
                       'source_text': P('string', 'pasted text about the event (lineup, menus, bios, hours)',
@@ -1673,9 +1724,11 @@ def event_fill_details(request, event):
     return redirect('console:event', event_id=event.pk)
 
 
-@agent_action('find_music_links', "Look up \"Listen on Apple Music\" links for the event's performers (API-030: only "
-              "confident matches; links the organizer set or removed stay). Runs in the background.", json=True,
-              title='Looking up music links', mcp=True)
+@agent_action('find_music_links', 'Look up "Listen on Apple Music" links for the event\'s performers.',
+              help='Look up "Listen on Apple Music" links for the event\'s performers (API-030: only confident '
+                   'matches; links the organizer set or removed stay). Runs in the background.',
+              json=True,
+              title='Looking up music links')
 @event_view
 @require_POST
 def event_music_links(request, event):
@@ -1730,9 +1783,10 @@ def changesets(request, event):
                                                             jobs=event.ingest_jobs.all()[:10]))
 
 
-@agent_action('apply_ai_changes', "Apply some of the AI's suggested changes of a review. Fields the organizer "
-              'edited by hand ("Your edit") are kept unless replace_my_edits is true (only when they asked to '
-              'replace their own edits). They go into the draft (Publish shows them to attendees); Undo takes them back.',
+@agent_action('apply_ai_changes', "Apply some of the AI's suggested changes of a review.",
+              help='Fields the organizer edited by hand ("Your edit") are kept unless replace_my_edits is true (only '
+                   'when they asked to replace their own edits). They go into the draft (Publish shows them to '
+                   'attendees); Undo takes them back.',
               page_confirm=True, summary=S.apply_changes, build=S.build_apply_changes,
               params={'accept_change_ids': P('array', 'ids of the changes to accept (from the review page)',
                                              items={'type': 'integer'}),
@@ -1877,7 +1931,7 @@ def history(request, event):
 @agent_action('assign_event_owner', 'Assign an owner to an event by email (site admins only).', confirm=True,
               summary=S.assign_owner, fixed={'action': 'assign_owner'}, audience='superuser',
               permission='events.assign_event_owner',
-              params={'email': P('string', 'the new owner\'s email')}, title='Assigned an owner', mcp=True)
+              params={'email': P('string', 'the new owner\'s email')}, title='Assigned an owner')
 @agent_action('team_page', "An event's team, roles and pending invitations, with ids.", kind='read')
 @event_view
 def team(request, event):
@@ -2009,11 +2063,13 @@ def usage(request, event):
     return render(request, 'console/usage.html', _ctx(event, 'usage', usage=data, in_event_now=audience.count()))
 
 
-@agent_action('app_usage_page', 'App-wide usage, the app versions in use (by platform, App / App Clip, version, '
-              'build, API and catalogue version; ?versions_days=N, default 30) with their share over 90 days, the '
-              'deprecation check (?platform=ios|android&min_version=2.0.205[&route=/api/v2/…&days=30]: active devices '
-              'below that version, their events, requests below it to that route) and the support-code lookup '
-              '(site admins).', kind='read')
+@agent_action('app_usage_page', 'App-wide usage, the app versions in use.',
+              help='App-wide usage, the app versions in use (by platform, App / App Clip, version, build, API and '
+                   'catalogue version; ?versions_days=N, default 30) with their share over 90 days, the deprecation '
+                   'check (?platform=ios|android&min_version=2.0.205[&route=/api/v2/…&days=30]: active devices below '
+                   'that version, their events, requests below it to that route) and the support-code lookup (site '
+                   'admins).',
+              kind='read')
 @requires('events.view_all_usage')
 def admin_usage(request):
     """App-wide usage, app versions, the deprecation check and support lookup, for site admins only."""

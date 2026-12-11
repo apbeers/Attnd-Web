@@ -47,7 +47,8 @@ Terms of Service, the cloud/domain accounts' billing.
 1. **Google Workspace** on `attnd.app` (Business Starter is enough), billed to the LLC card. An older Workspace
    already exists on `attnd.app`: admin access recovered Nov 16, 2026 (admin user `andrew@attnd.app`), subscription
    re-activated by the owner Nov 23, 2026 (`andrew@attnd.app` is a Workspace mailbox; DNS: SETUP.md §11b). Move its
-   billing to the LLC, then add the shared aliases below. Mailboxes/aliases:
+   billing to the LLC, then add the shared aliases below. `andrew@attnd.app` also gets every error alert
+   and staff alert (`STAFF_ALERT_EMAILS` on attnd-web and attnd-dev, Dec 10, 2026): move that to `dev@` with the aliases if wanted. Mailboxes/aliases:
    `admin@`, `support@`, `billing@`, `dev@` (shared aliases rather than personal ones, so services aren't tied to a
    person). DNS at Namecheap: Workspace MX + SPF/DKIM/DMARC; Mailgun keeps `mg.attnd.app` (no conflict).
 2. This also creates a **Google Cloud organization** (attnd.app) for §3.

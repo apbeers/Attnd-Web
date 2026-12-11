@@ -132,9 +132,10 @@ def score(found):
     return max(0, round(100 * (total - lost) / total))
 
 
-@component('event_readiness', 'Ready to publish?', 'Is the event ready: a score and the checks (places, pins, '
-           'photos, overlapping or out-of-dates sets, AI updates waiting, assistant details, publishing), each with '
-           'its fix.', actions=(('publish_event', 'Publish'),),
+@component('event_readiness', 'Ready to publish?', 'Is the event ready: a score and the checks.',
+           help='Is the event ready: a score and the checks (places, pins, photos, overlapping or out-of-dates sets, '
+                'AI updates waiting, assistant details, publishing), each with its fix.',
+           actions=(('publish_event', 'Publish'),),
            page=lambda ids: reverse('console:event', args=[ids['event_id']]),
            chat_only='The chat\'s and canvas Overview\'s readiness check (the Overview page shows the same numbers).')
 def event_readiness(user, event_id=None, event=None):
@@ -147,9 +148,10 @@ def event_readiness(user, event_id=None, event=None):
             'problems': len(problems), 'draft': event.status == 'draft', 'actions': actions}
 
 
-@component('attention', 'What needs attention', 'A briefing across the person\'s current events: AI updates '
-           'waiting, scheduled notifications, places without a pin, overlapping sets, drafts starting soon. Shown '
-           'when the chat opens, and for "what should I do?".', ids=(), permission='signed_in',
+@component('attention', 'What needs attention', "A briefing across the person's current events.",
+           help='AI updates waiting, scheduled notifications, places without a pin, overlapping sets, drafts '
+                'starting soon. Shown when the chat opens, and for "what should I do?".',
+           ids=(), permission='signed_in',
            chat_only='The chat\'s opening briefing.')
 def attention(user):
     from events.models import Event
@@ -199,8 +201,9 @@ def _hourly(event):
 
 
 @component('usage_answer', 'Numbers', 'The event\'s numbers for questions like "how many people liked the taco '
-           'trucks?" or "busiest hour yesterday?": activity per hour on the latest day with data (a bar chart, the '
-           'busiest hour), joins, and the most liked places and items with their likes.',
+           'trucks?" or "busiest hour yesterday?".',
+           help='Activity per hour on the latest day with data (a bar chart, the busiest hour), joins, and the most '
+                'liked places and items with their likes.',
            page=lambda ids: reverse('console:usage', args=[ids['event_id']]),
            chat_only='The chat\'s and canvas Metrics tab\'s answer card (the Usage page has the full charts).')
 def usage_answer(user, event_id=None, event=None):
@@ -226,8 +229,9 @@ def usage_answer(user, event_id=None, event=None):
 
 
 @component('event_rollover', 'Copy or roll over', 'A copy of the event as a new draft on a new first day (default: '
-           'the same weekday next year): the form with the name and date, and a preview of the first and last '
-           'schedule items at their new times. Creating it is a normal save (the copy is a draft).',
+           'the same weekday next year).',
+           help='The form with the name and date, and a preview of the first and last schedule items at their new '
+                'times. Creating it is a normal save (the copy is a draft).',
            actions=(('duplicate_event', 'Make the copy'),),
            page=lambda ids: reverse('console:event', args=[ids['event_id']]),
            chat_only='The chat\'s and canvas Overview\'s copy card (the overview page has no copy form).')
@@ -295,8 +299,10 @@ def show_walkthrough(user):
     return count <= 2
 
 
-@component('first_run', 'Get started', 'The first-run walkthrough for a new organizer: import → review → layout → '
-           'publish → share as progress chips, the current step with its action; skippable, shown once.', ids=(),
+@component('first_run', 'Get started', 'The first-run walkthrough for a new organizer.',
+           help='Import → review → layout → publish → share as progress chips, the current step with its action; '
+                'skippable, shown once.',
+           ids=(),
            permission='signed_in',
            chat_only='The chat\'s opening card for new organizers.')
 def first_run(user):
@@ -327,11 +333,13 @@ def _stripe():
     return billing.stripe_enabled()
 
 
-@component('event_status_line', 'Status', "The top of an event's Overview (batch 7): its status, the free limit "
-           '("14 of 20 free phones · Remove the limit ($299)") and the one next thing to do (the first problem of '
-           'the readiness check, or Publish for a ready draft); first, when the import that made a test event '
-           "couldn't read its website, which site and why (\"Couldn't read <host>: <reason>; built from …\"), and "
-           'while it is on the prospect\'s guessed dates, "Dates not announced yet (estimated)".',
+@component('event_status_line', 'Status', "The top of an event's Overview: its status, the free limit and the one "
+           'next thing to do.',
+           help='The top of an event\'s Overview (batch 7): its status, the free limit ("14 of 20 free phones · '
+                'Remove the limit ($299)") and the one next thing to do (the first problem of the readiness check, '
+                "or Publish for a ready draft); first, when the import that made a test event couldn't read its "
+                'website, which site and why ("Couldn\'t read <host>: <reason>; built from …"), and while it is on '
+                'the prospect\'s guessed dates, "Dates not announced yet (estimated)".',
            actions=(('publish_event', 'Publish'),),
            page=lambda ids: reverse('console:event', args=[ids['event_id']]))
 def event_status_line(user, event_id=None, event=None):

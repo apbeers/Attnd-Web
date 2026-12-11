@@ -13,6 +13,7 @@ from django.utils import timezone
 from console.testing import TwoFactorClient
 from events.models import Event, EventInvite, Location
 from mcp_server import grants, service
+from mcp_server import testing as mcp_testing
 from mcp_server.tests import McpTestCase
 from prospects import followups
 from prospects.models import PitchDraft, Prospect, ProspectContact, RecapDraft
@@ -31,7 +32,7 @@ class SalesBase(McpTestCase):
                                                       source_url='https://river.example/team')
 
     def call(self, name, args=None, ok=True):
-        out = service.call(self.principal, name, args or {})
+        out = mcp_testing.call(self.principal, name, args or {})
         if ok:
             self.assertFalse(out['is_error'], out['text'])
         return out
@@ -333,7 +334,7 @@ class PlaybookTests(SalesBase):
         self.assertTrue(out['text'].startswith('# Go to market'))
         self.assertNotIn('read-when:', out['text'])
         self.assertIn(out['text'].strip(), doc)
-        self.assertIn('sales_playbook', service.INSTRUCTIONS)
+        self.assertIn('sales_playbook', service.instructions())
         page = self.staff_client().get(reverse('prospects:playbook'), secure=True)
         self.assertContains(page, 'Go to market')
 
@@ -506,11 +507,13 @@ class ByHandTests(SalesBase):
         self.assertTrue(p.contacts.filter(name='Lee', source_url='https://oakcliff.example').exists())
 
     def test_staff_only(self):
-        names = {t['name'] for t in service.tools(self.staff)}
+        from mcp_server import gateway
+        names = {t['name'] for t in service.tools(self.staff)} | set(gateway.reachable(self.staff))
         tools = {'create_prospect', 'edit_prospect', 'add_prospect_contact', 'edit_prospect_contact',
                  'remove_prospect_contact', 'dismiss_prospect', 'delete_prospect', 'find_prospect_duplicates'}
         self.assertTrue(tools <= names, tools - names)
-        self.assertFalse(tools & {t['name'] for t in service.tools(self.organizer)})
+        self.assertFalse(tools & ({t['name'] for t in service.tools(self.organizer)}
+                                  | set(gateway.reachable(self.organizer))))
         organizer = TwoFactorClient()
         organizer.force_login(self.organizer)
         for url in (reverse('prospects:new'), reverse('prospects:edit', args=[self.prospect.pk])):
@@ -520,7 +523,7 @@ class ByHandTests(SalesBase):
             self.assertEqual(organizer.post(url, {'name': 'X', 'action': 'add'}, secure=True).status_code, 404)
         self.assertTrue(Prospect.objects.filter(pk=self.prospect.pk).exists())
         self.assertFalse(Prospect.objects.filter(name='X').exists())
-        self.assertIn('create_prospect', service.INSTRUCTIONS)
+        self.assertIn('create_prospect', service.instructions())
 
 
 class HomeFeaturedTests(SalesBase):
@@ -589,21 +592,21 @@ class HomeFeaturedTests(SalesBase):
         self.assertIn('no map pin', why[nopin.pk])
 
     def test_preview_home_page_lists_the_cards_in_order(self):
-        from mcp_server import business
+        from agent import registry
         a = self.make_event(300, featured=True)
         b = self.make_event(20, lat=32.9, lng=-97.0)
         self.make_event(300)  # not featured, too far out: not on the page
         far = self.make_event(300, featured=True, lat=40.7, lng=-74.0)
-        out = business.run(self.staff, 'preview_home_page', {'latitude': 32.75, 'longitude': -97.33})
+        out = registry.call_function(self.staff, 'preview_home_page', {'latitude': 32.75, 'longitude': -97.33})
         self.assertEqual([r['name'] for r in out['near']], [a.name, b.name])
         self.assertEqual([r['position'] for r in out['near']], [1, 2])
         self.assertTrue(out['near'][0]['featured'])
         self.assertFalse(out['near'][1]['featured'])
         self.assertTrue(out['near_title'].startswith('Happening near'))
-        anywhere = business.run(self.staff, 'preview_home_page', {})
+        anywhere = registry.call_function(self.staff, 'preview_home_page', {})
         self.assertIn(far.name, [r['name'] for r in anywhere['near']])
-        self.assertIn('error', business.run(self.staff, 'preview_home_page', {'latitude': 100, 'longitude': 0}))
-        self.assertIn('preview_home_page', {t['name'] for t in business.definitions(self.staff)})
+        self.assertIn('error', registry.call_function(self.staff, 'preview_home_page', {'latitude': 100, 'longitude': 0}))
+        self.assertIn('preview_home_page', {t['name'] for t in registry.function_definitions(self.staff)})
 
     def test_refuses_events_that_are_not_prospect_test_events(self):
         good = self.make_event(300)
@@ -637,7 +640,7 @@ class HomeFeaturedTests(SalesBase):
         self.assertFalse(Event.objects.filter(home_featured=True).exists())
         from agent import registry
         action = registry.registry()['writes']['feature_on_home']
-        self.assertTrue(action.confirm and action.mcp)
+        self.assertTrue(action.confirm and action.exposure['mcp'] != 'off')
         self.assertNotIn('feature_on_home', {t['name'] for t in service.tools(self.organizer)})
         from agent import summaries as S
         self.assertEqual(S.build_feature_on_home({'event_ids': ids, 'featured': False}, None),
@@ -716,7 +719,7 @@ class HomeCardCityTests(SalesBase):
         self.assertFalse(Event.objects.exclude(home_city='').exists())
         from agent import registry
         action = registry.registry()['writes']['set_home_card_cities']
-        self.assertTrue(action.confirm and action.mcp)
+        self.assertTrue(action.confirm and action.exposure['mcp'] != 'off')
         self.assertNotIn('set_home_card_cities', {t['name'] for t in service.tools(self.organizer)})
         from agent import summaries as S
         import json
@@ -724,7 +727,7 @@ class HomeCardCityTests(SalesBase):
 
     def test_the_cached_gallery_and_preview_show_the_new_label_and_its_source(self):
         from home.onboarding import cached_gallery
-        from mcp_server import business
+        from agent import registry
         event = self.make_event(20, address='Texas 76010')
         prospect = event.prospects.get()
         cards = {c['id']: c for c in cached_gallery()[0][0]}
@@ -733,14 +736,14 @@ class HomeCardCityTests(SalesBase):
         cards = {c['id']: c for c in cached_gallery()[0][0]}
         self.assertEqual(cards[event.pk]['city'], 'Arlington')  # the cache was dropped
         self.assertContains(self.client.get('/home/', secure=True), 'Arlington')
-        row = next(r for r in business.run(self.staff, 'preview_home_page', {})['near'] if r['event_id'] == event.pk)
+        row = next(r for r in registry.call_function(self.staff, 'preview_home_page', {})['near'] if r['event_id'] == event.pk)
         self.assertEqual((row['city'], row['city_source']), ('Arlington', 'override'))
-        near = business.run(self.staff, 'preview_home_page', {'latitude': 32.75, 'longitude': -97.33})
+        near = registry.call_function(self.staff, 'preview_home_page', {'latitude': 32.75, 'longitude': -97.33})
         self.assertEqual(near['near_title'], 'Happening near Arlington')
         prospect.city = 'Arlington'
         prospect.save()
         self.post_cities([{'event_id': event.pk, 'city': ''}])
-        row = next(r for r in business.run(self.staff, 'preview_home_page', {})['near'] if r['event_id'] == event.pk)
+        row = next(r for r in registry.call_function(self.staff, 'preview_home_page', {})['near'] if r['event_id'] == event.pk)
         self.assertEqual((row['city'], row['city_source']), ('Arlington', 'locality'))
         listed = self.call('list_prospects', {'q': event.name})['structured']['prospects'][0]['home_page']
         self.assertEqual((listed['card_city'], listed['city_source']), ('Arlington', 'locality'))

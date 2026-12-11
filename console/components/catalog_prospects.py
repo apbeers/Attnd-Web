@@ -40,9 +40,10 @@ def _dates(p):
     return f'{p.start_date:%b %-d, %Y}'
 
 
-@component('prospect_row', 'Prospect', 'A prospect (an upcoming event that suits the app, staff only): name, dates, '
-           'city, fit score, pipeline status, contacts; Create test event (asks to confirm). With no ids: the open '
-           'prospects by fit.', ids=('prospect_id',), expand=_expand_prospects, detail='prospect_detail',
+@component('prospect_row', 'Prospect', 'A prospect (an upcoming event that suits the app, staff only).',
+           help='Name, dates, city, fit score, pipeline status, contacts; Create test event (asks to confirm). With '
+                'no ids: the open prospects by fit.',
+           ids=('prospect_id',), expand=_expand_prospects, detail='prospect_detail',
            audience='staff', permission='prospects.view_prospect', kwarg_map=PK, actions=(('create_test_event', 'Create test event'),),
            page=lambda ids: reverse('prospects:detail', args=[ids['prospect_id']]),
            chat_only='The Prospects page is a bulk-select table; the canvas lists rows.')
@@ -66,8 +67,9 @@ def prospect_row(user, prospect_id=None, prospect=None):
             'url': reverse('prospects:detail', args=[p.pk]), 'actions': actions}
 
 
-@component('prospect_detail', 'Prospect detail', 'One prospect (staff only): summary, why it fits, links, contacts '
-           '(each with the page it came from; do-not-contact honoured), activity, status and notes, Create test event.',
+@component('prospect_detail', 'Prospect detail', 'One prospect (staff only).',
+           help='Summary, why it fits, links, contacts (each with the page it came from; do-not-contact honoured), '
+                'activity, status and notes, Create test event.',
            ids=('prospect_id',), audience='staff', permission='prospects.view_prospect', kwarg_map=PK,
            actions=(('save_prospect', 'Save'), ('create_test_event', 'Create test event'),
                     ('toggle_prospect_contact_dnc', 'Do not contact'), ('remove_prospect_contact', 'Remove'),
@@ -205,9 +207,10 @@ def prospect_settings_form(user, form=None):
             'actions': [] if discover.running_run() else [{'name': 'run_prospect_discovery', 'style': 'primary'}]}
 
 
-@component('prospect_funnel', 'Sales funnel', 'The prospects funnel (staff only): found → test event → pitched → '
-           'replied → handed over → paid, as counts and conversion, for the last 30 days, 90 days and all time, and '
-           'the pipeline statuses.', ids=(), audience='staff', permission='prospects.view_prospect',
+@component('prospect_funnel', 'Sales funnel', 'The prospects funnel (staff only).',
+           help='Found → test event → pitched → replied → handed over → paid, as counts and conversion, for the last '
+                '30 days, 90 days and all time, and the pipeline statuses.',
+           ids=(), audience='staff', permission='prospects.view_prospect',
            page=lambda ids: reverse('prospects:pipeline'))
 def prospect_funnel(user):
     from prospects import funnel

@@ -10,12 +10,13 @@ own. The browser's own capture endpoint (`POST /console/log/`) is `browser_log` 
 """
 import json
 from datetime import datetime
+from urllib.parse import urlencode
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.http import Http404, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
-from django.urls import Resolver404, resolve
+from django.urls import Resolver404, resolve, reverse
 from django.views.decorators.http import require_POST
 
 from agent.registry import agent_action, param as P
@@ -60,6 +61,7 @@ def _row(record):
     fields = record.get('f')
     error = record.get('error')
     return {**record, 'when': _when(record.get('ts')), 'tone': TONES.get(record.get('level'), 'muted'),
+            'row_class': 'log-row--crumb' if record.get('crumb') else '',
             'fields_text': json.dumps(fields, indent=1, ensure_ascii=False, default=str) if fields else '',
             'error_text': json.dumps(error, indent=1, ensure_ascii=False, default=str) if error else ''}
 
@@ -119,11 +121,18 @@ def _render(request, template, tab, context):
 # Search
 # ---------------------------------------------------------------------------
 
-@agent_action('logs_search', 'Search the unified logs (staff): ?event= (code or id), level, source, name '
-              '(net.* prefix), req, session, anon, user (email or id), diag, task, text, since / until (2h, 7d or '
-              'an ISO time).', kind='read')
+@agent_action('logs_search', 'Search the unified logs (staff).',
+              help='?event= (code or id), level, source, name (net.* prefix), req, session, anon, user (email or '
+                   'id), diag, task, text, since / until (2h, 7d or an ISO time); ?ref=ATTND-ERR-… (an alert\'s '
+                   'reference) opens that occurrence.',
+              kind='read')
 @staff_required
 def search(request):
+    # An error alert's reference (in ?ref= or typed into the text field) opens that occurrence on its group's page.
+    parsed = errors.parse_reference(request.GET.get('ref') or request.GET.get('text') or '')
+    if parsed:
+        target = reverse('diagnostics:log_error', args=[parsed['group_id']])
+        return redirect(f"{target}?{urlencode({'ref': parsed['ref']})}#ref")
     filters = {k: request.GET.get(k, '').strip() for k in FILTERS if request.GET.get(k, '').strip()}
     problem, pager, rows = '', None, []
     try:
@@ -171,12 +180,33 @@ def error_list(request):
 
 
 @agent_action('logs_error_group', 'One error group (staff): its latest occurrences, each with the 10 lines before it.',
+              help='?ref=ATTND-ERR-… (an alert\'s reference) shows that occurrence first, with the lines around it.',
               kind='read')
 @staff_required
 def error_detail(request, group_id):
-    data = query.error_group(group_id)
+    ref = request.GET.get('ref', '').strip()
+    parsed = errors.parse_reference(ref) if ref else None
+    problem = ''
+    if parsed and parsed['group_id'] == group_id:
+        try:
+            data = query.by_reference(ref)
+        except query.QueryError as exc:  # Not logged: a reference from the other server; shown on the page
+            problem, data = str(exc), query.error_group(group_id)
+    else:
+        if ref:
+            problem = f'{ref[:60]} is not a reference to this error group.'
+        data = query.error_group(group_id)
     if data is None:
         raise Http404
+    this = None
+    if data.get('occurrence'):
+        occ = data['occurrence']
+        current = _row(occ['record'])
+        current['row_class'] = 'log-row--current'
+        this = {'ref': data['ref'], 'record': current, 'before': occ['before'], 'after': occ['after'],
+                'rows': _label_events([*_rows(occ['before']), current, *_rows(occ['after'])])}
+    elif data.get('ref'):
+        problem = f"{data['ref']}: that occurrence is no longer stored (older lines are purged first)."
     group = data['group']
     names = _events(e['event_id'] for e in data['events'])
     events = [{'id': e['event_id'], 'n': e['n'], 'name': names.get(e['event_id'], ('', ''))[0],
@@ -184,15 +214,19 @@ def error_detail(request, group_id):
     occurrences = [{'record': _row(o['record']), 'before': o['before'],
                     'rows': _rows([*o['before'], o['record']])} for o in data['occurrences']]
     latest = data['occurrences'][0] if data['occurrences'] else None
-    text = copy_text(f"error group #{group['id']}", [
+    if this:
+        latest = {'before': this['before'], 'record': this['record']}
+    text = copy_text(f"error group #{group['id']}", [('reference', this['ref'] if this else ''),
         ('title', group['title']), ('status', group['status']), ('source', group['source']), ('env', group['env']),
         ('event', group['event']), ('where', group['where']), ('count', group['count']),
         ('first_seen', group['first_seen']), ('last_seen', group['last_seen']),
         ('releases', f"{group['first_release']} → {group['last_release']}"),
         ('events', ', '.join(f"{e['code'] or e['id']}×{e['n']}" for e in events))],
-        ([*latest['before'], latest['record']] if latest else []),
-        more=[f"Command: python manage.py logs error {group['id']}"])
+        ([*latest['before'], latest['record'], *(this['after'] if this else [])] if latest else []),
+        more=[f"Command: python manage.py logs ref {this['ref']}" if this
+              else f"Command: python manage.py logs error {group['id']}"])
     return _render(request, 'diagnostics/logs/error.html', 'errors', {
+        'this': this, 'problem': problem,
         'group': {**group, 'first_when': _when(group['first_seen']), 'last_when': _when(group['last_seen'])},
         'occurrences': occurrences, 'releases': data['releases'], 'task_runs': data['task_runs'],
         'events': events, 'copy': text, 'statuses': ErrorGroup.STATUSES})
@@ -203,8 +237,8 @@ def _status_summary(ctx):
     return f'Mark error group #{ctx.get("args", {}).get("group_id", "?")} as {status}'
 
 
-@agent_action('set_error_group_status', 'Mark an error group new, known or fixed (staff). Fixed remembers the release, '
-              'so the error reopens when it comes back on a newer one.',
+@agent_action('set_error_group_status', 'Mark an error group new, known or fixed (staff).',
+              help='Fixed remembers the release, so the error reopens when it comes back on a newer one.',
               params={'status': P('string', 'new, known or fixed', enum=['new', 'known', 'fixed'])},
               title='Changed an error group')
 @change_groups
@@ -269,8 +303,10 @@ def waterfall(request_row, spans):
     return bars
 
 
-@agent_action('logs_request', 'One request by its X-Request-Id (staff): facts, spans, server lines, the app lines '
-              'around it, the same session\'s previous and next requests.', kind='read')
+@agent_action('logs_request', 'One request by its X-Request-Id (staff).',
+              help="Facts, spans, server lines, the app lines around it, the same session's previous and next "
+                   'requests.',
+              kind='read')
 @staff_required
 def request_detail(request, req_id):
     data = query.request_detail(req_id)
@@ -300,8 +336,9 @@ def request_detail(request, req_id):
 # An event's timeline
 # ---------------------------------------------------------------------------
 
-@agent_action('logs_event_timeline', "One event's timeline across the server and the phones (staff): ?event= (code "
-              'or id), ?around= (an ISO time; default now), ?minutes= (each side, default 5).', kind='read')
+@agent_action('logs_event_timeline', "One event's timeline across the server and the phones (staff).",
+              help='?event= (code or id), ?around= (an ISO time; default now), ?minutes= (each side, default 5).',
+              kind='read')
 @staff_required
 def event_timeline(request):
     value = request.GET.get('event', '').strip()

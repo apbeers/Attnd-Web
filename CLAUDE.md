@@ -114,7 +114,7 @@ Read before working on:
 - `docs/web/data-model.md`: you need a table's exact fields (the notes on what they mean are in docs/web/event-content.md and each area's doc)
 - `docs/web/design-system.md`: writing CSS, templates or new page layouts
 - `docs/web/diagnostics.md`: changing diagnostics uploads, storage, retention, symbols or the staff diagnostics pages
-- `docs/web/emails.md`: sending a new email or changing email templates
+- `docs/web/emails.md`: sending a new email or changing email templates, or adding a staff alert
 - `docs/web/env-vars.md`: adding or changing a setting read from the environment
 - `docs/web/event-content.md`: changing event / location / schedule item fields, context, themes, layouts or place images
 - `docs/web/google-and-images.md`: calling a Google API or drawing / storing an image

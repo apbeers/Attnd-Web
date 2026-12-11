@@ -242,20 +242,20 @@ class TotalsAndWatchTests(TestCase):
 
 class McpToolTests(TestCase):
     def test_jobs_tool_superusers_only(self):
-        from mcp_server import business
+        from agent import registry
         admin = User.objects.create_superuser('jobs-mcp', 'jm@example.com', 'pw')
         staff = User.objects.create_user('jobs-mcp-staff', 'jms@example.com', 'pw', is_staff=True)
         organizer = User.objects.create_user('jobs-mcp-org', 'jmo@example.com', 'pw')
-        self.assertIn('jobs', [d['name'] for d in business.definitions(admin)])
+        self.assertIn('jobs', [d['name'] for d in registry.function_definitions(admin)])
         for user in (staff, organizer):
-            self.assertNotIn('jobs', [d['name'] for d in business.definitions(user)])
-            self.assertEqual(business.run(user, 'jobs', {}), {'error': 'Not available to you.'})
+            self.assertNotIn('jobs', [d['name'] for d in registry.function_definitions(user)])
+            self.assertEqual(registry.call_function(user, 'jobs', {}), {'error': 'Not available to you.'})
         run = _run(status=JobRun.FAILED, detail='boom', ai_cost_usd=Decimal('0.5'))
-        out = business.run(admin, 'jobs', {})
+        out = registry.call_function(admin, 'jobs', {})
         self.assertEqual(out['recent'][0]['id'], run.pk)
         self.assertEqual(out['totals'][0]['failed'], 1)
         self.assertIn('db_connections', out)
-        one = business.run(admin, 'jobs', {'job_id': run.pk})
+        one = registry.call_function(admin, 'jobs', {'job_id': run.pk})
         self.assertEqual(one['job']['status'], 'failed')
         self.assertEqual(one['timeline'][0]['text'], 'Started')
-        self.assertEqual(business.run(admin, 'jobs', {'job_id': 0}), {'error': 'No such job.'})
+        self.assertEqual(registry.call_function(admin, 'jobs', {'job_id': 0}), {'error': 'No such job.'})

@@ -338,7 +338,8 @@ class McpPitchPageTests(McpTestCase):
                                        source_url='https://prairie.example/')
 
     def call(self, name, args):
-        out = service.call(self.principal, name, args)
+        from mcp_server import testing as mcp_testing
+        out = mcp_testing.call(self.principal, name, args)
         self.assertFalse(out['is_error'], out['text'])
         return out
 
@@ -346,10 +347,12 @@ class McpPitchPageTests(McpTestCase):
         from agent import registry
         writes = registry.registry()['writes']
         self.assertTrue(writes['pitch_page_link'].mcp and not writes['pitch_page_link'].confirm)
-        self.assertTrue(writes['revoke_pitch_page_link'].mcp and writes['revoke_pitch_page_link'].confirm)
-        names = {t['name'] for t in service.tools(self.staff)}
+        self.assertTrue(writes['revoke_pitch_page_link'].confirm)  # (through the gateway's run_action)
+        from mcp_server import gateway
+        names = {t['name'] for t in service.tools(self.staff)} | set(gateway.reachable(self.staff))
         self.assertTrue({'pitch_page_link', 'revoke_pitch_page_link'} <= names)
-        self.assertFalse({'pitch_page_link', 'revoke_pitch_page_link'} & {t['name'] for t in service.tools(self.organizer)})
+        theirs = {t['name'] for t in service.tools(self.organizer)} | set(gateway.reachable(self.organizer))
+        self.assertFalse({'pitch_page_link', 'revoke_pitch_page_link'} & theirs)
         out = self.call('pitch_page_link', {'pk': self.prospect.pk})
         page = PitchPage.objects.get()
         self.assertIn(f'/for/{page.token}/', out['text'])

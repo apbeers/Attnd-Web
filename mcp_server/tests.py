@@ -20,6 +20,7 @@ from agent.models import AgentRun, AgentStep
 from console.testing import TwoFactorClient
 from events.models import Event
 from mcp_server import grants, service
+from mcp_server import testing as mcp_testing
 from mcp_server.models import McpGrant
 
 CALLBACK = 'https://claude.ai/api/mcp/auth_callback'
@@ -197,11 +198,11 @@ class ServiceTests(McpTestCase):
 
     def test_the_tool_list(self):
         names = {t['name'] for t in service.tools(self.staff)}
-        self.assertTrue({'list_events', 'search_events', 'read_page', 'get_component', 'search_everything',
-                         'show_event_overview', 'set_prospects_status', 'save_prospect', 'create_test_event',
-                         'approve_event_claim'} <= names, names)
+        self.assertTrue({'list_events', 'search_events', 'read_page', 'search_everything', 'show_event_overview',
+                         'set_prospects_status', 'save_prospect', 'create_test_event', 'find_actions',
+                         'describe_action', 'run_read', 'run_action'} <= names, names)
         self.assertFalse(names & {'ask_user', 'finish', 'show', 'fill_form', 'remember', 'propose_changes',
-                                  'delete_event'})
+                                  'delete_event', 'get_component', 'approve_event_claim'})
         # Editing (owner, Nov 26, 2026): writes run; sending and publishing come back as a confirmation link.
         self.assertTrue({'add_location', 'edit_location', 'add_schedule_item', 'edit_schedule_item',
                          'send_notification', 'publish_changes', 'draft_prospect_pitch', 'show_event_usage',
@@ -226,8 +227,13 @@ class ServiceTests(McpTestCase):
         self.assertEqual(runs, [])
 
     def test_unknown_tools_are_refused(self):
-        out = service.call(self.principal, 'delete_event', {'event_id': self.event.pk})
+        out = service.call(self.principal, 'no_such_tool', {'event_id': self.event.pk})
         self.assertTrue(out['is_error'])
+        self.assertIn('find_actions', out['text'])
+        # a catalog capability keeps its name (tool names stay stable): it runs, and delete always asks first
+        out = service.call(self.principal, 'delete_event', {'event_id': self.event.pk})
+        self.assertFalse(out['is_error'], out['text'])
+        self.assertEqual(out['structured']['status'], 'waiting_for_confirmation')
         self.assertTrue(Event.objects.filter(pk=self.event.pk).exists())
 
     def test_a_test_event_import_runs_directly(self):
@@ -243,7 +249,7 @@ class ServiceTests(McpTestCase):
         self.assertTrue(IngestJob.objects.filter(testing_only=True).exists())
 
     def test_an_always_ask_action_waits_for_the_browser(self):
-        out = service.call(self.principal, 'archive_event', {'event_id': self.event.pk})
+        out = mcp_testing.call(self.principal, 'archive_event', {'event_id': self.event.pk})
         self.assertFalse(out['is_error'], out['text'])
         self.assertEqual(out['structured']['status'], 'waiting_for_confirmation')
         step = AgentStep.objects.get(confirm_state=AgentStep.CONFIRM_PENDING)
@@ -330,6 +336,7 @@ class AnnotationTests(ServiceTests):
         from agent import registry
         defs = {t['name']: t for t in service.tools(self.staff)}
         writes = {a.name: a for a in registry.writes_for(self.staff).values() if a.mcp}
+        writes['run_action'] = registry.Action('run_action', 'the gateway')  # never destructive: Attnd's gate asks
         self.assertTrue(writes)
         for name, tool in defs.items():
             hints = tool['annotations']
@@ -418,6 +425,23 @@ class ProtocolTests(McpTestCase):
         self.assertFalse(called['result'].get('isError'))
         self.assertEqual(resource['result']['contents'][0]['mimeType'], 'text/html;profile=mcp-app')
 
+    def test_the_gateway_over_the_protocol(self):
+        init = {'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': {
+            'protocolVersion': '2025-11-25', 'capabilities': {}, 'clientInfo': {'name': 'test', 'version': '1'}}}
+        listing = {'jsonrpc': '2.0', 'id': 2, 'method': 'tools/list', 'params': {}}
+        qr = {'jsonrpc': '2.0', 'id': 3, 'method': 'tools/call', 'params': {
+            'name': 'run_read', 'arguments': {'name': 'page:event_qr_code', 'args': {'event_id': self.event.pk}}}}
+        first, tools, called = (r.json() for r in self.exchange(init, listing, qr))
+        self.assertIn('find_actions', first['result']['instructions'])
+        listed = {t['name']: t for t in tools['result']['tools']}
+        self.assertLessEqual(len(listed), 60)
+        self.assertTrue({'find_actions', 'describe_action', 'run_read', 'run_action'} <= set(listed))
+        self.assertTrue(listed['run_read']['annotations']['readOnlyHint'])
+        self.assertFalse(listed['run_action']['annotations']['destructiveHint'])
+        self.assertFalse(called['result'].get('isError'), called)
+        image = next(c for c in called['result']['content'] if c['type'] == 'image')
+        self.assertEqual(image['mimeType'], 'image/png')
+
 
 class McpToolsRoundTwoTests(McpTestCase):
     """Owner, Nov 26, 2026: editing, usage, billing and prospect pitch drafts over MCP."""
@@ -446,11 +470,14 @@ class McpToolsRoundTwoTests(McpTestCase):
         billing = service.call(self.principal, 'show_event_billing', {'event_id': self.event.pk})
         self.assertFalse(billing['is_error'], billing['text'])
         self.assertIn('component--event_billing', billing['structured']['html'])
-        names = {t['name'] for t in service.tools(self.staff)}
-        self.assertNotIn('show_billing_queue', names)  # platform admins only
+        from mcp_server import gateway
+        self.assertNotIn('show_billing_queue', gateway.reachable(self.staff))  # platform admins only
         self.staff.is_superuser = True
         self.staff.save()
-        self.assertIn('show_billing_queue', {t['name'] for t in service.tools(self.staff)})
+        self.assertIn('show_billing_queue', gateway.reachable(self.staff))  # (through run_read)
+        queue = mcp_testing.call(grants.principal(self.connect()['access_token']), 'show_billing_queue')
+        self.assertFalse(queue['is_error'], queue['text'])
+        self.assertIn('component--', queue['structured']['html'])
 
     def test_pitch_drafts_follow_can_spam_and_never_reach_do_not_contact(self):
         from prospects.models import PitchDraft, Prospect, ProspectContact
@@ -524,19 +551,22 @@ class McpBusinessToolsTests(McpTestCase):
         self.principal = grants.principal(self.connect()['access_token'])
 
     def call(self, name, args=None):
-        out = service.call(self.principal, name, args or {})
+        out = mcp_testing.call(self.principal, name, args or {})
         self.assertFalse(out['is_error'], out['text'])
         return out
 
     def test_tool_list(self):
         names = {t['name'] for t in service.tools(self.staff)}
-        self.assertTrue({'whats_new', 'list_organizers', 'list_support_messages', 'list_ai_reviews',
-                         'list_do_not_contact', 'task_status', 'approve_upgrade_request', 'decline_upgrade_request',
-                         'save_event_overrides', 'record_payment', 'send_invoice', 'assign_event_owner',
-                         'apply_ai_changes', 'discard_ai_changes', 'unpublish_event', 'archive_event',
-                         'design_website', 'start_website_from_scratch', 'run_prospect_discovery',
-                         'mark_email_do_not_contact', 'log_pitch', 'toggle_prospect_contact_dnc'} <= names,
-                        names)
+        self.assertTrue({'whats_new', 'list_organizers', 'list_ai_reviews', 'list_do_not_contact', 'task_status',
+                         'approve_upgrade_request', 'decline_upgrade_request', 'record_payment', 'send_invoice',
+                         'apply_ai_changes', 'discard_ai_changes', 'unpublish_event', 'design_website',
+                         'mark_email_do_not_contact', 'log_pitch'} <= names, names)
+        # The rest are reached through the gateway (unified capabilities, phase 3)
+        from mcp_server import gateway
+        reachable = gateway.reachable(self.staff)
+        self.assertTrue({'list_support_messages', 'save_event_overrides', 'assign_event_owner', 'archive_event',
+                         'start_website_from_scratch', 'run_prospect_discovery', 'toggle_prospect_contact_dnc'}
+                        <= set(reachable))
 
     def test_feed_organizers_and_support_messages(self):
         from agent.models import SupportMessage

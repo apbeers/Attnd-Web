@@ -398,15 +398,15 @@ class UsagePageTests(TestCase):
 
 class McpToolTests(TestCase):
     def test_deprecation_check_tool(self):
-        from mcp_server import business
+        from agent import registry
         admin = User.objects.create_superuser('admin@example.com', 'admin@example.com', 'pw')
         organizer = User.objects.create_user('o@example.com', 'o@example.com', 'pw')
         Device.objects.create(id='1', platform='android', app_version='2.0.1', last_seen=timezone.now())
-        self.assertIn('deprecation_check', [d['name'] for d in business.definitions(admin)])
-        self.assertNotIn('deprecation_check', [d['name'] for d in business.definitions(organizer)])
-        out = business.run(admin, 'deprecation_check', {'platform': 'android', 'min_version': '2.0.2'})
+        self.assertIn('deprecation_check', [d['name'] for d in registry.function_definitions(admin)])
+        self.assertNotIn('deprecation_check', [d['name'] for d in registry.function_definitions(organizer)])
+        out = registry.call_function(admin, 'deprecation_check', {'platform': 'android', 'min_version': '2.0.2'})
         self.assertEqual(out['devices']['below'], 1)
-        self.assertEqual(business.run(organizer, 'deprecation_check', {}), {'error': 'Not available to you.'})
+        self.assertEqual(registry.call_function(organizer, 'deprecation_check', {}), {'error': 'Not available to you.'})
 
 
 class SchedulerTests(TestCase):

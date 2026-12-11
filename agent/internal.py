@@ -167,7 +167,45 @@ def resolve_console(path):
 
 
 def read(run, path, offset=0, step=None):
-    """GET a registered console page as the person: (title, text for the model, final path)."""
+    """GET a registered console page as the person: (title, text for the model, final path). A page that declares
+    ``data=`` answers as data (CSV rows as JSON; an image or a link described in a line)."""
+    out = read_page(run, path, offset, step)
+    return out['title'], out['text'], out['final']
+
+
+DATA_ROWS = 500  # rows of a CSV / JSONL page a model gets
+
+
+def page_data(response, kind, final):
+    """A data page's answer: CSV / JSONL rows, JSON, an image (base64) or the link to open (registry ``data=``)."""
+    import base64
+    import csv
+    import io
+
+    from django.conf import settings
+    if kind == 'json':
+        return response.json()
+    if kind in ('csv', 'jsonl'):
+        text = response.text()
+        if kind == 'csv':
+            rows = list(csv.DictReader(io.StringIO(text.lstrip('\ufeff'))))
+        else:
+            rows = []
+            for line in text.splitlines():
+                try:
+                    rows.append(json.loads(line))
+                except ValueError:  # Not logged: a line that isn't JSON is kept as text
+                    rows.append(line)
+        return {'count': len(rows), 'rows': rows[:DATA_ROWS], **({'truncated': True} if len(rows) > DATA_ROWS else {})}
+    if kind == 'image':
+        body = response.raw.content
+        return {'mime': response.content_type.split(';')[0] or 'application/octet-stream', 'bytes': len(body),
+                'base64': base64.b64encode(body).decode('ascii'), 'url': settings.SITE_URL + final}
+    return {'url': settings.SITE_URL + final, 'note': 'Open it signed in to Attnd (print or download there).'}
+
+
+def read_page(run, path, offset=0, step=None):
+    """GET a registered console page as the person: {'title', 'text', 'final', 'data' (data pages)}."""
     parts = urlsplit(path)
     name, _ = resolve_console(parts.path)
     reads = registry.reads_for(run.user)
@@ -182,20 +220,34 @@ def read(run, path, offset=0, step=None):
         try:
             resolve_console(target.path)
         except ValueError:  # Not logged: the redirect outside the console is reported to the model
-            return 'Redirect', f'The page redirected outside the console ({target.path}).', target.path
+            return {'title': 'Redirect', 'text': f'The page redirected outside the console ({target.path}).',
+                    'final': target.path}
         response = request(run, 'GET', target.path, step=step)
     if response.status == 404:
         raise ValueError('Not found, or you don\'t have access to it.')
     if response.status >= 400:
         raise ValueError(f'The page answered HTTP {response.status}.')
     final = response.path
+    if parts.query and final == parts.path:
+        final = f'{parts.path}?{parts.query}'
+    label = reads[name].label()
+    kind = reads[name].data
+    if kind:
+        data = page_data(response, kind, final)
+        if kind == 'image':
+            text = f'An image ({data["mime"]}, {data["bytes"]} bytes): {data["url"]}'
+        elif kind == 'link':
+            text = f'{label}: {data["url"]} ({data["note"]})'
+        else:
+            text = trim(json.dumps(data, ensure_ascii=False, separators=(',', ':'), default=str), offset)
+        return {'title': label, 'text': text, 'final': final, 'data': data}
     if response.is_json:
-        return reads[name].label(), trim(json.dumps(response.json(), ensure_ascii=False, separators=(',', ':')),
-                                         offset), final
+        return {'title': label, 'final': final,
+                'text': trim(json.dumps(response.json(), ensure_ascii=False, separators=(',', ':')), offset)}
     if response.html:
         title, text = pages.page_text(response.text(), final)
-        return title or reads[name].label(), trim(text, offset), final
-    return reads[name].label(), trim(response.text(), offset), final
+        return {'title': title or label, 'text': trim(text, offset), 'final': final}
+    return {'title': label, 'text': trim(response.text(), offset), 'final': final}
 
 
 # ---------------------------------------------------------------------------

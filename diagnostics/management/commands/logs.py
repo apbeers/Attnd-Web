@@ -4,6 +4,7 @@
     python manage.py logs request 4f0c9a1b2c3d4e5f
     python manage.py logs errors --new --since 7d
     python manage.py logs error 12 [--mark fixed|known|new]
+    python manage.py logs ref ATTND-ERR-DEV-12-918273     an error alert's reference: the group + that occurrence
     python manage.py logs slow --since 24h
     python manage.py logs event DEMO --around "2026-11-29 14:30" --minutes 5
     python manage.py logs session 1b7e0a… | logs diag D-7K3QX | logs tasks --failed | logs stats
@@ -69,6 +70,8 @@ class Command(BaseCommand):
         g.add_argument('group_id', type=int)
         g.add_argument('--mark', choices=('new', 'known', 'fixed'), help='set the group status')
         g.add_argument('--release', default='', help='with --mark fixed: the release it was fixed in')
+        command('ref', "an error alert's reference (ATTND-ERR-<ENV>-<group>-<record>): the group and that "
+                'occurrence with the lines before and after it').add_argument('ref')
         sl = command('slow', 'p50 / p95 / max per route')
         sl.add_argument('--route')
         sl.add_argument('--since', default='24h')
@@ -126,6 +129,9 @@ class Command(BaseCommand):
                 return None
             errors.set_status(group, o['mark'], o.get('release', ''))
         return query.error_group(o['group_id'])
+
+    def do_ref(self, o):
+        return query.by_reference(o['ref'])
 
     def do_slow(self, o):
         return query.slow_routes({k: o.get(k) for k in ('route', 'since', 'limit')})
@@ -193,6 +199,24 @@ class Command(BaseCommand):
             for frame in (occ['record'].get('error') or {}).get('stack', [])[:12]:
                 out.append(f"    {frame.get('file', '')}:{frame.get('line', '')} {frame.get('func', '')}"
                            if isinstance(frame, dict) else f'    {frame}')
+        return '\n'.join(out)
+
+    def text_ref(self, d, o):
+        out = [f"Reference {d['ref']}", self.text_error({**d, 'occurrences': []}, o), '—' * 40]
+        occ = d['occurrence']
+        if occ is None:
+            out.append('(this occurrence is no longer stored; the group keeps its counts: python manage.py logs '
+                       f"error {d['group']['id']})")
+            return '\n'.join(out)
+        out.append('This occurrence, with the lines before and after it in the same context:')
+        out += ['  ' + record_line(x) for x in occ['before']]
+        out.append('> ' + record_line(occ['record']))
+        for frame in (occ['record'].get('error') or {}).get('stack', [])[:12]:
+            out.append(f"    {frame.get('file', '')}:{frame.get('line', '')} {frame.get('func', '')}"
+                       if isinstance(frame, dict) else f'    {frame}')
+        out += ['  ' + record_line(x) for x in occ['after']]
+        if occ['record'].get('req_id'):
+            out.append(f"The request: python manage.py logs request {occ['record']['req_id']}")
         return '\n'.join(out)
 
     def text_slow(self, rows, o):

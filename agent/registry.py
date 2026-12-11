@@ -34,9 +34,15 @@ Every console view is either registered here (with ``@agent_action`` on the view
   confirm (console/recent_auth.py).
 * ``idempotent``: the same arguments again end in the same state (set a value, not add one). Default: the name says
   so (``IDEMPOTENT_PREFIXES``); MCP clients see it as idempotentHint.
-* ``exposure``: how MCP clients reach it: ``'core'`` (a tool of its own; alias ``mcp=True``) or ``'off'`` (the
-  default for now), or a dict ``{'mcp': …, 'chat': …}``. Always-ask tools still wait for the person's approval.
+* ``exposure``: how MCP clients reach it: ``'core'`` (a tool of its own; alias ``mcp=True``), ``'catalog'`` (the
+  default: through the gateway, ``find_actions`` → ``describe_action`` → ``run_action``) or ``'off'`` (with
+  ``off_reason``), or a dict ``{'mcp': …, 'chat': …}``. Always-ask tools still wait for the person's approval.
 * ``example``: arguments that run it on the DEMO event (docs/web/capabilities.md).
+* ``help``: the longer text after the short ``description`` (at most 130 characters, what a model sees in every list);
+  tool definitions send both, ``describe_action`` shows both, ``find_actions`` only the description.
+* ``data`` (reads): how the page answers a model as data instead of page text: ``'json'``, ``'csv'`` (rows as
+  JSON), ``'jsonl'`` (lines as JSON), ``'image'`` (an image: MCP image content) or ``'link'`` (the address to open
+  signed in, e.g. a printable poster).
 * ``audience``: who sees the tool / page: ``all`` (default for console and Studio-plan pages, the views' own checks
   still apply), ``studio`` (Studio access), ``staff`` (diagnostics, prospects, Studio reports), ``superuser``.
 """
@@ -71,10 +77,7 @@ EXCLUDED = {
     'console:manifest': 'The web app manifest, no content.',
     'console:log': "log.js posts the page's own script errors and failed fetches there; never a person or the agent.",
     'console:stripe_webhook': "Stripe's own server calls it (signed); never a person or the agent.",
-    'console:event_qr': 'A PNG image of the join QR code (the overview has the join link).',
-    'console:event_poster': 'A printable poster; the overview has the same join link and code.',
     'studio:version_preview': 'Redirects to a signed preview link on the sites host (outside the console).',
-    'platform:customers_csv': 'CSV download of the customers list; the Customers tab shows the same.',
     'platform:architecture_trace_json': "JSON of one node's paths in the connection graph for the diagrams; "
                                         'platform_graph_trace reads the same page and MCP has the trace tool.',
     'platform:architecture_screen_image': 'An image (one captured app or console screenshot); platform_graph_screens '
@@ -87,14 +90,8 @@ EXCLUDED = {
                                           'same changes and MCP trace has mode diff.',
     'platform:architecture_usage_json': "JSON of an API node's readers and usage for the Roots side panel; the Trace "
                                         'page shows the same and MCP deprecation_check takes the node.',
-    'credit:export': 'CSV download of the month\'s AI calls; the AI spend page shows the same numbers.',
-    'console:event_preview_qr': 'An image (the preview QR code), no content.',
-    'console:event_phones': 'JSON for the QR card\'s live phone line; the card shows the same.',
-    'prospects:export': 'CSV download of organizer contacts; the list and detail pages show the same data.',
-    'diagnostics:session_export': 'A .jsonl file download; the session page and entries.json have the entries.',
     'console:place_search': 'Address search for the location form\'s Find button (JSON); the agent fills addresses itself.',
     'console:location_fill': 'Suggestions for the location form from a website (JSON, saves nothing; the person reviews).',
-    'console:export': 'CSV downloads (schedule, locations, notifications, metrics); the pages show the same data.',
     'console:event_theme_css': 'JSON the page reads to swap its colours in place; event_theme_page shows the same theme.',
     'console:assistant': 'Ask Attnd\'s own full-screen chat page: the agent never drives itself.',
     'agent:start': 'Ask Attnd\'s own endpoints: the agent never drives itself.',
@@ -144,6 +141,7 @@ MAX_ENUM = 40
 
 ASK = ('never', 'page', 'always')
 TIERS = ('core', 'catalog', 'off')
+DATA_KINDS = ('json', 'csv', 'jsonl', 'image', 'link')
 
 
 @dataclass
@@ -158,6 +156,9 @@ class Action:
     idempotent: bool = None  # None: from the name (IDEMPOTENT_PREFIXES)
     exposure: object = None  # 'core' | 'off' | {'mcp': …, 'chat': …} (None: from `mcp`)
     example: dict = None  # arguments that run it on the DEMO event
+    help: str = ''  # the longer text after `description` (which stays at most 130 characters)
+    off_reason: str = ''  # why exposure is 'off' on a surface (required then)
+    data: str = ''  # reads: '' (page text) | 'json' | 'csv' | 'image' | 'link'
     summary: object = None  # callable(ctx) -> str, the confirm card's text
     form: object = None  # a Django form class
     prefix: str = ''
@@ -200,9 +201,11 @@ class Action:
             raise ValueError(f'{self.name}: reauth is checked when the person confirms: it needs ask="always"')
         if self.idempotent is None:
             self.idempotent = self.kind == 'read' or self.name.startswith(IDEMPOTENT_PREFIXES)
+        if self.data and (self.kind != 'read' or self.data not in DATA_KINDS):
+            raise ValueError(f'{self.name}: data= is for reads, one of {DATA_KINDS}')
         exposure = self.exposure
         if exposure is None:
-            exposure = {'mcp': 'core' if self.mcp else 'off'}
+            exposure = {'mcp': 'core' if self.mcp else 'catalog'}
         elif isinstance(exposure, str):
             exposure = {'mcp': exposure}
         exposure = dict(exposure)
@@ -211,6 +214,8 @@ class Action:
                 raise ValueError(f'{self.name}: exposure {surface}={tier!r}')
         if self.mcp and exposure.get('mcp') != 'core':
             raise ValueError(f'{self.name}: mcp=True disagrees with exposure')
+        if 'off' in exposure.values() and not self.off_reason:
+            raise ValueError(f'{self.name}: exposure off needs off_reason (why no model may reach it)')
         self.exposure = exposure
         self.mcp = exposure.get('mcp') == 'core'
 
@@ -231,6 +236,103 @@ def agent_action(name, description, kind='write', confirm=False, summary=None, *
         actions.insert(0, spec)  # decorators apply bottom-up; keep source order
         return view
     return decorator
+
+
+# ---------------------------------------------------------------------------
+# Function reads (@capability)
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Read:
+    """A read that is a function, not a console page: business feeds, the logs, the prospects pipeline, named card
+    sets. Declared with ``@capability`` (data) or ``cards()`` (a fixed set of components) in an app's ``reads.py``;
+    the chat, MCP and the gateway run it as the person (docs/web/capabilities.md)."""
+    name: str
+    description: str  # at most 130 characters; the rest goes in `help`
+    permission: str = ''  # attnd.permissions (a card set: its first component's when empty)
+    params: dict = None  # the JSON schema of its arguments
+    fn: object = None  # (user, args) -> data
+    title: str = ''
+    help: str = ''
+    area: str = ''
+    exposure: object = None  # 'core' | 'catalog' | 'off' or {'mcp': …, 'chat': …} (default: catalog)
+    off_reason: str = ''
+    example: dict = None
+    data: bool = True  # the answer is JSON (a dict); False: text
+    cards: object = None  # (args) -> [(component, [id sets])]: drawn as cards (MCP Apps, the chat's show)
+    card: str = ''  # the component the card set opens with (its title and permission)
+
+    def __post_init__(self):
+        if not TOOL_NAME_RE.match(self.name):
+            raise RegistryError(f'{self.name}: tool names are lower_snake_case')
+        self.params = self.params or {'type': 'object', 'additionalProperties': False, 'properties': {}}
+        exposure = self.exposure or 'catalog'
+        exposure = dict({'mcp': exposure} if isinstance(exposure, str) else exposure)
+        for surface, tier in exposure.items():
+            if surface not in ('mcp', 'chat') or tier not in TIERS:
+                raise ValueError(f'{self.name}: exposure {surface}={tier!r}')
+        if 'off' in exposure.values() and not self.off_reason:
+            raise ValueError(f'{self.name}: exposure off needs off_reason (why no model may reach it)')
+        self.exposure = exposure
+
+    def label(self):
+        return self.title or self.name.replace('_', ' ').capitalize()
+
+    def definition(self):
+        """The tool definition (MCP's keys) with the whole text."""
+        return {'name': self.name, 'description': ' '.join(p for p in (self.description, self.help) if p),
+                'inputSchema': self.params}
+
+
+FUNCTIONS = {}
+
+
+def capability(name, description, permission, params=None, **options):
+    """Register a function read: ``fn(user, args)`` returns JSON data (``data=False``: text). The function checks the
+    objects it reads as the views do; `permission` says who may list it."""
+    def decorator(fn):
+        _add(Read(name=name, description=description, permission=permission, params=params, fn=fn, **options))
+        return fn
+    return decorator
+
+
+def cards(name, description, card, parts, params=None, **options):
+    """Register a named set of console components as a read: ``parts(args)`` → [(component, [id sets])]."""
+    _add(Read(name=name, description=description, params=params, cards=parts, card=card, **options))
+
+
+def _add(read):
+    if read.name in FUNCTIONS and FUNCTIONS[read.name].fn is not read.fn:
+        raise RegistryError(f'{read.name}: registered twice')
+    FUNCTIONS[read.name] = read
+
+
+@lru_cache(maxsize=1)
+def function_reads():
+    """{name: Read} from every app's ``reads.py`` (imported here, like admin.py: no app imports another's reads)."""
+    from django.utils.module_loading import autodiscover_modules
+    autodiscover_modules('reads')
+    out = dict(sorted(FUNCTIONS.items()))
+    for read in out.values():
+        if read.cards and not read.permission:
+            from console import components as C
+            read.permission = C.get(read.card).permission
+    return out
+
+
+def call_function(user, name, args):
+    """Run a function read as this person: its data, {'error': …} when they may not, or None when there is none."""
+    read = function_reads().get(name)
+    if read is None or read.fn is None:
+        return None
+    if not allowed(read, user):
+        return {'error': 'Not available to you.'}
+    return read.fn(user, args if isinstance(args, dict) else {})
+
+
+def function_definitions(user):
+    """The function reads this person may list, as tool definitions (name, description, inputSchema)."""
+    return [r.definition() for r in function_reads().values() if r.fn is not None and allowed(r, user)]
 
 
 # ---------------------------------------------------------------------------
@@ -426,7 +528,7 @@ def tool_schema(action):
 
 
 def tool_definition(action):
-    description = action.description
+    description = ' '.join(p for p in (action.description, action.help) if p)
     if action.ask == 'always':
         description += ' Always asks the person to confirm first.'
     return {'name': action.name, 'description': description, 'parameters': tool_schema(action), 'strict': True}

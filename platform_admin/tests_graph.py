@@ -377,13 +377,13 @@ class GraphPageTests(TestCase):
             self.assertIn(self.get(url, client).status_code, (302, 403, 404), url)
 
     def test_mcp_trace_tool(self):
-        from mcp_server import business
-        names = [d['name'] for d in business.definitions(self.admin)]
+        from agent import registry
+        names = [d['name'] for d in registry.function_definitions(self.admin)]
         self.assertIn('trace', names)
         with override_settings(PLATFORM_GRAPH_FILE=str(self.file)):
-            out = business.run(self.admin, 'trace', {'node': 'api:field:locations[].context.hours', 'depth': 2})
+            out = registry.call_function(self.admin, 'trace', {'node': 'api:field:locations[].context.hours', 'depth': 2})
             self.assertEqual(out['downstream'][0][0]['id'], 'ios:field:LocationContext.hours')
-            matches = business.run(self.admin, 'trace', {'search': 'location'})
+            matches = registry.call_function(self.admin, 'trace', {'search': 'location'})
             self.assertIn('matches', matches)
         organizer = User.objects.create_user('graph-org', 'org@example.com', 'pw')
-        self.assertNotIn('trace', [d['name'] for d in business.definitions(organizer)])
+        self.assertNotIn('trace', [d['name'] for d in registry.function_definitions(organizer)])

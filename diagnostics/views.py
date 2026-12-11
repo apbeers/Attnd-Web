@@ -110,6 +110,8 @@ def session_entries(request, code):
                          'total': session.entry_count, 'entries': rows})
 
 
+@agent_action('diagnostics_session_export', 'One debug log session\'s entries as rows (the .jsonl download; staff).',
+              kind='read', data='jsonl')
 @staff_required
 def session_export(request, code):
     session = get_object_or_404(DiagnosticSession, code=code.upper())
@@ -156,7 +158,7 @@ def mapping_for(report):
             if report.build else None)
 
 
-@agent_action('symbolicate_report', 'Start symbolicating an iOS report (GitHub workflow).',
+@agent_action('symbolicate_report', 'Start symbolicating an iOS report (GitHub workflow).', ask='always',
               fixed={'action': 'symbolicate'}, title='Started symbolication')
 @agent_action('retrace_report', 'Retrace an Android report with its R8 mapping.', fixed={'action': 'retrace'},
               title='Retraced a report')

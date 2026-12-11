@@ -16,6 +16,7 @@ from console.testing import TwoFactorClient
 from django.contrib.auth.models import User
 from events.models import Event, ScheduledItem
 from mcp_server import service
+from mcp_server import testing as mcp_testing
 from mcp_server.tests import McpTestCase, grants
 from prospects import testing
 from prospects.models import Prospect
@@ -167,7 +168,7 @@ class StaleAndRestartTests(McpTestCase):
     def test_restart_import_over_mcp_relinks_the_prospect_and_abandons_the_old_run(self):
         job = self._job(started=timedelta(minutes=1))
         with mock.patch('scrape.jobs._start_background'):
-            out = service.call(self.principal, 'restart_import', {'job_id': str(job.pk), 'from_prospect_fields': True})
+            out = mcp_testing.call(self.principal, 'restart_import', {'job_id': str(job.pk), 'from_prospect_fields': True})
         self.assertFalse(out['is_error'], out['text'])
         job.refresh_from_db()
         self.assertEqual(job.status, IngestJob.FAILED)
@@ -193,7 +194,7 @@ class StaleAndRestartTests(McpTestCase):
 
     def test_stop_import(self):
         job = self._job(status=IngestJob.QUEUED)
-        out = service.call(self.principal, 'stop_import', {'job_id': str(job.pk)})
+        out = mcp_testing.call(self.principal, 'stop_import', {'job_id': str(job.pk)})
         self.assertFalse(out['is_error'], out['text'])
         job.refresh_from_db()
         self.assertEqual(job.status, IngestJob.FAILED)
@@ -388,7 +389,7 @@ class MapPinTests(McpTestCase):
         from console.models import UndoEntry
         with mock.patch('attnd.google.key_configured', return_value=True), \
                 mock.patch('attnd.google.geocode', return_value=self.FOUND) as geocode:
-            out = service.call(self.principal, 'geocode_event_address', {'event_id': self.event.pk})
+            out = mcp_testing.call(self.principal, 'geocode_event_address', {'event_id': self.event.pk})
         self.assertFalse(out['is_error'], out['text'])
         geocode.assert_called_once_with('Spring St, Fort Worth, TX 76179, USA')
         self.assertIn('Fort Worth, TX, USA', out['text'])
@@ -399,13 +400,13 @@ class MapPinTests(McpTestCase):
     def test_geocode_event_address_not_found_keeps_the_pin(self):
         with mock.patch('attnd.google.key_configured', return_value=True), \
                 mock.patch('attnd.google.geocode', return_value=None):
-            out = service.call(self.principal, 'geocode_event_address', {'event_id': self.event.pk})
+            out = mcp_testing.call(self.principal, 'geocode_event_address', {'event_id': self.event.pk})
         self.assertIn('error', out['text'])
         self.assertIn('wasn’t found', out['text'])
         self.assertEqual(self._pin(), (32.8781416, -97.4270332))
         self.event.address = ''
         self.event.save()
-        out = service.call(self.principal, 'geocode_event_address', {'event_id': self.event.pk})
+        out = mcp_testing.call(self.principal, 'geocode_event_address', {'event_id': self.event.pk})
         self.assertIn('no address', out['text'])
 
     def test_geocode_event_address_is_not_always_ask(self):

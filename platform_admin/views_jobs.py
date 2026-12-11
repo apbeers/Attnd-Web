@@ -17,11 +17,13 @@ VIEW = 'background.view_jobrun'
 CHANGE = 'background.change_jobrun'
 
 
-@agent_action('platform_jobs', 'Background jobs (superusers): running and recent AI imports, Studio and Ask Attnd '
-              'runs, scheduler steps, queued tasks and prospect discovery, who each ran for, duration, status, '
-              'memory, AI cost and changes; totals per kind (24 h / 7 days, failure rate, AI cost), scheduler '
-              'health, this month\'s AI cost forecast and database connections. ?kind=<name>&status=running|failed|'
-              'ok|skipped|lost&event=<id>&scheduler=1 (ok scheduler steps are hidden unless asked).', kind='read')
+@agent_action('platform_jobs', 'Background jobs (superusers).',
+              help='Running and recent AI imports, Studio and Ask Attnd runs, scheduler steps, queued tasks and '
+                   'prospect discovery, who each ran for, duration, status, memory, AI cost and changes; totals per '
+                   "kind (24 h / 7 days, failure rate, AI cost), scheduler health, this month's AI cost forecast and "
+                   'database connections. ?kind=<name>&status=running|failed|ok|skipped|lost&event=<id>&scheduler=1 '
+                   '(ok scheduler steps are hidden unless asked).',
+              kind='read')
 @requires(VIEW)
 def jobs_page(request):
     params = {k: request.GET.get(k, '') for k in ('kind', 'status', 'event', 'scheduler')}
@@ -32,9 +34,11 @@ def jobs_page(request):
         'can_change': request.user.has_perm(CHANGE)})
 
 
-@agent_action('platform_job', 'One background job (superusers): who or what it ran for, when, duration, status, '
-              'memory, AI tokens and cost (each call), its steps as a timeline, what it changed (History, Undo), its '
-              'log lines and its error group; Stop / Retry when they apply.', kind='read')
+@agent_action('platform_job', 'One background job (superusers).',
+              help='Who or what it ran for, when, duration, status, memory, AI tokens and cost (each call), its '
+                   'steps as a timeline, what it changed (History, Undo), its log lines and its error group; Stop / '
+                   'Retry when they apply.',
+              kind='read')
 @requires(VIEW)
 def job_page(request, job_id):
     run = get_object_or_404(JobRun, pk=job_id)
@@ -52,7 +56,9 @@ def _summary(verb):
 
 
 @agent_action('stop_job', 'Stop a running background job that supports it (an AI import or update, an Ask Attnd '
-              'run): it is marked failed / stopped and its run saves nothing more.', confirm=True,
+              'run).',
+              help='It is marked failed / stopped and its run saves nothing more.',
+              confirm=True,
               summary=_summary('Stop'), params={'job_id': P('integer', 'The job id (Platform → Jobs)')},
               title='Stopped a job')
 @requires(CHANGE)
@@ -64,8 +70,10 @@ def job_stop(request, job_id):
     return redirect('platform:job', job_id=run.pk)
 
 
-@agent_action('retry_job', 'Run a failed background job again (an AI import or update, a Studio run, prospect '
-              'discovery, a queued task) with the same inputs; it may spend AI credit.', confirm=True,
+@agent_action('retry_job', 'Run a failed background job again.',
+              help='Run a failed background job again (an AI import or update, a Studio run, prospect discovery, a '
+                   'queued task) with the same inputs; it may spend AI credit.',
+              confirm=True,
               summary=_summary('Run again'), params={'job_id': P('integer', 'The job id (Platform → Jobs)')},
               title='Started a job again')
 @requires(CHANGE)

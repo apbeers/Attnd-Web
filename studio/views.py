@@ -44,8 +44,10 @@ def _json_error(message, status=400):
 # Editor
 # ---------------------------------------------------------------------------
 
-@agent_action('studio_editor', "An event's website (Attnd Studio): the live preview, versions, publish state, address, "
-              'assets and form entries. Changes to the site go through design_website.', kind='read')
+@agent_action('studio_editor', "An event's website (Attnd Studio): the live preview, versions, publish state, "
+              'address, assets and form entries.',
+              help='Changes to the site go through design_website.',
+              kind='read')
 @studio_event_view
 def editor(request, event):
     """The Website page: the same components as the full-screen chat's Website tab (Ask Attnd is the one chat)."""
@@ -122,9 +124,11 @@ def _start_design(request, event, text):
     return JsonResponse({'task': run_task(run)}, status=202)
 
 
-@agent_action('start_website_from_scratch', "Start the event's website from scratch: Studio's designer builds a first "
-              'version from the event\'s own details (background; a new draft version).', json=True,
-              title='Started a new website', mcp=True)
+@agent_action('start_website_from_scratch', "Start the event's website from scratch.",
+              help="Studio's designer builds a first version from the event's own details (background; a new draft "
+                   'version).',
+              json=True,
+              title='Started a new website')
 @studio_event_view
 @require_POST
 @ai_credit_required
@@ -133,9 +137,10 @@ def start_from_scratch(request, event):
 
 
 @agent_action('design_website', "Change the event's website (Attnd Studio's designer: pages, sections, styles, "
-              'images, flyer art, the app look). Runs in the background and makes a new draft version; publishing '
-              'is separate (publish_website). Use it for any request about the website ("make the hero bigger", '
-              '"add a sponsors page").', json=True,
+              'images, flyer art, the app look).',
+              help='Runs in the background and makes a new draft version; publishing is separate (publish_website). '
+                   'Use it for any request about the website ("make the hero bigger", "add a sponsors page").',
+              json=True,
               params={'instruction': P('string', 'what to change on the website, in the person\'s words')},
               title='Started working on the website', mcp=True)
 @studio_event_view
@@ -151,7 +156,7 @@ def design(request, event):
     return _start_design(request, event, text)
 
 
-@agent_action('retry_studio_run', 'Retry a failed Studio AI run.', title='Retried a Studio run', mcp=True)
+@agent_action('retry_studio_run', 'Retry a failed Studio AI run.', title='Retried a Studio run')
 @studio_event_view
 @require_POST
 def run_retry(request, event, run_id):
@@ -244,8 +249,10 @@ def undo(request, event):
     return redirect('studio:editor', event_id=event.pk)
 
 
-@agent_action('publish_website', 'Publish the website draft (and its app look and flyer). A site brought in from '
-              'another website needs confirm_rights once (the person confirms they may use its content).', confirm=True,
+@agent_action('publish_website', 'Publish the website draft (and its app look and flyer).',
+              help='A site brought in from another website needs confirm_rights once (the person confirms they may '
+                   'use its content).',
+              confirm=True,
               summary=S.studio_publish, url_name='studio:publish', title='Published the website',
               params={'confirm_rights': P('boolean', 'the person confirmed they own or may use the content', nullable=True)})
 @agent_action('publish_website_version', 'Publish one earlier website version.', confirm=True,
@@ -316,8 +323,9 @@ def _publish_blocked(request, site, version):
     return None
 
 
-@agent_action('fix_website_issues', "Apply the pre-publish check's automatic fixes to the website draft (alt text, "
-              'mobile viewport, language, page titles, meta descriptions): a new draft version, no AI.',
+@agent_action('fix_website_issues', "Apply the pre-publish check's automatic fixes to the website draft.",
+              help="Apply the pre-publish check's automatic fixes to the website draft (alt text, mobile viewport, "
+                   'language, page titles, meta descriptions): a new draft version, no AI.',
               title='Fixed website issues')
 @studio_event_view
 @require_POST
@@ -339,8 +347,10 @@ def fix_issues(request, event):
 
 
 @agent_action('update_website_from_check', "Ask Studio's designer to fix what the pre-publish check found that needs "
-              'a person or the AI: text that no longer matches the event (dates, times, the name), out-of-date '
-              'translations, broken links, contrast. Background, a new draft version.', json=True,
+              'a person or the AI.',
+              help='Text that no longer matches the event (dates, times, the name), out-of-date translations, broken '
+                   'links, contrast. Background, a new draft version.',
+              json=True,
               title='Started updating the website')
 @studio_event_view
 @require_POST
@@ -361,8 +371,10 @@ def update_from_check(request, event):
     return _start_design(request, event, text)
 
 
-@agent_action('translate_website', "Add (or refresh) a translated version of the website, kept in sync with the main "
-              'pages: pages under /<language code>/ (es, fr, de …). Background, a new draft version.', json=True,
+@agent_action('translate_website', 'Add (or refresh) a translated version of the website, kept in sync with the main '
+              'pages.',
+              help='Pages under /<language code>/ (es, fr, de …). Background, a new draft version.',
+              json=True,
               params={'language': P('string', 'the language code: es, fr, de, it, pt, zh, ja, ko, vi, ar, nl or pl')},
               title='Started a translation')
 @studio_event_view
@@ -502,11 +514,12 @@ def site_settings(request, event):
     return redirect('studio:editor', event_id=event.pk)
 
 
-@agent_action('bring_into_studio', "Build the event's website from its current website: its pages, images and fonts "
-              'are copied and Studio\'s designer rebuilds the site (background, a few minutes). Without a url: the '
-              "event's own website.", json=True,
+@agent_action('bring_into_studio', "Build the event's website from its current website.",
+              help="Its pages, images and fonts are copied and Studio's designer rebuilds the site (background, a "
+                   "few minutes). Without a url: the event's own website.",
+              json=True,
               params={'url': P('string', 'the website address'), 'note': P('string', 'notes for the AI', nullable=True)},
-              title='Started bringing a website in', mcp=True)
+              title='Started bringing a website in')
 @studio_event_view
 @require_POST
 @ai_credit_required
@@ -652,10 +665,10 @@ def form_delete(request, event):
               fixed={'action': 'suspend'}, params={'site': P('integer', 'the site id'),
                                                     'reason': P('string', 'reason', nullable=True)},
               title='Took a site down')
-@agent_action('reinstate_studio_site', 'Put a taken-down Studio site back (staff).', fixed={'action': 'reinstate'},
-              params={'site': P('integer', 'the site id')}, title='Reinstated a site')
-@agent_action('resolve_studio_reports', "Mark a site's open reports resolved (staff).", fixed={'action': 'resolve'},
-              params={'site': P('integer', 'the site id')}, title='Resolved reports')
+@agent_action('reinstate_studio_site', 'Put a taken-down Studio site back (staff).', ask='always',
+              fixed={'action': 'reinstate'}, params={'site': P('integer', 'the site id')}, title='Reinstated a site')
+@agent_action('resolve_studio_reports', "Mark a site's open reports resolved (staff).", ask='always',
+              fixed={'action': 'resolve'}, params={'site': P('integer', 'the site id')}, title='Resolved reports')
 @agent_action('approve_held_site', 'Approve a Studio site the content scan held: its version goes live (staff).',
               confirm=True, fixed={'action': 'approve'}, params={'site': P('integer', 'the site id')},
               summary=S.studio_review, title='Approved a held site')

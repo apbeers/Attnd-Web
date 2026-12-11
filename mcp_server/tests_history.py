@@ -13,6 +13,7 @@ from agent.models import AgentStep, McpCall, McpSession
 from console.testing import TwoFactorClient
 from events.models import Event, ScheduledItem
 from mcp_server import grants, service
+from mcp_server import testing as mcp_testing
 from mcp_server.tests import McpTestCase
 
 
@@ -60,7 +61,7 @@ class RecordingTests(HistoryTestCase):
         self.assertNotIn('event_id', line)  # the event has its own column
 
     def test_errors_and_unknown_tools_are_recorded(self):
-        service.call(self.principal, 'delete_event', {'event_id': self.event.pk})
+        service.call(self.principal, 'no_such_tool', {'event_id': self.event.pk})
         call = McpCall.objects.get()
         self.assertEqual((call.outcome, call.event_id), (McpCall.ERROR, self.event.pk))
         self.assertEqual(McpSession.objects.get().errors, 1)
@@ -110,8 +111,8 @@ class SessionGroupingTests(HistoryTestCase):
 
 class ApprovalOutcomeTests(HistoryTestCase):
     def test_an_always_ask_call_waits_then_records_how_it_was_answered(self):
-        out = service.call(self.principal, 'archive_event', {'event_id': self.event.pk})
-        call = McpCall.objects.get()
+        out = mcp_testing.call(self.principal, 'archive_event', {'event_id': self.event.pk})
+        call = McpCall.objects.get(gateway='run_action')
         self.assertEqual((call.kind, call.outcome, call.step_id), (McpCall.WRITE, McpCall.WAITING, out['step']))
         self.assertEqual(mcp_history.session_rows(McpSession.objects.all())[0]['waiting'], 1)
         step = AgentStep.objects.get(pk=out['step'])
@@ -122,18 +123,18 @@ class ApprovalOutcomeTests(HistoryTestCase):
         self.assertEqual(call.outcome, McpCall.APPROVED_LINK)
 
     def test_approved_or_declined_in_the_chat(self):
-        out = service.call(self.principal, 'archive_event', {'event_id': self.event.pk})
+        out = mcp_testing.call(self.principal, 'archive_event', {'event_id': self.event.pk})
         service.answer_from_chat(self.principal, out['step'], 'decline', None)
         self.assertEqual(McpCall.objects.get(step_id=out['step']).outcome, McpCall.DECLINED)
         other = Event.objects.create(name='Gallery Night', event_code='GALLERY', user=self.staff,
                                      start_time=timezone.now() + timedelta(days=2))
-        out = service.call(self.principal, 'archive_event', {'event_id': other.pk})
+        out = mcp_testing.call(self.principal, 'archive_event', {'event_id': other.pk})
         with mock.patch('agent.loop._run_button'):
             service.answer_from_chat(self.principal, out['step'], 'accept', {'confirm': True})
         self.assertEqual(McpCall.objects.get(step_id=out['step']).outcome, McpCall.APPROVED_CHAT)
         # A dismissed prompt keeps it waiting
         third = Event.objects.create(name='Third', event_code='THIRD', user=self.staff, start_time=timezone.now())
-        out = service.call(self.principal, 'archive_event', {'event_id': third.pk})
+        out = mcp_testing.call(self.principal, 'archive_event', {'event_id': third.pk})
         service.answer_from_chat(self.principal, out['step'], 'cancel', None)
         self.assertEqual(McpCall.objects.get(step_id=out['step']).outcome, McpCall.WAITING)
 
@@ -156,13 +157,14 @@ class ChatHistoryTests(HistoryTestCase):
 
     def test_the_session_list_and_one_session_read_only(self):
         service.call(self.principal, 'list_events', {'query': 'prairie'})
-        service.call(self.principal, 'archive_event', {'event_id': self.event.pk})
+        mcp_testing.call(self.principal, 'archive_event', {'event_id': self.event.pk})
         data = self.browser().get(reverse('agent:mcp_sessions'), secure=True).json()
         [s] = data['sessions']
         self.assertEqual((s['client'], s['changes'], s['reads'], s['waiting'], s['events']),
-                         ('Claude', 1, 1, 1, ['Prairie Fest']))
+                         ('Claude', 1, 2, 1, ['Prairie Fest']))  # (archive_event is looked up first: a read)
         one = self.browser().get(reverse('agent:mcp_session', args=[s['id']]), secure=True).json()
-        read, write = one['calls']
+        read, described, write = one['calls']
+        self.assertEqual(described['kind'], 'read')
         self.assertEqual((read['title'], read['kind'], read['summary']), ('List events', 'read', 'query “prairie”'))
         self.assertEqual((write['kind'], write['outcome'], write['event']), ('write', 'waiting', 'Prairie Fest'))
         self.assertIn('Prairie Fest', write['text'])  # the confirm summary

@@ -42,8 +42,10 @@ def gallery_entries(user, event):
     return out
 
 
-@agent_action('platform_components', 'The component gallery (staff): every console component of one event drawn at '
-              '360 px (chat, phone) and 768 / 1280 px (page, canvas). ?event=<id>.', kind='read')
+@agent_action('platform_components', 'The component gallery (staff).',
+              help='Every console component of one event drawn at 360 px (chat, phone) and 768 / 1280 px (page, '
+                   'canvas). ?event=<id>.',
+              kind='read')
 @requires('platform_admin.view_platformsettings')
 def components(request):
     events = (Event.objects.for_user(request.user, 'events.change_event').filter(hidden_at__isnull=True)

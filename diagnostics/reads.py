@@ -1,8 +1,12 @@
-"""The logs over MCP (docs/shared/logging.md §7, staff, read-only): thin wrappers over diagnostics/query.py, the same functions
-`manage.py logs` and Platform → Logs use, with compact, bounded JSON (records trimmed, lists capped).
+"""The logs as reads (docs/shared/logging.md §7, staff, read-only; ``@capability``, docs/web/capabilities.md): thin
+wrappers over diagnostics/query.py, the same functions `manage.py logs` and Platform → Logs use, with compact,
+bounded JSON (records trimmed, lists capped). The chat, MCP and the gateway run them as the person.
 
 search_logs · get_request · list_error_groups · get_error_group · slow_endpoints · event_timeline · log_stats
 """
+from functools import wraps
+
+from agent.registry import capability
 from diagnostics import query
 
 PERM = 'diagnostics.view_diagnosticsession'
@@ -30,6 +34,7 @@ def _limit(value, default, top):
 
 
 def _safe(fn):
+    @wraps(fn)
     def run(user, args):
         try:
             return fn(user, args if isinstance(args, dict) else {})
@@ -70,11 +75,21 @@ def list_error_groups(user, a):
 
 
 def get_error_group(user, a):
-    data = query.error_group(int(a.get('group_id')), occurrences=_limit(a.get('occurrences'), 5, 10))
+    occurrences = _limit(a.get('occurrences'), 5, 10)
+    if a.get('ref'):  # an error alert's reference: the group + that occurrence with the lines before and after
+        data = query.by_reference(str(a['ref'])[:80], occurrences)
+    elif a.get('group_id') is not None:
+        data = query.error_group(int(a.get('group_id')), occurrences=occurrences)
+    else:
+        return {'error': 'Give group_id or ref.'}
     if data is None:
         return {'error': 'No such error group.'}
     data['occurrences'] = [{'record': compact(o['record']), 'before': [compact(r) for r in o['before']]}
                            for o in data['occurrences']]
+    if data.get('occurrence'):
+        occ = data['occurrence']
+        data['occurrence'] = {'record': compact(occ['record']), 'before': [compact(r) for r in occ['before']],
+                              'after': [compact(r) for r in occ['after']]}
     return data
 
 
@@ -122,33 +137,46 @@ SEARCH_PROPS = {
     'limit': {'type': 'integer', 'description': f'At most this many records (default 50, ≤ {MAX_LINES})'},
 }
 
-TOOLS = [
-    ('search_logs', PERM, 'Search the unified logs (server, console browser, iOS and Android): records newest first '
-     'with their ids (req_id, session_id, event_id, group_id). Filters are combined.',
-     _obj(SEARCH_PROPS), _safe(search_logs)),
-    ('get_request', PERM, 'Everything about one request by its X-Request-Id: the request (route, status, ms, db '
-     'time), its spans (outside calls), server lines, the app lines around it and the same app session\'s previous '
-     'and next request ids.', _obj({'req_id': STR}, ['req_id']), _safe(get_request)),
-    ('list_error_groups', PERM, 'Error groups (one per fingerprint), newest first: status new / known / fixed, count, '
-     'first / last seen, releases and the events they hit.',
-     _obj({'status': {'type': 'string', 'enum': ['new', 'known', 'fixed']},
-           'source': {'type': 'string', 'description': 'server, browser, ios or android'},
-           'since': {'type': 'string', 'description': 'Last seen since: 2h, 7d or an ISO time'},
-           'limit': {'type': 'integer', 'description': 'Default 30, ≤ 100'}}), _safe(list_error_groups)),
-    ('get_error_group', PERM, 'One error group: its facts, releases, affected events, task runs and the latest '
-     'occurrences, each with the 10 lines logged before it in the same context.',
-     _obj({'group_id': INT, 'occurrences': {'type': 'integer', 'description': 'Default 5, ≤ 10'}}, ['group_id']),
-     _safe(get_error_group)),
-    ('slow_endpoints', PERM, 'p50 / p95 / max time per route over a window, slowest p95 first, with example slow '
-     'request ids for get_request.',
-     _obj({'since': {'type': 'string', 'description': 'Default 24h'},
-           'route': {'type': 'string', 'description': 'Only routes containing this'},
-           'limit': {'type': 'integer', 'description': 'Default 20, ≤ 50'}}), _safe(slow_endpoints)),
-    ('event_timeline', PERM, "One event's timeline across the server and the phones: records, kept requests and task "
-     'runs interleaved, oldest first, ±minutes around a time.',
-     _obj({'event': {'type': 'string', 'description': 'Event code or id'},
-           'around': {'type': 'string', 'description': 'ISO time (UTC); default: now'},
-           'minutes': {'type': 'integer', 'description': 'Each side, default 5'}}, ['event']), _safe(event_timeline)),
-    ('log_stats', PERM, 'The log tables: sizes, the storage cap, records per level and source in the last 24 hours, '
-     'error groups per status.', _obj(), _safe(log_stats)),
-]
+AREA = 'diagnostics'
+
+
+def _register():
+    for name, description, help_text, params, fn in (
+        ('search_logs', 'Search the unified logs (server, console browser, iOS and Android): records newest first.',
+         'With their ids (req_id, session_id, event_id, group_id). Filters are combined.', _obj(SEARCH_PROPS),
+         search_logs),
+        ('get_request', 'Everything about one request by its X-Request-Id.',
+         "The request (route, status, ms, db time), its spans (outside calls), server lines, the app lines around it "
+         "and the same app session's previous and next request ids.", _obj({'req_id': STR}, ['req_id']), get_request),
+        ('list_error_groups', 'Error groups (one per fingerprint), newest first.',
+         'Status new / known / fixed, count, first / last seen, releases and the events they hit.',
+         _obj({'status': {'type': 'string', 'enum': ['new', 'known', 'fixed']},
+               'source': {'type': 'string', 'description': 'server, browser, ios or android'},
+               'since': {'type': 'string', 'description': 'Last seen since: 2h, 7d or an ISO time'},
+               'limit': {'type': 'integer', 'description': 'Default 30, ≤ 100'}}), list_error_groups),
+        ('get_error_group', 'One error group: its facts, releases, affected events, task runs and latest occurrences.',
+         'Each occurrence with the 10 lines logged before it in the same context. With `ref` (the reference in an '
+         'alert email, ATTND-ERR-<ENV>-<group id>-<log record id>) instead of group_id, also `occurrence`: that exact '
+         'record with the 10 lines before and after it.',
+         _obj({'group_id': INT, 'ref': {'type': 'string', 'description': 'An alert reference, e.g. '
+                                                                         'ATTND-ERR-DEV-42-918273'},
+               'occurrences': {'type': 'integer', 'description': 'Default 5, ≤ 10'}}),
+         get_error_group),
+        ('slow_endpoints', 'p50 / p95 / max time per route over a window, slowest p95 first.',
+         'With example slow request ids for get_request.',
+         _obj({'since': {'type': 'string', 'description': 'Default 24h'},
+               'route': {'type': 'string', 'description': 'Only routes containing this'},
+               'limit': {'type': 'integer', 'description': 'Default 20, ≤ 50'}}), slow_endpoints),
+        ('event_timeline', "One event's timeline across the server and the phones, ±minutes around a time.",
+         'Records, kept requests and task runs interleaved, oldest first.',
+         _obj({'event': {'type': 'string', 'description': 'Event code or id'},
+               'around': {'type': 'string', 'description': 'ISO time (UTC); default: now'},
+               'minutes': {'type': 'integer', 'description': 'Each side, default 5'}}, ['event']), event_timeline),
+        ('log_stats', 'The log tables: sizes, the storage cap, records per level and source (24 h), error groups.',
+         'Records per level and source in the last 24 hours, error groups per status.', _obj(), log_stats),
+    ):
+        capability(name, description, PERM, params, help=help_text, area=AREA,
+                   title=name.replace('_', ' ').capitalize())(_safe(fn))
+
+
+_register()

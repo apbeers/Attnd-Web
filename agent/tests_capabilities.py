@@ -15,75 +15,20 @@ from django.test import SimpleTestCase, TestCase
 from agent import capabilities as K
 from agent import registry
 
-# Console URLs the owner wants readable by Claude (Dec 10, 2026: exports, QR codes, posters); EXCLUDED until they are
-# registered as reads.
-EXCLUDED_READS = {'console:export', 'console:event_qr', 'console:event_poster', 'console:event_preview_qr',
-                  'console:event_phones', 'credit:export', 'prospects:export', 'platform:customers_csv',
-                  'diagnostics:session_export'}
+# Console URLs the owner wants readable by Claude (Dec 10, 2026): exports, QR codes and posters, as data reads.
+DATA_READS = {'event_export': 'csv', 'event_qr_code': 'image', 'event_poster': 'link', 'event_preview_qr_code': 'image',
+              'event_phones': 'json', 'ai_calls_export': 'csv', 'prospects_export': 'csv',
+              'customers_export': 'csv', 'diagnostics_session_export': 'jsonl'}
 
-# mcp_off: capabilities no MCP tool reaches (phase 3: the gateway and default catalog exposure).
-# chat_off: capabilities the in-console chat can't reach (phase 2: function reads; phase 4: the chat's tiers).
-# long_description: over the 130 characters a tool description may take in every model call.
-KNOWN_GAPS = {'chat_off': ['deprecation_check', 'event_data', 'event_timeline', 'find_prospect_duplicates', 'get_error_group',
-              'get_request', 'jobs', 'list_ai_reviews', 'list_do_not_contact', 'list_error_groups', 'list_organizers',
-              'list_prospects', 'list_support_messages', 'log_stats', 'preview_home_page', 'prospect_follow_ups',
-              'prospect_funnel', 'sales_playbook', 'search_logs', 'show_billing_queue', 'show_event_billing',
-              'show_event_overview', 'show_event_usage', 'slow_endpoints', 'task_status', 'trace', 'whats_new'],
- 'long_description': ['add_screen_override', 'align_test_event_dates', 'apply_ai_changes', 'bring_into_studio',
-                      'check_for_updates', 'create_event', 'create_event_for_owner', 'create_event_with_ai',
-                      'create_prospect', 'create_test_event', 'create_test_events', 'delete_event', 'delete_prospect',
-                      'design_website', 'dismiss_prospect', 'draft_event_recap', 'draft_prospect_pitch',
-                      'duplicate_event', 'edit_event', 'edit_prospect', 'feature_on_home', 'fill_in_details',
-                      'find_location_image', 'find_music_links', 'fix_website_issues', 'generate_event_theme',
-                      'geocode_event_address', 'hand_over_test_event', 'hide_event', 'import_into_event',
-                      'list_prospects', 'log_pitch', 'mark_email_do_not_contact', 'page:app_usage_page',
-                      'page:logs_event_timeline', 'page:logs_request', 'page:logs_search', 'page:platform_admin',
-                      'page:platform_app_options', 'page:platform_architecture', 'page:platform_brand',
-                      'page:platform_components', 'page:platform_connected_app_session',
-                      'page:platform_connected_apps', 'page:platform_emails', 'page:platform_graph_android',
-                      'page:platform_graph_changes', 'page:platform_graph_ios', 'page:platform_graph_roots',
-                      'page:platform_graph_screens', 'page:platform_graph_trace', 'page:platform_job',
-                      'page:platform_jobs', 'page:platform_site_styles', 'page:prospect_pipeline',
-                      'page:sales_playbook', 'page:studio_editor', 'pitch_page_link', 'publish_changes',
-                      'publish_website', 'refund_invoice', 'remove_preview_phone', 'request_limit_removal',
-                      'request_upgrade', 'restart_import', 'retry_job', 'revoke_pitch_page_link', 'save_ai_limits',
-                      'save_event_overrides', 'send_invoice', 'send_notification', 'set_error_group_status',
-                      'set_event_price', 'set_event_theme_switches', 'set_home_card_cities',
-                      'show:ai_limit_overrides', 'show:ai_limits_form', 'show:ai_spend_summary', 'show:app_layout',
-                      'show:app_screens', 'show:attention', 'show:billing_queue', 'show:changeset_review',
-                      'show:event_billing', 'show:event_context_form', 'show:event_form', 'show:event_lifecycle',
-                      'show:event_metrics', 'show:event_new_form', 'show:event_overview', 'show:event_readiness',
-                      'show:event_rollover', 'show:event_stats', 'show:event_status_line', 'show:event_team',
-                      'show:event_theme', 'show:event_theme_editor', 'show:event_versions', 'show:first_run',
-                      'show:live_activity_settings', 'show:live_on_phone', 'show:location_form', 'show:location_row',
-                      'show:notification_form', 'show:notification_row', 'show:object_history',
-                      'show:platform_health', 'show:prospect_detail', 'show:prospect_funnel', 'show:prospect_row',
-                      'show:schedule_item_form', 'show:schedule_item_row', 'show:sharing_kit',
-                      'show:unpublished_changes', 'show:usage_answer', 'show:website_analytics', 'show:website_forms',
-                      'show:website_overview', 'show:website_versions', 'show:website_watching', 'show_billing_queue',
-                      'show_event_overview', 'show_event_usage', 'start_website_from_scratch', 'stop_import',
-                      'stop_job', 'translate_website', 'undo_change', 'undo_last_change', 'update_event_theme',
-                      'update_live_activity', 'update_screen_layout', 'update_website_from_check'],
- 'mcp_off': ['add_screen_override', 'approve_held_site', 'billing_portal', 'cancel_team_invite', 'change_team_role',
-             'check_for_updates', 'create_blank_event', 'create_event_with_ai', 'create_studio_preview_link',
-             'delete_diagnostics_report', 'delete_diagnostics_session', 'delete_event',
-             'delete_scheduled_notification', 'delete_studio_asset', 'delete_studio_form_entry',
-             'delete_symbol_mapping', 'describe_studio_asset', 'discard_changes', 'duplicate_event',
-             'edit_website_text', 'find_location_image', 'fix_website_issues', 'generate_event_theme',
-             'import_into_event', 'invite_team_member', 'leave_event', 'list_event_nearby', 'pay_invoice',
-             'publish_website', 'publish_website_version', 'reinstate_studio_site', 'reject_held_site',
-             'remove_ai_limit_override', 'remove_location_image', 'remove_preview_phone', 'remove_screen_override',
-             'remove_team_member', 'reorder_locations', 'request_limit_removal', 'request_upgrade',
-             'reset_event_theme', 'reset_screen_layout', 'reset_studio_preview_links', 'resolve_studio_reports',
-             'restore_version', 'restore_website_version', 'retrace_report', 'retrace_stack', 'retry_background_task',
-             'retry_job', 'revoke_connected_app', 'save_ai_limits', 'save_platform_pricing', 'save_prospect_settings',
-             'save_snapshot', 'save_studio_code', 'send_scheduled_notification', 'set_ai_limit_override',
-             'set_chat_default', 'set_error_group_status', 'set_event_theme_switches', 'set_studio_flyer', 'stop_job',
-             'studio_site_settings', 'symbolicate_report', 'take_down_studio_site', 'transfer_event_ownership',
-             'translate_website', 'undo_change', 'undo_last_change', 'undo_studio', 'unlist_event', 'unlock_location',
-             'unlock_schedule_item', 'unpublish_website', 'update_app_layout', 'update_event_theme',
-             'update_live_activity', 'update_screen_layout', 'update_website_from_check', 'update_website_settings',
-             'upload_studio_assets']}
+# mcp_off: capabilities no MCP tool reaches (closed in phase 3: the gateway and default catalog exposure).
+# chat_off: capabilities the in-console chat can't reach (closed in phase 2: function reads).
+# long_description: over the 130 characters a tool description may take in every model call (closed in phase 3: a
+# short description and the rest as help).
+KNOWN_GAPS = {'mcp_off': [], 'chat_off': [], 'long_description': []}
+
+# The core MCP tool list (owner, Dec 10, 2026: about 60 tools and 25K tokens), measured like agent/tests_limits.py.
+CORE_TOOLS = 60
+CORE_TOKENS = 25_000
 
 
 def _raw_description(cap):
@@ -132,9 +77,9 @@ class InventoryTests(SimpleTestCase):
         self.assertTrue({f'page:{a.name}' for a in reg['reads'].values()} <= set(caps))
         from console import components as C
         self.assertTrue({f'show:{n}' for n in C.registry()} <= set(caps))
-        from mcp_server import business, service
-        self.assertTrue({t[0] for t in business.TOOLS} | {service.PROSPECTS_TOOL['name']} | set(service.NAMED)
-                        <= set(caps))
+        self.assertTrue(set(registry.function_reads()) <= set(caps))
+        self.assertTrue({'list_prospects', 'search_logs', 'whats_new', 'event_data', 'show_event_overview',
+                         'preview_home_page'} <= set(registry.function_reads()))
 
     def test_known_gaps_only_shrink(self):
         found = gaps()
@@ -145,9 +90,13 @@ class InventoryTests(SimpleTestCase):
                 self.assertEqual(new, [], f'new {kind} gaps: declare them properly (docs/web/capabilities.md)')
                 self.assertEqual(fixed, [], f'fixed {kind} gaps: take them off KNOWN_GAPS')
 
-    def test_excluded_reads_are_still_excluded(self):
-        self.assertEqual(sorted(EXCLUDED_READS - set(registry.EXCLUDED)), [],
-                         'registered as a read now: take it off EXCLUDED_READS')
+    def test_exports_qr_codes_and_posters_are_data_reads(self):
+        reads = {a.name: a for a in registry.registry()['reads'].values()}
+        for name, kind in DATA_READS.items():
+            with self.subTest(name):
+                self.assertEqual(reads[name].data, kind)
+        self.assertFalse({'console:export', 'console:event_qr', 'console:event_poster', 'credit:export',
+                          'prospects:export', 'platform:customers_csv'} & set(registry.EXCLUDED))
 
     def test_harness_tools_off_mcp_say_why(self):
         for name, cap in K.capabilities().items():
@@ -234,6 +183,31 @@ class SurfaceTests(TestCase):
                 self.assertFalse(K.allowed(cap, organizer), cap.name)
 
 
+    def test_the_core_list_fits_its_budget(self):
+        import json
+        from mcp_server import service
+        for who, user in self.people.items():
+            defs = service.tools(user)
+            tokens = len(json.dumps(defs)) // 4
+            with self.subTest(who, tools=len(defs), tokens=tokens):
+                self.assertLessEqual(len(defs), CORE_TOOLS)
+                self.assertLessEqual(tokens, CORE_TOKENS)
+                for d in defs:
+                    self.assertLessEqual(len(d['name']), 64)
+
+    def test_every_capability_is_reachable_on_mcp(self):
+        from mcp_server import gateway, service
+        user = self.people['superuser']
+        tools = {t['name'] for t in service.tools(user)}
+        through = gateway.reachable(user)
+        for name, cap in K.capabilities().items():
+            if cap.exposure['mcp'] == 'off':
+                self.assertTrue(cap.off_reason, name)
+                continue
+            with self.subTest(name):
+                self.assertTrue(name in tools or name in through)
+
+
 class DeclarationTests(SimpleTestCase):
     def test_ask_and_its_aliases_are_one_declaration(self):
         from agent.registry import Action
@@ -246,7 +220,7 @@ class DeclarationTests(SimpleTestCase):
         self.assertTrue(Action('x_one', 'd', ask='page').page_confirm)
         for bad in ({'ask': 'never', 'confirm': True}, {'ask': 'sometimes'}, {'confirm': True, 'page_confirm': True},
                     {'reauth': True}, {'reauth': True, 'ask': 'page'}, {'kind': 'read', 'ask': 'always'},
-                    {'exposure': 'everywhere'}, {'mcp': True, 'exposure': 'off'}):
+                    {'exposure': 'everywhere'}, {'mcp': True, 'exposure': 'off'}, {'exposure': 'off'}):
             with self.subTest(bad), self.assertRaises(ValueError):
                 Action('x_one', 'd', **bad)
 
@@ -256,11 +230,12 @@ class DeclarationTests(SimpleTestCase):
         self.assertFalse(Action('add_thing', 'd').idempotent)
         self.assertTrue(Action('add_thing', 'd', idempotent=True).idempotent)
         self.assertTrue(Action('thing_page', 'd', kind='read').idempotent)
-        self.assertEqual(Action('add_thing', 'd').exposure, {'mcp': 'off'})
+        self.assertEqual(Action('add_thing', 'd').exposure, {'mcp': 'catalog'})  # the gateway reaches it
         core = Action('add_thing', 'd', mcp=True)
         self.assertEqual((core.exposure, core.mcp), ({'mcp': 'core'}, True))
         self.assertTrue(Action('add_thing', 'd', exposure='core').mcp)
-        self.assertEqual(Action('add_thing', 'd', exposure={'mcp': 'off', 'chat': 'catalog'}).exposure['chat'],
+        self.assertEqual(Action('add_thing', 'd', exposure={'mcp': 'off', 'chat': 'catalog'},
+                                off_reason='a test of the off tier').exposure['chat'],
                          'catalog')
 
     def test_the_risky_set_is_declared_on_the_actions(self):

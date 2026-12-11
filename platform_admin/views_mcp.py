@@ -23,12 +23,14 @@ def _visible(user):
 
 
 @agent_action('platform_connected_apps', 'Connected apps (staff): Claude and other assistants connected to Attnd '
-              'through MCP, who they act for, when they were last used, the tools they get and what they did '
-              'recently (sessions of tool calls).', kind='read')
+              'through MCP, who they act for.',
+              help='When they were last used, the tools they get and what they did recently (sessions of tool '
+                   'calls).',
+              kind='read')
 @requires(hooks.MCP_PERMISSION)
 def connected_apps(request):
     from agent import mcp_history
-    from agent.tools import mcp_tools_for
+    from agent import capabilities
     manage = request.user.has_perm('mcp_server.manage_mcp')
     rows = _visible(request.user)
     return render(request, 'platform_admin/connected_apps.html', {
@@ -37,7 +39,8 @@ def connected_apps(request):
         'sessions': mcp_history.session_rows(_sessions(request.user)[:30]), 'manage': manage,
         'enabled': settings.MCP_ENABLED,
         'server': settings.MCP_RESOURCE_URL, 'dev': not settings.SITE_URL.endswith('//attnd.app'),
-        'tools': [t['name'] for t in mcp_tools_for(request.user)], 'max_days': settings.MCP_GRANT_MAX_DAYS,
+        'tools': capabilities.mcp_tool_names(request.user),
+        'reachable': capabilities.mcp_reachable_count(request.user), 'max_days': settings.MCP_GRANT_MAX_DAYS,
         'idle_days': settings.MCP_GRANT_IDLE_DAYS})
 
 
@@ -48,9 +51,10 @@ def _sessions(user):
     return rows if user.has_perm('mcp_server.manage_mcp') else rows.filter(user=user)
 
 
-@agent_action('platform_connected_app_session', 'One MCP session on Connected apps (staff): what Claude or another '
-              'assistant did in Attnd, call by call: the tool, its arguments in short, the outcome and approvals, '
-              'result size and time.', kind='read')
+@agent_action('platform_connected_app_session', 'One MCP session on Connected apps (staff).',
+              help='What Claude or another assistant did in Attnd, call by call: the tool, its arguments in short, '
+                   'the outcome and approvals, result size and time.',
+              kind='read')
 @requires(hooks.MCP_PERMISSION)
 def connected_app_session(request, session_id):
     from agent import mcp_history

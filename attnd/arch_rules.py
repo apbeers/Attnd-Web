@@ -312,6 +312,55 @@ def capabilities_doc_current(rule, ctx):
         yield 'docs/web/capabilities.md', 0, f'{e} (uv run python manage.py docs_capabilities)'
 
 
+def capability_exposure(rule, ctx):
+    """Unified capabilities (docs/web/capabilities.md): no capability is off without a reason; every MCP tool is a
+    capability of the registry (none defined in mcp_server/ by hand); the core list fits its budget; every always-ask
+    capability is pinned (always-ask-pin)."""
+    import json
+
+    from django.contrib.auth.models import User
+
+    from agent import capabilities as K
+    from mcp_server import service
+    caps = K.capabilities()
+    for name, cap in sorted(caps.items()):
+        if any(cap.exposure[s] == 'off' for s in K.SURFACES) and len(cap.off_reason or '') <= 15:
+            yield (*_where(getattr(cap.target, 'view', None) or getattr(cap.target, 'fn', None)),
+                   f'{name} is off on a surface without a reason (off_reason)')
+    superuser = User(username='arch-check', is_superuser=True, is_staff=True, is_active=True)
+    defs = service.tools(superuser)
+    for d in defs:
+        if d['name'] not in caps or caps[d['name']].exposure['mcp'] != 'core':
+            yield 'mcp_server/service.py', 0, f'the MCP tool {d["name"]} is not a core capability of the registry'
+    for path in sorted((ROOT / 'mcp_server').glob('*.py')):
+        if path.name.startswith('tests') or path.name == 'service.py':
+            continue
+        for i, line in enumerate(path.read_text().splitlines(), 1):
+            if "'inputSchema':" in line:
+                yield (path.relative_to(ROOT).as_posix(), i,
+                       'an MCP tool defined outside the registry: declare it as a capability (agent/capabilities.py)')
+    tools, tokens = rule.opt('core_tools', 60), rule.opt('core_tokens', 25000)
+    size = len(json.dumps(defs)) // 4
+    if len(defs) > tools or size > tokens:
+        yield ('agent/capabilities.py', 0, f'the core MCP list is {len(defs)} tools and about {size} tokens (budget '
+               f'{tools} / {tokens}): move some to catalog (the gateway reaches them)')
+    import tomllib
+    rules = tomllib.loads((ROOT / 'docs' / 'arch.toml').read_text())['rule']
+    pinned = set(next(r for r in rules if r['id'] == 'always-ask-pin').get('actions', {}))
+    for name, cap in sorted(caps.items()):
+        if cap.ask == 'always' and name not in pinned:
+            yield 'docs/arch.toml', 0, f'{name} always asks but is not pinned (always-ask-pin)'
+
+
+def writes_declare_example(rule, ctx):
+    """Every write declares example= (arguments that run it on the DEMO event), so describe_action can show one and
+    the evals can run it (docs/web/capabilities.md)."""
+    from agent import registry
+    for name, action in sorted(registry.registry()['writes'].items()):
+        if not action.example:
+            yield (*_where(action.view), f'{name} has no example= (arguments for the DEMO event)')
+
+
 # --- the design system (CSS) ---------------------------------------------------------------------------------------
 
 def _sheets():

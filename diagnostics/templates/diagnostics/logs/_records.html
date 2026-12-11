@@ -1,6 +1,6 @@
 {# Log records (query.record_dict + views_logs._row). All text comes from apps / browsers: escaped, never markup. #}
 {% load console_tags %}{% data_table "Time (UTC)" "Level" "Source" "Event" "Message" "Links" compact=True class="log-table" empty=empty|default:"No lines." %}
-  {% for r in rows %}{% row class=r.crumb|yesno:"log-row--crumb," %}
+  {% for r in rows %}{% row class=r.row_class %}
     <td class="nowrap mono small">{{ r.when }}</td>
     <td><span class="badge badge--{{ r.tone }}">{{ r.level }}</span></td>
     <td class="small">{{ r.source }}{% if r.app %} <span class="muted">{{ r.app }}</span>{% endif %}</td>

@@ -20,7 +20,8 @@ with OAuth. Staff only at first. Dev and prod each get their own server, connect
 ## Decisions
 
 - **Audience:** Staff (the Staff group). Platform admins can see more later.
-- **Scope:** start small. A tool is exposed only when its registry action has `mcp=True`.
+- **Scope:** started small (a tool only with `mcp=True`); since Dec 10, 2026 every capability is reachable: core
+  ones are tools of their own, the rest go through the gateway (docs/web/mcp.md → Gateway).
 - **Order of tool groups:** events overview (read, then a `ui://` card), Prospects read, then Prospects writes.
 - **Writes:** every write that the chat would confirm also waits for the person: an approval prompt in the MCP
   client's chat (elicitation, Nov 30, 2026) or the confirm page. The model never confirms.
@@ -97,7 +98,7 @@ Domain      events · scrape · studio · credit · prospects
 
 ## Phases
 
-1. **Shared layer.** Tool list in `agent/tools.py` (done). The runner needed no change: each grant gets its own
+1. **Shared layer.** Tool list generated from the capabilities (`service.tools`, done). The runner needed no change: each grant gets its own
    Django session, which the runner uses like the chat uses the browser's.
 2. **OAuth** (`mcp_server/`, one app with the MCP server; the SDK's top-level package is also called `mcp`): DOT, PKCE, rotation, revocation, metadata, consent page, client metadata documents.
 3. **MCP server** (`mcp_server/server.py`): initialise, tools, ping, 401 with `WWW-Authenticate`. Text results only.
@@ -117,7 +118,7 @@ Domain      events · scrape · studio · credit · prospects
 - Scripted MCP client: initialise, list, call, errors, 401s, Origin checks.
 - OAuth: PKCE, redirect matching (port-agnostic loopback), rotation and reuse detection, revocation, audience binding,
   expiry, and the session-independent refresh.
-- Registry: every `mcp=True` tool has a permission and an audience; the chat's tool list is unchanged.
+- Registry: every MCP tool is a capability with a permission (`agent/tests_capabilities.py`, the core budget).
 - Permission and public-view tests (`attnd/tests_permissions.py`, `attnd/tests_public.py`) cover the new views.
 - Prospects: do-not-contact contacts never show an email or phone through MCP.
 

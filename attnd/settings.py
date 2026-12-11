@@ -462,6 +462,10 @@ DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Attnd <noreply@mg.attnd.ap
 SERVER_EMAIL = DEFAULT_FROM_EMAIL
 # Comma-separated; these get server error emails.
 ADMINS = [('Attnd admin', e.strip()) for e in os.getenv('ADMIN_EMAILS', '').split(',') if e.strip()]
+# Staff alerts (attnd/staff_alerts.py): STAFF_ALERT_EMAILS (comma-separated) get every staff alert on top of each
+# kind's permission holders; STAFF_ALERTS_OFF (comma-separated kinds, e.g. "error") turns kinds off.
+STAFF_ALERT_EMAILS = [e.strip() for e in os.getenv('STAFF_ALERT_EMAILS', '').split(',') if e.strip()]
+STAFF_ALERTS_OFF = [k.strip().lower() for k in os.getenv('STAFF_ALERTS_OFF', '').split(',') if k.strip()]
 # Comma-separated addresses or @domains; when set, mail to anyone else is logged and dropped (use on dev).
 EMAIL_ALLOWED_RECIPIENTS = [e.strip().lower() for e in os.getenv('EMAIL_ALLOWED_RECIPIENTS', '').split(',') if e.strip()]
 # Mailgun's webhook signing key (Sending → Webhooks): delivered / failed / complained events update the Emails log.

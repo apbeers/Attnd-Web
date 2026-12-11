@@ -207,8 +207,11 @@ Everything lands in the server's `diagnostics` app: `LogRecord` (every source), 
 ## 6. Alerts
 
 A new error group, a fixed one reopening, or a spike (≥ 10× the group's hourly average and ≥ 20 in an hour) emails
-everyone with the permission **`diagnostics.receive_alerts`** (the *Platform admins* role); `ADMIN_EMAILS` only when
-nobody has it. At most one email per group per 6 hours. No scheduled AI review.
+everyone with the permission **`diagnostics.receive_alerts`** (the *Platform admins* role; `ADMIN_EMAILS` only when
+nobody has it) and the addresses in `STAFF_ALERT_EMAILS` (attnd-web's staff alerts). At most one email per group per 6 hours. Each alert names
+the occurrence that set it off as **`ATTND-ERR-<ENV>-<group id>-<log record id>`** (e.g. `ATTND-ERR-DEV-42-918273`)
+in its subject and body, and links to it on Platform → Logs; `logs ref <reference>` and the MCP tool
+`get_error_group` (`ref`) read it back. No scheduled AI review.
 
 ## 7. Reading logs
 
@@ -222,6 +225,7 @@ logs search  [--event CODE|ID] [--level warning] [--source ios] [--name net.requ
 logs request REQ_ID          the request, its spans, server lines, the app lines around it, the session's neighbours
 logs errors  [--new] [--status S] [--source S] [--since 7d]    error groups, newest first, with counts
 logs error   GROUP_ID [--mark new|known|fixed [--release R]]   the group + its latest occurrences with the lines before
+logs ref     ATTND-ERR-DEV-42-918273                            an alert's reference: the group + that occurrence, ±10 lines
 logs slow    [--route R] [--since 24h]                          p50 / p95 / max per route, example request ids
 logs event   CODE [--around "2026-11-29 14:30"] [--minutes 5]   one event's timeline across server and phones
 logs session ID | logs diag D-XXXXX | logs tasks [--failed] | logs stats | logs purge [--dry-run]

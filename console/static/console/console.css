@@ -287,6 +287,7 @@
 .log-facts dd { margin: 0; }
 .log-row--crumb td { color: var(--color-muted); }
 .log-row--request { background: var(--color-info-soft); }
+.log-row--current { background: var(--color-danger-soft); }
 
 /* Colour theme card (API-023, components/event_theme.html): colour + hex pairs, a live preview per mode drawn from
    --pv-* custom properties on the preview itself (set from the event's adjusted colours, updated while typing). */

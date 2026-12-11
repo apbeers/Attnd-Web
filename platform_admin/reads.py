@@ -1,0 +1,250 @@
+"""Running the business from chat (owner, Nov 26, 2026): the platform's read-only feeds as reads (``@capability``,
+docs/web/capabilities.md), run as the person by the chat, MCP and the gateway. Every change still goes through the
+registered console actions (and their confirmation when Attnd always asks).
+
+* `whats_new(since)`: new organizers, upgrade / remove-the-limit requests, joins, claims, failed AI jobs, prospect
+  test events opened, handovers accepted and the follow-ups due (staff with Prospects).
+* `list_organizers(q)`: accounts with their events, and the events without an owner (to reassign).
+* `list_support_messages()`: "Talk to a person" messages.
+* `deprecation_check(platform, min_version, route?, days?)`: before dropping old app behaviour, the active devices
+  below a version, their events and the requests below it to a route (events/versions.py; site admins); with `node`
+  (a graph id) "is it safe to remove this?" from the graph and the usage (platform_admin/graph_usage.py).
+* `trace(node or search, depth?, kinds?, mode?, from?, to?)`: a node's upstream and downstream paths in the platform
+  connection graph, with the screenshot boxes, or with `mode: diff` what changed between two deploys
+  (platform_admin/graph.py, graph_history.py, docs/system/platform-graph.md; superusers).
+* `jobs(job_id?, kind?, status?, event?)`: background jobs (Platform → Jobs, platform_admin/jobs.py; superusers):
+  running and recent, totals per kind, scheduler health, this month's AI cost forecast and the database connections,
+  or one job's timeline, changes, AI calls, log lines and error group; an AI import's `fetch`: every page it asked
+  for (URL, HTTP status, ms, bytes, used or skipped and why) and why it fell back to the prospect's details.
+
+The event reads (list_ai_reviews, task_status, event_data, the named cards) are agent/reads.py; the prospects
+pipeline prospects/reads.py; the logs diagnostics/reads.py; the home page home/reads.py.
+
+* `gateway_usage(month?)`: the MCP gateway's most-run capabilities in a month (agent/mcp_history.py), which decides
+  what becomes a tool of its own (docs/web/capabilities.md → Promotion; also `manage.py gateway_report`).
+"""
+
+from datetime import timedelta, timezone as dt_timezone
+
+from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
+
+from agent.registry import capability
+
+STAFF = 'platform_admin.view_platformsettings'
+ADMIN = 'platform_admin.change_platformsettings'
+
+
+def _since(value, default_hours=24):
+    if isinstance(value, str) and value.strip():
+        moment = parse_datetime(value.strip())
+        if moment is None:
+            day = parse_date(value.strip())
+            if day is not None:
+                moment = timezone.datetime.combine(day, timezone.datetime.min.time())
+        if moment is not None:
+            return moment if timezone.is_aware(moment) else timezone.make_aware(moment, dt_timezone.utc)
+    return timezone.now() - timedelta(hours=default_hours)
+
+
+def _iso(dt):
+    return dt.isoformat(timespec='minutes') if dt else None
+
+
+def whats_new(user, since=''):
+    from django.contrib.auth import get_user_model
+    from django.db.models import Count
+
+    from events.models import Device
+    from platform_admin.models import UpgradeRequest
+    from prospects.models import ClaimRequest
+    from scrape.models import IngestJob
+    start = _since(since)
+    users = get_user_model().objects.filter(date_joined__gte=start, is_staff=False).annotate(
+        n_events=Count('event', distinct=True)).order_by('-date_joined')[:50]
+    requests = UpgradeRequest.objects.filter(created_at__gte=start).select_related('event', 'requested_by')[:50]
+    joins = (Device.objects.real().attendees().filter(joined_at__gte=start, event__isnull=False)
+             .values('event_id', 'event__name').annotate(n=Count('id')).order_by('-n')[:30])
+    claims = ClaimRequest.objects.filter(created_at__gte=start).select_related('event')[:50]
+    failed = IngestJob.objects.filter(status=IngestJob.FAILED, finished_at__gte=start).select_related('event')[:30]
+    return {
+        'since': _iso(start),
+        'new_organizers': [{'id': u.pk, 'email': u.email, 'joined': _iso(u.date_joined), 'events': u.n_events}
+                           for u in users],
+        'upgrade_requests': [{'id': r.pk, 'event_id': r.event_id, 'event': r.event.name, 'kind': r.kind,
+                              'status': r.status, 'price_usd': str(r.price_usd), 'when': _iso(r.created_at),
+                              'by': r.requested_by.email if r.requested_by_id else ''} for r in requests],
+        'joins': [{'event_id': j['event_id'], 'event': j['event__name'], 'phones': j['n']} for j in joins],
+        'claims': [{'id': c.pk, 'event_id': c.event_id, 'event': c.event.name, 'email': c.email,
+                    'status': c.status, 'when': _iso(c.created_at)} for c in claims],
+        'failed_ai_jobs': [{'id': str(j.pk), 'event': j.event.name if j.event_id else '', 'kind': j.kind,
+                            'error': (j.error or '')[:200], 'when': _iso(j.finished_at)} for j in failed],
+        **_prospects_news(user, start),
+    }
+
+
+def _prospects_news(user, start):
+    """The sales side of the feed (staff with Prospects): test events opened, handovers accepted, follow-ups due."""
+    if not user.has_perm('prospects.view_prospect'):
+        return {}
+    from prospects import followups
+    from prospects.models import Prospect
+    looked = Prospect.objects.filter(last_viewed_at__gte=start).select_related('event').order_by('-last_viewed_at')[:30]
+    accepted = (Prospect.objects.filter(handover_accepted_at__gte=start).select_related('event')
+                .order_by('-handover_accepted_at')[:30])
+    due = followups.due(user, limit=30)
+    return {
+        'test_events_opened': [
+            {'prospect': p.pk, 'name': p.name, 'event_code': p.event.event_code if p.event_id else None,
+             'opens': p.view_count, 'first': _iso(p.first_viewed_at), 'last': _iso(p.last_viewed_at),
+             'text': f'The organizer of {p.name} opened their test event'
+                     + (f' ({p.view_count} opens so far)' if p.view_count > 1 else '') + '.'} for p in looked],
+        'handovers_accepted': [{'prospect': p.pk, 'name': p.name, 'email': p.handover_email,
+                                'when': _iso(p.handover_accepted_at)} for p in accepted],
+        'follow_ups_due': due['due'],
+    }
+
+
+def list_organizers(user, q=''):
+    from django.contrib.auth import get_user_model
+    from django.db.models import Q
+
+    from events.models import Event
+    users = get_user_model().objects.filter(event__isnull=False).distinct().order_by('email')
+    if q:
+        users = users.filter(Q(email__icontains=q) | Q(first_name__icontains=q) | Q(last_name__icontains=q))
+    out = []
+    for u in users[:100]:
+        events = Event.objects.filter(user=u).order_by('-start_time')[:20]
+        out.append({'id': u.pk, 'email': u.email, 'name': u.get_full_name(), 'staff': u.is_staff,
+                    'last_login': _iso(u.last_login),
+                    'events': [{'id': e.pk, 'name': e.name, 'code': e.event_code, 'status': e.status,
+                                'plan': e.plan if hasattr(e, 'plan') else '', 'paid': e.paid} for e in events]})
+    unassigned = Event.objects.filter(user__isnull=True).order_by('-start_time')[:50]
+    return {'organizers': out,
+            'unassigned_events': [{'id': e.pk, 'name': e.name, 'code': e.event_code, 'status': e.status,
+                                   'showcase': e.showcase} for e in unassigned],
+            'note': 'Reassign an event with assign_event_owner (it asks for confirmation).'}
+
+
+def list_support_messages(user, include_handled=False):
+    from agent.models import SupportMessage
+    qs = SupportMessage.objects.all() if include_handled else SupportMessage.objects.filter(handled=False)
+    return {'messages': [{'id': m.pk, 'from': m.email, 'when': _iso(m.created_at), 'page': m.page,
+                          'message': m.message, 'run_id': m.run_id, 'handled': m.handled} for m in qs[:50]]}
+
+
+def _obj(props=None, required=()):
+    return {'type': 'object', 'additionalProperties': False, 'properties': props or {}, 'required': list(required)}
+
+
+
+
+STR = {'type': 'string'}
+PLATFORM = 'platform'
+
+
+@capability('whats_new', 'What changed since a time: new organizers, upgrade requests, joins, claims and failed AI '
+                         'jobs (the daily feed).', STAFF,
+            _obj({'since': {'type': 'string', 'description': 'ISO date or date-time (default: the last 24 hours)'}}),
+            help='Upgrade and remove-the-limit requests, phones joined per event, event claims and failed AI jobs; for '
+                 'staff with Prospects also the prospect test events opened ("the organizer looked"), handovers '
+                 'accepted and the follow-ups due.', area=PLATFORM, exposure='core')
+def _whats_new(user, a):
+    return whats_new(user, a.get('since') or '')
+
+
+@capability('list_organizers', 'Organizer accounts with their events (id, code, status, plan), and the events without '
+                               'an owner.', ADMIN, _obj({'q': {'type': 'string', 'description': 'Search email or name'}}),
+            help='The events without an owner (showcase and others) to reassign with assign_event_owner.',
+            area=PLATFORM, exposure='core')
+def _list_organizers(user, a):
+    return list_organizers(user, str(a.get('q') or '')[:100])
+
+
+@capability('list_support_messages', '"Talk to a person" messages from organizers (newest first; unhandled only unless '
+                                     'include_handled).', ADMIN, _obj({'include_handled': {'type': 'boolean'}}),
+            area=PLATFORM)
+def _list_support_messages(user, a):
+    return list_support_messages(user, bool(a.get('include_handled')))
+
+
+@capability(
+    'deprecation_check', 'Before dropping old app behaviour or an API path: the active devices below an app version, '
+                         'or "is it safe to remove this node?".', 'events.view_all_usage',
+    _obj({'node': {'type': 'string', 'description': 'A graph node id, e.g. api:field:locations[].context.hours'},
+          'platform': {'type': 'string', 'enum': ['ios', 'android']},
+          'min_version': {'type': 'string', 'description': 'e.g. 2.0.205'},
+          'route': {'type': 'string', 'description': 'Optional /api/v2/ route, ids as {id}'},
+          'days': {'type': 'integer', 'description': 'The window in days (default 30, up to 400)'}}),
+    area=PLATFORM,
+    help='For a platform and a minimum app version (compared by number: 2.0.189 < 2.0.205 < 2.1.0), the active devices '
+         'in the window below it (count, by version, App vs App Clip; devices that sent no version are counted apart), '
+         'the events they are in, and with `route` (an /api/v2/ URL pattern like /api/v2/events/{id}/bundle/) the '
+         'requests to it from versions below it, by version and day. Or give `node` (a platform graph id: '
+         'api:field:…, api:endpoint:…, api:push:…; superusers) to ask "is it safe to remove this?": which app code '
+         'reads it now, which app versions read it (from the stored releases), the devices and requests from those '
+         'versions, and a verdict. Read-only; the Platform → App usage page and the Trace page show the same.')
+def deprecation_check(user, a):
+    from platform_admin import graph_usage
+    return graph_usage.check(user, a)
+
+
+@capability(
+    'trace', "The platform connection graph (superusers): a node's upstream and downstream paths, or what changed "
+             'between two deploys.', 'platform_admin.view_architecture',
+    _obj({'node': {'type': 'string', 'description': 'A node id (exact)'},
+          'search': {'type': 'string', 'description': 'Words to find nodes by id or label'},
+          'depth': {'type': 'integer', 'description': 'Levels each way, 1-6 (default 3)'},
+          'kinds': {'type': 'array', 'items': {'type': 'string'}, 'description': 'Only these edge kinds'},
+          'mode': {'type': 'string', 'enum': ['paths', 'diff'], 'description': 'paths (default) or diff'},
+          'from': {'type': 'string', 'description': "diff: a release id (from the answer's releases)"},
+          'to': {'type': 'string', 'description': 'diff: a release id or current (default)'}}),
+    area=PLATFORM,
+    help='Give `node` (an id such as api:field:locations[].context.hours, db:column:events_location.name, '
+         'web:view:console:location_edit, ios:screen:…) or `search` (words) and get its upstream (where its data comes '
+         'from) and downstream (where it goes) paths as levels of nodes with typed edges (reads, writes, maps_to, '
+         'calls, renders, triggers, pushes_to, contains) and code links; nodes boxed on a captured screenshot carry '
+         'their screen, element and box. Built in CI from the server traced on the DEMO event and the apps scanned. '
+         '`mode: diff` = what changed between two deploys (stored releases; default the current graph against the '
+         "previous production release): for `node` its edges added and removed and its red flags, without one the "
+         "whole graph's changes and flags.")
+def trace(user, a):
+    from platform_admin import graph
+    return graph.tool(a)
+
+
+@capability(
+    'jobs', 'Background jobs (superusers; Platform → Jobs): running and recent jobs with totals, or one job in detail.',
+    'background.view_jobrun',
+    _obj({'job_id': {'type': 'integer', 'description': 'One job (its id from the list)'},
+          'kind': {'type': 'string', 'description': 'A job name: ingest, studio:run, agent:run, prospects:discover, '
+                                                    'scheduler:<step>, task:<function>'},
+          'status': {'type': 'string', 'enum': ['running', 'ok', 'failed', 'skipped', 'lost']},
+          'event': {'type': 'integer', 'description': 'Only jobs for this event id'},
+          'include_scheduler': {'type': 'boolean', 'description': 'Also list scheduler steps that went fine'},
+          'limit': {'type': 'integer', 'description': 'Recent jobs to list (default 30, up to 100)'}}),
+    area=PLATFORM,
+    help='Without `job_id`, the running and recent jobs (AI imports, Studio and Ask Attnd runs, scheduler steps, queued '
+         'tasks, prospect discovery: who or what each ran for, start, duration, status, peak memory, AI cost and '
+         'tokens, changes), totals per kind over 24 h and 7 days (failure rate, time, AI cost), scheduler health (last '
+         "run, overdue and failed steps), this month's AI cost with a straight-line forecast against the platform "
+         'alert, and the database connections vs the limit. With `job_id`, one job: its timeline, History changes, AI '
+         'calls, log lines, error group and whether Stop / Retry apply (stop_job / retry_job always ask).')
+def jobs(user, a):
+    from platform_admin import jobs as job_list
+    return job_list.tool(user, a)
+
+
+
+@capability('gateway_usage', "The MCP gateway's most-run capabilities in a month (what to promote to a tool of its "
+                             'own).', STAFF,
+            _obj({'month': {'type': 'string', 'description': 'YYYY-MM (default: the last full month)'},
+                  'limit': {'type': 'integer', 'description': 'At most this many (default 25, up to 100)'}}),
+            help='From the MCP calls Attnd records (McpCall): per capability run through run_read / run_action, the '
+                 'calls, the people and the errors, plus describe_action and find_actions counts. Promotion to core '
+                 'is decided from this (docs/web/capabilities.md).', area=PLATFORM)
+def gateway_usage(user, a):
+    from agent import mcp_history
+    limit = a.get('limit') if isinstance(a.get('limit'), int) and not isinstance(a.get('limit'), bool) else 25
+    return mcp_history.gateway_usage(str(a.get('month') or ''), max(1, min(100, limit)))

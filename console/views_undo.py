@@ -42,8 +42,8 @@ def _answer(request, entry):
     return redirect(_back(request))
 
 
-@agent_action('undo_change', 'Undo one recorded change by its undo id (from a step or a page message). Refuses '
-              'when it was sent to attendees already or someone changed the same thing again since.',
+@agent_action('undo_change', 'Undo one recorded change by its undo id (from a step or a page message).',
+              help='Refuses when it was sent to attendees already or someone changed the same thing again since.',
               title='Undid a change')
 @signed_in
 @require_POST
@@ -51,8 +51,10 @@ def undo_change(request, undo_id):
     return _answer(request, UndoEntry.objects.filter(pk=undo_id).first())
 
 
-@agent_action('undo_last_change', 'Undo the person\'s most recent change in the console (theirs only; within 24 '
-              'hours). Use it for "undo that" / "undo the last change".', title='Undid the last change')
+@agent_action('undo_last_change', "Undo the person's most recent change in the console (theirs only; within 24 "
+              'hours).',
+              help='Use it for "undo that" / "undo the last change".',
+              title='Undid the last change')
 @signed_in
 @require_POST
 def undo_last(request):

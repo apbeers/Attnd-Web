@@ -25,6 +25,13 @@
     {% with lower_label=label|lower %}{% with mark="Mark "|add:lower_label %}{% if value == 'fixed' %}{% action_button mark "diagnostics:log_error_status" group.id variant="primary" hidden_status=value %}{% else %}{% action_button mark "diagnostics:log_error_status" group.id hidden_status=value %}{% endif %}{% endwith %}{% endwith %}{% endif %}{% endfor %}
   </div>{% endif %}
 </div>
+{% if problem %}<p class="notice notice--error" role="alert">{{ problem }}</p>{% endif %}
+{% if this %}
+<section class="panel panel--flush" id="ref" aria-label="This alert's occurrence">
+  <p class="small log-count"><span class="strong mono">{{ this.ref }}</span> · {{ this.record.when }}{% if this.record.req_id %} · <a href="{% url 'diagnostics:log_request' this.record.req_id %}">the whole request</a>{% endif %} · the {{ this.before|length }} line{{ this.before|length|pluralize }} before it, the error (highlighted), then the {{ this.after|length }} after</p>
+  {% include 'diagnostics/logs/_records.html' with rows=this.rows %}
+</section>
+{% endif %}
 <div class="split">
   <div class="split__main panel">
     <h2 class="title-4">Affected events</h2>
