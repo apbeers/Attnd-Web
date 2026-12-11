@@ -4,6 +4,7 @@ summary: Search, front-end loading, bundle caching, gzip, Lighthouse passes, dat
 read-when: touching hot paths, the bundle, page loading or adding indexes
 owns:
   - "attnd/search.py"
+  - "attnd/dbconfig.py"
   - "attnd/middleware.py"
   - "events/tests_perf.py"
   - "events/request_counts.py"
@@ -87,3 +88,25 @@ owns:
   `(created_by, -created_at)` / `finished_at`, JSON shape CHECKs (`attnd.db.json_is`), `push.reach(event)` (one
   aggregate for the phones a notification reaches). New JSON columns get a `json_is` check; new FKs whose column
   starts a composite index get `db_index=False`.
+- **Database connections** (`attnd/dbconfig.py`, read by settings; launch audit, Dec 11, 2026: the pool ran dry on
+  production on Nov 30 and Dec 6, "couldn't get a connection after 20 s", failing the sitemap and AI imports).
+  Production is one web process (gunicorn's ASGI worker, `attnd/wsgi_bridge.py`, `WEB_THREADS` 4 request threads)
+  on essential-0, which allows 20 connections in all:
+  - **Pools**: the web process up to `DB_POOL_MAX` 12 (its 4 request threads plus the background threads: up to 3 AI
+    import runners, Ask Attnd and Studio runs, place images, music links, the log capture and request-count
+    flushers); every `manage.py` process (release phase, Heroku Scheduler, a worker or tasks dyno, one-offs) up to
+    `DB_POOL_MAX_COMMAND` 3, so web + two commands stay under 20. A request waits `DB_POOL_TIMEOUT` 10 s for a free
+    connection, then fails; connections are checked before use (`ConnectionPool.check_connection`) and replaced after
+    30 idle minutes or an hour.
+  - **Timeouts** (libpq start-up options, so a pooled connection never carries another process's setting): web
+    `statement_timeout` 30 s (`DB_STATEMENT_TIMEOUT_MS`); other commands 5 min (`DB_JOB_STATEMENT_TIMEOUT_MS`);
+    `migrate` no statement limit but `lock_timeout` 10 s (`DB_MIGRATE_LOCK_TIMEOUT_MS`): a migration that would wait
+    behind live traffic, and make every request queue behind it, fails the release instead (run it again, or split
+    it); `idle_in_transaction_session_timeout` 60 s everywhere. A cancelled statement is an `OperationalError` like
+    any other database error (logged, 500).
+  - **Threads give their connection back**: every thread started in the web process closes its connection in its
+    `finally` (`connection.close()` returns it to the pool; a thread that ends holding one never does), long-lived
+    flushers between batches; `attnd/tests_dbconfig.py` checks every module that starts a thread.
+  - **The sitemap** (`home/sitemaps.py`) reads at most 5,000 events (three columns, newest first, one query) and is
+    cached an hour per process (`caches['local']`), so crawlers never queue for connections.
+  - Platform → Jobs shows the connections in use against the limit and the pool's size (`platform_admin/jobs.py`).

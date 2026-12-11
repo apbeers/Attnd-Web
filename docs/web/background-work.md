@@ -14,7 +14,7 @@ owns:
 
 - **AI jobs** run in runner threads of the web dyno by default (`INGEST_RUN_INLINE=1`), at most
   `scrape.jobs.MAX_RUNNING` (3) at once per process: more wait as queued and the runners take them in turn (oldest
-  first), so a batch of 21 test event imports never asks the connection pool (`DB_POOL_MAX` 8, 20 s timeout) for 21
+  first), so a batch of 21 test event imports never asks the connection pool (`DB_POOL_MAX` 12, 10 s timeout) for 21
   connections at once. A runner gives its connection back between steps (the AI calls in between need none) and after
   every job. **Stale jobs**: a running job with no sign of life (a new step or a step's heartbeat) for 15 minutes,
   not in a runner of this process, has lost its worker: queued again once, failed the second time; queued jobs nobody

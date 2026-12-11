@@ -99,7 +99,13 @@ owns:
 | `MCP_GRANT_MAX_DAYS` / `MCP_GRANT_IDLE_DAYS` | No | An MCP connection's maximum age (90) / how long an unused refresh token lasts (30) |
 | `MCP_CIMD_HOSTS` | No | Hosts whose Client ID Metadata Documents may identify an MCP client, default `claude.ai,claude.com` |
 | `TASKS_BACKEND` | No | `threads` (default) or `database` (django.tasks on the Postgres queue, F5; scale the `tasks` dyno or rely on the scheduler) |
-| `DB_POOL` / `DB_POOL_MAX` | No | psycopg 3 connection pool on (default `1`) / its size per process (default `8`) |
+| `DB_POOL` / `DB_POOL_MAX` | No | psycopg 3 connection pool on (default `1`) / its size in the web process (default `12`) |
+| `DB_POOL_MAX_COMMAND` | No | the pool's size in every `manage.py` process: release phase, scheduler, worker / tasks dynos, one-offs (default `3`) |
+| `DB_POOL_TIMEOUT` | No | seconds a request waits for a free pooled connection before it fails (default `10`) |
+| `DB_STATEMENT_TIMEOUT_MS` | No | Postgres `statement_timeout` for the web process (default `30000`; `0` = none) |
+| `DB_JOB_STATEMENT_TIMEOUT_MS` | No | `statement_timeout` for `manage.py` commands other than `migrate` (default `300000`; `0` = none) |
+| `DB_MIGRATE_LOCK_TIMEOUT_MS` | No | `lock_timeout` for `migrate` (the release phase; default `10000`); it has no statement limit |
+| `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS` | No | `idle_in_transaction_session_timeout` everywhere (default `60000`) |
 | `CACHE_BACKEND` | No | `database` (default, the `attnd_cache` table) or `locmem` |
 | `EVENT_COVERS_DAILY_CAP_USD` | No | The home page gallery's card covers (events/covers.py): Wikimedia checks + AI pictures per UTC day, default `2` |
 | `PLACE_IMAGES_ENABLED` / `PLACE_IMAGES_DAILY_CAP_USD` | No | Place images found automatically (API-022), default on (needs `ANTHROPIC_API_KEY`) / `1` USD per UTC day for every look |

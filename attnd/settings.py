@@ -150,18 +150,24 @@ WSGI_APPLICATION = 'attnd.wsgi.application'
 # Without DATABASE_URL this points at the local database from `scripts/dev_db.sh` (Postgres 18 in Docker).
 import dj_database_url  # noqa: E402
 
-# psycopg 3 with Django's connection pool (psycopg_pool, one per process): the web dyno's 4 threads plus the
-# background threads (AI jobs, Ask Attnd, place images) share up to DB_POOL_MAX connections (essential-0 allows 20 in
-# all, and the release phase and Heroku Scheduler have their own). DB_POOL=0 = Django's persistent connections.
+# psycopg 3 with Django's connection pool (psycopg_pool, one per process), sized for essential-0's 20 connections, and
+# Postgres timeouts per process (attnd/dbconfig.py; docs/web/performance.md → Database connections): the web process
+# DB_POOL_MAX (12) connections, a 30 s statement limit; manage.py processes DB_POOL_MAX_COMMAND (3), 5 min; `migrate`
+# no statement limit but a 10 s lock_timeout. DB_POOL=0 = Django's persistent connections (CONN_MAX_AGE 600).
+import sys  # noqa: E402
+
+from attnd import dbconfig  # noqa: E402
+
 DB_POOL = os.getenv('DB_POOL', '1') != '0'
+DB_ROLE = dbconfig.role(sys.argv)
 DATABASES = {
     'default': dj_database_url.config(
         default='postgres://attnd:attnd@localhost:5432/attnd', conn_max_age=0 if DB_POOL else 600,
         conn_health_checks=not DB_POOL),
 }
+DATABASES['default'].setdefault('OPTIONS', {})['options'] = dbconfig.options(DB_ROLE, os.environ)
 if DB_POOL:
-    DATABASES['default'].setdefault('OPTIONS', {})['pool'] = {
-        'min_size': 1, 'max_size': int(os.getenv('DB_POOL_MAX', '8')), 'timeout': 20}
+    DATABASES['default']['OPTIONS']['pool'] = dbconfig.pool(DB_ROLE, os.environ)
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},

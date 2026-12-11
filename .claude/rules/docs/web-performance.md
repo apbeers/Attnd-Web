@@ -1,6 +1,7 @@
 ---
 paths:
   - "attnd/search.py"
+  - "attnd/dbconfig.py"
   - "attnd/middleware.py"
   - "events/tests_perf.py"
   - "events/request_counts.py"

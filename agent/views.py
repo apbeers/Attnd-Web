@@ -363,7 +363,7 @@ def run(request, run_id):
 
 
 # Long-poll (stage I14): `?wait=10` answers the moment a step lands or the run's state changes (≤ 10 s), so the chat
-# feels instant without a 1.5 s poll. At most `longpoll.MAX_WAITING` requests of a process wait at once (gunicorn has 4 threads);
+# feels instant without a 1.5 s poll. At most `longpoll.MAX_WAITING` requests of a process wait at once (WEB_THREADS, 4 request threads);
 # beyond that the request answers at once like a plain poll. The database connection goes back to the pool while it
 # waits.
 # The cap is shared with the preview phones' changes poll (events/longpoll.py, API-026).
