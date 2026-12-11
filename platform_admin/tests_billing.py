@@ -755,3 +755,25 @@ class RefundTests(TestCase):
         self.assertContains(page, 'Partly refunded')
         self.client.force_login(self.owner)
         self.assertContains(self.client.get(reverse('console:event_billing', args=[self.event.pk])), 'Partly refunded')
+
+    def test_overrides_cant_put_an_event_with_an_unrefunded_payment_on_free(self):
+        # Production, Dec 10, 2026 (P38CZMOB): a Standard card payment, then save_event_overrides plan=free left the
+        # event Free with a paid invoice, and its Billing page offered Pay now again (a second charge).
+        invoice = self.card_invoice()
+        save = reverse('platform:event_save', args=[self.event.pk])
+        response = self.client.post(save, {'plan': 'free'}, follow=True)
+        self.event.refresh_from_db()
+        self.assertEqual((plans.plan_of(self.event), self.event.paid), ('standard', True))
+        self.assertContains(response, invoice.number)
+        self.assertContains(response, 'refund_invoice')
+        self.assertEqual(billing.paid_plan(self.event), ('standard', invoice))
+        # Studio over a paid Standard is an upgrade: allowed.
+        self.client.post(save, {'plan': 'studio'})
+        self.event.refresh_from_db()
+        self.assertEqual(plans.plan_of(self.event), 'studio')
+        # Refunded in full, the plan is the Platform's to set again.
+        Invoice.objects.filter(pk=invoice.pk).update(refunded_usd=Decimal('0.53'), refund_status='full')
+        self.assertEqual(billing.paid_plan(self.event), ('free', None))
+        self.client.post(save, {'plan': 'free'})
+        self.event.refresh_from_db()
+        self.assertEqual((plans.plan_of(self.event), self.event.paid), ('free', False))

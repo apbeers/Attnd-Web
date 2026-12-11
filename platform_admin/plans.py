@@ -9,6 +9,7 @@ from django.utils import timezone
 
 FREE, STANDARD, STUDIO = 'free', 'standard', 'studio'
 LABELS = {FREE: 'Free', STANDARD: 'Standard', STUDIO: 'Studio'}
+RANK = {FREE: 0, STANDARD: 1, STUDIO: 2}
 # The lowest price an event may be given: Stripe's card minimum in USD (Checkout refuses less).
 MIN_EVENT_PRICE = Decimal('0.50')
 

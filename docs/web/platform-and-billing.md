@@ -221,6 +221,8 @@ owns:
   `platform:customer`), **Upgrade requests** (Approve = plan + paid + a `PaymentRecord` at the request's price, Decline),
   **Event overrides** (`platform:event`: plan Free / Standard / Studio, free phone limit (a number or none), allow site
   publishing, Studio daily AI cap, nearby listing, website watching, the owner's AI credit (`AiLimitOverride`), notes;
+  the plan can't go below what a paid invoice with money left to refund covers (`billing.paid_plan`: the save is
+  refused and names the invoice; a full refund with Back to Free lowers it);
   `EventOverride`, read by `events.free_limit` (through `events.hooks.event_override`, provided in
   `platform_admin/apps.py`), `studio.ai.daily_cap` and `studio.access.can_go_live` the same way), **AI spend** (the
   credit components; `/console/ai-spend/` still works). The billing pages are components

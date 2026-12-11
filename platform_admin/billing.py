@@ -182,6 +182,19 @@ def _pay(invoice, method, user, note):
     return invoice, True
 
 
+def paid_plan(event):
+    """The highest plan the event's paid invoices still cover ('free' when none, or all refunded in full), and that
+    invoice: the Platform's overrides can't set a lower plan (it would show Free next to a paid invoice and offer Pay
+    now again); a refund with Back to Free can."""
+    from platform_admin import plans
+    from platform_admin.models import Invoice
+    best = (plans.FREE, None)
+    for invoice in Invoice.objects.filter(event=event, status=Invoice.PAID).order_by('paid_at', 'pk'):
+        if invoice.refundable_usd > 0 and plans.RANK.get(invoice.plan, 0) > plans.RANK[best[0]]:
+            best = (invoice.plan, invoice)
+    return best
+
+
 def record_manual(event, kind, amount, user, note=''):
     """The Platform's "Record a payment": the same invoice row as Stripe, already paid."""
     invoice = open_invoice(event, kind) or issue(event, kind, user, amount=amount, note=note)
