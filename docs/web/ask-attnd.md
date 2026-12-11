@@ -125,7 +125,7 @@ on Save does; there is no second copy of any business logic.
   its parent ids and reloads as a whole when anything of that event changes (one request; new rows appear, deleted
   ones go). Tab toolbars add things in the overlay (Add location, Add schedule item); Locations can be dragged into
   order (`reorder_locations`, the page's endpoint). Links inside canvas cards to events, locations, the schedule and
-  updates open on the canvas (`ROUTES` in agent.js, `window.attndCanvasOpen`), not as pages; a new location / item
+  updates open on the canvas (`ROUTES` in agent.js, from `agent/canvas.py` `CANVAS_PAGES` and the components' link table, `window.attndCanvasOpen`), not as pages; a new location / item
   saved in the overlay goes back to the list. **Back animation**: open slides in from the right with a fade; Back
   (arrow, Esc, a crumb) slides the level out to the right with a fade and brings the one below back, nested levels
   animate between them, none with `prefers-reduced-motion`. Always-ask buttons work before anything was asked: with
@@ -242,7 +242,7 @@ on Save does; there is no second copy of any business logic.
   event cards (`EventContextForm`, `EventFlyerForm`, POST `part`) save only their own fields; the agent's first
   message, `list_events` and `search_events` read component JSON (`agent/components.events_json`; hidden events only
   in a search, section "Hidden"; `page_json` via
-  `agent/canvas.py ROUTES`) instead of page HTML, after `internal.ensure_signed_in`; platform help is a tool
+  `agent/canvas.py` `routes()`) instead of page HTML, after `internal.ensure_signed_in`; platform help is a tool
   (`platform_help`), the show tool's catalogue is a phrase per component, and the tools the chat sends come in
   tiers (`agent/tools.py`, [capabilities](capabilities.md)): core loaded up front, every other write and function read
   deferred (`defer_loading`) behind the API's tool search (no more keyword areas); one batch endpoint (`agent:component_batch`) for live numbers

@@ -55,7 +55,7 @@ def _expand_reviews(user, event_id=None, **_):
                 'only event_id: every pending review.',
            ids=('event_id', 'changeset_id'), expand=_expand_reviews,
            actions=(('apply_ai_changes', 'Apply'), ('discard_ai_changes', 'Discard all')), act_args=_review_args,
-           page=lambda ids: reverse('console:changeset', args=[ids['changeset_id']]))
+           opens=('console:changesets',), page=lambda ids: reverse('console:changeset', args=[ids['changeset_id']]))
 def changeset_review(user, event_id=None, changeset_id=None, event=None, changeset=None):
     from django.http import Http404
 
@@ -219,7 +219,7 @@ def event_theme(user, event_id=None, event=None, form=None, full=False):
                 'an instruction, Reset.',
            actions=(('reset_event_theme', 'Reset to Attnd’s colours'),), ai_subject='colour theme',
            ai_prompt='Pick colours for this event from its website, logo and photos.', template='components/event_theme.html',
-           page=lambda ids: reverse('console:event_theme', args=[ids['event_id']]),
+           opens=('console:event_theme',), page=lambda ids: reverse('console:event_theme', args=[ids['event_id']]),
            renders=('generate_event_theme', 'set_event_theme_switches', 'update_event_theme'))
 def event_theme_editor(user, event_id=None, event=None, form=None):
     return event_theme(user, event_id=event_id, event=event, form=form, full=True)

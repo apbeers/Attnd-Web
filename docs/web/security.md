@@ -86,7 +86,9 @@ contributor) are object permissions from `PermissionMixin` (on the site's one au
   write its component offers (`offered_by` = the component's `actions` + `renders`, `agent/card_actions.py`; 409
   otherwise) and only as the person, through the gate: a card may run anything that person can do, and an always-ask
   write started from a card waits for them (the chat's confirm card, over MCP the approval prompt or a confirmation
-  link). Platform billing and Jobs cards are platform-admin / superuser components (`permission=`).
+  link). A link a card opens in place is a read of that component as the person (`show_component` / the components
+  endpoint: `Http404` when they may not see it); it carries no right of its own. Platform billing and Jobs cards are
+  platform-admin / superuser components (`permission=`).
 - Inline checks inside a view use the same permissions (`event.can_edit` / `can_manage_team` are
   `has_perm('events.change_event' / 'events.manage_event', event)`; `studio.access.can_publish` =
   `studio.publish_site` + the Studio plan). `is_staff` / `is_superuser` stay only for role facts that aren't access

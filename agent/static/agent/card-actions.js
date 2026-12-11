@@ -4,8 +4,10 @@
 //   * a button [data-component-act="<action>"] (data-component-fields = its own values): an always-ask action;
 //   * a form[data-component-form data-confirm-action="<action>"]: a form whose submit always asks;
 //   * a form[data-component-form] (action = its view): everything else;
-// works wherever it is shown. The server decides what a click means (agent/card_actions.py): it loads the component
-// again as the person and runs only what it offers, always-ask actions only after the person confirms.
+// works wherever it is shown, and a link the server marked [data-card-open] (a page a component draws:
+// console.components mark_links) opens that component's card in place, with Back (`stack`). The server decides
+// what a click means (agent/card_actions.py): it loads the component again as the person and runs only what it
+// offers, always-ask actions only after the person confirms; an opened card is loaded as the person too.
 // docs/web/ask-attnd-chat.md → Working cards, docs/web/mcp.md → Cards that work.
 (function () {
   'use strict';
@@ -24,12 +26,50 @@
     return out;
   }
 
+  // In-card navigation: `nodes` (the opened card(s)) take the card's place, under a Back button that puts it back.
+  // Stacks nest: a card opened from an opened card goes back to that one.
+  function stack(card, nodes) {
+    const view = document.createElement('div');
+    view.className = 'stack stack--tight';
+    view.dataset.cardStack = '';
+    const back = document.createElement('button');
+    back.type = 'button';
+    back.className = 'button button--ghost button--small';
+    back.dataset.cardBack = '';
+    back.textContent = '← Back';
+    view.appendChild(back);
+    nodes.forEach((node) => view.appendChild(node));
+    card.replaceWith(view);
+    view.attndBelow = card;
+    return view;
+  }
+
   // What a click or a submit inside `scope` means, handed to `opts.run(request)`:
   //   {kind: 'act', card, action, params (JSON text or ''), form (a gated form, or null), submitter}
   //   {kind: 'form', card, form, submitter, url}
+  //   {kind: 'open', card, component, ids, url, link}: a marked link (a new tab or window still opens the page)
   // `opts.card(el)` returns the card the element belongs to (null: not ours, the browser does what it does).
+  // Back (`stack`) puts the card back and calls `opts.back(card)` when given.
   function bind(scope, opts) {
     scope.addEventListener('click', (e) => {
+      const back = e.target.closest && e.target.closest('[data-card-back]');
+      const view = back && back.closest('[data-card-stack]');
+      if (view && scope.contains(view) && view.attndBelow) {
+        e.preventDefault();
+        view.replaceWith(view.attndBelow);
+        if (opts.back) opts.back(view.attndBelow);
+        return;
+      }
+      const link = e.target.closest && e.target.closest('a[data-card-open]');
+      if (link && scope.contains(link) && !(e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button)) {
+        const card = opts.card(link);
+        if (!card) return;
+        let ids = {};
+        try { ids = JSON.parse(link.dataset.cardIds || '{}'); } catch (err) { return; }  // Not logged: a malformed link stays a link
+        e.preventDefault();
+        opts.run({ kind: 'open', card, component: link.dataset.cardOpen, ids, url: link.href, link });
+        return;
+      }
       const button = e.target.closest && e.target.closest('[data-component-act]');
       if (!button || !scope.contains(button) || button.disabled) return;
       const card = opts.card(button);
@@ -51,5 +91,5 @@
     });
   }
 
-  window.attndCardActions = { bind, fieldsOf };
+  window.attndCardActions = { bind, fieldsOf, stack };
 })();

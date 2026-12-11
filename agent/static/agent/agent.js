@@ -1745,11 +1745,33 @@
     const card = el.closest('.agent__card');
     return card && !card.classList.contains('is-folded') && !card.classList.contains('is-gone') ? card : null;
   };
+  // A link to a page a component draws (data-card-open, the server marks it): on the canvas it opens there as before
+  // (its tab, or the overlay); in the chat that component's card takes this card's place, with Back (the same
+  // binding as the MCP App's cards). A row's title still shows its detail (pick: the run remembers it).
+  async function openInCard(r) {
+    if (r.link.closest('.title-link') && r.card.dataset.detail) { pick(r.card); return; }
+    if (onCanvas()) {
+      if (!openUrl(r.link.getAttribute('href'), r.link)) openComponent(r.component, r.ids, null, r.link);
+      return;
+    }
+    r.card.classList.add('is-busy');
+    try {
+      const items = await fetchCards(r.component, [r.ids]);
+      const view = window.attndCardActions.stack(r.card, items.map(makeCard));
+      r.card.classList.remove('is-busy');
+      if (!adoptWorking(view)) view.scrollIntoView({ block: 'nearest' });
+    } catch (err) {
+      r.card.classList.remove('is-busy');
+      if (err.status === 404) bubble('error', 'This is no longer there, or you don’t have access to it.');
+      else location.assign(r.url);  // the page still has it
+    }
+  }
   [log, canvas].filter(Boolean).forEach((scope) => {
     window.attndCardActions.bind(scope, {
       card: liveCard,
-      run: (r) => (r.kind === 'act' ? act(r.card, r.action, r.form, r.params || undefined)
-                                    : submitForm(r.card, r.form, r.submitter)),
+      run: (r) => (r.kind === 'open' ? openInCard(r)
+        : r.kind === 'act' ? act(r.card, r.action, r.form, r.params || undefined)
+          : submitForm(r.card, r.form, r.submitter)),
     });
     scope.addEventListener('click', onCardClick);
   });

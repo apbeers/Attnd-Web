@@ -527,7 +527,8 @@ def overview_app_html():
     """The MCP App: the console's CSS bundle (the same look), and a small script that draws the tool result's HTML (our own
     template output) when the host sends it. Links open through the host. Where the host can call the server's tools
     (hostCapabilities.serverTools), the cards' buttons and forms work through card_action, bound by the same script
-    as the chat's working cards (agent/static/agent/card-actions.js, inlined); elsewhere they are hidden."""
+    as the chat's working cards (agent/static/agent/card-actions.js, inlined), and a link to a page a component draws
+    opens that card in place (show_component); elsewhere they are hidden and links open the website."""
     from django.contrib.staticfiles import finders
 
     from design.bundles import text
@@ -535,7 +536,8 @@ def overview_app_html():
     with open(finders.find('agent/card-actions.js'), encoding='utf-8') as f:
         script = f.read()
     return render_to_string('mcp_server/event_overview_app.html', {'css': css, 'card_actions_js': script,
-                                                                   'card_tool': CARD_TOOL})
+                                                                   'card_tool': CARD_TOOL,
+                                                                   'component_tool': COMPONENT_TOOL})
 
 
 def _ui_meta():

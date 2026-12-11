@@ -5,7 +5,8 @@ Claude chat on dev):
 * the event's time zone is active while the data is loaded and drawn (times read as the organizer set them);
 * images that need a console sign-in (the join and preview QR codes) are drawn inline as ``data:`` PNGs;
 * every link, image and form address is absolute (``SITE_URL``), and links open in a new tab (the app asks the
-  host to open them: ``ui/open-link``);
+  host to open them: ``ui/open-link``), except those the chat rendering marked to open a component's card in place
+  (``data-card-open``: console.components → Links in cards);
 * the event map, drawn by console.js on a page, becomes a static picture: OpenStreetMap tiles with the pins placed
   by the server (the tile host is in the resource's CSP, ``RESOURCE_DOMAINS``).
 """
