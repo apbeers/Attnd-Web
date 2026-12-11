@@ -1,0 +1,19 @@
+{% load console_tags %}{# visitors: one day's real visitor sessions (platform admins); no IP addresses. #}<div class="stack component component--visitors">
+  {% if surface == 'chat' %}<h2 class="title-4"><a href="{{ d.url }}">{{ d.name }}</a> <span class="small muted">{{ d.day_label }}</span></h2>{% endif %}
+  <p class="small muted">Real visitors on {{ d.day_label }} ({{ d.zone }}): attnd.app, Studio sites, App Clip and app opens. Not bots and not signed-in staff. No IP addresses: a first-party cookie id or a hash of the device, the referring host and a coarse city. Kept {{ d.days }} days.</p>
+  <div class="cluster">
+    <a class="button button--outline button--small" href="{{ d.prev_url }}">← {{ d.prev_label }}</a>
+    {% if d.next_url %}<a class="button button--outline button--small" href="{{ d.next_url }}">{{ d.next_label }} →</a>{% endif %}
+    <span class="small muted grow">{{ d.count }} session{{ d.count|pluralize }} · {{ d.first }} first visit{{ d.first|pluralize }} · {{ d.views }} page view{{ d.views|pluralize }}{% for s in d.by_site %} · {{ s.site }} {{ s.count }}{% endfor %}</span>
+  </div>
+  <div class="panel panel--flush">{% data_table "Started" "Where" "Pages" "Referrer" "City" "Device" compact=True class="small" empty="No real visitors that day." %}
+  {% for r in d.rows %}{% row %}
+    <td title="{{ r.started_iso }}"{% if r.mark %} data-marked{% endif %}>{% if r.mark %}<strong>{% endif %}{{ r.started }}{% if r.mark %}</strong>{% endif %}{% if r.new %} <span class="badge badge--info">new</span>{% endif %}</td>
+    <td>{{ r.site }}{% if r.label %} <span class="muted">{{ r.label }}</span>{% endif %}</td>
+    <td>{{ r.views }} · <span class="muted mono">{{ r.pages }}</span></td>
+    <td>{{ r.referrer|default:"—" }}</td>
+    <td>{{ r.city|default:"—" }}</td>
+    <td>{{ r.client|default:"—" }}</td>
+  {% endrow %}{% endfor %}
+  {% enddata_table %}</div>
+</div>

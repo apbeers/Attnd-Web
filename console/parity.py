@@ -69,9 +69,6 @@ BESPOKE_AREAS = {
     'platform:architecture': 'Platform → Architecture: the graph, traces and screens (a bespoke staff screen).',
     'platform:app_options': 'Platform → App options: a bespoke staff screen.',
     'platform:brand': 'Platform → Brand: a bespoke staff screen.',
-    'platform:emails': 'Platform → Emails: previews of every email (a bespoke staff screen).',
-    'platform:staff_alerts': 'Platform → Staff alerts: the switchboard and the alert log (a bespoke staff screen).',
-    'platform:visitors': 'Platform → Visitors: a bespoke staff table.',
     'platform:components': 'Platform → Components: the component gallery (a bespoke staff screen).',
     'platform:site_styles': 'Platform → Site styles: a bespoke staff screen.',
     'books:': 'Platform → Books: a bespoke staff screen (tabs, the report tables, statement lines).',
@@ -145,6 +142,8 @@ def sample_ids(event):
     from platform_admin import hooks
     from diagnostics.models import ErrorGroup
     out['error_group_id'] = list(ErrorGroup.objects.order_by('pk').values_list('pk', flat=True)[:1])
+    from platform_admin.models import StaffAlert
+    out['staff_alert_id'] = list(StaffAlert.objects.order_by('-pk').values_list('pk', flat=True)[:1])
     out['grant_id'] = list(hooks.mcp_grants().filter(revoked_at=None).order_by('pk').values_list('pk', flat=True)[:1])
     return {k: v for k, v in out.items() if v}
 

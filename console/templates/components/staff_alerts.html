@@ -1,0 +1,22 @@
+{% load console_tags %}{# staff_alerts: the switchboard of staff alert kinds (platform admins): on / off per kind, who gets it, last sent; Save never asks. #}<div class="stack component component--staff_alerts">
+  {% if surface == 'chat' %}<h2 class="title-4"><a href="{{ d.url }}">{{ d.name }}</a> <span class="small muted">{{ d.on }} of {{ d.total }} on</span></h2>{% endif %}
+  <p class="small muted">They go to the people holding each kind's permission{% if d.extra %} and to {{ d.extra|join:", " }}{% endif %}. Each happening is emailed once.</p>
+  {% if d.env_off %}<p class="notice notice--warning small">STAFF_ALERTS_OFF on the server turns off: {{ d.env_off|join:", " }}. Those stay off whatever is ticked here.</p>{% endif %}
+  <form method="post" action="{{ d.save_url }}" class="stack" data-capability="save_staff_alerts"{% if surface == 'chat' %} data-component-form{% else %} data-action-form{% endif %}>{% csrf_token %}
+    {% for g in d.groups %}
+    <fieldset class="panel stack stack--tight">
+      <legend class="title-4">{{ g.name }}</legend>
+      {% for k in g.kinds %}
+      <div class="cluster">
+        <label class="check grow" for="{{ uid }}alert-{{ k.kind }}"><input type="checkbox" id="{{ uid }}alert-{{ k.kind }}" name="on" value="{{ k.kind }}"{% if k.on %} checked{% endif %}> {{ k.label }}</label>
+        <span class="small muted mono">ATTND-{{ k.prefix }}</span>
+        <span class="small muted" title="{{ k.permission }}">{{ k.permission_name }}</span>
+        {% if k.env_off %}<span class="badge badge--warning">off on the server</span>{% endif %}
+        <a class="small" href="{{ k.log_url }}">{% if k.last %}last {{ k.last }}{% else %}none yet{% endif %}</a>
+      </div>
+      {% endfor %}
+    </fieldset>
+    {% endfor %}
+    <div class="cluster"><button class="button button--primary">Save</button></div>
+  </form>
+</div>

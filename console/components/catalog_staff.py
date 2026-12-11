@@ -1,5 +1,5 @@
 """Staff components (everything on the Platform and in Diagnostics but billing and the books): Platform health, the
-background jobs, connected apps, error groups. Each one checks its own permission (Http404 otherwise) and declares it,
+background jobs, connected apps, error groups, staff alerts, visitors and the Emails log. Each one checks its own permission (Http404 otherwise) and declares it,
 so only the people holding it get the component, its chat and MCP cards and their buttons (agent/card_actions.py).
 Billing is platform_admin/components.py."""
 from django.http import Http404
@@ -253,3 +253,134 @@ def error_group(user, error_group_id=None, error_group=None):
             'last_seen': f'{timesince(g.last_seen)} ago' if g.last_seen else '',
             'first_release': g.first_release, 'last_release': g.last_release, 'fingerprint': g.fingerprint[:16],
             'url': reverse('diagnostics:log_error', args=[g.pk]), 'actions': actions}
+
+
+# ---------------------------------------------------------------------------
+# Staff alerts, Visitors (platform admins: change_platformsettings) and the Emails log (staff: view_emaillog). Platform
+# → Staff alerts draws the switchboard (save_staff_alerts never asks: History shows the change) and one alert by its
+# reference; Platform → Visitors one day's sessions; Platform → Emails the status and the log. The chat and MCP cards
+# draw the same, the switchboard with its working Save.
+# ---------------------------------------------------------------------------
+
+ALERTS_ADMIN = 'platform_admin.change_platformsettings'
+EMAILS_VIEW = 'platform_admin.view_emaillog'
+
+
+def _needs(user, permission):
+    if not (getattr(user, 'is_authenticated', False) and user.has_perm(permission)):
+        raise Http404
+
+
+@component('staff_alerts', 'Staff alerts', 'Platform admins: every staff alert kind with its on / off switch, who '
+           'gets it, when it last went out; Save.',
+           help='Saving switches kinds on or off (never asks; History shows the change). STAFF_ALERTS_OFF on the server '
+                'still overrides. Each kind goes to the people holding its permission, plus STAFF_ALERT_EMAILS.',
+           ids=(), audience='superuser', permission=ALERTS_ADMIN, renders=('save_staff_alerts',),
+           page=lambda ids: reverse('platform:staff_alerts'))
+def staff_alerts(user):
+    from django.conf import settings
+
+    from attnd import staff_alerts as S
+    from platform_admin import alerts
+    _needs(user, ALERTS_ADMIN)
+    kinds = alerts.kind_rows()
+    rows = [{'kind': k['kind'], 'label': k['label'], 'prefix': k['prefix'], 'permission': k['permission'],
+             'permission_name': k['permission_name'], 'on': k['switched_on'], 'env_off': k['env_off'],
+             'last': f"{k['last']:%b %-d}" if k['last'] else '',
+             'log_url': f"{reverse('platform:staff_alerts')}?kind={k['kind']}"} for k in kinds]
+    groups = [{'name': g, 'kinds': [r for r, k in zip(rows, kinds) if k['group'] == g]} for g in S.GROUPS]
+    return {'name': 'Staff alerts', 'groups': [g for g in groups if g['kinds']],
+            'on': sum(1 for r in rows if r['on'] and not r['env_off']), 'total': len(rows),
+            'env_off': sorted(S.env_off()), 'extra': list(getattr(settings, 'STAFF_ALERT_EMAILS', [])),
+            'save_url': reverse('platform:staff_alerts_save'), 'url': reverse('platform:staff_alerts')}
+
+
+def _recent_alerts(user):
+    from platform_admin.models import StaffAlert
+    _needs(user, ALERTS_ADMIN)
+    return [{'staff_alert_id': a.pk, 'alert': a} for a in StaffAlert.objects.order_by('-created_at')[:20]]
+
+
+@component('staff_alert', 'Staff alert', 'Platform admins: one staff alert (ATTND-…): subject, when, who was emailed, '
+           'its summary, context and record link.',
+           help='With no ids: the 20 latest. Platform → Staff alerts shows one with ?ref=<reference>.',
+           ids=('staff_alert_id',), expand=_recent_alerts, audience='superuser', permission=ALERTS_ADMIN,
+           page=lambda ids: reverse('platform:staff_alerts'))
+def staff_alert(user, staff_alert_id=None, alert=None):
+    from attnd import staff_alerts as S
+    from platform_admin.models import StaffAlert
+    _needs(user, ALERTS_ADMIN)
+    a = alert or StaffAlert.objects.filter(pk=staff_alert_id).first()
+    if a is None:
+        raise Http404
+    kind = S.KINDS.get(a.kind)
+    return {'id': a.pk, 'name': a.subject, 'ref': a.ref, 'kind': a.kind, 'kind_label': kind.label if kind else a.kind,
+            'when': f'{a.created_at:%b %-d, %Y %H:%M}', 'when_iso': a.created_at.isoformat(), 'sent': a.sent,
+            'summary': [str(p) for p in a.summary or []], 'context': [[str(k), str(v)] for k, v in a.context or []],
+            'link': a.link, 'url': f"{reverse('platform:staff_alerts')}?ref={a.ref}"}
+
+
+@component('visitors', 'Visitors', "Platform admins: one day's real visitor sessions: where, pages, referrer, "
+           'coarse city, device.',
+           help='attnd.app, Studio sites, the App Clip and the app. Today (the owner’s time zone) in the chat; the page steps through the days kept. Never IP addresses, '
+                'bots or signed-in staff.',
+           ids=(), audience='superuser', permission=ALERTS_ADMIN, page=lambda ids: reverse('platform:visitors'))
+def visitors(user, day=None, ref=''):
+    from collections import Counter
+    from datetime import timedelta
+
+    from django.conf import settings
+
+    from attnd import staff_alerts as S
+    from platform_admin.models import VisitSession
+    _needs(user, ALERTS_ADMIN)
+    day = day or S.today()
+    found = S.parse(ref, 'visitor') if ref else None
+    rows = list(VisitSession.objects.filter(day=day).order_by('-started_at')[:500])
+    labels = dict(VisitSession.SITES)
+    url = reverse('platform:visitors')
+    later = day + timedelta(days=1)
+    return {'name': 'Visitors', 'day': day.isoformat(), 'day_label': f'{day:%A, %b %-d, %Y}',
+            'zone': S.time_zone().key, 'days': getattr(settings, 'VISIT_DAYS', 90),
+            'prev_url': f'{url}?day={day - timedelta(days=1):%Y-%m-%d}', 'prev_label': f'{day - timedelta(days=1):%b %-d}',
+            'next_url': f'{url}?day={later:%Y-%m-%d}' if day < S.today() else '', 'next_label': f'{later:%b %-d}',
+            'count': len(rows), 'first': sum(1 for r in rows if r.first_visit), 'views': sum(r.views for r in rows),
+            'by_site': [{'site': labels[s], 'count': n} for s, n in Counter(r.site for r in rows).most_common()],
+            'rows': [{'id': r.pk, 'started': f'{r.started_at:%H:%M}', 'started_iso': r.started_at.isoformat(),
+                      'site': labels[r.site], 'label': r.label, 'new': r.first_visit, 'views': r.views,
+                      'pages': ' → '.join(r.pages or [])[:160], 'referrer': r.referrer, 'city': r.city,
+                      'client': r.client, 'mark': bool(found and found['ids'][0] == r.pk)} for r in rows],
+            'url': f'{url}?day={day:%Y-%m-%d}'}
+
+
+@component('email_log', 'Emails log', 'Staff: whether email is sending, 24 hours by status, the emails sent (to, kind, '
+           'subject, status; never the body).',
+           help='With Mailgun\'s later events. The chat shows the 20 latest; Platform → Emails filters by kind, status and address.',
+           ids=(), audience='staff', permission=EMAILS_VIEW, page=lambda ids: reverse('platform:emails'))
+def email_log(user, rows=None):
+    from django.conf import settings
+    from django.db.models import Count
+    from django.utils import timezone
+
+    from console import mail
+    from platform_admin.models import EmailLog
+    _needs(user, EMAILS_VIEW)
+    if rows is None:
+        rows = EmailLog.objects.order_by('-created_at')[:20]
+    since = timezone.now() - timezone.timedelta(hours=24)
+    counts = dict(EmailLog.objects.filter(created_at__gte=since).values_list('status').annotate(n=Count('pk')))
+    labels = dict(EmailLog.STATUSES)
+    tones = {'sent': 'success', 'delivered': 'success', 'failed': 'danger', 'bounced': 'danger',
+             'complained': 'danger', 'deferred': 'warning'}
+    return {'name': 'Emails', 'enabled': mail.email_enabled(), 'allow_list': bool(settings.EMAIL_ALLOWED_RECIPIENTS),
+            'webhook_on': bool(getattr(settings, 'MAILGUN_WEBHOOK_SIGNING_KEY', '')),
+            'retention_days': getattr(settings, 'EMAIL_LOG_DAYS', 90), 'total_24h': sum(counts.values()),
+            'counts': [{'label': labels.get(s, s), 'count': n, 'status': s} for s, n in sorted(counts.items())],
+            'rows': [{'id': r.pk, 'when': f'{r.created_at:%b %-d, %H:%M}', 'when_iso': r.created_at.isoformat(),
+                      'to': r.to, 'kind': mail.KINDS.get(r.kind, (r.kind, ''))[0],
+                      'optional': mail.KINDS.get(r.kind, ('', ''))[1] == 'optional', 'subject': r.subject,
+                      'status': r.status, 'status_label': r.get_status_display(), 'tone': tones.get(r.status, ''),
+                      'error': r.error,
+                      'events': [{'event': e.get('event', ''), 'reason': e.get('reason', '')} for e in r.events or []]}
+                     for r in rows],
+            'url': reverse('platform:emails')}

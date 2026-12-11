@@ -7,7 +7,7 @@ import json
 import time
 
 from django.conf import settings
-from django.db.models import Count, Q
+from django.db.models import Q
 from django.http import Http404, HttpResponse, JsonResponse
 from django.shortcuts import render
 from django.utils import timezone
@@ -34,19 +34,12 @@ def emails(request):
         rows = rows.filter(status=status)
     if q:
         rows = rows.filter(Q(to__icontains=q) | Q(subject__icontains=q))
-    since = timezone.now() - timezone.timedelta(hours=24)
-    counts = dict(EmailLog.objects.filter(created_at__gte=since).values_list('status').annotate(n=Count('pk')))
-    labels = dict(EmailLog.STATUSES)
-    pager = paging.page(request, rows)
+    pager = paging.page(request, rows)  # the status and the rows are the email_log component (catalog_staff.py)
     return render(request, 'platform_admin/emails.html', {
-        'rows': [{'row': r, 'kind_label': mail.KINDS.get(r.kind, (r.kind, ''))[0],
-                  'category': mail.KINDS.get(r.kind, ('', ''))[1]} for r in pager], 'pager': pager,
+        'rows': list(pager), 'pager': pager,
         'kinds': [{'key': k, 'label': label, 'category': cat} for k, (label, cat) in mail.KINDS.items()],
         'statuses': EmailLog.STATUSES, 'kind': kind, 'status': status, 'q': q,
-        'counts': [{'label': labels.get(s, s), 'n': n, 'status': s} for s, n in sorted(counts.items())],
-        'total_24h': sum(counts.values()), 'retention_days': getattr(settings, 'EMAIL_LOG_DAYS', 90),
-        'webhook_on': bool(getattr(settings, 'MAILGUN_WEBHOOK_SIGNING_KEY', '')),
-        'allow_list': bool(settings.EMAIL_ALLOWED_RECIPIENTS), 'enabled': mail.email_enabled()})
+        'retention_days': getattr(settings, 'EMAIL_LOG_DAYS', 90)})
 
 
 @public

@@ -4,6 +4,8 @@
   to turn any of them off; STAFF_ALERTS_OFF still overrides), who gets it, and the alerts sent (the log, 90 days).
   `?ref=ATTND-…` shows that alert (its summary and context) with the link to its record; `?kind=` filters.
 - **Visitors** (`platform:visitors`): one day's real visitor sessions (platform_admin/visits.py); `?day=`, `?ref=`.
+- Both pages draw components (console/components/catalog_staff.py: `staff_alerts`, `staff_alert`, `visitors`), which
+  the chat and MCP cards draw too; the switchboard's Save posts to `save_staff_alerts` there as well.
 - **Deploy notice** (`platform:deploy_hook`, public, POST): the deploy workflow's failure step sends
   `{"app", "sha", "run_url", "ref", "job"}` signed `X-Attnd-Signature: sha256=<HMAC-SHA256 of the body with
   DEPLOY_ALERT_SECRET>` and a `ts` within 15 minutes; it becomes a `deploy_failed` alert, once per run and app.
@@ -12,7 +14,7 @@ import hashlib
 import hmac
 import json
 import time
-from datetime import date, timedelta
+from datetime import date
 
 from django import forms
 from django.conf import settings
@@ -63,13 +65,9 @@ def staff_alerts_page(request):
         rows = rows.filter(kind=kind)
     if found:
         rows = rows.filter(ref=found['ref'])
-    pager = paging.page(request, rows)
-    kinds = alerts.kind_rows()
-    groups = [{'name': g, 'kinds': [k for k in kinds if k['group'] == g]} for g in staff_alerts.GROUPS]
+    pager = paging.page(request, rows)  # the switchboard and one alert are components (staff_alerts, staff_alert)
     return render(request, 'platform_admin/staff_alerts.html', {
-        'groups': [g for g in groups if g['kinds']], 'rows': pager, 'pager': pager, 'kind': kind, 'ref': ref,
-        'found': found, 'alert': alert, 'labels': {k: v.label for k, v in staff_alerts.KINDS.items()},
-        'env_off': sorted(staff_alerts.env_off()), 'extra': getattr(settings, 'STAFF_ALERT_EMAILS', []),
+        'rows': pager, 'pager': pager, 'kind': kind, 'ref': ref, 'found': found, 'alert': alert,
         'retention_days': getattr(settings, 'STAFF_ALERT_DAYS', 90)})
 
 
@@ -109,19 +107,9 @@ def _day(value):
               kind='read')
 @requires(ADMIN)
 def visitors(request):
-    from collections import Counter
-
-    from platform_admin.models import VisitSession
-    day = _day(request.GET.get('day'))
-    found = staff_alerts.parse(request.GET.get('ref'), 'visitor')
-    rows = list(VisitSession.objects.filter(day=day).order_by('-started_at')[:500])
-    labels = dict(VisitSession.SITES)
-    return render(request, 'platform_admin/visitors.html', {
-        'day': day, 'prev': day - timedelta(days=1), 'next': day + timedelta(days=1) if day < staff_alerts.today() else None,
-        'rows': [{'row': r, 'site': labels[r.site], 'mark': bool(found and found['ids'][0] == r.pk)} for r in rows],
-        'by_site': [(labels[s], n) for s, n in Counter(r.site for r in rows).most_common()],
-        'first': sum(1 for r in rows if r.first_visit), 'views': sum(r.views for r in rows),
-        'zone': staff_alerts.time_zone().key, 'days': getattr(settings, 'VISIT_DAYS', 90)})
+    # One day's sessions are the visitors component (console/components/catalog_staff.py).
+    return render(request, 'platform_admin/visitors.html', {'day': _day(request.GET.get('day')),
+                                                            'ref': request.GET.get('ref') or ''})
 
 
 @public

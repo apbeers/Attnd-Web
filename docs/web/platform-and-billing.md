@@ -226,7 +226,8 @@ owns:
   event page: prices, payments, invoices, Refund, Send an invoice; `platform_event` = both, chat only),
   `customer_row` (chat only; the tab stays a sortable table with the CSV) and `customer_detail` (the customer page);
   tests `platform_admin/tests_components.py`. `platform_admin/components.py` holds only these billing components; every
-  other staff component (Platform health, jobs, connected apps, error groups) is in `console/components/catalog_staff.py`,
+  other staff component (Platform health, jobs, connected apps, error groups, staff alerts, visitors, the Emails log) is in
+  `console/components/catalog_staff.py`,
   which the component registry imports with the other catalogs (console may import the Platform admin; the Platform
   admin's billing file still imports only `console.components`). Every change always asks (page `data-confirm`, Ask Attnd
   `save_platform_pricing`, `approve_upgrade_request`, `decline_upgrade_request`, `save_event_overrides`, `ask='always'`,

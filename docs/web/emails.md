@@ -34,7 +34,8 @@ owns:
   reset, sign-in codes, email confirmation codes, new sign-in) and **internal** (to a permission's holders, else `ADMINS`: upgrade requests, claims, help requests, platform
   alerts; staff alerts below also go to `STAFF_ALERT_EMAILS`) can't be unsubscribed. A new email = a kind in `KINDS` + `mail.send`.
 - **Emails log** (`platform_admin.EmailLog`, Platform sub-tab **Emails**, `platform_admin.view_emaillog` = Staff): one
-  row per recipient (to, kind, subject with 6-digit codes masked (not the digits of an id such as `ATTND-ERR-DEV-12-918273`), status sent / logged / blocked (allow list) / skipped
+  row per recipient (the `email_log` component on the page and as a chat / MCP card: sending on, 24 h by status, the
+  rows; the filters and pager stay page parts) (to, kind, subject with 6-digit codes masked (not the digits of an id such as `ATTND-ERR-DEV-12-918273`), status sent / logged / blocked (allow list) / skipped
   (turned off) / failed, Mailgun's later events); **never the body**. Kept `EMAIL_LOG_DAYS` (90), purged by
   `run_scheduled_tasks`. `EMAIL_ALLOWED_RECIPIENTS` still applies (blocked rows are logged; the SMTP backend still
   drops them too). **Mailgun webhook** `POST /email/mailgun/` (HMAC of timestamp + token with
@@ -64,7 +65,9 @@ link to the record.
   pages filter to it (claims, upgrade requests, the alert log); the `staff_alerts` read takes `ref` too.
 - **On / off, one place**: **Platform → Staff alerts** (`platform:staff_alerts`, platform admins; `save_staff_alerts`)
   lists every kind by group with its switch, reference prefix, who gets it and when it was last sent, and the alert
-  log (`STAFF_ALERT_DAYS`, 90 days). The switches are `PlatformSettings.staff_alerts_off`; `STAFF_ALERTS_OFF`
+  log (`STAFF_ALERT_DAYS`, 90 days). The switchboard is the `staff_alerts` component and one alert (`?ref=`) is
+  `staff_alert` (`console/components/catalog_staff.py`, also chat / MCP cards; the card's Save runs `save_staff_alerts`,
+  which never asks: History shows the change); the log table and its pager stay page parts. The switches are `PlatformSettings.staff_alerts_off`; `STAFF_ALERTS_OFF`
   (comma-separated kinds, or `all`) overrides them on a server.
 - **Recipients** (`recipients(kind)`): everyone with the kind's permission (`attnd.recipients.with_perm`; `ADMIN_EMAILS`
   when nobody has it) plus `STAFF_ALERT_EMAILS` (both apps: `andrew@attnd.app`), each address once (case-insensitive).
@@ -120,7 +123,7 @@ cookie (`attnd_v`, 400 days, HttpOnly) or, where no cookie is set (Studio sites 
 cookies), a daily hash of SECRET_KEY, the day, the IP and the user agent; app opens hash the device id. Kept: pages
 (paths, ≤ 30), views, the referring host, a coarse city (only the home page's "Happening near" answer), the device
 family and the event. `VISIT_DAYS` (90) days. Platform → Visitors (`platform_visitors`, the `visitors` read) shows a
-day.
+day: the `visitors` component (today in a chat / MCP card).
 
 **Deploy failures**: the `deploy-dev` / `deploy-prod` jobs end with an `if: failure()` step
 (`scripts/ci/deploy_alert.py`) that POSTs the run's facts, HMAC-signed with the `DEPLOY_ALERT_SECRET` environment

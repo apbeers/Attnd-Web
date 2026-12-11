@@ -1,0 +1,7 @@
+{% load console_tags %}{# staff_alert: one staff alert by its reference (platform admins): summary, context, the link to its record. #}<section class="panel stack component component--staff_alert" data-id="{{ d.id }}" data-alert-detail>
+  <h2 class="title-4 mono">{% if surface == 'chat' %}<a href="{{ d.url }}">{{ d.ref }}</a>{% else %}{{ d.ref }}{% endif %}</h2>
+  <p><strong>{{ d.name }}</strong> <span class="muted small">· {{ d.kind_label }} · <time datetime="{{ d.when_iso }}">{{ d.when }}</time> · {% if d.sent %}emailed to {{ d.sent }}{% else %}not emailed{% endif %}</span></p>
+  {% for p in d.summary %}<p>{{ p }}</p>{% endfor %}
+  {% if d.context %}<dl class="details small">{% for pair in d.context %}<dt>{{ pair.0 }}</dt><dd>{{ pair.1 }}</dd>{% endfor %}</dl>{% endif %}
+  {% if d.link %}<p><a class="button button--primary button--small" href="{{ d.link }}">Open the record</a></p>{% endif %}
+</section>
