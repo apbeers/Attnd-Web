@@ -361,11 +361,12 @@ def capability_exposure(rule, ctx):
 
 def writes_declare_example(rule, ctx):
     """Every write declares example= (arguments that run it on the DEMO event), so describe_action can show one and
-    the evals can run it (docs/web/capabilities.md)."""
+    the contract test runs it from every origin, or no_example= with the reason (docs/web/capabilities.md)."""
     from agent import registry
     for name, action in sorted(registry.registry()['writes'].items()):
-        if not action.example:
-            yield (*_where(action.view), f'{name} has no example= (arguments for the DEMO event)')
+        if action.example is None and len(action.no_example or '') <= 15:
+            yield (*_where(action.view), f'{name} has no example= (arguments for the DEMO event) or no_example= '
+                                         'with the reason')
 
 
 # --- the design system (CSS) ---------------------------------------------------------------------------------------

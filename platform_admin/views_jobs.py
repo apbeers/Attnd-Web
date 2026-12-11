@@ -60,7 +60,8 @@ def _summary(verb):
               help='It is marked failed / stopped and its run saves nothing more.',
               confirm=True,
               summary=_summary('Stop'), params={'job_id': P('integer', 'The job id (Platform → Jobs)')},
-              title='Stopped a job')
+              title='Stopped a job',
+              example={'job_id': '$jobrun:running'})
 @requires(CHANGE)
 @require_POST
 def job_stop(request, job_id):
@@ -75,7 +76,8 @@ def job_stop(request, job_id):
                    'queued task) with the same inputs; it may spend AI credit.',
               confirm=True,
               summary=_summary('Run again'), params={'job_id': P('integer', 'The job id (Platform → Jobs)')},
-              title='Started a job again')
+              title='Started a job again',
+              example={'job_id': '$jobrun:failed'})
 @requires(CHANGE)
 @require_POST
 def job_retry(request, job_id):

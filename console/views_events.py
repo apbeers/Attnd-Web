@@ -127,7 +127,8 @@ def walkthrough_skip(request):
 
 @agent_action('set_chat_default', 'Make the full-screen chat the default view when the person opens the console or '
               'an event (or turn that off).', params={'on': P('boolean', 'true = chat first, false = the pages')},
-              title='Changed the default view')
+              title='Changed the default view',
+              example={'on': True})
 @require_POST
 @signed_in
 def chat_default(request):
@@ -226,9 +227,12 @@ def dashboard(request):
 @agent_action('create_event_with_ai', 'Create a new event with the AI import from its website(s), an attached '
               'flyer/PDF and/or pasted text.',
               help='Runs in the background (see background tasks).',
-              form=AIImportForm, prefix='ai', fixed={'mode': 'ai'}, json=True, title='Started an AI import', exposure={'chat': 'core'})
+              form=AIImportForm, prefix='ai', fixed={'mode': 'ai'}, json=True, title='Started an AI import', exposure={'chat': 'core'},
+              example={'urls': 'https://example.org/fort-worth-food-and-music-festival'})
 @agent_action('create_blank_event', 'Create a new, empty draft event.', form=BlankEventForm, prefix='blank',
-              fixed={'mode': 'blank'}, title='Created an event')
+              fixed={'mode': 'blank'}, title='Created an event',
+              example={'name': 'Fall Night Market', 'start_time': '2027-10-16T17:00', 'timezone': 'America/Chicago',
+                       'address': 'Sundance Square, Fort Worth, TX'})
 @agent_action('new_event_page', 'The page for creating an event.', kind='read')
 @signed_in
 def event_new(request):
@@ -318,7 +322,8 @@ def _studio_tasks(user, recent, asked):
 
 @agent_action('retry_background_task', 'Run a failed background task (an AI import, a check for updates, picking '
               'colours) again with the same sources.', params={'job_id': P('string', 'the task id')}, json=True,
-              title='Started it again')
+              title='Started it again',
+              example={'job_id': '$job:failed'})
 @signed_in
 @require_POST
 def task_retry(request, job_id):
@@ -357,12 +362,14 @@ def _job_for(user, job_id):
                       'source_text': P('string', 'prospect imports: pasted text about the event', nullable=True),
                       'from_prospect_fields': P('boolean', "prospect imports: read the prospect's own details "
                                                 'instead of its website', nullable=True)},
-              json=True, title='Started an import again')
+              json=True, title='Started an import again',
+              example={'job_id': '$job:failed'})
 @agent_action('stop_import', 'Stop a queued or running AI import or update that is stuck.',
               help='It is marked failed (its old run, if any, is abandoned and saves nothing). restart_import starts '
                    'it again.',
               fixed={'action': 'stop'}, params={'job_id': P('string', 'the task id')}, json=True,
-              title='Stopped an import')
+              title='Stopped an import',
+              example={'job_id': '$job:running'})
 @signed_in
 @require_POST
 def task_restart(request, job_id):
@@ -518,7 +525,8 @@ def _geocode(address):
               help="E.g. when a changed address kept the old pin. Reports the place found, or that it wasn't found "
                    '(the pin is then left as it is). History / Undo record it.',
               json=True,
-              title='Moved the map pin to the address')
+              title='Moved the map pin to the address',
+              example={'event_id': '$event'})
 @event_view
 @require_POST
 def event_geocode(request, event):
@@ -555,7 +563,9 @@ def event_geocode(request, event):
               help='Start / end in local time in its time zone; the map pin follows a new address unless different '
                    'latitude / longitude are given (geocode_event_address looks the current one up again).',
               form=EventForm, prefill=True,
-              title='Edited event details', mcp=True)
+              title='Edited event details', mcp=True,
+              example={'event_id': '$event',
+                       'description': 'Three days of Texas food, live music and local makers. Free entry.'})
 @agent_action('event_details_page', "An event's details form with the current values.", kind='read')
 @event_view
 def event_edit(request, event):
@@ -592,23 +602,30 @@ def event_edit(request, event):
 
 
 @agent_action('publish_event', 'Publish an event so attendees can join it.', confirm=True, summary=S.publish_event,
-              fixed={'action': 'publish'}, title='Published the event', mcp=True)
+              fixed={'action': 'publish'}, title='Published the event', mcp=True,
+              example={'event_id': '$event'})
 @agent_action('unpublish_event', 'Move an event back to draft (attendees can no longer open it).', confirm=True,
-              summary=S.unpublish_event, fixed={'action': 'unpublish'}, title='Moved the event to draft', mcp=True)
+              summary=S.unpublish_event, fixed={'action': 'unpublish'}, title='Moved the event to draft', mcp=True,
+              example={'event_id': '$event'})
 @agent_action('archive_event', 'Archive an event (attendees see it as ended).', ask='always', idempotent=True,
-              summary=S.archive_event, fixed={'action': 'archive'}, title='Archived the event')
+              summary=S.archive_event, fixed={'action': 'archive'}, title='Archived the event',
+              example={'event_id': '$event'})
 @agent_action('hide_event', 'Hide an event from your event lists (Show hidden brings it back; Billing keeps its '
               'invoices).',
               help='A published event is ended too (attendees see it as ended). The way to tidy away an event that '
                    "has invoices, which can't be deleted.",
               ask='always', idempotent=True, summary=S.hide_event,
-              fixed={'action': 'hide'}, title='Hid the event')
+              fixed={'action': 'hide'}, title='Hid the event',
+              example={'event_id': '$event'})
 @agent_action('unhide_event', 'Show a hidden event in your event lists again (its status stays as it is).',
-              summary=S.unhide_event, fixed={'action': 'unhide'}, title='Showed the event again', idempotent=True)
+              summary=S.unhide_event, fixed={'action': 'unhide'}, title='Showed the event again', idempotent=True,
+              example={'event_id': '$event'})
 @agent_action('list_event_nearby', 'List an event publicly in "Find nearby events".', ask='always',
-              idempotent=True, summary=S.list_event, fixed={'action': 'list'}, title='Listed the event nearby')
+              idempotent=True, summary=S.list_event, fixed={'action': 'list'}, title='Listed the event nearby',
+              example={'event_id': '$event'})
 @agent_action('unlist_event', 'Stop listing an event nearby (people can still join with the code).',
-              fixed={'action': 'unlist'}, title='Unlisted the event')
+              fixed={'action': 'unlist'}, title='Unlisted the event',
+              example={'event_id': '$event'})
 @event_view
 @require_POST
 def event_status(request, event):
@@ -675,7 +692,8 @@ class UpgradeRequestForm(forms.Form):
 @agent_action('request_upgrade', 'Ask Attnd to upgrade an event.',
               help="Kind 'standard' (paid: no phone limit, nearby listing) or 'studio' (Standard + publishing its "
                    'website). Shows the price; no payment here: Attnd emails back and approves it.',
-              form=UpgradeRequestForm, title='Asked for an upgrade')
+              form=UpgradeRequestForm, title='Asked for an upgrade',
+              example={'event_id': '$event', 'kind': 'studio', 'message': "We'd like the website too."})
 @event_view
 @require_POST
 def event_upgrade_request(request, event):
@@ -710,7 +728,8 @@ class LimitRequestForm(forms.Form):
               'take it live.',
               help='Emails the admins; an admin marks the event paid.',
               form=LimitRequestForm,
-              title='Asked to remove the limit')
+              title='Asked to remove the limit',
+              example={'event_id': '$event', 'message': 'About 5,000 attendees over three days.'})
 @event_view
 @require_POST
 def event_limit_request(request, event):
@@ -738,7 +757,8 @@ def event_limit_request(request, event):
 @agent_action('mark_event_paid', 'Staff: mark an event paid (lifts the 20-phone free limit, allows nearby listing) '
               'or back to unpaid.', confirm=True, params={'paid': P('boolean', 'true = paid, false = back to unpaid')},
               summary=S.mark_paid,
-              title='Changed whether the event is paid')
+              title='Changed whether the event is paid',
+              example={'event_id': '$event', 'paid': False})
 @event_view
 @require_POST
 def event_paid(request, event):
@@ -752,7 +772,8 @@ def event_paid(request, event):
 
 
 @agent_action('update_website_settings', "An event's source websites and whether Attnd watches them for changes.",
-              form=SourcesForm, prefill='console:event', title='Saved the website settings')
+              form=SourcesForm, prefill='console:event', title='Saved the website settings',
+              example={'event_id': '$event', 'refresh_schedule': 'watch', 'update_mode': 'review'})
 @event_view
 @require_POST
 def event_sources(request, event):
@@ -775,7 +796,8 @@ def event_sources(request, event):
               'updates with the AI.',
               help='Runs in the background; suggestions then wait for review.',
               form=RefreshForm,
-              json=True, title='Started checking for updates')
+              json=True, title='Started checking for updates',
+              example={'event_id': '$event', 'text': 'Velvet Mesquite moves to 9 pm on the Main Stage.'})
 @event_view
 @require_POST
 @ai_credit_required
@@ -803,7 +825,9 @@ def event_refresh(request, event):
               help='Every location, schedule item and assistant detail, moved to a new first day (clock times kept), '
                    'the team kept. Not copied: notifications, attendees, numbers. Show the event_rollover card first '
                    'so the person checks the dates.',
-              form=DuplicateEventForm, title='Copied the event', exposure={'chat': 'core'})
+              form=DuplicateEventForm, title='Copied the event', exposure={'chat': 'core'},
+              example={'event_id': '$event', 'name': 'Fort Worth Food & Music Festival 2027',
+                       'start_date': '2027-10-15'})
 @event_view
 @require_POST
 def event_duplicate(request, event):
@@ -823,7 +847,9 @@ def event_duplicate(request, event):
               'email) into an existing event.',
               help='The AI suggests changes (new and updated locations, schedule items, details), which wait in '
                    'Review. Only that source; nothing is removed. Runs in the background.',
-              form=PasteImportForm, json=True, title='Started reading it into the event', exposure={'chat': 'core'})
+              form=PasteImportForm, json=True, title='Started reading it into the event', exposure={'chat': 'core'},
+              example={'event_id': '$event',
+                       'text': 'Saturday: Brass Lasso 6 pm Trinity Stage. Sunday: Gospel brunch 11 am Main Stage.'})
 @event_view
 @require_POST
 @ai_credit_required
@@ -858,7 +884,8 @@ def event_import(request, event):
               help='Refused for an event with a paid or open invoice or a recorded payment: hide it instead '
                    '(hide_event).',
               ask='always', reauth=True, summary=S.delete_event,
-              build=S.build_delete_event, title='Deleted the event')
+              build=S.build_delete_event, title='Deleted the event',
+              example={'event_id': '$event:draft'})
 @event_view
 @require_POST
 @recent_auth_required
@@ -923,7 +950,8 @@ def event_phones(request, event):
               'changes instantly).',
               help='It leaves the event and stops previewing.',
               params={'device': P('string', "The preview phone's id (from the Live on your phone card).")},
-              title='Removed a preview phone')
+              title='Removed a preview phone',
+              example={'event_id': '$event', 'device': '$device'})
 @event_view
 @require_POST
 def event_preview_remove(request, event):
@@ -1015,9 +1043,12 @@ def locations(request, event):
 
 
 @agent_action('add_location', 'Add a location (stage, booth, vendor…) to an event.', form=LocationForm,
-              url_name='console:location_new', prefill=True, title='Added a location', mcp=True)
+              url_name='console:location_new', prefill=True, title='Added a location', mcp=True,
+              example={'event_id': '$event', 'name': 'Shade Tent', 'category': 'Amenity',
+                       'snippet': 'Free water and shade'})
 @agent_action('edit_location', 'Edit a location. Only pass what should change.', form=LocationForm,
-              url_name='console:location_edit', prefill=True, title='Edited a location', mcp=True)
+              url_name='console:location_edit', prefill=True, title='Edited a location', mcp=True,
+              example={'event_id': '$event', 'location_id': '$location:Taco Row', 'snippet': '14 taco trucks'})
 @agent_action('new_location_page', 'The form for a new location.', kind='read', url_name='console:location_new')
 @agent_action('location_page', "A location's form with its current values and schedule.", kind='read',
               url_name='console:location_edit')
@@ -1047,17 +1078,22 @@ def location_edit(request, event, location_id=None):
 
 @agent_action('delete_location', 'Delete a location (its schedule items keep no location; Undo brings both back).',
               page_confirm=True,
-              summary=S.delete_location, fixed={'action': 'delete'}, title='Deleted a location', mcp=True)
+              summary=S.delete_location, fixed={'action': 'delete'}, title='Deleted a location', mcp=True,
+              example={'event_id': '$event', 'location_id': '$location:Lemonade Stand'})
 @agent_action('toggle_location_hidden', 'Hide a location from attendees, or show it again.',
-              fixed={'action': 'toggle_hidden'}, title='Hid / showed a location')
+              fixed={'action': 'toggle_hidden'}, title='Hid / showed a location',
+              example={'event_id': '$event', 'location_id': '$location:Taco Row'})
 @agent_action('unlock_location', 'Let AI refreshes update a location\'s hand-edited fields again.',
-              fixed={'action': 'unlock'}, title='Unlocked a location')
+              fixed={'action': 'unlock'}, title='Unlocked a location',
+              example={'event_id': '$event', 'location_id': '$location:Taco Row'})
 @agent_action('find_location_image', "Look for a photo of a location (its venue website, the event's pages, "
               'Wikimedia Commons), checked by AI.',
               help='Replaces an image Attnd found before, never one the organizer added.',
-              fixed={'action': 'find_image'}, title='Looked for a location photo')
+              fixed={'action': 'find_image'}, title='Looked for a location photo',
+              example={'event_id': '$event', 'location_id': '$location:Taco Row'})
 @agent_action('remove_location_image', 'Remove the photo Attnd found for a location; Attnd never looks again for it.',
-              fixed={'action': 'remove_image'}, title='Removed a found photo')
+              fixed={'action': 'remove_image'}, title='Removed a found photo',
+              example={'event_id': '$event', 'location_id': '$location:Main Stage'})
 @event_view
 @require_POST
 def location_action(request, event, location_id):
@@ -1100,7 +1136,8 @@ def location_action(request, event, location_id):
 @agent_action('reorder_locations', 'Set the order of an event\'s locations in the app.', json=True,
               params={'order': P('array', 'every location id, in the new order', items={'type': 'integer'})},
               build=lambda args, ctx: {'order': ','.join(str(i) for i in args.get('order') or [])},
-              title='Reordered the locations')
+              title='Reordered the locations',
+              example={'event_id': '$event', 'order': '$locations:Info Booth'})
 @event_view
 @require_POST
 def locations_reorder(request, event):
@@ -1139,9 +1176,14 @@ def schedule(request, event):
 
 
 @agent_action('add_schedule_item', 'Add a schedule item (a set, talk, session…) to an event.',
-              form=ScheduledItemForm, url_name='console:item_new', prefill=True, title='Added a schedule item', mcp=True)
+              form=ScheduledItemForm, url_name='console:item_new', prefill=True, title='Added a schedule item', mcp=True,
+              example={'event_id': '$event', 'name': 'Sunset Yoga', 'start_time': '$time:day2 18:00',
+                       'end_time': '$time:day2 19:00', 'location': '$location:Trinity Stage',
+                       'tags_text': 'wellness, free'})
 @agent_action('edit_schedule_item', 'Edit a schedule item. Only pass what should change.', form=ScheduledItemForm,
-              url_name='console:item_edit', prefill=True, title='Edited a schedule item', mcp=True)
+              url_name='console:item_edit', prefill=True, title='Edited a schedule item', mcp=True,
+              example={'event_id': '$event', 'item_id': '$item:Velvet Mesquite',
+                       'description': 'Desert rock from Austin.'})
 @agent_action('new_schedule_item_page', 'The form for a new schedule item.', kind='read', url_name='console:item_new')
 @agent_action('schedule_item_page', "A schedule item's form with its current values.", kind='read',
               url_name='console:item_edit')
@@ -1179,11 +1221,14 @@ def _event_tags(event, limit=30):
 
 
 @agent_action('delete_schedule_item', 'Delete a schedule item (Undo brings it back).', page_confirm=True, summary=S.delete_item,
-              fixed={'action': 'delete'}, title='Deleted a schedule item', mcp=True)
+              fixed={'action': 'delete'}, title='Deleted a schedule item', mcp=True,
+              example={'event_id': '$event', 'item_id': '$item:Velvet Mesquite'})
 @agent_action('toggle_schedule_item_hidden', 'Hide a schedule item from attendees, or show it again.',
-              fixed={'action': 'toggle_hidden'}, title='Hid / showed a schedule item')
+              fixed={'action': 'toggle_hidden'}, title='Hid / showed a schedule item',
+              example={'event_id': '$event', 'item_id': '$item:Velvet Mesquite'})
 @agent_action('unlock_schedule_item', 'Let AI refreshes update a schedule item\'s hand-edited fields again.',
-              fixed={'action': 'unlock'}, title='Unlocked a schedule item')
+              fixed={'action': 'unlock'}, title='Unlocked a schedule item',
+              example={'event_id': '$event', 'item_id': '$item:Velvet Mesquite'})
 @event_view
 @require_POST
 def item_action(request, event, item_id):
@@ -1209,7 +1254,9 @@ def item_action(request, event, item_id):
               'schedule it.',
               help='Urgent = for cancellations and safety only.',
               confirm=True, summary=S.send_notification,
-              form=NotificationForm, prefill=True, title='Sent / scheduled a notification', mcp=True)
+              form=NotificationForm, prefill=True, title='Sent / scheduled a notification', mcp=True,
+              example={'event_id': '$event', 'title': 'Gates open',
+                       'body': 'Doors are open! Grab a map at the Info Booth.', 'when': 'now'})
 @agent_action('notifications_page', "An event's notifications (sent and scheduled) and how many devices they reach.",
               kind='read')
 @event_view
@@ -1243,14 +1290,18 @@ def notifications(request, event):
 
 
 @agent_action('send_scheduled_notification', 'Send a scheduled notification now.', confirm=True,
-              summary=S.send_scheduled_notification, fixed={'action': 'send'}, title='Sent a scheduled notification')
+              summary=S.send_scheduled_notification, fixed={'action': 'send'}, title='Sent a scheduled notification',
+              example={'event_id': '$event', 'notification_id': '$notification:Headliner soon'})
 @agent_action('delete_scheduled_notification', 'Delete a scheduled (not yet sent) notification (Undo brings it back).',
               page_confirm=True,
-              summary=S.delete_notification, fixed={'action': 'delete'}, title='Deleted a scheduled notification')
+              summary=S.delete_notification, fixed={'action': 'delete'}, title='Deleted a scheduled notification',
+              example={'event_id': '$event', 'notification_id': '$notification:Day 2'})
 @agent_action('edit_scheduled_notification', "Change a scheduled (not yet sent) notification's title, text or send "
               'time. Pass only what changes.', confirm=True, summary=S.edit_notification, form=NotificationEditForm,
               fixed={'action': 'edit'},
-              title='Edited a scheduled notification')
+              title='Edited a scheduled notification',
+              example={'event_id': '$event', 'notification_id': '$notification:Headliner soon',
+                       'body': 'The headliner starts in 30 minutes on the Main Stage.'})
 @event_view
 @require_POST
 def notification_action(request, event, notification_id):
@@ -1290,7 +1341,8 @@ def notification_action(request, event, notification_id):
               'Only pass what should change.', form=DisplayForm, prefill=True,
               params={'accent_color': P('string', 'Accent colour #RRGGBB', nullable=True),
                       'accent_default': P('boolean', 'true = use the default accent colour', nullable=True)},
-              title='Saved the app layout')
+              title='Saved the app layout',
+              example={'event_id': '$event', 'preset': 'festival'})
 @agent_action('app_layout_page', "An event's app layout settings and what the app resolves them to.", kind='read')
 @event_view
 def display_settings(request, event):
@@ -1356,7 +1408,8 @@ def event_changes(request, event):
               'within seconds).',
               help="Notifications and the event's status never wait for this.",
               confirm=True,
-              summary=S.publish_changes, title='Published the changes', mcp=True)
+              summary=S.publish_changes, title='Published the changes', mcp=True,
+              example={'event_id': '$event'})
 @event_view
 @require_POST
 def event_publish_changes(request, event):
@@ -1372,7 +1425,8 @@ def event_publish_changes(request, event):
 
 
 @agent_action('discard_changes', "Throw away an event's unpublished changes: the draft goes back to what attendees "
-              "see (undoable).", page_confirm=True, summary=S.discard_changes, title='Discarded the unpublished changes', exposure={'chat': 'core'})
+              "see (undoable).", page_confirm=True, summary=S.discard_changes, title='Discarded the unpublished changes', exposure={'chat': 'core'},
+              example={'event_id': '$event'})
 @event_view
 @require_POST
 def event_discard_changes(request, event):
@@ -1406,8 +1460,9 @@ class LiveActivityForm(forms.Form):
               'everything or one place: location_id).',
               help='Which buttons it shows (add, skip, map) and its stale text. Urgent announcements always show (a '
                    'safety rule).',
-              form=LiveActivityForm, prefill=True,
-              title='Saved the Live Activity settings')
+              form=LiveActivityForm, prefill='console:display',
+              title='Saved the Live Activity settings',
+              example={'event_id': '$event', 'follows': 'everything'})
 @event_view
 @require_POST
 def event_live_activity(request, event):
@@ -1449,17 +1504,22 @@ def event_live_activity(request, event):
               params={'screen': _SCREEN, 'match': _MATCH,
                       'sections': P('string', 'JSON list of sections in order, e.g. [{"type": "menu"}, '
                                     '{"type": "hours"}, {"type": "header", "show": ["image", "category"]}]')},
-              fixed={'mode': 'json'}, title='Saved a screen of the app')
+              fixed={'mode': 'json'}, title='Saved a screen of the app',
+              example={'event_id': '$event', 'screen': 'home',
+                       'sections': '[{"type": "header"}, {"type": "status"}, {"type": "my_schedule"}]'})
 @agent_action('reset_screen_layout', "Put an app screen back to Attnd's automatic layout (undoable).",
-              params={'screen': _SCREEN}, fixed={'action': 'reset'}, title='Reset a screen to automatic')
+              params={'screen': _SCREEN}, fixed={'action': 'reset'}, title='Reset a screen to automatic',
+              example={'event_id': '$event', 'screen': 'home'})
 @agent_action('add_screen_override', 'Give the places of one category (or the items / places with one tag) their own '
               'section order on an app screen.',
               help="Starting from the screen's order; then change it with update_screen_layout and the same match.",
               params={'screen': _SCREEN, 'match': P('string', "'category:<category>' or 'tag:<tag>'")},
-              fixed={'action': 'add_override'}, title='Added an order for a category or tag')
+              fixed={'action': 'add_override'}, title='Added an order for a category or tag',
+              example={'event_id': '$event', 'screen': 'place_detail', 'match': 'category:Stage'})
 @agent_action('remove_screen_override', 'Remove the own section order of one category or tag from an app screen.',
               params={'screen': _SCREEN, 'match': P('string', "'category:<category>' or 'tag:<tag>'")},
-              fixed={'action': 'remove_override'}, title='Removed an order for a category or tag')
+              fixed={'action': 'remove_override'}, title='Removed an order for a category or tag',
+              example={'event_id': '$event', 'screen': 'place_detail', 'match': 'category:Food'})
 @event_view
 def event_screens(request, event):
     import copy
@@ -1600,9 +1660,13 @@ def event_theme_css(request, event):
               help='For light and for dark mode a primary (buttons, active chips, links), a secondary (soft tints) '
                    'and a tertiary (highlights, hovers). Pass only what changes. Text contrast is adjusted '
                    'automatically, so any colour is allowed. Saving locks the theme against AI changes.',
-              form=EventThemeForm, prefill=True, title='Saved the colours', exposure={'chat': 'core'})
+              form=EventThemeForm, prefill=True, title='Saved the colours', exposure={'chat': 'core'},
+              example={'event_id': '$event', 'light_primary': '#B23A1E', 'dark_primary': '#F4895F',
+                       'light_secondary': '#F2A65A', 'dark_secondary': '#7A3B24', 'light_tertiary': '#1F7A8C',
+                       'dark_tertiary': '#4FB3C4'})
 @agent_action('reset_event_theme', "Remove an event's custom colours: back to Attnd's purple (undoable).",
-              fixed={'action': 'reset'}, title="Went back to Attnd's colours")
+              fixed={'action': 'reset'}, title="Went back to Attnd's colours",
+              example={'event_id': '$event'})
 @agent_action('event_theme_page', "An event's colour theme: the six colours, contrast notes and the two switches "
               '(website / apps).', kind='read')
 @event_view
@@ -1637,7 +1701,8 @@ def event_theme(request, event):
 @agent_action('set_event_theme_switches', "Turn the event's custom colour theme on or off for the website.",
               help="Turn the event's custom colour theme on or off for the website (console event pages, join and "
                    'shared-plan pages) and for the apps, independently. Pass only what changes.',
-              form=EventThemeSwitchesForm, prefill='console:event_theme', title='Changed where the colours show')
+              form=EventThemeSwitchesForm, prefill='console:event_theme', title='Changed where the colours show',
+              example={'event_id': '$event', 'theme_web': True, 'theme_apps': False})
 @event_view
 @require_POST
 def event_theme_switches(request, event):
@@ -1658,7 +1723,8 @@ def event_theme_switches(request, event):
                    'result says when the event has none of these (then you may ask). Optional instruction ("warmer", '
                    '"match our logo", "more contrast"). Runs in the background and replaces the current colours '
                    '(undo by setting them back with update_event_theme).',
-              form=ThemeGenerateForm, json=True, title='Started picking colours', exposure={'chat': 'core'})
+              form=ThemeGenerateForm, json=True, title='Started picking colours', exposure={'chat': 'core'},
+              example={'event_id': '$event', 'instruction': 'warmer, like a Texas sunset'})
 @event_view
 @require_POST
 @ai_credit_required
@@ -1693,7 +1759,9 @@ def event_theme_generate(request, event):
                                       nullable=True),
                       'source_text': P('string', 'pasted text about the event (lineup, menus, bios, hours)',
                                        nullable=True)},
-              title='Started filling in details', mcp=True)
+              title='Started filling in details', mcp=True,
+              example={'event_id': '$event',
+                       'source_text': 'Taco Row: 14 trucks, vegetarian at trucks 3, 7 and 11. Open 11 am to 10 pm.'})
 @event_view
 @require_POST
 @ai_credit_required
@@ -1728,7 +1796,8 @@ def event_fill_details(request, event):
               help='Look up "Listen on Apple Music" links for the event\'s performers (API-030: only confident '
                    'matches; links the organizer set or removed stay). Runs in the background.',
               json=True,
-              title='Looking up music links')
+              title='Looking up music links',
+              example={'event_id': '$event'})
 @event_view
 @require_POST
 def event_music_links(request, event):
@@ -1792,9 +1861,11 @@ def changesets(request, event):
                                              items={'type': 'integer'}),
                       'replace_my_edits': P('boolean', 'Also take the AI value for fields edited by hand', nullable=True),
                       'notify_attendees': P('boolean', 'Also tell attendees their app was updated', nullable=True)},
-              title='Applied AI suggestions', mcp=True)
+              title='Applied AI suggestions', mcp=True,
+              example={'changeset_id': '$changeset:pending', 'accept_change_ids': ['$change:Lemonade Stand']})
 @agent_action('discard_ai_changes', 'Discard every pending AI suggestion of a review.', confirm=True,
-              summary=S.discard_changes, fixed={'action': 'discard'}, title='Discarded AI suggestions', mcp=True)
+              summary=S.discard_changes, fixed={'action': 'discard'}, title='Discarded AI suggestions', mcp=True,
+              example={'changeset_id': '$changeset:pending'})
 @agent_action('ai_changes_review', 'One AI review: the suggested changes with their ids.', kind='read')
 @signed_in
 def changeset_detail(request, changeset_id):
@@ -1890,10 +1961,12 @@ def _changes_for_review(cs):
 # ---------------------------------------------------------------------------
 
 @agent_action('save_snapshot', "Save a snapshot of an event's content in History.", fixed={'action': 'snapshot'},
-              params={'summary': P('string', 'what the snapshot is for', nullable=True)}, title='Saved a snapshot')
+              params={'summary': P('string', 'what the snapshot is for', nullable=True)}, title='Saved a snapshot',
+              example={'event_id': '$event', 'summary': 'Before the Saturday lineup change'})
 @agent_action('restore_version', "Restore an event's content (details, locations, schedule) to a History version.",
               page_confirm=True, summary=S.restore_version,
-              params={'revision': P('integer', 'the History revision id')}, title='Restored a version')
+              params={'revision': P('integer', 'the History revision id')}, title='Restored a version',
+              example={'event_id': '$event', 'revision': '$revision:Imported with AI'})
 @agent_action('history_page', "An event's History versions with their ids.", kind='read')
 @event_view
 def history(request, event):
@@ -1911,27 +1984,34 @@ def history(request, event):
 
 
 @agent_action('invite_team_member', 'Give someone access to an event by email (owner/admins).', confirm=True,
-              summary=S.invite, form=TeamInviteForm, fixed={'action': 'invite'}, title='Invited a team member')
+              summary=S.invite, form=TeamInviteForm, fixed={'action': 'invite'}, title='Invited a team member',
+              example={'event_id': '$event', 'email': 'stage.manager@example.org', 'role': 'contributor'})
 @agent_action('cancel_team_invite', 'Cancel a pending team invitation.', confirm=True, summary=S.cancel_invite,
               fixed={'action': 'cancel_invite'}, params={'invite': P('integer', 'the invitation id')},
-              title='Cancelled an invitation')
+              title='Cancelled an invitation',
+              example={'event_id': '$event', 'invite': '$invite'})
 @agent_action('remove_team_member', 'Remove someone from an event\'s team.', ask='always', reauth=True,
               summary=S.remove_member,
               fixed={'action': 'remove'}, params={'member': P('integer', 'the team member id')},
-              title='Removed a team member')
+              title='Removed a team member',
+              example={'event_id': '$event', 'member': '$member:contributor'})
 @agent_action('change_team_role', 'Change a team member\'s role (owner only).', confirm=True, summary=S.change_role,
               fixed={'action': 'role'}, params={'member': P('integer', 'the team member id'),
                                                 'role': P('string', 'the new role', enum=['admin', 'contributor'])},
-              title='Changed a role')
+              title='Changed a role',
+              example={'event_id': '$event', 'member': '$member:contributor', 'role': 'admin'})
 @agent_action('transfer_event_ownership', 'Make a team member the owner (owner only; you become an admin).',
               ask='always', reauth=True, summary=S.transfer, fixed={'action': 'transfer'},
-              params={'member': P('integer', 'the team member id')}, title='Transferred ownership')
+              params={'member': P('integer', 'the team member id')}, title='Transferred ownership',
+              example={'event_id': '$event', 'member': '$member:admin'})
 @agent_action('leave_event', 'Leave an event\'s team.', confirm=True, summary=S.leave, fixed={'action': 'leave'},
-              title='Left the event')
+              title='Left the event',
+              example={'event_id': '$event'})
 @agent_action('assign_event_owner', 'Assign an owner to an event by email (site admins only).', confirm=True,
               summary=S.assign_owner, fixed={'action': 'assign_owner'}, audience='superuser',
               permission='events.assign_event_owner',
-              params={'email': P('string', 'the new owner\'s email')}, title='Assigned an owner')
+              params={'email': P('string', 'the new owner\'s email')}, title='Assigned an owner',
+              example={'event_id': '$event', 'email': '$email:admin'})
 @agent_action('team_page', "An event's team, roles and pending invitations, with ids.", kind='read')
 @event_view
 def team(request, event):

@@ -339,3 +339,107 @@ class GateTests(AgentTestCase):
         self.assertEqual(gate.origin_of(self.run_for('mcp')), 'mcp')
         self.assertEqual(gate.origin_of(self.run_for('mcp'), component='location_row'), 'mcp_card')
         self.assertEqual(gate.origin_of(self.run_for('mcp_card')), 'mcp_card')
+
+
+class ExampleTests(TestCase):
+    """Every write's example (agent/examples.py) runs on the DEMO event from every origin of the gate (agent/gate.py),
+    each in its own savepoint: the model in the chat, a chat card, an MCP client and an MCP App card.
+
+    ``OUTSIDE``: examples that need a service tests don't have (no keys here): the gate and the view run, and the
+    answer is the view's own refusal that names the missing service (never a 404, a 500 or a form error)."""
+
+    OUTSIDE = {'find_location_image': 'Finding photos isn’t available right now',
+               'find_music_links': 'Apple Music links aren’t set up',
+               'geocode_event_address': 'no Google key',
+               'pay_invoice': "Payments aren't set up",
+               'symbolicate_report': 'GITHUB_SYMBOLICATE_TOKEN is not set',
+               'sync_stripe_books': 'no STRIPE_SECRET_KEY'}
+
+    @classmethod
+    def setUpClass(cls):
+        import shutil
+        import tempfile
+
+        from django.test import override_settings
+        media = tempfile.mkdtemp(prefix='attnd-examples-')  # the website's photo (studio/assets.py)
+        cls._media = override_settings(MEDIA_ROOT=media)
+        cls._media.enable()
+        cls.addClassCleanup(shutil.rmtree, media, ignore_errors=True)
+        cls.addClassCleanup(cls._media.disable)
+        super().setUpClass()
+
+    @classmethod
+    def setUpTestData(cls):
+        from agent import examples
+        cls.owner = User.objects.create_user('owner', 'owner@example.com', 'pw', is_staff=True, is_superuser=True)
+        cls.event = examples.build(cls.owner)
+
+    def setUp(self):
+        from console.testing import TwoFactorClient
+        self.client = TwoFactorClient()
+        self.client.force_login(self.owner)
+
+    def test_every_write_has_an_example_or_the_reason(self):
+        from agent import examples
+        for name, action in sorted(registry.registry()['writes'].items()):
+            with self.subTest(name):
+                if action.example is None:
+                    self.assertGreater(len(action.no_example), 15, 'example= or no_example= with the reason')
+                    continue
+                keys = set(registry.tool_schema(action)['properties'])
+                self.assertEqual(set(action.example) - keys, set())
+                for ref in examples.references(action.example):
+                    examples.resolve(ref)
+
+    def run_for(self, origin):
+        from agent.models import AgentRun
+        mcp = origin.startswith('mcp')
+        return AgentRun.objects.create(
+            user=self.owner, goal='Run the example', session_key=self.client.session.session_key, host='testserver',
+            secure=True, event=self.event, source=AgentRun.SOURCE_MCP if mcp else AgentRun.SOURCE_CHAT,
+            state={'origin': 'mcp_card'} if origin == 'mcp_card' else {})
+
+    def run_example(self, action, origin):
+        """The example from `origin` through the gate: an always-ask one waits and runs once the person confirms."""
+        from unittest import mock
+
+        from agent import examples, gate, loop
+        from agent.models import AgentRun
+        args = loop._clean_args(action, examples.resolve(action.example))
+        run = self.run_for(origin)
+        step = gate.submit(run, action, args, origin, call_id='call_example')
+        if step is None:
+            step = loop.add_step(run, tool=action.name, call_id='call_example', arguments=args,
+                                 event_id=args.get('event_id'), text=f'{action.label()}…')
+            loop._run_write(run, action, args, step)
+        elif origin == 'chat':
+            run.status = AgentRun.WAITING_CONFIRMATION
+            run.state = {**(run.state or {}), 'pending_call': 'call_example'}
+            run.save(update_fields=['status', 'state'])
+            with mock.patch('agent.loop.spawn'):
+                gate.answer(run, step.pk, 'confirm', step.confirm_hash)
+            loop._run_write(run, action, args, step)
+        else:
+            step = gate.answer(run, step.pk, 'confirm', step.confirm_hash)
+        step.refresh_from_db()
+        return step
+
+    def test_every_example_runs_from_every_origin(self):
+        from django.core.cache import cache
+        from django.db import transaction
+
+        from agent import gate
+        only = set(filter(None, __import__('os').environ.get('EXAMPLES_ONLY', '').split(',')))
+        for name, action in sorted(registry.registry()['writes'].items()):
+            if action.example is None or (only and name not in only):
+                continue
+            for origin in gate.ORIGINS:
+                with self.subTest(name, origin=origin):
+                    cache.clear()
+                    with transaction.atomic():
+                        step = self.run_example(action, origin)
+                        transaction.set_rollback(True)
+                    if name in self.OUTSIDE and not step.ok:
+                        self.assertIn(self.OUTSIDE[name], step.result)
+                        continue
+                    self.assertTrue(step.ok, f'{name} from {origin}: {step.result[:600]}')

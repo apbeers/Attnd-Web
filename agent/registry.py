@@ -37,7 +37,9 @@ Every console view is either registered here (with ``@agent_action`` on the view
 * ``exposure``: how MCP clients reach it: ``'core'`` (a tool of its own; alias ``mcp=True``), ``'catalog'`` (the
   default: through the gateway, ``find_actions`` → ``describe_action`` → ``run_action``) or ``'off'`` (with
   ``off_reason``), or a dict ``{'mcp': …, 'chat': …}``. Always-ask tools still wait for the person's approval.
-* ``example``: arguments that run it on the DEMO event (docs/web/capabilities.md).
+* ``example``: arguments that run it on the DEMO event (docs/web/capabilities.md), naming the fixture's objects by
+  reference (``'$event'``, ``'$location:Taco Row'``…, agent/examples.py); the contract test runs every one from every
+  origin. ``no_example='why'`` instead when the DEMO fixture can't give it what it needs (writes-declare-example).
 * ``help``: the longer text after the short ``description`` (at most 130 characters, what a model sees in every list);
   tool definitions send both, ``describe_action`` shows both, ``find_actions`` only the description.
 * ``data`` (reads): how the page answers a model as data instead of page text: ``'json'``, ``'csv'`` (rows as
@@ -157,7 +159,8 @@ class Action:
     reauth: bool = False  # always-ask, and the person signed in within 20 minutes (console/recent_auth.py)
     idempotent: bool = None  # None: from the name (IDEMPOTENT_PREFIXES)
     exposure: object = None  # 'core' | 'off' | {'mcp': …, 'chat': …} (None: from `mcp`)
-    example: dict = None  # arguments that run it on the DEMO event
+    example: dict = None  # arguments that run it on the DEMO event (agent/examples.py: '$event'… name its objects)
+    no_example: str = ''  # writes: why it has no example (what the DEMO fixture can't give it), instead of one
     help: str = ''  # the longer text after `description` (which stays at most 130 characters)
     off_reason: str = ''  # why exposure is 'off' on a surface (required then)
     data: str = ''  # reads: '' (page text) | 'json' | 'csv' | 'image' | 'link'
@@ -201,6 +204,8 @@ class Action:
             raise ValueError('reads never need a confirmation')
         if self.reauth and self.ask != 'always':
             raise ValueError(f'{self.name}: reauth is checked when the person confirms: it needs ask="always"')
+        if self.example is not None and self.no_example:
+            raise ValueError(f'{self.name}: an example, or no_example with the reason, not both')
         if self.idempotent is None:
             self.idempotent = self.kind == 'read' or self.name.startswith(IDEMPOTENT_PREFIXES)
         if self.data and (self.kind != 'read' or self.data not in DATA_KINDS):

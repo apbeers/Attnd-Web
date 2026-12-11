@@ -41,7 +41,8 @@ def event_billing(request, event):
 
 @agent_action('pay_invoice', "Pay an event's plan now: opens Stripe Checkout for an open invoice (made if needed). "
               "Before payments are set up it says so.", json=True,
-              params={'plan': P('string', 'standard or studio')}, title='Started a payment')
+              params={'plan': P('string', 'standard or studio')}, title='Started a payment',
+              example={'event_id': '$event', 'plan': 'standard'})
 @event_view(perm=MANAGE)
 @require_POST
 def pay_now(request, event):
@@ -96,7 +97,8 @@ def invoices_csv(request, event):
 
 @agent_action('send_receipt', 'Email an invoice or receipt (with its PDF) to someone.', confirm=True,
               form=ReceiptForm, params={'invoice': P('string', 'the invoice number, e.g. ATT-2026-0001')},
-              summary=S.send_receipt, title='Sent a receipt')
+              summary=S.send_receipt, title='Sent a receipt',
+              example={'event_id': '$event', 'email': 'treasurer@example.org', 'invoice': '$invoice'})
 @event_view(perm=MANAGE)
 @require_POST
 def send_receipt(request, event):
@@ -111,7 +113,9 @@ def send_receipt(request, event):
 
 
 @agent_action('billing_portal', "Open Stripe's customer portal for the event's card payments (receipts, card).",
-              json=True, params={'invoice': P('string', 'a paid invoice number')}, title='Opened the billing portal')
+              json=True, params={'invoice': P('string', 'a paid invoice number')}, title='Opened the billing portal',
+              no_example="Opens Stripe's customer portal for a card-paid invoice: it needs Stripe, which tests and "
+                         "the DEMO event don't have (an invoice paid by hand has no portal).")
 @event_view(perm=MANAGE)
 @require_POST
 def portal(request, event):

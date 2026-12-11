@@ -113,8 +113,7 @@ def _expense_page(request, form, expense=None):
                    'personal = the owner paid with a personal card (also an owner contribution). Undo removes it.',
               form=ExpenseForm, exclude_fields=('remove_receipt',), title='Added an expense',
               example={'date': '2026-12-01', 'payee': 'Heroku', 'amount_usd': 25, 'category': 'other',
-                       'description': 'Heroku hosting', 'paid_from': 'business', 'note': None,
-                       'receipt_file': None})
+                       'description': 'Heroku hosting', 'paid_from': 'business'})
 @books_required
 def expense_new(request):
     if request.method != 'POST':
@@ -142,7 +141,8 @@ def _expense(request, expense_id):
               'note or receipt.',
               help='A draft (from a bank statement) becomes a real expense once it has a category. Undo takes it back.',
               form=ExpenseForm, prefill=True, title='Changed an expense',
-              example={'expense_id': 1, 'category': 'other', 'description': 'Heroku hosting'})
+              example={'expense_id': '$expense', 'category': 'other',
+                       'description': 'Heroku hosting (dev and production)'})
 @books_required
 def expense_edit(request, expense_id):
     expense = _expense(request, expense_id)
@@ -160,7 +160,7 @@ def expense_edit(request, expense_id):
 
 
 @agent_action('delete_expense', 'Delete an expense (Undo brings it back, with its receipt).', ask='page',
-              title='Deleted an expense', example={'expense_id': 1})
+              title='Deleted an expense', example={'expense_id': '$expense'})
 @books_required
 @require_POST
 def expense_delete(request, expense_id):
@@ -225,7 +225,7 @@ def _entry(request, entry_id):
 
 @agent_action('edit_owner_entry', 'Change an owner draw or contribution (a draft from a bank statement becomes a '
               'real entry when saved).', form=OwnerEntryForm, prefill=True, title='Changed an owner entry',
-              example={'entry_id': 1, 'kind': 'draw'})
+              example={'entry_id': '$owner_entry', 'kind': 'draw'})
 @books_required
 def owner_edit(request, entry_id):
     entry = _entry(request, entry_id)
@@ -243,7 +243,7 @@ def owner_edit(request, entry_id):
 
 
 @agent_action('delete_owner_entry', 'Delete an owner draw or contribution (Undo brings it back).', ask='page',
-              title='Deleted an owner entry', example={'entry_id': 1})
+              title='Deleted an owner entry', example={'entry_id': '$owner_entry'})
 @books_required
 @require_POST
 def owner_delete(request, entry_id):
@@ -264,8 +264,8 @@ def owner_delete(request, entry_id):
                    'Lines already imported are skipped; Stripe payouts are never counted as income. Undo removes the '
                    'drafts it made.',
               form=StatementForm, title='Imported a bank statement',
-              example={'bank': 'Mercury', 'file': None, 'date_column': 'Date', 'description_column': 'Description',
-                       'amount_column': 'Amount', 'debit_column': None, 'credit_column': None, 'negate': False})
+              example={'bank': 'Mercury', 'file': '$attachment:statement.csv', 'date_column': 'Date',
+                       'description_column': 'Description', 'amount_column': 'Amount'})
 @books_required
 def statement_upload(request):
     if request.method != 'POST':
@@ -322,7 +322,7 @@ RESOLVE = ['link_expense', 'link_owner_entry', 'draft', 'ignore']
               'entry, make a draft from it, or ignore it.',
               params={'action': P('string', 'What to do', enum=RESOLVE),
                       'entry_id': P('integer', 'The expense or owner entry id (link_… only)', nullable=True)},
-              title='Decided a statement line', example={'line_id': 1, 'action': 'draft', 'entry_id': None})
+              title='Decided a statement line', example={'line_id': '$statement_line', 'action': 'draft'})
 @books_required
 @require_POST
 def line_resolve(request, line_id):

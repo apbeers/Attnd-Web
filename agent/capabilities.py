@@ -370,6 +370,7 @@ read-when: adding an action, component or MCP tool, or changing who may run it, 
 owns:
   - "agent/capabilities.py"
   - "agent/reads.py"
+  - "agent/examples.py"
   - "agent/management/commands/docs_capabilities.py"
 ---
 
@@ -395,8 +396,10 @@ with the API's tool search.
 offer only real writes, the always-ask set is the pinned one, MCP lists exactly the core capabilities each person may
 list with annotations from their fields, the core list fits its budget (60 tools, 25K tokens), every capability is
 reachable on MCP or off with a reason, and `KNOWN_GAPS` only shrinks (empty since phase 3). The
-`capability-exposure` architecture rule checks the same at commit time; `writes-declare-example` warns about writes
-without `example=`. `gateway_usage` (and `manage.py gateway_report`) shows the gateway's most-run capabilities by
+`capability-exposure` architecture rule checks the same at commit time. Every write declares `example=`, naming the
+DEMO fixture's objects by reference (`'$event'`, `'$location:Taco Row'`: `agent/examples.py`), or `no_example=` with
+the reason (`writes-declare-example`); `ExampleTests` runs each through the gate from all four origins (`OUTSIDE`:
+the few needing a service tests lack end in the view's refusal naming it). `gateway_usage` (and `manage.py gateway_report`) shows the gateway's most-run capabilities by
 month: the candidates for core.
 
 **ask**: never / page (only the page's button asks) / always (the person confirms first, on every surface).

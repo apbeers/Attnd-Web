@@ -240,7 +240,8 @@ def _status_summary(ctx):
 @agent_action('set_error_group_status', 'Mark an error group new, known or fixed (staff).',
               help='Fixed remembers the release, so the error reopens when it comes back on a newer one.',
               params={'status': P('string', 'new, known or fixed', enum=['new', 'known', 'fixed'])},
-              title='Changed an error group')
+              title='Changed an error group',
+              example={'group_id': '$error_group', 'status': 'known'})
 @change_groups
 @require_POST
 def error_status(request, group_id):

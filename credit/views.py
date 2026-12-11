@@ -61,7 +61,10 @@ def spend_page(request):
               help='The monthly credit per person, the visitor allowance, the platform alert and the safety caps per '
                    'day.',
               confirm=True, summary=_limits_summary,
-              form=AiLimitsForm, prefill='credit:spend', title='Changed the AI limits')
+              form=AiLimitsForm, prefill='credit:spend', title='Changed the AI limits',
+              example={'monthly_default_usd': 5, 'visitor_allowance_usd': 0.5, 'platform_alert_usd': 100,
+                       'agent_daily_usd': 2, 'studio_daily_usd': 10, 'place_images_daily_usd': 1,
+                       'covers_daily_usd': 1, 'prospects_daily_usd': 3})
 @limits_required
 @require_POST
 def save_limits(request):
@@ -83,7 +86,8 @@ def save_limits(request):
 
 
 @agent_action('set_ai_limit_override', "Give one person their own monthly AI credit, or no limit (staff).",
-              confirm=True, summary=_override_summary, form=OverrideForm, title='Set an AI credit override')
+              confirm=True, summary=_override_summary, form=OverrideForm, title='Set an AI credit override',
+              example={'email': '$email:admin', 'monthly_usd': 20, 'note': 'Runs three festivals'})
 @limits_required
 @require_POST
 def save_override(request):
@@ -105,7 +109,8 @@ def save_override(request):
 
 @agent_action('remove_ai_limit_override', "Remove a person's own AI credit: they go back to the default (staff).",
               confirm=True, params={'override': P('integer', 'The override\'s id (from the AI spend page).')},
-              title='Removed an AI credit override')
+              title='Removed an AI credit override',
+              example={'override': '$override'})
 @limits_required
 @require_POST
 def remove_override(request):

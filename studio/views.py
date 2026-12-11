@@ -128,7 +128,8 @@ def _start_design(request, event, text):
               help="Studio's designer builds a first version from the event's own details (background; a new draft "
                    'version).',
               json=True,
-              title='Started a new website')
+              title='Started a new website',
+              example={'event_id': '$event'})
 @studio_event_view
 @require_POST
 @ai_credit_required
@@ -142,7 +143,9 @@ def start_from_scratch(request, event):
                    'Use it for any request about the website ("make the hero bigger", "add a sponsors page").',
               json=True,
               params={'instruction': P('string', 'what to change on the website, in the person\'s words')},
-              title='Started working on the website', mcp=True)
+              title='Started working on the website', mcp=True,
+              example={'event_id': '$event',
+                       'instruction': 'Make the lineup section bigger and add the Saturday headliner.'})
 @studio_event_view
 @require_POST
 @ai_credit_required
@@ -156,7 +159,8 @@ def design(request, event):
     return _start_design(request, event, text)
 
 
-@agent_action('retry_studio_run', 'Retry a failed Studio AI run.', title='Retried a Studio run')
+@agent_action('retry_studio_run', 'Retry a failed Studio AI run.', title='Retried a Studio run',
+              example={'event_id': '$event', 'run_id': '$studio_run'})
 @studio_event_view
 @require_POST
 def run_retry(request, event, run_id):
@@ -188,7 +192,10 @@ def run_retry(request, event, run_id):
 
 @agent_action('save_studio_code', "Save the website's files by hand as a new draft version (the whole site).",
               json=True, params={'files': P('string', 'JSON object {"path": "complete file text", …} with every file'),
-                                 'summary': P('string', 'what changed', nullable=True)}, title='Saved the site code')
+                                 'summary': P('string', 'what changed', nullable=True)}, title='Saved the site code',
+              example={'event_id': '$event',
+                       'files': '{"index.html": "<!doctype html><title>FW Food</title><h1>See you there</h1>"}',
+                       'summary': 'A shorter home page'})
 @agent_action('studio_code', "The draft website's files as JSON (?version=N for another version).", kind='read')
 @studio_event_view
 def code(request, event):
@@ -225,7 +232,8 @@ def _version(site, request, version_id):
 
 @agent_action('restore_website_version', 'Make a copy of an earlier website version the draft.',
               summary=S.studio_restore, params={'version': P('integer', 'the version id')},
-              title='Restored a website version')
+              title='Restored a website version',
+              example={'event_id': '$event', 'version': '$version:2'})
 @studio_event_view
 @require_POST
 def restore(request, event):
@@ -235,7 +243,8 @@ def restore(request, event):
     return redirect('studio:editor', event_id=event.pk)
 
 
-@agent_action('undo_studio', "Undo the website draft's last change.", title='Undid a website change')
+@agent_action('undo_studio', "Undo the website draft's last change.", title='Undid a website change',
+              example={'event_id': '$event'})
 @studio_event_view
 @require_POST
 def undo(request, event):
@@ -254,12 +263,14 @@ def undo(request, event):
                    'use its content).',
               confirm=True,
               summary=S.studio_publish, url_name='studio:publish', title='Published the website',
-              params={'confirm_rights': P('boolean', 'the person confirmed they own or may use the content', nullable=True)})
+              params={'confirm_rights': P('boolean', 'the person confirmed they own or may use the content', nullable=True)},
+              example={'event_id': '$event', 'confirm_rights': True})
 @agent_action('publish_website_version', 'Publish one earlier website version.', confirm=True,
               summary=S.studio_publish, url_name='studio:publish_version',
               params={'version': P('integer', 'the version id'),
                       'confirm_rights': P('boolean', 'the person confirmed they own or may use the content', nullable=True)},
-              title='Published a website version')
+              title='Published a website version',
+              example={'event_id': '$event', 'version': '$version:2', 'confirm_rights': True})
 @studio_event_view
 @require_POST
 def publish(request, event):
@@ -326,7 +337,8 @@ def _publish_blocked(request, site, version):
 @agent_action('fix_website_issues', "Apply the pre-publish check's automatic fixes to the website draft.",
               help="Apply the pre-publish check's automatic fixes to the website draft (alt text, mobile viewport, "
                    'language, page titles, meta descriptions): a new draft version, no AI.',
-              title='Fixed website issues')
+              title='Fixed website issues',
+              example={'event_id': '$event'})
 @studio_event_view
 @require_POST
 def fix_issues(request, event):
@@ -351,7 +363,8 @@ def fix_issues(request, event):
               help='Text that no longer matches the event (dates, times, the name), out-of-date translations, broken '
                    'links, contrast. Background, a new draft version.',
               json=True,
-              title='Started updating the website')
+              title='Started updating the website',
+              example={'event_id': '$event'})
 @studio_event_view
 @require_POST
 @ai_credit_required
@@ -376,7 +389,8 @@ def update_from_check(request, event):
               help='Pages under /<language code>/ (es, fr, de …). Background, a new draft version.',
               json=True,
               params={'language': P('string', 'the language code: es, fr, de, it, pt, zh, ja, ko, vi, ar, nl or pl')},
-              title='Started a translation')
+              title='Started a translation',
+              example={'event_id': '$event', 'language': 'es'})
 @studio_event_view
 @require_POST
 @ai_credit_required
@@ -403,7 +417,9 @@ def translate(request, event):
               'the new text. A new draft version with Undo.', json=True,
               params={'page': P('string', 'the page file, e.g. index.html'),
                       'old': P('string', 'the exact text on the page now'), 'new': P('string', 'the new text')},
-              title='Edited website text')
+              title='Edited website text',
+              example={'event_id': '$event', 'page': 'index.html', 'old': 'local makers along the Trinity River',
+                       'new': '60 local makers along the Trinity River'})
 @studio_event_view
 @require_POST
 def text_edit(request, event):
@@ -443,7 +459,8 @@ def text_edit(request, event):
 
 
 @agent_action('unpublish_website', 'Take the website offline.', confirm=True, summary=S.studio_unpublish,
-              title='Took the website offline')
+              title='Took the website offline',
+              example={'event_id': '$event'})
 @studio_event_view
 @require_POST
 def unpublish(request, event):
@@ -466,7 +483,8 @@ def version_preview(request, event, version_id):
 
 
 @agent_action('create_studio_preview_link', 'Make a private preview link of the draft website.', json=True,
-              title='Made a preview link')
+              title='Made a preview link',
+              example={'event_id': '$event'})
 @studio_event_view
 @require_POST
 def preview_link(request, event):
@@ -478,10 +496,12 @@ def preview_link(request, event):
 @agent_action('studio_site_settings', "The website's address (slug) and form email notifications.", confirm=True,
               summary=S.studio_settings, params={'slug': P('string', 'the website address, 3-50 a-z 0-9 -'),
                                                   'notify_on_forms': P('boolean', 'email the team on form entries')},
-              title='Saved the website settings')
+              title='Saved the website settings',
+              example={'event_id': '$event', 'slug': 'fw-food-music', 'notify_on_forms': False})
 @agent_action('reset_studio_preview_links', 'Stop every private preview link shared for the website.',
               confirm=True, summary=S.studio_settings, fixed={'action': 'reset_previews'},
-              title='Reset the preview links')
+              title='Reset the preview links',
+              example={'event_id': '$event'})
 @studio_event_view
 @require_POST
 def site_settings(request, event):
@@ -519,7 +539,9 @@ def site_settings(request, event):
                    "few minutes). Without a url: the event's own website.",
               json=True,
               params={'url': P('string', 'the website address'), 'note': P('string', 'notes for the AI', nullable=True)},
-              title='Started bringing a website in')
+              title='Started bringing a website in',
+              example={'event_id': '$event', 'url': 'https://example.org/fort-worth-food-and-music-festival',
+                       'note': 'Keep the sunset colours'})
 @studio_event_view
 @require_POST
 @ai_credit_required
@@ -544,7 +566,8 @@ def bring_in(request, event):
 
 @agent_action('upload_studio_assets', "Add attached files to the website's asset library.", json=True,
               params={'attachment_ids': P('array', 'ids of attached files', items={'type': 'integer'})},
-              file_params={'attachment_ids': 'files'}, title='Uploaded assets')
+              file_params={'attachment_ids': 'files'}, title='Uploaded assets',
+              example={'event_id': '$event', 'attachment_ids': ['$attachment']})
 @studio_event_view
 @require_POST
 def assets_upload(request, event):
@@ -566,7 +589,9 @@ def assets_upload(request, event):
 
 @agent_action('describe_studio_asset', "Set an asset's description, alt text and tags.", json=True,
               params={'description': P('string', 'description'), 'alt': P('string', 'alt text'),
-                      'tags': P('string', 'comma-separated tags')}, title='Described an asset')
+                      'tags': P('string', 'comma-separated tags')}, title='Described an asset',
+              example={'event_id': '$event', 'asset_id': '$asset', 'description': 'Sunset over the river stage',
+                       'alt': 'The Main Stage at sunset', 'tags': 'stage, sunset'})
 @studio_event_view
 @require_POST
 def asset_action(request, event, asset_id):
@@ -580,7 +605,8 @@ def asset_action(request, event, asset_id):
 
 
 @agent_action('delete_studio_asset', 'Delete a file from the website\'s asset library.', confirm=True,
-              params={'asset': P('string', 'the asset id')}, summary=S.studio_asset_delete, title='Deleted an asset')
+              params={'asset': P('string', 'the asset id')}, summary=S.studio_asset_delete, title='Deleted an asset',
+              example={'event_id': '$event', 'asset': '$asset'})
 @studio_event_view
 @require_POST
 def asset_delete(request, event):
@@ -599,7 +625,8 @@ def asset_delete(request, event):
 
 
 @agent_action('set_studio_flyer', "Choose an image or PDF asset as the event's flyer (new draft version).", json=True,
-              params={'asset_id': P('string', 'the asset id')}, title='Chose the flyer')
+              params={'asset_id': P('string', 'the asset id')}, title='Chose the flyer',
+              example={'event_id': '$event', 'asset_id': '$asset'})
 @studio_event_view
 @require_POST
 def flyer(request, event):
@@ -647,7 +674,8 @@ def form_csv(request, event, form_name):
 
 
 @agent_action('delete_studio_form_entry', 'Delete one website form entry.', confirm=True,
-              params={'entry': P('integer', 'the entry id')}, summary=S.studio_entry_delete, title='Deleted a form entry')
+              params={'entry': P('integer', 'the entry id')}, summary=S.studio_entry_delete, title='Deleted a form entry',
+              example={'event_id': '$event', 'entry': '$entry'})
 @studio_event_view
 @require_POST
 def form_delete(request, event):
@@ -664,17 +692,22 @@ def form_delete(request, event):
 @agent_action('take_down_studio_site', 'Take a reported Studio site down (staff).', confirm=True,
               fixed={'action': 'suspend'}, params={'site': P('integer', 'the site id'),
                                                     'reason': P('string', 'reason', nullable=True)},
-              title='Took a site down')
+              title='Took a site down',
+              example={'site': '$site', 'reason': "Copies another festival's website"})
 @agent_action('reinstate_studio_site', 'Put a taken-down Studio site back (staff).', ask='always',
-              fixed={'action': 'reinstate'}, params={'site': P('integer', 'the site id')}, title='Reinstated a site')
+              fixed={'action': 'reinstate'}, params={'site': P('integer', 'the site id')}, title='Reinstated a site',
+              example={'site': '$site:suspended'})
 @agent_action('resolve_studio_reports', "Mark a site's open reports resolved (staff).", ask='always',
-              fixed={'action': 'resolve'}, params={'site': P('integer', 'the site id')}, title='Resolved reports')
+              fixed={'action': 'resolve'}, params={'site': P('integer', 'the site id')}, title='Resolved reports',
+              example={'site': '$site'})
 @agent_action('approve_held_site', 'Approve a Studio site the content scan held: its version goes live (staff).',
               confirm=True, fixed={'action': 'approve'}, params={'site': P('integer', 'the site id')},
-              summary=S.studio_review, title='Approved a held site')
+              summary=S.studio_review, title='Approved a held site',
+              example={'site': '$site:held'})
 @agent_action('reject_held_site', 'Reject a Studio site the content scan held: it stays offline (staff).',
               confirm=True, fixed={'action': 'reject'}, params={'site': P('integer', 'the site id')},
-              summary=S.studio_review, title='Rejected a held site')
+              summary=S.studio_review, title='Rejected a held site',
+              example={'site': '$site:held'})
 @agent_action('studio_reports', 'Abuse reports about Studio sites and the sites taken down (staff).', kind='read')
 @staff_required
 def reports(request):

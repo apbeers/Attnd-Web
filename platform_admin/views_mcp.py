@@ -76,7 +76,8 @@ def _revoke_summary(ctx):
 @agent_action('revoke_connected_app', 'Revoke an MCP connection (Claude or another assistant): its tokens stop '
               'working at once and it has to connect again.', confirm=True, summary=_revoke_summary,
               params={'grant_id': P('integer', 'The connection id (from the Connected apps page)')},
-              title='Revoked a connected app')
+              title='Revoked a connected app',
+              example={'grant_id': '$grant'})
 @requires(hooks.MCP_PERMISSION)
 @require_POST
 def revoke_connected_app(request):

@@ -37,6 +37,7 @@ deny = { mcp_server = ["console.views*", "studio.views*", "*.views", "*.views_*"
 "attnd/arch_rules.py" = "the architecture check's own rules read every app on purpose"
 "**/management/commands/**" = "commands are entry points (the scheduler runs every app's jobs)"
 "**/tests*.py" = "tests"
+"agent/examples.py" = "the DEMO fixture the contract test runs every write's example on: one object of every app's kind"
 "**/tests/**" = "test packages"
 "**/migrations/**" = "migrations"
 [rule.allow]   # every edge points down the layer order (or sideways within a layer); none points up
@@ -735,9 +736,9 @@ id = "writes-declare-example"
 area = "conventions"
 severity = "warn"
 matcher = "django:writes_declare_example"
-description = "Every write declares example= (arguments that run it on the DEMO event) for describe_action and the evals."
+description = "Every write declares example= (arguments that run it on the DEMO event) for describe_action and the contract test, or no_example= with the reason."
 doc = "docs/web/capabilities.md"
-hint = "Add example={...} to the @agent_action: arguments that work on the DEMO event."
+hint = "Add example={...} to the @agent_action: arguments that work on the DEMO event, naming its objects as '$event', '$location:Taco Row'… (agent/examples.py); or no_example='why'."
 trigger = ["**/views*.py"]
 
 # --- cross-repo: what the apps must agree on (run when ../Attnd-iOS and ../Attnd-Android are checked out next to this

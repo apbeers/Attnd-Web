@@ -44,7 +44,8 @@ def _answer(request, entry):
 
 @agent_action('undo_change', 'Undo one recorded change by its undo id (from a step or a page message).',
               help='Refuses when it was sent to attendees already or someone changed the same thing again since.',
-              title='Undid a change')
+              title='Undid a change',
+              example={'undo_id': '$undo'})
 @signed_in
 @require_POST
 def undo_change(request, undo_id):
@@ -54,7 +55,8 @@ def undo_change(request, undo_id):
 @agent_action('undo_last_change', "Undo the person's most recent change in the console (theirs only; within 24 "
               'hours).',
               help='Use it for "undo that" / "undo the last change".',
-              title='Undid the last change')
+              title='Undid the last change',
+              example={})
 @signed_in
 @require_POST
 def undo_last(request):

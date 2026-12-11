@@ -125,7 +125,8 @@ def session_export(request, code):
 
 
 @agent_action('delete_diagnostics_session', 'Delete a debug log session and its entries (staff).', confirm=True,
-              title='Deleted a log session')
+              title='Deleted a log session',
+              example={'code': '$diagnostics'})
 @staff_required
 @require_POST
 def session_delete(request, code):
@@ -159,11 +160,14 @@ def mapping_for(report):
 
 
 @agent_action('symbolicate_report', 'Start symbolicating an iOS report (GitHub workflow).', ask='always',
-              fixed={'action': 'symbolicate'}, title='Started symbolication')
+              fixed={'action': 'symbolicate'}, title='Started symbolication',
+              example={'pk': '$report:ios'})
 @agent_action('retrace_report', 'Retrace an Android report with its R8 mapping.', fixed={'action': 'retrace'},
-              title='Retraced a report')
+              title='Retraced a report',
+              example={'pk': '$report:android'})
 @agent_action('delete_diagnostics_report', 'Delete a crash report.', confirm=True, fixed={'action': 'delete'},
-              title='Deleted a report')
+              title='Deleted a report',
+              example={'pk': '$report:android'})
 @agent_action('diagnostics_report', 'One crash report (staff).', kind='read')
 @staff_required
 def report_detail(request, pk):
@@ -233,9 +237,12 @@ def _indexnow_rows():
 
 @agent_action('retrace_stack', 'Retrace a pasted Android stack trace with a stored mapping.', returns_page=True,
               params={'mapping': P('integer', 'mapping id'), 'stack': P('string', 'the stack trace')},
-              title='Retraced a stack')
+              title='Retraced a stack',
+              example={'mapping': '$symbols',
+                       'stack': 'java.lang.IllegalStateException: boom\n\tat a.b.c(SourceFile:12)'})
 @agent_action('delete_symbol_mapping', 'Delete a stored R8 mapping.', confirm=True, fixed={'action': 'delete'},
-              params={'id': P('integer', 'mapping id')}, title='Deleted a mapping')
+              params={'id': P('integer', 'mapping id')}, title='Deleted a mapping',
+              example={'id': '$symbols'})
 @agent_action('diagnostics_symbols', 'Stored Android R8 mappings (staff).', kind='read')
 @staff_required
 def symbols(request):
