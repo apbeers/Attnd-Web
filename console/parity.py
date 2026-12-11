@@ -65,6 +65,7 @@ BESPOKE = {
 BESPOKE_AREAS = {
     'diagnostics:': 'Diagnostics: a bespoke staff screen (CLAUDE.md → Components).',
     'platform:': 'The Platform admin: bespoke staff screens (Health is the platform_health component).',
+    'books:': 'Platform → Books: a bespoke staff screen (tabs, the report tables, statement lines).',
     'prospects:': 'Prospects: bespoke staff screens with a bulk-select table (rows and detail are components).',
     'studio:reports': 'Studio abuse reports: a bespoke staff screen.',
 }
@@ -256,9 +257,14 @@ def markdown(rows):
              'for each write tool how the chat reaches it (a component\'s button or form; "tool only" = Ask Attnd '
              'calls it when asked, with the reason). URLs in `agent/registry.py` EXCLUDED are left out.', '',
              '| URL | Page (read) | Drawn by | Writes → in the chat via |', '|---|---|---|---|']
+    areas = {reason: prefix for prefix, reason in BESPOKE_AREAS.items()}
     for r in rows:
         writes = '<br>'.join(f"`{w['tool']}` → {', '.join(w['chat']) or '**missing**'}" for w in r['writes']) or '—'
-        drawn = ', '.join(f'`{c}`' for c in r['components']) or (f"bespoke: {r['bespoke']}" if r['bespoke'] else '—')
+        # A whole bespoke area's reason is said once, under the table, not on each of its rows.
+        reason = f"bespoke area `{areas[r['bespoke']]}`" if r['bespoke'] in areas else f"bespoke: {r['bespoke']}"
+        drawn = ', '.join(f'`{c}`' for c in r['components']) or (reason if r['bespoke'] else '—')
         lines.append(f"| `{r['url']}`<br><span>{r['route']}</span> | {('`' + r['read'] + '`') if r['read'] else '—'} "
                      f"| {drawn} | {writes} |")
+    lines += ['', 'Bespoke areas (`BESPOKE_AREAS`):', '']
+    lines += [f'- `{prefix}` {reason}' for prefix, reason in BESPOKE_AREAS.items()]
     return '\n'.join(lines) + '\n'
