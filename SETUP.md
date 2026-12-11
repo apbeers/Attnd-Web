@@ -1131,7 +1131,13 @@ When Claude needs one, it opens a secure form for you; never paste keys into cha
 - **Put:** the Attnd-Android repository secret.
 
 **`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`** (Attnd-Android repo secrets): the upload key.
-- **Status:** ✅ these already exist and work; CI built a signed bundle.
+- **Where it lives (Dec 10, 2026, after the upload key reset):**
+  - **Keystore file:** `~/Documents/Attnd/android-signing/attnd-upload-2026.jks` on the owner's Mac (PKCS12, RSA 4096, alias `upload`, valid until 2054). The same folder holds `upload_certificate.pem` (public), the Play publisher service-account JSON, and the old `Untitled.jks` until it is deleted.
+  - **Password:** macOS Keychain, item **"Attnd Android upload key"**, account `attnd-upload`. The store and key passwords are the same. Read it with `security find-generic-password -a attnd-upload -s "Attnd Android upload key" -w`.
+  - **Backup:** the `.jks` and the password also go in the password manager (secure note "Attnd Android upload key").
+  - **Play:** the reset was requested Dec 10. The new key becomes valid Dec 12, 2026 at 8:39 PM (Central). After that, set the four GitHub secrets from the new keystore (alias `upload`, both passwords from the Keychain item), then delete `Untitled.jks`.
+  - **Why:** the old key's password and alias were published in Attnd-Android `docs/release-setup.md` (a public repo). The keystore file itself never left the Mac and the GitHub secrets. The app signing key is Google's (RSA 4096) and is unaffected.
+- **Status:** ⬜ switch the secrets to the new key on or after Dec 12, 8:39 PM (see above). Until then the old key's secrets still work.
 - **Password manager:** **required.** Attach the `.jks` and save all three values. Losing this key means asking Google support to reset it, which takes days.
 - **If you ever need to re-add it:** `base64 -i upload.jks | pbcopy`, then paste into `ANDROID_KEYSTORE_BASE64`.
 
