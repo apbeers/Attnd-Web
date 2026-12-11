@@ -1,4 +1,9 @@
 /* 8. Motion -------------------------------------------------------------------- */
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes live-pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: .35; transform: scale(.7); } }
-@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } .spinner { animation-duration: 2s; } }
+/* The card stack (console.css .card-stack): the opened card slides in from the right, Back slides the earlier one in from the left */
+@keyframes card-push { from { opacity: 0; transform: translateX(2rem); } }
+@keyframes card-back { from { opacity: 0; transform: translateX(-2rem); } }
+[data-card-motion="push"] { animation: card-push .22s cubic-bezier(.2, .7, .3, 1); }
+[data-card-motion="back"] { animation: card-back .22s cubic-bezier(.2, .7, .3, 1); }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } .spinner { animation-duration: 2s; } [data-card-motion] { animation: none; } }

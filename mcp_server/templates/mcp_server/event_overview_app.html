@@ -45,7 +45,9 @@
     });
   }
   function notify(method, params) { send({ method: method, params: params || {} }); }
-  function resize() { notify('ui/notifications/size-changed', { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight }); }
+  // The content's own height (the body's box), not the document's: that is never less than the frame the host gave us,
+  // so a card that got shorter (Back from an opened form) would keep its tall frame.
+  function resize() { notify('ui/notifications/size-changed', { width: document.documentElement.scrollWidth, height: Math.ceil(document.body.getBoundingClientRect().height) }); }
   function theme(ctx) {
     var t = ctx && (ctx.theme || (ctx.hostContext && ctx.hostContext.theme));
     if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
@@ -93,7 +95,7 @@
     setTimeout(function () { delete guard.dataset.armed; guard.innerHTML = label; }, 5000);
     return false;
   }
-  // A link to a page a component draws (data-card-open): that component's card, in place of this one, with Back. It is
+  // A link to a page a component draws (data-card-open): that component's card, inside this one, with Back. It is
   // a read (show_component, as the person: only what they may see); the opened card's buttons and forms work like any.
   // Never a jump to the website by itself: where it can't open here, the card stays and says so, with an explicit
   // "Open in console" link (the person's own tap opens it through the host).
@@ -119,7 +121,9 @@
       }
       var box = document.createElement('div');
       box.innerHTML = data.html;
-      window.attndCardActions.stack(card, Array.prototype.slice.call(box.children));
+      // The same push / back stack as the website chat: the opened card as a nested panel in this card's frame, under
+      // a bar with ← Back and the item's name (card-actions.js stack; console.css .card-stack).
+      window.attndCardActions.stack(card, Array.prototype.slice.call(box.children), { title: data.title, from: r.link });
       window.scrollTo(0, 0);
       resize();
       if (data.title) request('ui/update-model-context', { content: [{ type: 'text', text: 'In the Attnd card, the person opened: ' + data.title }] });

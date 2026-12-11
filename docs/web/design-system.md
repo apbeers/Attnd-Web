@@ -35,7 +35,8 @@ public site's type, nav, footer, bands, join card, text pages), plus the extras 
 `home/onboarding.css` (hero, composer, gallery; also the console's first screen) and
 `platform_admin/architecture.css`. `design.finders.BundleFinder` builds the bundles into `.design-build/` (ignored by
 git); collectstatic hashes, minifies and compresses them like any static file. Tests and the MCP App read a bundle with
-`design.bundles.text('console')`.
+`design.bundles.text('console')`. The frames of cards in a chat (working cards, the card stack) are
+in `console/console.css`, not `agent.css`, because the MCP App inlines only the console bundle and draws the same cards.
 
 ## The brand center (`design/brand.py`)
 

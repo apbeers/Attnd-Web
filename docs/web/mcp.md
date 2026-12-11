@@ -162,8 +162,8 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   read-only card with "Open in the Attnd console", so no credential ever goes into the HTML. Tests:
   `mcp_server/tests_cards.py`.
 - **Links in cards** (`console.components` → Links in cards, `card-actions.js`): a link in a card to
-  a console page a component draws opens that component's card in the card's place, with **← Back**, instead of the
-  website: a location or schedule item opens its edit form (`location_form`, `schedule_item_form`), Review and an AI
+  a console page a component draws opens that component's card **inside the card it came from**, with **← Back**,
+  instead of the website: a location or schedule item opens its edit form (`location_form`, `schedule_item_form`), Review and an AI
   change the review with Apply / Discard (`changeset_review`), Usage `event_metrics`, "1 without a pin" the locations
   (`location_row`), the colours' Edit `event_theme_editor`. Nothing per link: the components' own `page` (and
   `opens`, below) give the table, and the chat rendering marks those links (`data-card-open`, `data-card-ids`). The
@@ -175,6 +175,17 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   explicit **Open in console** link (their tap opens it through `ui/open-link`). The handshake names the app with
   `appInfo` (spec 2026-01-26); until Dec 11, 2026 it said `clientInfo`, a host that validates `ui/initialize` (as
   ext-apps' AppBridge does) answered with an error, and every card stayed read only.
+  **How it looks**: like the website chat's working cards, plainly still the same card. The
+  website chat's own card stack (`attndCardActions.stack`, one push / back stack for both surfaces): a frame with a
+  bar, **← Back** and the item's name (`show_component`'s `title`: the item's `name`, or a form's `title`), and the
+  opened card as a nested panel under it; a form opened that way is the chat's **working card** (icon, "Editing Food
+  Truck Alley", the Editing pill, the Save row as its footer; the collapse toggle and summary line are the chat's and
+  stay hidden here). A card opened from an opened card is one more level in the same frame; Back goes up one level,
+  then puts the card back. The panel slides in (~220 ms) and back on Back, none with `prefers-reduced-motion`. The
+  styles are the console bundle's (`console.css` → Cards in a chat, `motion.css`), which the app already inlines:
+  the template adds no card styles of its own. The app reports the body's height to the host (`size-changed`), so the
+  frame shrinks again after Back. Screenshots with a stub host: a cross-origin iframe whose parent answers
+  `ui/initialize` with `serverTools` and `tools/call` `show_component` with a dumped result.
   **Website-only** stay links: links that say `target` / `download` (the Poster, the QR download), file addresses
   (CSV, PDF, PNG), `PAGE_ONLY` pages (the Studio editor, the poster), join links and anything no component draws.
   **Reconnecting**: not needed. No tool or resource changed shape (`show_component` was already listed; the app is

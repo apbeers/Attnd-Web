@@ -1757,7 +1757,8 @@
     r.card.classList.add('is-busy');
     try {
       const items = await fetchCards(r.component, [r.ids]);
-      const view = window.attndCardActions.stack(r.card, items.map(makeCard));
+      const view = window.attndCardActions.stack(r.card, items.map(makeCard),
+        { title: items.length === 1 ? items[0].label : '', from: r.link });
       r.card.classList.remove('is-busy');
       if (!adoptWorking(view)) view.scrollIntoView({ block: 'nearest' });
     } catch (err) {

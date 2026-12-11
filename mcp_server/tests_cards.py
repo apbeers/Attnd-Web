@@ -4,9 +4,11 @@ them as the person, and always-ask actions still only wait for the person (docs/
 
 import json
 from datetime import timedelta
+from pathlib import Path
 from html.parser import HTMLParser
 from unittest import mock
 
+from django.conf import settings
 from django.contrib.auth.models import User
 from django.core import mail, signing
 from django.test import TestCase
@@ -484,7 +486,44 @@ class InCardLinkTests(McpTestCase):
         with open(finders.find('agent/agent.js'), encoding='utf-8') as f:
             chat = f.read()
         self.assertIn("r.kind === 'open' ? openInCard(r)", chat)
-        self.assertIn('window.attndCardActions.stack(r.card, items.map(makeCard))', chat)
+        self.assertIn('window.attndCardActions.stack(r.card, items.map(makeCard),', chat)
+
+    def test_an_opened_card_stays_inside_the_card_it_came_from(self):
+        # Dec 11, 2026 (owner): the opened form looks like the website chat's working cards, framed inside the card it
+        # came from under a bar with ← Back and the item's name, sliding in and back. One pattern for both surfaces:
+        # the frame's CSS is the console bundle's (inlined in the app), the push / back stack is card-actions.js.
+        from django.contrib.staticfiles import finders
+
+        from design.bundles import text
+        app = service.overview_app_html()
+        console_css = text('console')
+        for rule in ('.card-stack {', '.card-stack__bar {', '.card-stack__back {', '.card-stack__panel {',
+                     '.working-card {', '.working-card__head {', '@keyframes card-push', '@keyframes card-back'):
+            self.assertIn(rule, console_css)
+            self.assertIn(rule, app)  # the same stylesheet, inlined
+        self.assertRegex(console_css, r'prefers-reduced-motion: reduce\) \{[^\n]*\[data-card-motion\] \{ animation: none; \}')
+        # No second copy: the app's own template and the chat's own stylesheet don't define the shared frames.
+        with open(finders.find('agent/agent.css'), encoding='utf-8') as f:
+            chat_css = f.read()
+        template = (Path(settings.BASE_DIR) / 'mcp_server/templates/mcp_server/event_overview_app.html').read_text()
+        for own in (chat_css, template):
+            self.assertNotRegex(own, r'(^|\n)\.(working-card|card-stack)( |__[a-z-]+ )\{')
+        with open(finders.find('agent/card-actions.js'), encoding='utf-8') as f:
+            js = f.read()
+        for part in ("view.className = 'card-stack'", "back.dataset.cardBack = ''", "panel.dataset.cardPanel = ''",
+                     'open.attndLevels.push(', 'function unstack(view)', "motion(panel, 'push')", "motion(card, 'back')"):
+            self.assertIn(part, js)
+        # The app passes the item's name and the link (focus goes back to it on Back).
+        self.assertIn('{ title: data.title, from: r.link }', app)
+        # A card that got shorter asks for a shorter frame (the body's box, not the document's height).
+        self.assertIn('height: Math.ceil(document.body.getBoundingClientRect().height)', app)
+
+    def test_an_opened_form_is_titled_with_the_item(self):
+        out = service.call(self.principal, 'show_component',
+                           {'component': 'location_form', 'items': [{'event_id': self.event.pk, 'location_id': self.stage.pk}]})
+        self.assertFalse(out['is_error'], out['text'])
+        self.assertEqual(out['structured']['title'], 'Main Stage')  # the bar over the opened card names it
+        self.assertIn('data-working-card', out['structured']['html'])  # framed as the chat's working card
 
     def test_the_handshake_names_the_app_as_the_spec_says(self):
         # Dec 11, 2026: the app said `clientInfo`, a host that validates ui/initialize (ext-apps' AppBridge requires
