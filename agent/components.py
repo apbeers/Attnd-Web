@@ -27,8 +27,11 @@ from console import components as C
 MAX_ITEMS = 12
 FULL_JSON_COMPONENTS = 3  # earlier components the next request gets in full; older ones by name and ids only
 
-ID_SCHEMA = {'type': 'object', 'additionalProperties': False, 'required': list(C.ID_NAMES),
-             'properties': {k: {'type': ['integer', 'null']} for k in C.ID_NAMES}}
+def id_schema():
+    """The ids a card takes: the union of every component's own ids (strict: unused ones are null)."""
+    names = C.id_names()
+    return {'type': 'object', 'additionalProperties': False, 'required': list(names),
+            'properties': {k: {'type': ['integer', 'null']} for k in names}}
 
 
 def _phrase(comp):
@@ -43,6 +46,7 @@ def tool_definitions(user=None):
                         f'{", optional " + ", ".join(c.optional_ids) if c.optional_ids else ""}): {_phrase(c)}'
                         for c in comps)
     names = [c.name for c in comps]
+    ids = id_schema()
     return [
         {'name': 'show', 'description': 'Show console components (live cards: tap for details, working buttons and '
                                         'forms); prefer this to describing them. Returns their data. '
@@ -50,7 +54,7 @@ def tool_definitions(user=None):
          'parameters': {'type': 'object', 'additionalProperties': False, 'required': ['component', 'items'],
                         'properties': {
                             'component': {'type': 'string', 'enum': names},
-                            'items': {'type': 'array', 'items': ID_SCHEMA,
+                            'items': {'type': 'array', 'items': ids,
                                       'description': f'one id set per card (unused ids null), at most {MAX_ITEMS}; a '
                                                      'list component with only its parent (e.g. event_id) shows '
                                                      'all of them; event_tile with no ids shows every event'}}},
@@ -58,28 +62,31 @@ def tool_definitions(user=None):
         {'name': 'get_component', 'description': 'The current data of a component (e.g. one shown earlier) without '
                                                  'showing it again.',
          'parameters': {'type': 'object', 'additionalProperties': False, 'required': ['component', 'ids'],
-                        'properties': {'component': {'type': 'string', 'enum': names}, 'ids': ID_SCHEMA}},
+                        'properties': {'component': {'type': 'string', 'enum': names}, 'ids': ids}},
          'strict': True},
-        FILL_TOOL,
+        fill_definition(ids),
     ]
 
 
-FILL_TOOL = {
-    'name': 'fill_form', 'description': 'Fill a console form in front of the person (the form component on screen, '
-    'shown in the chat or on the canvas if it isn\'t yet): the values appear highlighted, NOTHING is saved until the '
-    'person presses Save, or you pass submit true when they said "save it". Use the form\'s field names (from '
-    'get_component). Details for the assistant (ctx_ fields) are only filled when empty.',
-    'parameters': {'type': 'object', 'additionalProperties': False, 'required': ['component', 'ids', 'values', 'submit'],
-                   'properties': {
-                       'component': {'type': 'string'},
-                       'ids': ID_SCHEMA,
-                       'values': {'type': 'array', 'description': 'field name and its new value as text ("true" / '
-                                  '"false" for checkboxes; YYYY-MM-DDTHH:MM for times)',
-                                  'items': {'type': 'object', 'additionalProperties': False, 'required': ['name', 'value'],
-                                            'properties': {'name': {'type': 'string'}, 'value': {'type': 'string'}}}},
-                       'submit': {'type': 'boolean', 'description': 'press Save after filling (only when the person '
-                                                                   'asked to save)'}}},
-    'strict': True}
+def fill_definition(ids=None):
+    """The fill_form tool (ids: the cards' id schema)."""
+    return {
+        'name': 'fill_form', 'description': 'Fill a console form in front of the person (the form component on screen, '
+        'shown in the chat or on the canvas if it isn\'t yet): the values appear highlighted, NOTHING is saved until the '
+        'person presses Save, or you pass submit true when they said "save it". Use the form\'s field names (from '
+        'get_component). Details for the assistant (ctx_ fields) are only filled when empty.',
+        'parameters': {'type': 'object', 'additionalProperties': False, 'required': ['component', 'ids', 'values', 'submit'],
+                       'properties': {
+                           'component': {'type': 'string'},
+                           'ids': ids or id_schema(),
+                           'values': {'type': 'array', 'description': 'field name and its new value as text ("true" / '
+                                      '"false" for checkboxes; YYYY-MM-DDTHH:MM for times)',
+                                      'items': {'type': 'object', 'additionalProperties': False, 'required': ['name', 'value'],
+                                                'properties': {'name': {'type': 'string'}, 'value': {'type': 'string'}}}},
+                           'submit': {'type': 'boolean', 'description': 'press Save after filling (only when the person '
+                                                                       'asked to save)'}}},
+        'strict': True}
+
 
 TOOL_NAMES = {'show', 'get_component', 'fill_form'}
 

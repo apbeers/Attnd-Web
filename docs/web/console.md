@@ -18,44 +18,45 @@ shared:
   loaded), a **template** that reads only that JSON (`d`; `surface` = `page` / `chat`; `uid` prefixes ids in the chat;
   container queries in console.css, `.component` is `container: component / inline-size`; template partials let a page
   place parts apart: `{% component "event_stats" event=event part="numbers" %}`) and **actions** = registered Ask Attnd
-  actions (`resolve_actions` adds url, fixed POST values and `confirm` from `agent/registry.py`). The set:
-  `event_tile` (Your events; tap → `event_overview`), `event_header` (every event page's header; base.html),
-  `event_stats` (timing, numbers, most liked), `live_on_phone`, `needs_review`, `event_overview` (a composite of those
-  four; under it a test event whose import couldn't read its site says so, `_import_unread`, and one still on the prospect's guessed dates says "Dates not announced yet (estimated)", `import_dates`), `location_row` / `location_form`, `schedule_item_row` / `schedule_item_form`, `notification_row` /
-  `notification_form`, `event_form` (an event's details), `event_new_form` (no ids: the AI import as a background
-  task, or an empty draft) and `object_history` (an event's or one item's history, see History). The **generic form
+  actions (`resolve_actions` adds url, fixed POST values and `confirm` from `agent/registry.py`; `actions` = its
+  buttons, `renders` = the writes its forms post to: the registry's `offered_by`, all a card of it may run). Each
+  declares its own ids (`ids` / `optional_ids`, named `<entity>_id`; `id_names()` is their union for the chat's show
+  tool). The set: the gallery (Platform → Components); e.g. `event_tile` (tap → `event_overview`), `event_overview` (a
+  composite; an unread import says so, `_import_unread`, estimated dates too, `import_dates`), `event_new_form` (no
+  ids: the AI import, or an empty draft). The **generic form
   component** (`form_json` + `_form.html`, `_form_rows.html`, `_field.html`,
   `_widget.html`) turns a bound Django form into JSON (fields, labels, help, values, choices, errors, required, the
   widget's exact attributes, a layout of rows) and draws it with the same names and ids as Django, so the agent's
   prefill and `maps.js` see the same form; the location map picker and address autocomplete stay page-only (the page's
   script), the chat gets plain address + latitude/longitude fields. `data-show-if="when:later"` (console.js) replaces
-  per-page toggle scripts. Rules: a new component's actions must be registered agent actions and its `detail` /
-  `parts` registered components (`console/tests_components.py`); bespoke screens (Studio editor, diagnostics, the AI
-  review, prospects, history, usage, team) stay plain pages and are not shown in the chat. With the header
+  per-page toggle scripts. Rules: a component's actions / renders are registered writes, its `detail` / `parts`
+  registered components (`console/tests_components.py`, `agent/tests_capabilities.py`); bespoke screens
+  (`console/parity.py` `BESPOKE_AREAS`) stay plain pages. With the header
   `X-Attnd-Component: <name>` a page POST whose form has errors answers with just that component's chat rendering
   (`console.middleware.ComponentFragmentMiddleware`). `form_json` output may carry `hidden` (extra hidden inputs) and
   `background` (the form submits as a background task, `data-background`, instead of a chat form).
 - **Action buttons** (`console/action_buttons.py`, tags in `console_tags`): every console button that POSTs is
-  `{% action_button "Label" ["app:route" args…] %}`, a whole one-button form: a plain POST that works without
-  JavaScript (CSRF token; `csrf=False` only where the view is exempt, the email unsubscribe page), posting to the
-  named route, `url=`, or with neither the current page; `next=` (first), `hidden={…}` and `hidden_<name>=value`
-  hidden fields; `variant=` primary / secondary (default) / outline / ghost / danger / success / ai, `small=True`
-  (default; `small=False` for a full-size one), `icon=`, `button_class=` (`tone-danger`, `muted`, `button--block`),
-  `form_class=`, `name=` / `value=` on the button, `aria_label=`, `title=`; `confirm="…"` (+ `confirm_label=`) =
-  the in-page confirm dialog (`data-confirm`), with `agent_action="…"` naming the Ask Attnd action it runs so
-  `data-confirm-declared` checks it asks (`confirm` / `page_confirm`); `disabled=True reason="…"` = greyed, the
-  reason as tooltip and a visually hidden description (`aria-describedby`), never asks. Fields a person fills in (a
-  code, a name, a filter, a bulk selection) go in `{% action_form [route args…] [method="get"] class=… hidden_…=…
-  data_<name>=… %}…{% endaction_form %}`, the same shell (no CSRF on GET), with `{% submit_button "Label" … %}`
-  (same options; `formaction=`, default variant primary, full size). A form built from a Django form whose page
-  wants the console's form look uses the generic form component instead (`form_json` + `_form.html`, e.g.
-  Platform's prices and event overrides: Save asks through `confirm_action`). POST action forms carry
-  `data-action-form`: console.js marks the pressed button `aria-busy` while the next page loads and ignores a second
-  press (no `disabled`, so the button's own name / value still posts; reset on back / forward). Toasts and Undo come
-  from the view's message as before. Components' actions (`_actions.html`) draw the same button
-  (`component_form=True` in the chat, where the panel posts it). Raw `<form>` in console page templates is reported
-  by `console-raw-markup` (allowed only in base.html, the Ask Attnd composer and a hosted Studio site's report
-  page). Tests: `console/tests_action_buttons.py`.
+  `{% action_button "Label" [args…] capability="<write>" %}`, a whole one-button form: a plain POST that works without
+  JavaScript (CSRF token; `csrf=False` only where the view is exempt, the email unsubscribe page). `capability=` names
+  the registry write it runs and the registry gives the rest: the URL (its view's, with the positional arguments as
+  the URL's in order; none = the current page's when it is that view; `url=` is checked against it), its fixed POST
+  values as hidden fields and whether the page asks: a write with `ask="always"` / `"page"` gets the in-page confirm
+  dialog (`data-confirm`; `confirm="…"` words it, `confirm_label=` its button, else "<Its name>?"), one that never asks
+  can't have one (a `CapabilityError` when it renders). Every POST to a console URL names its capability
+  (`console-buttons-declare-capability`, an error; exempt: GET forms, a sign-out, the sign-in and account pages). Without
+  a capability: a named route, `url=`, or neither = the current page. `next=` (first), `hidden={…}` and
+  `hidden_<name>=value` hidden fields; `variant=` primary / secondary (default) / outline / ghost / danger / success /
+  ai, `small=True` (default), `icon=`, `button_class=`, `form_class=`, `name=` / `value=`, `aria_label=`, `title=`;
+  `disabled=True reason="…"` = greyed, the reason as tooltip and a visually hidden description, never asks. Fields a
+  person fills in go in `{% action_form [args…] capability=… class=… hidden_…=… data_<name>=… %}…{% endaction_form %}`
+  (or `method="get"` without one), the same shell, with `{% submit_button "Label" … %}` (same options, default
+  variant primary, full size), whose confirm follows the form's capability; a bulk form whose submits run different
+  writes names one per `submit_button` (`capability=` sets its `formaction` and fixed value). A form built from a
+  Django form uses the generic form component instead (`form_json` + `_form.html`: Save asks through
+  `confirm_action`). POST action forms carry `data-action-form`: console.js marks the pressed button `aria-busy` and
+  ignores a second press. Components' actions (`_actions.html`) draw the same button with `capability=` the action's
+  name (`component_form=True` in the chat, where the panel posts it). Raw `<form>` in console page templates is
+  reported by `console-raw-markup`. Tests: `console/tests_action_buttons.py`.
 - **Tables and lists** (`console/data_tables.py`, tags in `console_tags`): a console page never writes `<table>` or
   loops out its own `<tr>` / `<li>`. Which to use: rows that also show in the Ask Attnd chat → a component with a row
   template (`location_row`, `prospect_row`, …); a page-only table (diagnostics, Platform, prospects, usage) →

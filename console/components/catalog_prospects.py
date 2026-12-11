@@ -189,7 +189,8 @@ def prospect_run_row(user, prospect_run_id=None, run=None):
 
 @component('prospect_settings_form', 'Prospect settings', 'Prospect discovery settings (staff only): region, time '
            'zone, themes, how far ahead, events per run, the schedule; Run now.', ids=(), audience='staff', permission='prospects.view_prospect',
-           actions=(('run_prospect_discovery', 'Run now'),), page=lambda ids: reverse('prospects:settings'))
+           actions=(('run_prospect_discovery', 'Run now'),), page=lambda ids: reverse('prospects:settings'),
+           renders=('save_prospect_settings',))
 def prospect_settings_form(user, form=None):
     from django.conf import settings
 

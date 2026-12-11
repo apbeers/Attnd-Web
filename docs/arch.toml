@@ -379,7 +379,7 @@ severity = "error"
 matcher = "django:data_confirm_declared"
 description = "Every data-confirm button belongs to an action that always asks (confirm) or whose page asks (page_confirm)."
 doc = "docs/web/ask-attnd.md"
-hint = "Declare the action confirm=True (always ask) or page_confirm=True (undoable: only the page asks) and list the button in `buttons`."
+hint = "Name the capability on the action button (capability=), or declare the action ask=\"always\" / ask=\"page\" and list a raw button in `buttons`."
 paths = ["**/templates/**/*.html"]
 trigger = ["**/templates/**/*.html", "**/views*.py", "agent/registry.py"]
 buttons = [
@@ -395,6 +395,26 @@ buttons = [
 "console/account.html" = "off-limits (account security)"
 "components/_form.html" = "a submit's data-confirm only on forms with confirm_action (an always-ask action, checked in credit.tests)"
 "components/_actions.html" = "components' data-confirm buttons: console.tests_components checks each is declared"
+
+[[rule]]
+id = "console-buttons-declare-capability"
+area = "components"
+severity = "error"
+matcher = "django:console_buttons_declare_capability"
+description = "Every {% action_button %} / {% action_form %} that POSTs to a console URL names its capability (capability=): the registry gives its URL, fixed values and confirm dialog."
+doc = "docs/web/console.md"
+hint = "Add capability=\"<write>\" (the registry write the POST runs; positional arguments are its URL's), drop the route, hidden_action and confirm the registry already gives; a bulk form names one per submit_button."
+paths = ["**/templates/**/*.html"]
+trigger = ["**/templates/**/*.html", "**/views*.py", "agent/registry.py", "console/action_buttons.py"]
+[rule.skip_templates]
+"console/account.html" = "off-limits to the agent (account security): its forms are no capabilities"
+"console/confirm_email.html" = "the sign-in flow (confirm the email address): no capability, before the console"
+"console/confirm_identity.html" = "the recent sign-in check (console/recent_auth.py): only the person, never a capability"
+"console/two_factor_setup.html" = "the sign-in flow (two-factor setup): no capability, before the console"
+"console/two_factor_verify.html" = "the sign-in flow (two-factor code): no capability, before the console"
+"console/password_reset_form.html" = "the sign-in flow (password reset): public, no capability"
+"console/password_reset_confirm.html" = "the sign-in flow (password reset): public, no capability"
+"platform_admin/unsubscribe.html" = "the public email unsubscribe page (/email/unsubscribe/, csrf-exempt): outside the console"
 
 [[rule]]
 id = "components-drawn-by-page"
@@ -712,10 +732,10 @@ id = "docs-capabilities-current"
 area = "conventions"
 severity = "error"
 matcher = "django:capabilities_doc_current"
-description = "docs/web/capabilities.md matches the capabilities (agent/capabilities.py)."
+description = "docs/web/capabilities.md and its area pages (capabilities-*.md) match the capabilities (agent/capabilities.py)."
 doc = "docs/web/capabilities.md"
 hint = "uv run python manage.py docs_capabilities"
-trigger = ["**/views*.py", "agent/**", "console/components/**", "mcp_server/**", "console/recent_auth.py", "docs/web/capabilities.md"]
+trigger = ["**/views*.py", "agent/**", "console/components/**", "mcp_server/**", "console/recent_auth.py", "docs/web/capabilities*.md"]
 
 [[rule]]
 id = "capability-exposure"

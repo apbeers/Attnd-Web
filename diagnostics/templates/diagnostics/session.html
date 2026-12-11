@@ -16,7 +16,7 @@
       <p class="small muted">{{ session.entry_count }} entries · {{ session.first_ts|date:"M j, g:i:s A" }} – {{ session.last_ts|date:"M j, g:i:s A" }} (device clock) · last upload {{ session.last_entry_at|date:"M j, g:i A" }}</p>
     </div>
     <a class="button button--outline button--small" href="{% url 'diagnostics:session_export' session.code %}">{% icon "download" %} Export .jsonl</a>
-    {% action_button "Delete" "diagnostics:session_delete" session.code variant="ghost" button_class="tone-danger" confirm="Delete session "|add:session.code|add:" and all its entries?" agent_action="delete_diagnostics_session" %}
+    {% action_button "Delete" session.code capability="delete_diagnostics_session" variant="ghost" button_class="tone-danger" confirm="Delete session "|add:session.code|add:" and all its entries?" %}
   </div>
 </div>
 

@@ -110,6 +110,9 @@ Read before working on:
 - `docs/web/ask-attnd.md`: changing Ask Attnd, its tools, the chat panel, the full-screen canvas or agent.js
 - `docs/web/background-work.md`: adding background or scheduled work, or changing push sending
 - `docs/web/bookkeeping.md`: changing the books, the Stripe sync, expense categories, bank statement imports or the Schedule C report
+- `docs/web/capabilities-console.md`: you need one console or event capability's permission, ask, MCP / chat tier or the cards that offer it (what a capability is: docs/web/capabilities.md)
+- `docs/web/capabilities-platform.md`: you need one Platform, billing, jobs or books capability's permission, ask, tier or cards (what a capability is: docs/web/capabilities.md)
+- `docs/web/capabilities-staff.md`: you need one Diagnostics, Prospects, Studio or AI credit capability's permission, ask, tier or cards (what a capability is: docs/web/capabilities.md)
 - `docs/web/capabilities.md`: adding an action, component or MCP tool, or changing who may run it, whether it asks, or where it is offered
 - `docs/web/console.md`: changing console pages, components, forms, undo/history, drafts, the theme or the console JavaScript
 - `docs/web/content-pipeline.md`: changing the AI import, the crawler, website watching, change sets or how content reaches the apps

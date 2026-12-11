@@ -11,11 +11,11 @@
   <h2 class="title-4 tone-danger">Delete event</h2>
   {% if delete_refusal %}{% comment %} Invoices and payments are kept (owner, Dec 8, 2026): Hide instead. {% endcomment %}
   <p class="small">{{ delete_refusal }}</p>
-  {% if can_hide and not event.hidden_at %}{% action_button "Hide from my lists" "console:event_status" event.id variant="outline" small=True hidden_action="hide" agent_action="hide_event" confirm="Hide this event from your event lists? Show hidden brings it back; Billing keeps its invoices." %}{% endif %}
+  {% if can_hide and not event.hidden_at %}{% action_button "Hide from my lists" event.id capability="hide_event" variant="outline" small=True confirm="Hide this event from your event lists? Show hidden brings it back; Billing keeps its invoices." %}{% endif %}
   {% else %}
-  {% action_form "console:event_delete" event.id class="cluster" %}
+  {% action_form event.id capability="delete_event" class="cluster" %}
     <input class="small" name="confirm_code" placeholder="Type {{ event.event_code }}" aria-label="Event code to confirm">
-    {% submit_button "Delete permanently" variant="danger" small=True %}
+    {% submit_button "Delete permanently" variant="danger" small=True confirm="Delete this event permanently? It can't be undone." %}
   {% endaction_form %}
   {% endif %}
 </div>

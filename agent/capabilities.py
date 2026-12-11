@@ -302,14 +302,22 @@ def _functions():
 # ---------------------------------------------------------------------------
 
 def _offered():
-    """{write name: {component names whose buttons or forms offer it}} from the components' declarations."""
+    """{write name: {component names whose buttons (``actions``) or forms (``renders``) offer it}} from the components'
+    declarations."""
     from console import components as C
     out = {}
     for comp in C.registry().values():
-        for entry in comp.actions:
+        for entry in tuple(comp.actions) + tuple(comp.renders):
             name = entry[0] if isinstance(entry, (tuple, list)) else entry
             out.setdefault(name, set()).add(comp.name)
     return out
+
+
+def offered_by(name):
+    """The components whose buttons or forms offer a write (their ``actions`` and ``renders``): all a card of one
+    may run (agent/card_actions.py)."""
+    cap = get(name)
+    return cap.offered_by if cap is not None else ()
 
 
 class DuplicateCapability(Exception):
@@ -392,8 +400,12 @@ may list, then the four gateway tools (`mcp_server/gateway.py`: `find_actions`, 
 come from it too. A declaration is catalog unless it says `exposure='core'` (`mcp=True` is its alias) or off (with
 `off_reason`). The chat uses the same tiers (`agent/tools.py`): core loaded up front, catalog deferred and found
 with the API's tool search.
+The console's buttons derive from it too: every `{% action_button %}` / `{% action_form %}` that POSTs names its
+`capability=` and the registry gives the URL, the fixed values and the confirm dialog (`console/action_buttons.py`,
+the `console-buttons-declare-capability` rule); a card runs only what its component offers (`offered_by`: the
+component's `actions` and `renders`, `agent/card_actions.py`).
 `agent/tests_capabilities.py` is the contract: every capability well formed and listed by its permission, components
-offer only real writes, the always-ask set is the pinned one, MCP lists exactly the core capabilities each person may
+offer only real writes and declare every address they draw (`OfferedByTests`), the always-ask set is the pinned one, MCP lists exactly the core capabilities each person may
 list with annotations from their fields, the core list fits its budget (60 tools, 25K tokens), every capability is
 reachable on MCP or off with a reason, and `KNOWN_GAPS` only shrinks (empty since phase 3). The
 `capability-exposure` architecture rule checks the same at commit time. Every write declares `example=`, naming the
@@ -406,7 +418,8 @@ month: the candidates for core.
 **flags**: `R` needs a recent sign-in, `I` idempotent (writes). **MCP**: core = a tool of its own, catalog = through
 the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own loaded up front, catalog = a tool of
 its own sent with `defer_loading` and found with the API's tool search (pages and components: through `read_page` and
-`show`), off. **offered by**: the components whose buttons or forms offer it.
+`show`), off. **offered by**: the components whose buttons (`actions`) or forms (`renders`) offer it: all a card of
+one may run (`agent/card_actions.py`). The tables, by area, are on the pages listed under By area.
 """
 
 
@@ -415,25 +428,72 @@ def _perm(p):
             'events.manage_event': 'event: manage'}.get(p, p)
 
 
-def markdown(caps=None):
+# The per-area pages (each under the docs' 40,000-character budget): page → (title, its areas). An area no page names
+# goes on the first.
+PAGES = {
+    'docs/web/capabilities-console.md': (
+        'Capabilities: the console', 'An event and the console', ('console', 'event', 'cards', 'harness'),
+        "you need one console or event capability's permission, ask, MCP / chat tier or the cards that offer it"),
+    'docs/web/capabilities-staff.md': (
+        'Capabilities: staff areas', 'Staff areas', ('credit', 'diagnostics', 'prospects', 'staff', 'studio'),
+        "you need one Diagnostics, Prospects, Studio or AI credit capability's permission, ask, tier or cards"),
+    'docs/web/capabilities-platform.md': (
+        'Capabilities: the Platform', 'The Platform and the books', ('books', 'platform', 'superuser'),
+        "you need one Platform, billing, jobs or books capability's permission, ask, tier or cards"),
+}
+
+
+def _page_of(area):
+    return next((path for path, (_, _, areas, _) in PAGES.items() if area in areas), next(iter(PAGES)))
+
+
+def _table(rows):
+    lines = ['| name | kind | source | permission | ask | flags | MCP | chat | offered by |',
+             '|---|---|---|---|---|---|---|---|---|']
+    for x in rows:
+        flags = ('R' if x.reauth else '') + ('I' if x.kind == 'write' and x.idempotent else '')
+        lines.append(f'| `{x.name}` | {x.kind} | {x.source} | {_perm(x.permission)} | {x.ask} | {flags} | '
+                     f'{x.exposure.get("mcp")} | {x.exposure.get("chat")} | {", ".join(x.offered_by)} |')
+    return lines
+
+
+def pages(caps=None):
+    """{repo path: text}: docs/web/capabilities.md (what a capability is, the counts, the legend and an index) and one
+    page per group of areas with their tables (manage.py docs_capabilities writes them all)."""
     caps = caps or capabilities()
     c = counts(caps)
-    lines = [_HEAD]
-    lines.append('## Counts\n')
-    lines.append(f'{c["total"]} capabilities. ' + ' · '.join(
-        f'{k}: ' + ', '.join(f'{v} {n}' for n, v in c[k].items()) for k in ('source', 'kind', 'ask', 'mcp', 'chat'))
-        + f' · reauth: {c["reauth"]} · idempotent writes: {c["idempotent_writes"]}.\n')
     by_area = {}
     for cap in caps.values():
         by_area.setdefault(cap.area, []).append(cap)
-    for area in sorted(by_area):
-        rows = sorted(by_area[area], key=lambda x: (x.kind, x.name))
-        lines.append(f'## {area}\n')
-        lines.append('| name | kind | source | permission | ask | flags | MCP | chat | offered by |')
-        lines.append('|---|---|---|---|---|---|---|---|---|')
-        for x in rows:
-            flags = ('R' if x.reauth else '') + ('I' if x.kind == 'write' and x.idempotent else '')
-            lines.append(f'| `{x.name}` | {x.kind} | {x.source} | {_perm(x.permission)} | {x.ask} | {flags} | '
-                         f'{x.exposure.get("mcp")} | {x.exposure.get("chat")} | {", ".join(x.offered_by)} |')
-        lines.append('')
-    return '\n'.join(lines).rstrip() + '\n'
+    out = {}
+    lines = [_HEAD, '## Counts\n']
+    lines.append(f'{c["total"]} capabilities. ' + ' · '.join(
+        f'{k}: ' + ', '.join(f'{v} {n}' for n, v in c[k].items()) for k in ('source', 'kind', 'ask', 'mcp', 'chat'))
+        + f' · reauth: {c["reauth"]} · idempotent writes: {c["idempotent_writes"]}.\n')
+    lines.append('## By area\n')
+    for path, (_title, label, _areas, _when) in PAGES.items():
+        areas = sorted(a for a in by_area if _page_of(a) == path)
+        name = path.rsplit('/', 1)[1]
+        lines.append(f'- [{label}]({name}): ' + ', '.join(
+            f'{a} ({len(by_area[a])})' for a in areas))
+    out[DOC] = '\n'.join(lines).rstrip() + '\n'
+    for path, (title, label, _areas, when) in PAGES.items():
+        areas = sorted(a for a in by_area if _page_of(a) == path)
+        body = ['---', 'kind: generated',
+                f'summary: {label}: each capability with who may run it, whether it asks, how MCP and the chat reach '
+                'it and the components that offer it.',
+                f'read-when: {when} (what a capability is: docs/web/capabilities.md)',
+                'owns:', '---', '', f'# {title}', '',
+                'Generated by `agent/capabilities.py` with [`capabilities.md`](capabilities.md) (the legend; refresh: '
+                '`uv run python manage.py docs_capabilities`). Areas: ' + ', '.join(areas) + '.', '']
+        for area in areas:
+            body.append(f'## {area}\n')
+            body += _table(sorted(by_area[area], key=lambda x: (x.kind, x.name)))
+            body.append('')
+        out[path] = '\n'.join(body).rstrip() + '\n'
+    return out
+
+
+def markdown(caps=None):
+    """docs/web/capabilities.md alone (the index page; pages() has the area pages too)."""
+    return pages(caps)[DOC]

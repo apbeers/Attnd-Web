@@ -23,7 +23,7 @@
       <td title="{{ g.created_at|date:'c' }}">{{ g.created_at|date:"M j, H:i" }}</td>
       <td>{% if g.last_used_at %}{{ g.last_used_at|timesince }} ago{% else %}—{% endif %}</td>
       <td class="mono">{{ g.redirect_host|default:"—" }}</td>
-      <td>{% action_button "Revoke" "platform:connected_app_revoke" variant="danger" hidden_grant_id=g.pk confirm="Revoke "|add:g.client_name|add:"’s connection for "|add:g.user.email|add:"? It has to connect again." confirm_label="Revoke" agent_action="revoke_connected_app" %}</td>
+      <td>{% action_button "Revoke" capability="revoke_connected_app" variant="danger" hidden_grant_id=g.pk confirm="Revoke "|add:g.client_name|add:"’s connection for "|add:g.user.email|add:"? It has to connect again." confirm_label="Revoke" %}</td>
     {% endrow %}{% endfor %}
     {% enddata_table %}</div>
     {% if revoked %}<details><summary class="small">Recently ended ({{ revoked|length }})</summary>{% item_list class="list small" %}{% for g in revoked %}{% item %}{{ g.client_name }}{% if manage %} · {{ g.user.email }}{% endif %} · ended {{ g.revoked_at|date:"M j, H:i" }} · {{ g.revoked_reason }}{% enditem %}{% endfor %}{% enditem_list %}</details>{% endif %}

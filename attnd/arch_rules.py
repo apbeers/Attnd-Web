@@ -127,9 +127,11 @@ def always_ask_pin(rule, ctx):
 
 
 def data_confirm_declared(rule, ctx):
-    """Buttons the UI guards with data-confirm belong to an action that asks (confirm) or whose page asks
-    (page_confirm). An action button ({% action_button %} / {% submit_button %} with confirm=) names its action
-    itself (agent_action=); a raw data-confirm button is mapped in `buttons`: (template, a text near it) → action."""
+    """Buttons the UI guards with data-confirm belong to an action that asks (always) or whose page asks (page). An
+    action button that names its capability ({% action_button … capability=… %}, a {% submit_button %} of an
+    {% action_form … capability=… %} or with its own) is checked when it renders (console/action_buttons.py: the
+    registry decides whether it asks); a raw data-confirm button is mapped in `buttons`: (template, a text near it) →
+    action."""
     from agent import registry
     expected = {(b['template'], b.get('near', '')): b['action'] for b in rule.opt('buttons', [])}
     skip = set(rule.opt('skip_templates', {}))
@@ -143,27 +145,81 @@ def data_confirm_declared(rule, ctx):
             continue
         text = path.read_text()
         file = path.relative_to(ROOT).as_posix()
+        forms = [(m.start(), text.find('{% endaction_form', m.end()), 'capability=' in m.group(0))
+                 for m in re.finditer(r'\{%\s*action_form\b(?:[^%]|%(?!\}))*%\}', text)]
         found = [(m, None) for m in re.finditer(r'data-confirm=', text)]
         for m in tag.finditer(text):
-            named = re.search(r'\bagent_action="([a-z_]+)"', m.group(0))
-            found.append((m, named.group(1) if named else None))
+            inside = any(start < m.start() < end and named for start, end, named in forms)
+            if 'capability=' in m.group(0) or inside:
+                continue  # checked as it renders
+            found.append((m, None))
         for match, name in sorted(found, key=lambda f: f[0].start()):
             line = text.count('\n', 0, match.start()) + 1
-            if name is None:
-                form_start = max(text.rfind('<form', 0, match.start()), text.rfind('{% action_form', 0, match.start()))
-                chunk = text[form_start:match.end() + 200]
-                key = next(((tpl, k) for (tpl, k) in expected if tpl == rel and k and k in chunk), (rel, ''))
-                if key not in expected:
-                    yield file, line, 'a confirm button no action declares: name it (agent_action="…" on the action ' \
-                                      'button) or add it to `buttons`, and declare its action confirm=True (always ' \
-                                      'ask) or page_confirm=True (only the page asks)'
-                    continue
-                name = expected[key]
+            form_start = max(text.rfind('<form', 0, match.start()), text.rfind('{% action_form', 0, match.start()))
+            chunk = text[form_start:match.end() + 200]
+            key = next(((tpl, k) for (tpl, k) in expected if tpl == rel and k and k in chunk), (rel, ''))
+            if key not in expected:
+                yield file, line, 'a confirm button no action declares: name its capability (capability="…" on the ' \
+                                  'action button or its action_form) or add it to `buttons`, and declare its action ' \
+                                  'ask="always" or ask="page"'
+                continue
+            name = expected[key]
             action = writes.get(name)
             if action is None:
                 yield file, line, f'{name} is no write action'
             elif action.ask == 'never':
-                yield file, line, f'{name} has a confirm button but neither confirm nor page_confirm'
+                yield file, line, f'{name} has a confirm button but never asks (ask="always" or "page")'
+
+
+_TAG = re.compile(r'\{%\s*(action_button|action_form)\b((?:[^%]|%(?!\}))*)%\}')
+
+
+def _tag_bits(body):
+    """The positional arguments and options of a template tag's body (quotes kept together)."""
+    import shlex
+    try:
+        bits = shlex.split(body, posix=False)
+    except ValueError:  # Not logged: an unbalanced quote; the rule then reads it as one argument
+        bits = [body]
+    args = [b for b in bits if not re.match(r'^[a-z_]+=', b)]
+    opts = dict(b.split('=', 1) for b in bits if re.match(r'^[a-z_]+=', b))
+    return args, opts
+
+
+def console_buttons_declare_capability(rule, ctx):
+    """Every {% action_button %} / {% action_form %} that POSTs to a console URL names its capability (capability=),
+    so its address, fixed values and confirm dialog come from the registry (console/action_buttons.py). Exempt: GET
+    forms, tags posting outside /console/ (a named route elsewhere: sign-out), a form whose every submit button names
+    its own capability (a bulk selection), and `skip_templates` (sign-in and account pages: off-limits, no
+    capabilities)."""
+    from agent import registry
+    routes = {name: route for route, name, _ in registry.walk() if name}
+    skip = set(rule.opt('skip_templates', {}))
+    for path in sorted(ROOT.glob('*/templates/**/*.html')):
+        if '.venv' in path.parts:
+            continue
+        rel = '/'.join(path.parts[path.parts.index('templates') + 1:])
+        if rel in skip:
+            continue
+        text = path.read_text()
+        for m in _TAG.finditer(text):
+            kind, (args, opts) = m.group(1), _tag_bits(m.group(2))
+            if 'capability' in opts or opts.get('method', '').strip('"\'') == 'get':
+                continue
+            route = args[1 if kind == 'action_button' else 0] if len(args) > (1 if kind == 'action_button' else 0) \
+                else ''
+            route = route.strip('"\'') if route[:1] in '"\'' else ''
+            if route and route in routes and not routes[route].startswith('console/'):
+                continue  # posts outside the console (a sign-out)
+            if kind == 'action_form':
+                end = text.find('{% endaction_form', m.end())
+                submits = re.findall(r'\{%\s*submit_button\b((?:[^%]|%(?!\}))*)%\}', text[m.end():end])
+                if submits and all('capability=' in b for b in submits):
+                    continue
+            line = text.count('\n', 0, m.start()) + 1
+            yield (path.relative_to(ROOT).as_posix(), line,
+                   f'{{% {kind} %}} posts to a console URL without capability="<write>" (the registry gives its URL, '
+                   'fixed values and confirm)')
 
 
 # --- components and parity -----------------------------------------------------------------------------------------

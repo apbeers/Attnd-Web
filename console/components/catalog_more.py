@@ -107,7 +107,8 @@ EMPTY_NOTES = {
 @component('app_layout', 'App layout', 'How the event looks in the apps: preset, tabs, default tab, list and '
            'schedule styles, map options, accent colour.',
            help='Saves as you change it.',
-           page=lambda ids: reverse('console:display', args=[ids['event_id']]))
+           page=lambda ids: reverse('console:display', args=[ids['event_id']]),
+           renders=('update_app_layout',))
 def app_layout(user, event_id=None, event=None, form=None):
     from console.forms.event_forms import DisplayForm
     from events.display import LABELS, TABS, clean_overrides, event_stats, resolve_display
@@ -159,7 +160,8 @@ def app_layout(user, event_id=None, event=None, form=None):
                 'switches for the website and the apps.',
            actions=(('reset_event_theme', 'Reset to Attnd’s colours'),), ai_subject='colour theme',
            ai_prompt='Pick colours for this event from its website, logo and photos.',
-           page=lambda ids: reverse('console:event_theme', args=[ids['event_id']]))
+           page=lambda ids: reverse('console:event_theme', args=[ids['event_id']]),
+           renders=('generate_event_theme', 'set_event_theme_switches', 'update_event_theme'))
 def event_theme(user, event_id=None, event=None, form=None, full=False):
     """The compact card (swatches, switches, Generate with AI, Edit); `full` = the manual editor itself
     (event_theme_editor: the theme page, the canvas overlay; on pages the compact card opens it in a <dialog>)."""
@@ -217,7 +219,8 @@ def event_theme(user, event_id=None, event=None, form=None, full=False):
                 'an instruction, Reset.',
            actions=(('reset_event_theme', 'Reset to Attnd’s colours'),), ai_subject='colour theme',
            ai_prompt='Pick colours for this event from its website, logo and photos.', template='components/event_theme.html',
-           page=lambda ids: reverse('console:event_theme', args=[ids['event_id']]))
+           page=lambda ids: reverse('console:event_theme', args=[ids['event_id']]),
+           renders=('generate_event_theme', 'set_event_theme_switches', 'update_event_theme'))
 def event_theme_editor(user, event_id=None, event=None, form=None):
     return event_theme(user, event_id=event_id, event=event, form=form, full=True)
 
@@ -226,7 +229,8 @@ def event_theme_editor(user, event_id=None, event=None, form=None):
            'changes.',
            help="The event's source websites, whether Attnd watches them for changes (review / small fixes "
                 'automatically / everything automatically) and Check for updates now.',
-           page=lambda ids: reverse('console:event', args=[ids['event_id']]))
+           page=lambda ids: reverse('console:event', args=[ids['event_id']]),
+           renders=('check_for_updates', 'update_website_settings'))
 def website_watching(user, event_id=None, event=None):
     from console.forms.event_forms import RefreshForm, SourcesForm
     from django.contrib.humanize.templatetags.humanize import naturaltime
@@ -264,7 +268,8 @@ def website_watching(user, event_id=None, event=None):
            "attendees' phones answer questions from, offline).",
            help='About, FAQ, amenities, accessibility, policies, getting there, weather plan, links.',
            page=lambda ids: reverse('console:event_edit', args=[ids['event_id']]),
-           chat_only='The canvas cut-down of event_form (the Details page shows the whole form).')
+           chat_only='The canvas cut-down of event_form (the Details page shows the whole form).',
+           renders=('edit_event',))
 def event_context_form(user, event_id=None, event=None):
     from events import context as ctx
     event = editable_event(user, event_id, event)
@@ -276,7 +281,8 @@ def event_context_form(user, event_id=None, event=None):
 
 @component('event_flyer', 'Flyer', "The event's flyer (an image or a PDF): upload, replace or remove it.",
            page=lambda ids: reverse('console:event_edit', args=[ids['event_id']]),
-           chat_only='The canvas cut-down of event_form (the Details page shows the whole form).')
+           chat_only='The canvas cut-down of event_form (the Details page shows the whole form).',
+           renders=('edit_event',))
 def event_flyer(user, event_id=None, event=None):
     event = editable_event(user, event_id, event)
     from console.forms.event_forms import EventFlyerForm
@@ -324,7 +330,8 @@ def sharing_kit(user, event_id=None, event=None):
                     ('list_event_nearby', 'List in nearby events'), ('unlist_event', 'Unlist'),
                     ('hide_event', 'Hide from my lists'), ('unhide_event', 'Show in my lists again'),
                     ('delete_event', 'Delete event'), ('mark_event_paid', 'Mark paid')),
-           page=lambda ids: reverse('console:event', args=[ids['event_id']]))
+           page=lambda ids: reverse('console:event', args=[ids['event_id']]),
+           renders=('assign_event_owner', 'cancel_team_invite', 'change_team_role', 'invite_team_member', 'leave_event', 'remove_team_member', 'transfer_event_ownership'))
 def event_lifecycle(user, event_id=None, event=None):
     from events.models import Event
     event = editable_event(user, event_id, event)

@@ -948,8 +948,8 @@ def event_phones(request, event):
 
 @agent_action('remove_preview_phone', "Remove one of the event's preview phones (an organizer's phone that sees "
               'changes instantly).',
-              help='It leaves the event and stops previewing.',
-              params={'device': P('string', "The preview phone's id (from the Live on your phone card).")},
+              help='It leaves the event and stops previewing (it can join again with the preview QR code).',
+              ask='page', params={'device': P('string', "The preview phone's id (from the Live on your phone card).")},
               title='Removed a preview phone',
               example={'event_id': '$event', 'device': '$device'})
 @event_view

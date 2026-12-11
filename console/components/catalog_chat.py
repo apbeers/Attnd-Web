@@ -137,7 +137,8 @@ def score(found):
                 'AI updates waiting, assistant details, publishing), each with its fix.',
            actions=(('publish_event', 'Publish'),),
            page=lambda ids: reverse('console:event', args=[ids['event_id']]),
-           chat_only='The chat\'s and canvas Overview\'s readiness check (the Overview page shows the same numbers).')
+           chat_only='The chat\'s and canvas Overview\'s readiness check (the Overview page shows the same numbers).',
+           renders=('edit_location', 'send_notification'))
 def event_readiness(user, event_id=None, event=None):
     event = editable_event(user, event_id, event)
     found = checks(event)
@@ -152,7 +153,8 @@ def event_readiness(user, event_id=None, event=None):
            help='AI updates waiting, scheduled notifications, places without a pin, overlapping sets, drafts '
                 'starting soon. Shown when the chat opens, and for "what should I do?".',
            ids=(), permission='signed_in',
-           chat_only='The chat\'s opening briefing.')
+           chat_only='The chat\'s opening briefing.',
+           renders=('edit_location', 'send_notification'))
 def attention(user):
     from events.models import Event
     now = timezone.now()

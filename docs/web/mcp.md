@@ -146,8 +146,9 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `params` for an always-ask button or gated form, or `url` + `fields` for a form). The tool is app-only
   (`_meta.ui.visibility: ["app"]`, never in the model's list) and annotated as a write. The server loads the
   component again as the person (`card_actions.offered`, the same mapping as the chat's `components/act`): only an
-  address or button the card draws now, resolved to its registry write (any write the person may run, not only
-  `mcp=True` ones: the person tapped it in Attnd's own card). **Always-ask** (`confirm=True`, or a form whose submit
+  address or button the card draws now, resolved to its registry write and offered by that component (the registry's
+  `offered_by`: its `actions` and `renders`; any write the person may run, whatever its MCP tier: the person tapped
+  it in Attnd's own card). **Always-ask** (`ask='always'`, or a form whose submit
   always asks) → a waiting step and the confirmation link only (no approval prompt: the host hands the result to the
   card, not to the person); the card shows "Confirm in Attnd". **Everything else** posts the form to its view as the
   person through the grant's session (`agent.internal.request` with `X-Attnd-Component`), so the view's checks,

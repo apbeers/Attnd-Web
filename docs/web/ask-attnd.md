@@ -28,8 +28,9 @@ on Save does; there is no second copy of any business logic.
   described the same way; matrix and contract in [`capabilities.md`](capabilities.md).
 - **The rule: every new console URL must be registered (read and/or write) or listed in `registry.EXCLUDED` with a
   reason, and every view that handles POST needs a write action (or `POST_EXCLUDED`)**, else the
-  architecture check reports it (`console-urls-ask-attnd`). A confirm button is reported by
-  `data-confirm-declared` until its action (`agent_action=` or arch.toml `buttons`) declares either `confirm=True`
+  architecture check reports it (`console-urls-ask-attnd`). Console buttons name their write (`capability=`, the
+  registry gives the URL and whether the page asks: [`console.md`](console.md) → Action buttons); a raw confirm button
+  is reported by `data-confirm-declared` until its action (arch.toml `buttons`) declares either `confirm=True`
   (always ask, below) or `page_confirm=True`: the button's dialog asks the person who clicks it (pages and chat cards
   alike), but Ask Attnd and MCP run it directly because it stays inside Attnd and Undo / History takes it back
   (never both; components' `confirm_text` buttons are held to the same rule in `console.tests_components`).

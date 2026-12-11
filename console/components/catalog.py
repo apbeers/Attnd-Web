@@ -204,7 +204,8 @@ def event_tile(user, event_id=None, event=None):
            'the owner and admins.', actions=(('publish_event', 'Publish'), ('unpublish_event', 'Move back to draft'),
                                              ('list_event_nearby', 'Show in nearby events'),
                                              ('unlist_event', 'Hide from nearby events')),
-           detail='event_overview', page=event_url)
+           detail='event_overview', page=event_url,
+           renders=('archive_event', 'hide_event', 'unhide_event'))
 def event_header(user, event_id=None, event=None):
     event = editable_event(user, event_id, event)
     actions = []
@@ -248,7 +249,8 @@ def _audience(event):
 @component('event_stats', 'Event numbers', 'When the event is on, its locations, schedule items, attendees joined, '
            'active today, with notifications, iPhone/Android.',
            help='And the most liked places and items.',
-           page=event_url)
+           page=event_url,
+           renders=('edit_location', 'edit_schedule_item'))
 def event_stats(user, event_id=None, event=None):
     from events.usage_summary import most_hearted
     from events.display import event_stats as content_stats
@@ -315,7 +317,8 @@ def live_on_phone(user, event_id=None, event=None):
 
 
 @component('needs_review', 'AI updates to review', 'How many AI updates of an event wait for review, and the latest '
-           'ones.', page=lambda ids: reverse('console:changesets', args=[ids['event_id']]))
+           'ones.', page=lambda ids: reverse('console:changesets', args=[ids['event_id']]),
+           renders=('apply_ai_changes', 'discard_ai_changes'))
 def needs_review(user, event_id=None, event=None):
     from scrape.models import ChangeSet
     event = editable_event(user, event_id, event)
@@ -387,7 +390,8 @@ def _expand_locations(user, event_id=None, **_):
            help='With only event_id: every location.',
            ids=('event_id', 'location_id'), detail='location_form', expand=_expand_locations,
            actions=(('toggle_location_hidden', 'Hide'), ('delete_location', 'Delete')),
-           page=lambda ids: reverse('console:location_edit', args=[ids['event_id'], ids['location_id']]))
+           page=lambda ids: reverse('console:location_edit', args=[ids['event_id'], ids['location_id']]),
+           renders=('edit_location', 'find_location_image', 'remove_location_image', 'unlock_location'))
 def location_row(user, event_id=None, location_id=None, event=None, location=None, hearts=None):
     event, loc = _location(user, event_id, location_id, event, location)
     if hearts is None:
@@ -466,7 +470,8 @@ def _found_image(loc):
            actions=(('unlock_location', 'Let AI update it again'), ('find_location_image', 'Find a photo'),
                     ('remove_location_image', 'Remove photo'), ('delete_location', 'Delete')),
            page=lambda ids: (reverse('console:location_edit', args=[ids['event_id'], ids['location_id']])
-                             if ids.get('location_id') else reverse('console:location_new', args=[ids['event_id']])))
+                             if ids.get('location_id') else reverse('console:location_new', args=[ids['event_id']])),
+           renders=('add_location', 'edit_location', 'toggle_location_hidden'))
 def location_form(user, event_id=None, location_id=None, event=None, location=None, form=None):
     event = editable_event(user, event_id, event)
     if location is None and location_id:
@@ -536,7 +541,8 @@ def _expand_items(user, event_id=None, location_id=None, **_):
            help='With only event_id: the whole schedule.',
            ids=('event_id', 'item_id'), detail='schedule_item_form', expand=_expand_items,
            actions=(('toggle_schedule_item_hidden', 'Hide'), ('delete_schedule_item', 'Delete')),
-           page=lambda ids: reverse('console:item_edit', args=[ids['event_id'], ids['item_id']]))
+           page=lambda ids: reverse('console:item_edit', args=[ids['event_id'], ids['item_id']]),
+           renders=('edit_schedule_item', 'unlock_schedule_item'))
 def schedule_item_row(user, event_id=None, item_id=None, event=None, item=None, hearts=None):
     event, it = _item(user, event_id, item_id, event, item)
     if hearts is None:
@@ -569,7 +575,8 @@ def item_form_for(user, event, item=None, data=None, initial=None):
            ids=('event_id',), optional_ids=('item_id',),
            actions=(('unlock_schedule_item', 'Let AI update it again'), ('delete_schedule_item', 'Delete')),
            page=lambda ids: (reverse('console:item_edit', args=[ids['event_id'], ids['item_id']])
-                             if ids.get('item_id') else reverse('console:item_new', args=[ids['event_id']])))
+                             if ids.get('item_id') else reverse('console:item_new', args=[ids['event_id']])),
+           renders=('add_schedule_item', 'edit_schedule_item', 'toggle_schedule_item_hidden'))
 def schedule_item_form(user, event_id=None, item_id=None, event=None, item=None, form=None):
     event = editable_event(user, event_id, event)
     if item is None and item_id:
@@ -692,7 +699,8 @@ HISTORY_MODELS = (('location_id', 'events.location'), ('item_id', 'events.schedu
                 'schedule item / notification with its id; field old → new, Undo while a change can still be undone.',
            ids=('event_id',),
            optional_ids=('location_id', 'item_id', 'notification_id'),
-           page=lambda ids: reverse('console:history', args=[ids['event_id']]))
+           page=lambda ids: reverse('console:history', args=[ids['event_id']]),
+           renders=('restore_version', 'save_snapshot'))
 def object_history(user, event_id=None, location_id=None, item_id=None, notification_id=None, event=None,
                    location=None, item=None, notification=None, limit=None):
     from console import history
@@ -721,7 +729,8 @@ def object_history(user, event_id=None, location_id=None, item_id=None, notifica
 @component('event_form', 'Event details', "Edit an event's details: name, description, start, end, time zone, "
            'address and map position, flyer, accent colour, logo.',
            help='Details for the assistant.',
-           page=lambda ids: reverse('console:event_edit', args=[ids['event_id']]))
+           page=lambda ids: reverse('console:event_edit', args=[ids['event_id']]),
+           renders=('edit_event',))
 def event_form(user, event_id=None, event=None, form=None):
     from console.forms.event_forms import EventForm
     event = editable_event(user, event_id, event)
@@ -763,7 +772,8 @@ def _new_event_forms(user, ai_form=None, blank_form=None):
                 'background, the task tray shows each step), or an empty draft.',
            ids=(),
            permission='signed_in',
-           page=lambda ids: reverse('console:event_new'))
+           page=lambda ids: reverse('console:event_new'),
+           renders=('create_blank_event', 'create_event_with_ai'))
 def event_new_form(user, ai_form=None, blank_form=None):
     ai, blank = _new_event_forms(user, ai_form, blank_form)
     return {'title': 'New event', 'ai': ai, 'blank': blank}
@@ -794,7 +804,8 @@ def _row_actions(event, offered):
            actions=(('invite_team_member', 'Invite'), ('cancel_team_invite', 'Cancel'), ('remove_team_member', 'Remove'),
                     ('change_team_role', 'Change role'), ('transfer_event_ownership', 'Make owner'),
                     ('leave_event', 'Leave')),
-           page=lambda ids: reverse('console:team', args=[ids['event_id']]))
+           page=lambda ids: reverse('console:team', args=[ids['event_id']]),
+           renders=('assign_event_owner',))
 def event_team(user, event_id=None, event=None, form=None):
     from console.accounts import display_name
     from console.forms.event_forms import TeamInviteForm

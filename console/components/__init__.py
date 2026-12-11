@@ -12,8 +12,9 @@ A component has three parts:
    chrome such as a drag handle, and buttons that in the chat go through Ask Attnd's confirm gate); ``uid``
    prefixes element ids in the chat so they never collide with the page's. Pages may place named template
    partials (``{% component "event_stats" event=event part="numbers" %}``) where their layout needs them.
-3. **Actions**: the buttons it offers, each one a registered Ask Attnd action (``agent/registry.py``), so a tap in
-   the chat, a typed request and the page run the same view. The data function lists the actions it offers right
+3. **Actions**: the buttons it offers (``actions``) and the writes its forms post to (``renders``), each one a
+   registered Ask Attnd action (``agent/registry.py``), so a tap in the chat, a typed request and the page run the
+   same view; a card runs nothing else (``agent/card_actions.py``, the registry's ``offered_by``). The data function lists the actions it offers right
    now (``[{'name': 'delete_location', 'label': 'Delete'}]``); ``resolve_actions`` adds the URL, the fixed POST
    values and the ``confirm`` flag from the agent registry (confirms stay server-enforced).
 
@@ -22,6 +23,7 @@ A component has three parts:
 """
 
 import json
+import re
 import secrets
 from dataclasses import dataclass
 
@@ -30,11 +32,7 @@ from django.template.loader import render_to_string
 from django.urls import reverse
 
 REGISTRY = {}
-ID_NAMES = ('event_id', 'location_id', 'item_id', 'notification_id', 'changeset_id', 'prospect_id', 'prospect_run_id',
-            'proposal_id')
-ENTITY = {'event_id': 'event', 'location_id': 'location', 'item_id': 'item', 'notification_id': 'notification',
-          'changeset_id': 'changeset', 'prospect_id': 'prospect', 'prospect_run_id': 'prospect_run',
-          'proposal_id': 'proposal'}
+ID_RE = re.compile(r'^[a-z][a-z0-9_]*_id$')
 
 
 @dataclass
@@ -46,7 +44,9 @@ class Component:
     help: str = ''  # the longer text after `description` (the gallery, describe_action)
     ids: tuple = ('event_id',)  # required ids
     optional_ids: tuple = ()  # e.g. location_id on a form (none = a new location)
-    actions: tuple = ()  # (agent action name, label): everything it may offer
+    actions: tuple = ()  # (agent action name, label): the buttons it may offer
+    renders: tuple = ()  # the writes its forms (and the console addresses it draws) post to, besides its buttons:
+    # with `actions` they are the component's offered_by in the registry, all a card of it may run (agent/card_actions.py)
     detail: str = ''  # what a tap in the chat shows
     parts: tuple = ()  # a composite of these components
     expand: object = None  # (user, **parent ids) -> [ids, …]: a list component given only its parent
@@ -66,6 +66,9 @@ class Component:
 
     def __post_init__(self):
         self.template = self.template or f'components/{self.name}.html'
+        for key in self.all_ids:  # each component names its own ids (no global list): <entity>_id
+            if not ID_RE.match(key):
+                raise ValueError(f'component {self.name}: ids are named <entity>_id, not {key!r}')
         if not self.permission and 'event_id' in self.ids:
             self.permission = 'events.view_event'
 
@@ -90,6 +93,17 @@ def registry():
     from platform_admin import components  # noqa: F401  (platform_health, D2)
     from agent import proposals  # noqa: F401  (change_preview, stage I)
     return REGISTRY
+
+
+def id_names():
+    """Every id some component takes, sorted (each component declares its own: ``ids`` / ``optional_ids``); the
+    chat's show tool takes their union."""
+    return tuple(sorted({k for c in registry().values() for k in c.all_ids}))
+
+
+def entity(key):
+    """The entity an id names: 'location_id' → 'location' (the chat refreshes cards by it)."""
+    return key[:-3] if key.endswith('_id') else key
 
 
 def get(name):
@@ -150,8 +164,8 @@ def instances_page(user, name, items, start=0, limit=None):
             # An expand loads the list once (the event, annotated rows, one likes count) and hands the objects on,
             # like the pages do: no query per row.
             for entry in comp.expand(user, **clean_parent(parent)):
-                planned.append(({k: v for k, v in entry.items() if k in ID_NAMES},
-                                {k: v for k, v in entry.items() if k not in ID_NAMES}))
+                planned.append(({k: v for k, v in entry.items() if k in comp.all_ids},
+                                {k: v for k, v in entry.items() if k not in comp.all_ids}))
             continue
         planned.append((clean_ids(comp, raw), {}))
     total = len(planned)
@@ -246,7 +260,7 @@ def resolve_actions(comp, ids, offered):
 
 def keys(data):
     """'event:3', 'location:12'… for every entity a component shows (the chat refreshes copies when one changes)."""
-    return sorted(f'{ENTITY[k]}:{v}' for k, v in (data.get('ids') or {}).items() if k in ENTITY)
+    return sorted(f'{entity(k)}:{v}' for k, v in (data.get('ids') or {}).items() if ID_RE.match(k))
 
 
 def page_url(name, ids):

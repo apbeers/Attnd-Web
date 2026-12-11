@@ -10,7 +10,8 @@ Before anything runs, the server loads the component again as the person and fin
   included) and be a registry write the person may see.
 * ``offered(user, name, ids, url=…, posted=…)``: a plain form. Its address must be one the component draws right now
   (a form's action, a button's URL); the URL resolves to the registry write (agent/registry.py) of that view, told
-  apart by its fixed POST values (``action=delete``…). A write that always asks (``ask='always'``) is gated whatever
+  apart by its fixed POST values (``action=delete``…), and that write must be one the registry says the component
+  offers (``offered_by``: its declared ``actions`` and ``renders``). A write that always asks (``ask='always'``) is gated whatever
   the card says, and only those are (agent/gate.py: whether to ask depends on the action alone).
 
 Gated → ``tool_args`` + ``wait`` (agent/gate.py ``submit``: a step waiting for the person's confirmation,
@@ -28,7 +29,7 @@ from django.conf import settings
 from django.http import Http404
 from django.urls import Resolver404, resolve
 
-from agent import gate, registry
+from agent import capabilities, gate, registry
 from console import components as C
 
 
@@ -128,11 +129,13 @@ def offered(user, name, raw_ids, action=None, params=None, url=None, posted=None
         path = local_path(url)
         if not path:
             raise Refused('That form doesn\'t post to Attnd.')
-        for sname, _comp, sids, sdata in scopes:
-            if path in offered_paths(sdata):
+        for sname, _comp, sids, sdata in scopes:  # a composite's own data first, then each part's
+            if path in offered_paths({k: v for k, v in sdata.items() if k != 'parts'}):
                 act = write_for_url(user, path, posted)
                 if act is None:
                     raise Refused('That form doesn\'t run an Attnd action you may use.', status=403)
+                if sname not in capabilities.offered_by(act.name):  # the component declares it (renders / actions)
+                    raise Refused('That form isn\'t one this card offers.', status=409)
                 return Submission(sname, sids, sdata, act, gate.asks(act), path=path)
         raise Refused('That form isn\'t available here (any more).', status=409)
     params = {str(k): str(v) for k, v in (params or {}).items()}
@@ -140,7 +143,7 @@ def offered(user, name, raw_ids, action=None, params=None, url=None, posted=None
         buttons = [a for a in sdata.get('actions', []) if a.get('name') == action and not a.get('disabled')
                    and (a.get('params') or {}) == params]
         forms = [f for f in C.forms_of(sdata) if f.get('confirm_action') == action and not params]
-        if buttons or forms:
+        if (buttons or forms) and sname in capabilities.offered_by(action):
             act = registry.writes_for(user).get(action)
             if act is None:
                 raise Refused('That action isn\'t available to you.', status=403)

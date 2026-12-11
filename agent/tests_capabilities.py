@@ -110,7 +110,7 @@ class InventoryTests(SimpleTestCase):
         from console import components as C
         caps = K.capabilities()
         for comp in C.registry().values():
-            for entry in comp.actions:
+            for entry in tuple(comp.actions) + tuple(comp.renders):
                 name = entry[0] if isinstance(entry, (tuple, list)) else entry
                 with self.subTest(component=comp.name, action=name):
                     self.assertIn(name, caps)
@@ -124,8 +124,10 @@ class InventoryTests(SimpleTestCase):
         self.assertEqual(always, set(pinned))
 
     def test_the_matrix_is_current(self):
-        doc = Path(settings.BASE_DIR) / K.DOC
-        self.assertEqual(doc.read_text(), K.markdown(), 'uv run python manage.py docs_capabilities')
+        for rel, text in K.pages().items():
+            doc = Path(settings.BASE_DIR) / rel
+            self.assertEqual(doc.read_text() if doc.exists() else '', text, 'uv run python manage.py docs_capabilities')
+            self.assertLessEqual(len(text), 40_000, f'{rel}: over the docs budget: move an area to another page')
 
 
 class SurfaceTests(TestCase):
@@ -227,6 +229,57 @@ class SurfaceTests(TestCase):
                 continue
             with self.subTest(name):
                 self.assertTrue(name in tools or name in through)
+
+
+class OfferedByTests(TestCase):
+    """A card runs only what the registry says its component offers (``offered_by``: its ``actions`` and
+    ``renders``, agent/card_actions.py): every console address a component draws on the DEMO event resolves to one of
+    those writes."""
+
+    def test_every_address_a_component_draws_is_declared(self):
+        import io
+
+        from django.core.management import call_command
+
+        from console import components as C
+        from console.parity import _samples, _url_name, _walk, sample_ids
+        from events.models import Event
+        owner = User.objects.create_user('o', 'o@example.com', 'pw', is_staff=True, is_superuser=True)
+        call_command('load_demo_event', '--owner', 'o@example.com', '--seed', '7', stdout=io.StringIO())
+        event = Event.objects.get(user=owner)
+        by_url = {}
+        for name, action in registry.registry()['writes'].items():
+            by_url.setdefault(action.url_name, set()).add(name)
+        samples = sample_ids(event)
+        for name, comp in sorted(C.registry().items()):
+            found = set()
+            for items in _samples(comp, samples):
+                try:
+                    drawn = C.instances(owner, name, items, limit=3)
+                except Exception:  # Not logged: needs other ids or data than the DEMO event has
+                    continue
+                for _ids, data in drawn:
+                    _walk({k: v for k, v in data.items() if k != 'parts'}, found)
+            writes = set().union(*[by_url.get(_url_name(v), set()) for kind, v in found if kind == 'form'] or [set()])
+            declared = {a[0] if isinstance(a, (tuple, list)) else a for a in comp.actions} | set(comp.renders)
+            with self.subTest(component=name):
+                self.assertEqual(writes - declared, set(), 'declare them in renders= (or actions=)')
+
+    def test_a_card_refuses_a_write_its_component_does_not_offer(self):
+        from unittest import mock
+
+        from agent import card_actions as A
+        owner = User.objects.create_user('p', 'p@example.com', 'pw')
+        from events.models import Event
+        event = Event.objects.create(user=owner, name='Fair', event_code='FAIR01', start_time='2026-06-01T10:00Z',
+                                     timezone='UTC')
+        path = f'/console/events/{event.pk}/edit/'
+        with mock.patch.object(K, 'offered_by', return_value=()):
+            with self.assertRaises(A.Refused) as refused:
+                A.offered(owner, 'event_form', {'event_id': event.pk}, url=path, posted={})
+        self.assertEqual(refused.exception.status, 409)
+        sub = A.offered(owner, 'event_form', {'event_id': event.pk}, url=path, posted={})
+        self.assertEqual(sub.action.name, 'edit_event')
 
 
 class DeclarationTests(SimpleTestCase):

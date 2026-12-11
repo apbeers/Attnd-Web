@@ -82,7 +82,7 @@
       <td>{% if e.paid_from == 'personal' %}<span class="badge">Personal card</span>{% else %}Business{% endif %}</td>
       <td>{% if e.receipt_id %}<a href="{% url 'books:receipt' e.pk %}" target="_blank" rel="noopener">{{ e.receipt.name|truncatechars:24 }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
       <td class="cluster cluster--tight"><a class="button button--ghost button--small" href="{% url 'books:expense' e.pk %}">Edit</a>
-        {% action_form "books:expense_delete" e.pk %}{% submit_button "Delete" variant="ghost" small=True confirm="Delete this expense? Undo brings it back." agent_action="delete_expense" %}{% endaction_form %}</td>
+        {% action_form e.pk capability="delete_expense" %}{% submit_button "Delete" variant="ghost" small=True confirm="Delete this expense? Undo brings it back." %}{% endaction_form %}</td>
     {% endrow %}{% endfor %}
   {% enddata_table %}</div>
 
@@ -93,14 +93,14 @@
       <td>{{ o.date|date:"M j, Y" }}</td><td>{{ o.get_kind_display }}{% if o.draft %} <span class="badge badge--warning">Draft: check it</span>{% endif %}</td>
       <td>${{ o.amount_usd|floatformat:2|intcomma }}</td><td>{{ o.note|truncatechars:80 }}</td>
       <td class="cluster cluster--tight"><a class="button button--ghost button--small" href="{% url 'books:owner_entry' o.pk %}">Edit</a>
-        {% action_form "books:owner_delete" o.pk %}{% submit_button "Delete" variant="ghost" small=True confirm="Delete this owner entry? Undo brings it back." agent_action="delete_owner_entry" %}{% endaction_form %}</td>
+        {% action_form o.pk capability="delete_owner_entry" %}{% submit_button "Delete" variant="ghost" small=True confirm="Delete this owner entry? Undo brings it back." %}{% endaction_form %}</td>
     {% endrow %}{% endfor %}
   {% enddata_table %}</div>
 
   {% elif tab == 'stripe' %}
   <div class="cluster"><p class="grow small muted">Stripe’s balance transactions ({% if stripe_mode %}{{ stripe_mode }} mode{% else %}no key on this server{% endif %}), read every 6 hours. Charges are income without their sales tax; payouts are transfers to the bank, kept to reconcile.</p>
-    {% action_form "books:stripe_sync" %}{% submit_button "Sync now" variant="primary" small=True agent_action="sync_stripe_books" %}{% endaction_form %}
-    {% action_form "books:stripe_sync" %}<input type="hidden" name="from_start" value="1">{% submit_button "Read all again" small=True agent_action="sync_stripe_books" %}{% endaction_form %}</div>
+    {% action_form capability="sync_stripe_books" %}{% submit_button "Sync now" variant="primary" small=True %}{% endaction_form %}
+    {% action_form capability="sync_stripe_books" %}<input type="hidden" name="from_start" value="1">{% submit_button "Read all again" small=True %}{% endaction_form %}</div>
   {% if syncs %}<div class="panel panel--flush">{% data_table "Started" "Status" "Read:num" "New:num" "Message" compact=True class="small" %}
     {% for s in syncs %}{% row %}<td>{{ s.started_at|date:"M j, H:i" }} <span class="muted">{{ s.via }}</span></td><td>{% if s.status == 'ok' %}OK{% else %}<span class="badge badge--danger">{{ s.get_status_display }}</span>{% endif %}</td><td>{{ s.fetched }}</td><td>{{ s.created }}</td><td>{{ s.message }}</td>{% endrow %}{% endfor %}
   {% enddata_table %}</div>{% endif %}
@@ -121,9 +121,9 @@
   <section class="stack"><h3 class="title-4">To decide</h3>
     <div class="panel panel--flush">{% data_table "Date" "Bank line" "Amount:num" "Possible matches" "Actions:hidden" compact=True class="small" empty="Nothing waits: every line is a payout, a match, a draft or ignored." %}
       {% for o in open_lines %}{% row %}<td>{{ o.line.date|date:"M j, Y" }}</td><td>{{ o.line.description|truncatechars:70 }}<br><span class="muted">{{ o.line.bank }}</span></td><td>${{ o.line.amount_usd|floatformat:2|intcomma }}</td>
-        <td>{% for s in o.suggestions %}{% action_form "books:line_resolve" o.line.pk class="cluster cluster--tight" %}<input type="hidden" name="action" value="link_{{ s.kind }}"><input type="hidden" name="entry_id" value="{{ s.id }}"><span>{{ s.text }}</span>{% submit_button "Link" variant="secondary" small=True %}{% endaction_form %}{% empty %}<span class="muted">None</span>{% endfor %}</td>
-        <td class="cluster cluster--tight">{% action_form "books:line_resolve" o.line.pk %}<input type="hidden" name="action" value="draft">{% submit_button "Make a draft" variant="ghost" small=True %}{% endaction_form %}
-          {% action_form "books:line_resolve" o.line.pk %}<input type="hidden" name="action" value="ignore">{% submit_button "Ignore" variant="ghost" small=True %}{% endaction_form %}</td>{% endrow %}{% endfor %}
+        <td>{% for s in o.suggestions %}{% action_form o.line.pk capability="resolve_statement_line" class="cluster cluster--tight" %}<input type="hidden" name="action" value="link_{{ s.kind }}"><input type="hidden" name="entry_id" value="{{ s.id }}"><span>{{ s.text }}</span>{% submit_button "Link" variant="secondary" small=True %}{% endaction_form %}{% empty %}<span class="muted">None</span>{% endfor %}</td>
+        <td class="cluster cluster--tight">{% action_form o.line.pk capability="resolve_statement_line" %}<input type="hidden" name="action" value="draft">{% submit_button "Make a draft" variant="ghost" small=True %}{% endaction_form %}
+          {% action_form o.line.pk capability="resolve_statement_line" %}<input type="hidden" name="action" value="ignore">{% submit_button "Ignore" variant="ghost" small=True %}{% endaction_form %}</td>{% endrow %}{% endfor %}
     {% enddata_table %}</div>
     <h3 class="title-4">Latest lines</h3>
     <div class="panel panel--flush">{% data_table "Date" "Bank line" "Amount:num" "Became" compact=True class="small" empty="No statement lines yet." %}
