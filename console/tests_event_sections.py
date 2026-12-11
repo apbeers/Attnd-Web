@@ -30,7 +30,10 @@ class EventSectionsTests(TestCase):
         self.show = ev('SHOWX', timedelta(hours=-1), showcase=True)
 
     def test_sections_and_order(self):
-        parts = dict(sectioned(list(Event.objects.all()), self.owner))
+        # LIVE1, DEMO and SHOWX start at the same instant: the tie goes to the one made first, whatever order the
+        # query returns them in (it used to follow the unordered query and fail now and then, launch audit M6).
+        parts = dict(sectioned(list(Event.objects.order_by('-pk')), self.owner))
+        self.assertEqual(parts, dict(sectioned(list(Event.objects.order_by('pk')), self.owner)))
         self.assertEqual([e.event_code for e in parts['now']][:1], ['LIVE1'])
         self.assertIn('DEMO', [e.event_code for e in parts['now']])  # organizers: DEMO by its dates
         self.assertEqual([e.event_code for e in parts['upcoming']], ['SOON1', 'LATER1'])  # soonest first, drafts too

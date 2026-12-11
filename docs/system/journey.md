@@ -169,9 +169,10 @@ The Places quota guard: with fewer than 60 Text Search calls left today (dev's c
 The Playwright browser is cached between runs (`~/.cache/ms-playwright`, keyed on the Playwright version).
 It installs the headless shell only (`--only-shell`, all the journey launches) within an 8-minute step timeout, and
 runs `install-deps` (apt) only when the browser doesn't start on the runner image as it is.
-Artifacts (`journey-web-<run>`, 14 days): `screens/`, `traces/NN-<step>-<i>.zip` (a failed step's Playwright trace
-chunk per browser context, `lib.Journey.trace_chunk`; passing steps keep none: `playwright show-trace`),
-`results.json` (every step, facts, health, cost) and `summary.md` (also the job's step summary).
+Artifacts (`journey-web-<run>`, 14 days): `screens/`, `results.json` (every step, facts, health, cost) and `summary.md` (also the job's step summary). **No Playwright
+traces in CI**: the repository is public and a trace holds the requests, dev staff session cookies included (launch
+audit, Dec 11, 2026). A local run records them with `JOURNEY_TRACE=1` (`traces/NN-<step>-<i>.zip`, a failed step's
+chunk per browser context, `lib.Journey.trace_chunk`: `playwright show-trace`).
 
 ## Dev stays put while a journey runs
 

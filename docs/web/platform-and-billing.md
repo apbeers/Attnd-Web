@@ -139,16 +139,20 @@ owns:
   `billing.handle_webhook` takes **both payload styles**, so the Stripe side can be set up either way: it checks the
   `Stripe-Signature` header first (`stripe.WebhookSignature.verify_header`, the same scheme for both), then reads the
   JSON: a **thin event notification** (`object: v2.core.event`, or a `related_object` and no `data`) goes through
-  `StripeClient.parse_event_notification`, and on `v1.checkout.session.completed` the session named by
-  `related_object.id` is retrieved (`billing.retrieve_session`, the same call as the return path's) and completed;
-  a **snapshot event** (`checkout.session.completed` with `data.object`) is completed from its payload; every other
+  `StripeClient.parse_event_notification`, and on `v1.checkout.session.completed` or
+  `v1.checkout.session.async_payment_succeeded` (a delayed payment method's money arriving after Checkout completed
+  unpaid) the session named by `related_object.id` is retrieved (`billing.retrieve_session`, the same call as the
+  return path's) and completed; a **snapshot event** (`checkout.session.completed` /
+  `checkout.session.async_payment_succeeded` with `data.object`) is completed from its payload. Completing pays only a
+  session whose `payment_status` is paid, once, under the invoice's row lock (`billing.COMPLETED_TYPES`); every other
   type is answered 200 and ignored, except the staff alerts' ([emails.md](emails.md) → Staff alerts):
   `checkout.session.expired`, `checkout.session.async_payment_failed` and `payment_intent.payment_failed` (or `v1.`
   thin; a PaymentIntent's session is looked up) → `payment_failed` for this server's open invoice;
   `charge.dispute.created` / `v1.charge.dispute.created` (the dispute retrieved) → `dispute`. A refused or failed
   delivery (400 / 500) also sends `stripe_webhook`, at most once an hour. **Production uses a Workbench event
-  destination with payload "thin"** (`v1.checkout.session.completed`, `v1.charge.refunded`, and for the alerts the four
-  types above: SETUP.md). Answers: a signature failure is 400 and `error.caught` `BadSignature`
+  destination with payload "thin"** (`v1.checkout.session.completed`,
+  `v1.checkout.session.async_payment_succeeded`, `v1.charge.refunded`, and for the alerts the four types above:
+  SETUP.md). Answers: a signature failure is 400 and `error.caught` `BadSignature`
   (warning, `detail` = `no_header` / `bad_header` / `too_old` / `wrong_secret` / `body_changed` / `no_match`, never
   the secret or the payload); a signed but unreadable payload is 400 and `MalformedPayload` (`detail` says what was
   wrong); anything else (Stripe unreachable while retrieving, a bug) is 500 and `error.caught` at error level with

@@ -11,6 +11,7 @@ stay off until the STRIPE_* keys exist ("Payments aren't set up yet").
   verifies the signature and marks the invoice paid when a Checkout Session completes (idempotent). It takes both
   payload styles of an event destination: a snapshot event (`checkout.session.completed` carrying the session) and a
   thin event notification (`v1.checkout.session.completed` naming it; the session is then retrieved).
+  `checkout.session.async_payment_succeeded` (a delayed payment method's money arriving) pays the same way.
   `charge.refunded` / `v1.charge.refunded` records refunds made in Stripe (`sync_charge_refunds`).
 - `refund(invoice, user, amount, note, back_to_free)` refunds a paid invoice (Stripe for card payments, recorded
   only for manual ones).
@@ -499,7 +500,7 @@ def handle_webhook(payload, signature):
         if body['type'] == 'charge.dispute.created':
             return dispute_opened(obj)
         return payment_failed(body['type'], obj)
-    if body.get('type') != 'checkout.session.completed':
+    if body.get('type') not in COMPLETED_TYPES:
         return True
     session = (body.get('data') or {}).get('object')
     if not isinstance(session, dict):
@@ -533,12 +534,18 @@ def _handle_thin(payload, signature, secret):
         if found is None:
             raise MalformedPayload('malformed payload', 'thin_without_object')
         return payment_failed(kind, found)
-    if notification.type != 'v1.checkout.session.completed':
+    if notification.type.removeprefix('v1.') not in COMPLETED_TYPES:
         return True
     session_id = getattr(related, 'id', '') or ''
     if not session_id.startswith('cs_'):
         raise MalformedPayload('malformed payload', 'thin_without_session')
     return complete_session(retrieve_session(session_id))
+
+
+# Stripe events that say a Checkout Session's money arrived: at once (`completed` with payment_status paid), or later
+# for a delayed method (`completed` with unpaid, then `async_payment_succeeded`). Both pay through complete_session,
+# which pays once under the invoice's row lock, so a retry or both arriving changes nothing.
+COMPLETED_TYPES = ('checkout.session.completed', 'checkout.session.async_payment_succeeded')
 
 
 def invoice_of(session):

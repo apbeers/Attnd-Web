@@ -144,14 +144,14 @@ def event_section(event, user=None):
 
 def sectioned(events, user=None):
     """[(section, [events])] in section order, empty sections left out: Happening now and Upcoming soonest first,
-    Past most recent first, Showcase & demo by name."""
+    Past most recent first, Showcase & demo by name; ties in creation order (the same order whatever the query's)."""
     groups = {key: [] for key, _ in SECTIONS}
     for e in events:
         groups[event_section(e, user)].append(e)
     far = timezone.now() + timedelta(days=36500)
-    groups['now'].sort(key=lambda e: e.start_time or far)
-    groups['upcoming'].sort(key=lambda e: e.start_time or far)
-    groups['past'].sort(key=lambda e: e.effective_end, reverse=True)
+    groups['now'].sort(key=lambda e: (e.start_time or far, e.pk))
+    groups['upcoming'].sort(key=lambda e: (e.start_time or far, e.pk))
+    groups['past'].sort(key=lambda e: (e.effective_end, -e.pk), reverse=True)
     groups['showcase'].sort(key=lambda e: e.name.lower())
     groups['hidden'].sort(key=lambda e: e.hidden_at, reverse=True)
     return [(key, groups[key]) for key, _ in SECTIONS if groups[key]]
