@@ -3,6 +3,7 @@ mapping the chat's working cards and the MCP App cards share (agent/card_actions
 them as the person, and always-ask actions still only wait for the person (docs/web/mcp.md → Cards that work)."""
 
 import json
+import re
 from datetime import timedelta
 from pathlib import Path
 from html.parser import HTMLParser
@@ -524,6 +525,67 @@ class InCardLinkTests(McpTestCase):
         self.assertFalse(out['is_error'], out['text'])
         self.assertEqual(out['structured']['title'], 'Main Stage')  # the bar over the opened card names it
         self.assertIn('data-working-card', out['structured']['html'])  # framed as the chat's working card
+
+    def test_an_opened_form_names_the_item_once(self):
+        # Dec 11, 2026 (owner): the opened location form said "Food Truck Alley" in the stack's bar and again in the
+        # working card's header. One name, the same way in both surfaces (card-actions.js stack): an opened card with
+        # its own header (the working card: name + Editing pill) keeps it, the bar holds only ← Back, and the frame is
+        # labelled by that header for screen readers; any other opened card gets the name in the bar.
+        from django.contrib.staticfiles import finders
+        out = service.call(self.principal, 'show_component',
+                           {'component': 'location_form', 'items': [{'event_id': self.event.pk, 'location_id': self.stage.pk}]})
+        html = out['structured']['html']
+        self.assertRegex(html, r'<section class="working-card" data-working-card[^>]* aria-labelledby="([^"]+wc-title)"')
+        title_id = re.search(r'aria-labelledby="([^"]+wc-title)"', html).group(1)
+        self.assertIn(f'<h3 class="working-card__title" id="{title_id}">Editing Main Stage</h3>', html)
+        with open(finders.find('agent/card-actions.js'), encoding='utf-8') as f:
+            js = f.read()
+        for part in ("w.querySelector('.working-card__title[id]')", 'name.hidden = !!heading;',
+                     "name.textContent = heading ? '' : title;",
+                     "view.setAttribute('aria-labelledby', heading ? heading.id : name.id);",
+                     'label(open, nodes, title);', 'label(view, level.nodes, level.title);'):
+            self.assertIn(part, js)
+        self.assertNotIn('name.textContent = title;', js)  # never the name in the bar unconditionally
+        self.assertIn(js, service.overview_app_html())  # the app runs this very script
+
+    def test_a_form_map_draws_in_the_card(self):
+        # Dec 11, 2026: the location form's map was an empty grey box in Claude. The map is drawn by script
+        # (console.js's OpenStreetMap pinPicker, or maps.js with the Google key), and the app inlined neither. Now the
+        # OSM map is its own file (console/pin-map.js) that the console loads and the app inlines: tiles from the host
+        # the resource's CSP lists, no key, no fetch, drawn after the form is in the page (it redraws on resize).
+        from django.contrib.staticfiles import finders
+        app = service.overview_app_html()
+        with open(finders.find('console/pin-map.js'), encoding='utf-8') as f:
+            pin_map = f.read()
+        self.assertIn(pin_map, app)
+        self.assertIn('window.pinPicker = function', pin_map)
+        self.assertIn('window.attndPinMap = function', pin_map)
+        self.assertIn('https://tile.openstreetmap.org/', pin_map)
+        self.assertIn(cards.TILE_HOST, cards.resource_domains())
+        self.assertNotIn('maps.googleapis.com', pin_map)  # no Google script or key in the iframe
+        # Where tiles can't load (a host or network that blocks the tile host), no empty box: the map says so.
+        self.assertIn("blank.className = 'pin-map__blank'", pin_map)
+        self.assertIn('if (!shown) blank.hidden = false;', pin_map)
+        self.assertIn('.pin-map__blank {', app)  # its style is the console bundle's, inlined
+        self.assertEqual(service._ui_meta()['ui']['csp']['connectDomains'], [])  # still no fetches
+        for call in ('maps(root);', 'maps(view);', 'maps(fresh);'):  # first draw, an opened card, a redrawn card
+            self.assertIn(call, app)
+        self.assertIn('window.attndPinMap(f)', app)
+        # The map's own buttons (zoom, the other locations' pins) stay among the page-only buttons the app hides.
+        self.assertIn('form[data-component-form] button[type="button"]:not(.pin-map button)', app)
+        # One copy: the console draws it from the same file (loaded before console.js, which wires it).
+        with open(finders.find('console/console.js'), encoding='utf-8') as f:
+            console_js = f.read()
+        self.assertNotIn('window.pinPicker = function', console_js)
+        self.assertIn('window.attndPinMap(form,', console_js)
+        base = (Path(settings.BASE_DIR) / 'console/templates/console/base.html').read_text()
+        self.assertLess(base.index("static 'console/pin-map.js'"), base.index("static 'console/console.js'"))
+        # The location form a card opens carries the map with its latitude / longitude fields inside the saved form.
+        out = service.call(self.principal, 'show_component',
+                           {'component': 'location_form', 'items': [{'event_id': self.event.pk, 'location_id': self.stage.pk}]})
+        form = re.search(r'<form[^>]*data-component-form.*?</form>', out['structured']['html'], re.S).group(0)
+        for part in ('data-pin-map', 'name="latitude"', 'name="longitude"', 'data-center="[32.7, -97.3]"'):
+            self.assertIn(part, form)
 
     def test_the_handshake_names_the_app_as_the_spec_says(self):
         # Dec 11, 2026: the app said `clientInfo`, a host that validates ui/initialize (ext-apps' AppBridge requires

@@ -27,8 +27,7 @@ shared:
   ids: the AI import, or an empty draft). The **generic form
   component** (`form_json` + `_form.html` and its partials) turns a bound Django form into JSON (fields, labels, help, values, choices, errors, required, the
   widget's exact attributes, a layout of rows) and draws it with the same names and ids as Django, so the agent's
-  prefill and `maps.js` see the same form; the location map picker and address autocomplete stay page-only (the page's
-  script), the chat gets plain address + latitude/longitude fields. `data-show-if="when:later"` (console.js) replaces
+  prefill and `maps.js` see the same form (its map and autocomplete: Maps and addresses, below). `data-show-if="when:later"` (console.js) replaces
   per-page toggle scripts. Rules: a component's actions / renders are registered writes, its `detail` / `parts`
   registered components (`console/tests_components.py`, `agent/tests_capabilities.py`); bespoke screens
   (`console/parity.py` `BESPOKE_AREAS`) stay plain pages. With the header
@@ -212,9 +211,10 @@ shared:
   `.agent__groupsec`: its heading spanning the width, then its own cards in the grid's columns). **Every section starts
  open**; the heading's toggle folds one by hand and nothing remembers it. Also the agent's
   `list_events` / `events_json` (each event's `section`).
-- **Maps and addresses** (`console/static/console/maps.js` with `GOOGLE_MAPS_BROWSER_KEY`, else console.js's
-  OpenStreetMap `pinPicker`; both wired by `window.attndEnhance(scope)` for every form on a page and every chat /
-  canvas card): every form with address + latitude + longitude gets Places autocomplete, or a **Find on the map** button
+- **Maps and addresses** (`console/static/console/maps.js` with `GOOGLE_MAPS_BROWSER_KEY`, else the OpenStreetMap
+  `pinPicker` in `console/static/console/pin-map.js`, inlined in MCP App cards too; both wired by
+  `window.attndEnhance(scope)` for every form on a page and every chat / canvas card; a map whose tiles can't load
+  says so): every form with address + latitude + longitude gets Places autocomplete, or a **Find on the map** button
   that searches on the server (`console:place_search` → `console/places.py`: Google Places with the server key, else
   Nominatim, one search per click, cached a day). The location form's map shows this place as the main pin and the
   event's other locations as small muted pins (names on hover / focus), framed to fit, rounded and themed (map tokens

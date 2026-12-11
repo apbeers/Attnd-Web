@@ -79,6 +79,31 @@ class WorkingCardTests(AgentTestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('data-working-card', response.json()['html'])
 
+    def test_an_opened_form_in_a_card_stack_names_the_item_once(self):
+        # Dec 11, 2026 (owner): Edit on a row opened the form under a stack bar that named the place, and the working
+        # card's header named it again. The chat and the MCP App share the stack (card-actions.js): with a working card
+        # in the panel the bar holds only ← Back and the frame is labelled by the card's header (an id the chat
+        # rendering gives every working card title); any other opened card keeps the name in the bar.
+        html = self.render('location_form', [{'event_id': self.event.pk, 'location_id': self.booth.pk}])
+        self.assertRegex(html, r'<h3 class="working-card__title" id="[^"]+wc-title">Editing Taco Booth</h3>')
+        js = (ROOT / 'agent/static/agent/card-actions.js').read_text()
+        self.assertIn("function ownHeading(nodes)", js)
+        self.assertIn('name.hidden = !!heading;', js)
+        self.assertIn("view.setAttribute('aria-labelledby', heading ? heading.id : name.id);", js)
+        chat = (ROOT / 'agent/static/agent/agent.js').read_text()
+        self.assertIn('window.attndCardActions.stack(r.card, items.map(makeCard),', chat)  # the chat uses that stack
+
+    def test_the_location_map_is_one_script_for_the_chat_and_claude(self):
+        # The chat's location form draws its map through console.js → pin-map.js (window.attndPinMap); the MCP App
+        # inlines the same file (mcp_server/tests_cards.py → test_a_form_map_draws_in_the_card).
+        console_js = (ROOT / 'console/static/console/console.js').read_text()
+        pin_map = (ROOT / 'console/static/console/pin-map.js').read_text()
+        self.assertIn('window.attndPinMap(form,', console_js)
+        self.assertIn('window.pinPicker = function', pin_map)
+        self.assertNotIn('window.pinPicker = function', console_js)
+        html = self.render('location_form', [{'event_id': self.event.pk, 'location_id': self.booth.pk}])
+        self.assertIn('data-pin-map', html)
+
     def test_the_icons_exist(self):
         for name in ('arrow-up', 'plus', 'mic', 'stop-fill', 'chevron-up', 'edit'):
             self.assertNotEqual(str(icon(name)), str(icon('no-such-icon')), name)

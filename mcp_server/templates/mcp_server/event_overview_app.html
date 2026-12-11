@@ -12,7 +12,7 @@
   html:not([data-interactive]) :is(form, button, [data-confirm], .action-bar) { display: none !important; }
   html[data-interactive] :is(form:not([data-component-form]), .ai-offer, [data-add-with-ai], [data-working-toggle],
     [data-working-summary], button:not([data-component-act]):not([data-card-back]):not([disabled]):not(form[data-component-form] button),
-    form[data-component-form] button[type="button"]) { display: none !important; }
+    form[data-component-form] button[type="button"]:not(.pin-map button)) { display: none !important; }
   #attnd-app[aria-busy="true"]::before { content: "Loading…"; color: var(--color-muted, #666); }
   .attnd-card + .attnd-card { margin-top: 12px; }
   .attnd-card.is-busy { opacity: .6; pointer-events: none; }
@@ -24,6 +24,7 @@
 <body>
 <main id="attnd-app" class="stack" aria-busy="true" aria-live="polite"></main>
 <script nonce="{{ csp_nonce }}">{{ card_actions_js|safe }}</script>
+<script nonce="{{ csp_nonce }}">{{ pin_map_js|safe }}</script>
 <script nonce="{{ csp_nonce }}">
 (function () {
   'use strict';
@@ -53,6 +54,12 @@
     if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
   }
   function openLink(url) { return request('ui/open-link', { url: url }); }
+  // A form's map (the location form's pin): the console's OpenStreetMap map (pin-map.js), drawn once the form is in
+  // the page, so it has its size (it redraws on resize). Only where forms show (interactive): elsewhere they're hidden.
+  function maps(scope) {
+    if (!interactive || !scope) return;
+    Array.prototype.forEach.call(scope.querySelectorAll('form[data-component-form]'), function (f) { window.attndPinMap(f); });
+  }
   function draw(result) {
     var data = result && (result.structuredContent || (result.result && result.result.structuredContent));
     if (!data || typeof data.html !== 'string') return;
@@ -65,6 +72,7 @@
       p.appendChild(a); root.appendChild(p);
     }
     root.setAttribute('aria-busy', 'false');
+    maps(root);
     resize();
   }
 
@@ -122,8 +130,9 @@
       var box = document.createElement('div');
       box.innerHTML = data.html;
       // The same push / back stack as the website chat: the opened card as a nested panel in this card's frame, under
-      // a bar with ← Back and the item's name (card-actions.js stack; console.css .card-stack).
-      window.attndCardActions.stack(card, Array.prototype.slice.call(box.children), { title: data.title, from: r.link });
+      // a bar with ← Back; the item's name once, in the working card's header or else the bar (card-actions.js stack).
+      var view = window.attndCardActions.stack(card, Array.prototype.slice.call(box.children), { title: data.title, from: r.link });
+      maps(view);
       window.scrollTo(0, 0);
       resize();
       if (data.title) request('ui/update-model-context', { content: [{ type: 'text', text: 'In the Attnd card, the person opened: ' + data.title }] });
@@ -156,7 +165,7 @@
         var box = document.createElement('div');
         box.innerHTML = data.html;
         var fresh = box.firstElementChild;
-        if (fresh) { card.replaceWith(fresh); target = fresh; }
+        if (fresh) { card.replaceWith(fresh); target = fresh; maps(fresh); }
       }
       if (data.status === 'waiting_for_confirmation' && data.confirm_url) {
         note(target, 'Waiting for your confirmation: ' + (data.summary || ''), { link: { url: data.confirm_url, label: 'Confirm in Attnd' } });
@@ -203,7 +212,7 @@
     theme(result);
     // Buttons and forms only where the host can call this server's tools for the card.
     interactive = !!(result && result.hostCapabilities && result.hostCapabilities.serverTools);
-    if (interactive) document.documentElement.setAttribute('data-interactive', '');
+    if (interactive) { document.documentElement.setAttribute('data-interactive', ''); maps(root); }
     notify('ui/notifications/initialized');
     resize();
   });

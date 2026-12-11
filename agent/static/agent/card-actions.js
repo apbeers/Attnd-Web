@@ -27,15 +27,22 @@
   }
 
   // In-card navigation (one push / back stack for the chat and the MCP App): `nodes` (the opened card(s)) take the
-  // card's place inside a frame that stays the card it came from: a bar with ← Back and the item's name, and the
-  // opened card as a nested panel under it (.card-stack in console.css). A card opened from an opened card is one
-  // more level in the same frame; Back goes back one level, and from the first puts the card back as it was. The
-  // panel slides in on open and back on Back (none with prefers-reduced-motion: motion.css).
-  // opts: {title: the item's name, from: the link tapped (focus returns to it)}.
+  // card's place inside a frame that stays the card it came from: a bar with ← Back, and the opened card as a nested
+  // panel under it (.card-stack in console.css). The item's name shows once: an opened card with its own header (a
+  // working card: "Editing Food Truck Alley" and the Editing pill) names it there and the bar holds only ← Back;
+  // any other opened card gets the name in the bar. Either way the frame is a region labelled by that name. A card
+  // opened from an opened card is one more level in the same frame; Back goes back one level, and from the first puts
+  // the card back as it was. The panel slides in on open and back on Back (none with prefers-reduced-motion:
+  // motion.css). opts: {title: the item's name, from: the link tapped (focus returns to it)}.
   function motion(el, kind) {
     if (!el) return;
     el.dataset.cardMotion = kind;
     el.addEventListener('animationend', () => { delete el.dataset.cardMotion; }, { once: true });
+  }
+  // The heading an opened card names itself with (a working card's title), or null.
+  function ownHeading(nodes) {
+    return nodes.map((n) => n.querySelector && (n.matches('[data-working-card]') ? n : n.querySelector('[data-working-card]')))
+      .filter(Boolean).map((w) => w.querySelector('.working-card__title[id]')).find(Boolean) || null;
   }
   function nameOf(nodes, opts) {
     const working = nodes.map((n) => n.querySelector && n.querySelector('[data-working-name]')).find(Boolean);
@@ -43,15 +50,25 @@
     return opts.title || (working && working.dataset.workingName)
       || (link && (link.textContent.trim() || link.getAttribute('aria-label'))) || '';
   }
+  // What names the panel's card now: its own heading (the bar's title hidden) or the bar's title; the region is
+  // labelled by it.
+  function label(view, nodes, title) {
+    const heading = ownHeading(nodes);
+    const name = view.attndTitle;
+    name.textContent = heading ? '' : title;
+    name.hidden = !!heading;
+    view.setAttribute('aria-labelledby', heading ? heading.id : name.id);
+  }
   function stack(card, nodes, opts) {
     opts = opts || {};
     const title = nameOf(nodes, opts);
     const open = card.parentElement && card.parentElement.closest('[data-card-stack]');
     if (open && open.attndLevels) {  // one level deeper in the same frame
       const panel = open.querySelector('[data-card-panel]');
-      open.attndLevels.push({ nodes: Array.from(panel.childNodes), title: open.attndTitle.textContent, from: opts.from });
+      open.attndLevels.push({ nodes: Array.from(panel.childNodes), title: open.attndLevelTitle, from: opts.from });
       panel.replaceChildren(...nodes);
-      open.attndTitle.textContent = title;
+      open.attndLevelTitle = title;
+      label(open, nodes, title);
       motion(panel, 'push');
       open.querySelector('[data-card-back]').focus({ preventScroll: true });
       return open;
@@ -73,7 +90,6 @@
     const name = document.createElement('h3');
     name.className = 'card-stack__title';
     name.id = `card-stack-${Math.random().toString(36).slice(2, 9)}`;
-    name.textContent = title;
     bar.append(back, name);
     const panel = document.createElement('div');
     panel.className = 'card-stack__panel';
@@ -81,12 +97,13 @@
     panel.append(...nodes);
     view.append(bar, panel);
     view.setAttribute('role', 'region');
-    view.setAttribute('aria-labelledby', name.id);
+    view.attndTitle = name;
+    view.attndLevelTitle = title;
+    label(view, nodes, title);
     card.replaceWith(view);
     view.attndBelow = card;
     view.attndFrom = opts.from || null;
     view.attndLevels = [];
-    view.attndTitle = name;
     motion(panel, 'push');
     back.focus({ preventScroll: true });
     return view;
@@ -97,7 +114,8 @@
     if (level) {
       const panel = view.querySelector('[data-card-panel]');
       panel.replaceChildren(...level.nodes);
-      view.attndTitle.textContent = level.title;
+      view.attndLevelTitle = level.title;
+      label(view, level.nodes, level.title);
       motion(panel, 'back');
       if (level.from && panel.contains(level.from)) level.from.focus({ preventScroll: true });
       return view;

@@ -150,8 +150,11 @@ The agent, its tools, confirms, the full-screen canvas and components in the cha
   **Links in cards**: the same binding turns a click on a link the server marked (`a[data-card-open]`:
   a console page a component draws, `console.components.mark_links` on every chat rendering) into an `open` request;
   in the chat that component's cards (the components endpoint, as the person) take the card's place in a **card
-  stack** (`attndCardActions.stack`, shared with the MCP App): a frame with a bar, **← Back** and the item's name, and
-  the opened card as a nested panel under it (a form is its working card); a card opened from it is one more level in
+  stack** (`attndCardActions.stack`, shared with the MCP App): a frame with a bar with **← Back**, and the opened card
+  as a nested panel under it. The item's name shows once: a form is its working card, whose header names it ("Editing
+  X" with the Editing pill), so the bar holds only ← Back and the frame is labelled by that header; any other opened
+  card gets the name in the bar (the iOS way would name the parent on Back, but a row's parent is the same item, so
+  Back stays "Back"). A card opened from it is one more level in
   the same frame, Back goes up one level and then puts the card back (focus returns to the link tapped); the panel
   slides in and back (~220 ms, none with reduced motion; `[data-card-motion]` in motion.css). On the canvas it opens in its tab or the overlay as before, and a
   row's title link still shows its detail (`pick`). A new tab (⌘/Ctrl/Shift-click) still opens the page; a failed

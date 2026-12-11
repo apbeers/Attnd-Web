@@ -96,6 +96,8 @@
 .pin-map__other:hover .pin-map__label, .pin-map__other:focus-visible .pin-map__label, .pin-map__other:focus .pin-map__label { display: block; }
 .pin-map .zoom { position: absolute; top: .5rem; right: .5rem; z-index: 4; display: flex; flex-direction: column; gap: 2px; }
 .pin-map .zoom button { width: 2rem; height: 2rem; color: var(--color-text); background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-sm); font-size: 1.1rem; cursor: pointer; }
+.pin-map__blank { position: absolute; inset: auto var(--space-3) var(--space-5); z-index: 4; margin: 0; padding: var(--space-2) var(--space-3);
+  font-size: var(--text-sm); color: var(--color-text); text-align: center; background: var(--map-label-bg); border-radius: var(--radius-sm); pointer-events: none; }
 .pin-map .credit { position: absolute; bottom: 0; right: 0; z-index: 4; padding: 0 .3rem; font-size: .7rem; color: var(--color-muted); background: var(--map-label-bg); }
 .address-find { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
 .address-find__results { margin: var(--space-2) 0 0; padding: 0; list-style: none; display: grid; gap: 2px;
@@ -379,8 +381,9 @@
   .working-card__toggle, .working-card__reopen { min-width: 44px; min-height: 44px; }
 }
 /* The card stack (card-actions.js stack, Dec 11, 2026): a card opened from a card (a link it draws: Edit on a row)
-   stays inside the card it came from: a bar with ← Back and the item's name, and the opened card as a nested panel
-   under it. It slides in on open and back on Back (motion.css; none with reduced motion). */
+   stays inside the card it came from: a bar with ← Back, and the opened card as a nested panel under it. The item's
+   name shows once: in a working card's header when the panel holds one (the bar's title is then [hidden]), else in
+   the bar. It slides in on open and back on Back (motion.css; none with reduced motion). */
 .card-stack { min-width: 0; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg);
   box-shadow: var(--shadow-sm); overflow: clip; }
 .card-stack__bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);

@@ -12,6 +12,7 @@
   {# Stage H: downloaded while the page parses, run in this order after it (page scripts use defer too). #}
   <script src="{% static 'console/screen.js' %}"></script>{# the breakpoints for every script below (tiny, not deferred) #}
   {% if user.is_authenticated %}<script src="{% static 'console/log.js' %}" data-log-url="{% url 'console:log' %}" defer></script>{% endif %}{# docs/shared/logging.md: the console's script errors and failed fetches #}
+  <script src="{% static 'console/pin-map.js' %}" defer></script>{# the OpenStreetMap map (console.js wires it; inlined in the MCP App cards) #}
   <script src="{% static 'console/console.js' %}" defer></script>
   <script src="{% static 'console/tz.js' %}" defer></script>
   <script src="{% static 'console/passkeys.js' %}" defer></script>
