@@ -6,6 +6,7 @@ owns:
   - "platform_admin/**"
   - "console/views_billing.py"
   - "console/components/catalog_billing.py"
+  - "console/components/catalog_staff.py"
   - "events/versions.py"
   - "events/client_info.py"
   - "console/templates/console/admin_usage.html"
@@ -82,7 +83,7 @@ owns:
 - **Jobs** (`platform:jobs`, `platform_admin/views_jobs.py` + `platform_admin/jobs.py`; Dec 3, 2026): the background
   jobs that ran, from `background.JobRun` ([background-work](background-work.md) → Job runs). Superusers only
   (`background.view_jobrun` / `change_jobrun` are in no role); Ask Attnd reads `platform_jobs` and `platform_job`.
-  Components (`platform_admin/components.py`, also chat / MCP cards): `jobs_overview` (the alerts, the four numbers,
+  Components (`console/components/catalog_staff.py`, also chat / MCP cards): `jobs_overview` (the alerts, the four numbers,
   Running now), `job_detail` (a job's top: status, the facts, its result, Stop / Retry) and `job_row` (chat only).
   The page: alerts (scheduler not run for 25 min or steps overdue, the month's AI spend on course past the platform
   alert, connections ≥ 80 % of the limit), four numbers (running now; jobs, failures and failure rate in 24 h; their
@@ -118,7 +119,7 @@ owns:
 - **Connected apps** (`platform:connected_apps`, `platform_admin/views_mcp.py`, `mcp_server.use_mcp`): the MCP
   grants ([`mcp-design.md`](mcp-design.md)). The page reads and revokes them through `platform_admin/hooks.py`
   (`mcp_grants`, `revoke_mcp_grant`), which `mcp_server/apps.py` provides: the Platform admin never imports the MCP
-  server above it. The connections are components (`platform_admin/components.py`, also chat / MCP cards):
+  server above it. The connections are components (`console/components/catalog_staff.py`, also chat / MCP cards):
   `connected_apps` (every connection the person may see, and the recently ended ones) of `connected_app_row` (one
   connection with Revoke, which always asks). **Recent sessions** (Dec 2, 2026, replacing the last 30 MCP runs): the last 30 MCP sessions
   ([`mcp.md`](mcp.md) → Sessions and history) in a `data_table`: started, person (admins), assistant, length,
@@ -224,7 +225,10 @@ owns:
   Approve / Decline), `platform_new_event` (New event), `platform_event_overrides` and `platform_event_billing` (the
   event page: prices, payments, invoices, Refund, Send an invoice; `platform_event` = both, chat only),
   `customer_row` (chat only; the tab stays a sortable table with the CSV) and `customer_detail` (the customer page);
-  tests `platform_admin/tests_components.py`. Every change always asks (page `data-confirm`, Ask Attnd
+  tests `platform_admin/tests_components.py`. `platform_admin/components.py` holds only these billing components; every
+  other staff component (Platform health, jobs, connected apps, error groups) is in `console/components/catalog_staff.py`,
+  which the component registry imports with the other catalogs (console may import the Platform admin; the Platform
+  admin's billing file still imports only `console.components`). Every change always asks (page `data-confirm`, Ask Attnd
   `save_platform_pricing`, `approve_upgrade_request`, `decline_upgrade_request`, `save_event_overrides`, `ask='always'`,
   namespace audience `superuser`) and is a History `LogEntry`. Tests: `platform_admin/tests.py`.
 

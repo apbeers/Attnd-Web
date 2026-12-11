@@ -32,7 +32,7 @@ def connected_apps(request):
     from agent import mcp_history
     from agent import capabilities
     manage = request.user.has_perm('mcp_server.manage_mcp')
-    # The connections are the connected_apps component (platform_admin/components.py), each row with Revoke.
+    # The connections are the connected_apps component (console/components/catalog_staff.py), each row with Revoke.
     return render(request, 'platform_admin/connected_apps.html', {
         'sessions': mcp_history.session_rows(_sessions(request.user)[:30]), 'manage': manage,
         'enabled': settings.MCP_ENABLED,

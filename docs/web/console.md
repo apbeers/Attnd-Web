@@ -12,7 +12,7 @@ shared:
 ## Console UX
 
 - **Components** (`console/components/`: `__init__.py` = registry, rendering, the generic form component; `catalog.py`
-  = the data functions; templates `console/templates/components/`): the most-used pieces are drawn once and used by the
+  and `catalog_<area>.py` = the data functions; templates `console/templates/components/`): the most-used pieces are drawn once and used by the
   pages **and** rendered, interactive, in the Ask Attnd chat. Each has a **data function** `(user, **ids or objects) →
   JSON` (permission checks like the views: `Http404` for someone else's event; pages pass objects their view already
   loaded), a **template** that reads only that JSON (`d`; `surface` = `page` / `chat`; `uid` prefixes ids in the chat;

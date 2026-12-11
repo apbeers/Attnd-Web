@@ -41,7 +41,7 @@ def jobs_page(request):
 @requires(VIEW)
 def job_page(request, job_id):
     run = get_object_or_404(JobRun, pk=job_id)
-    detail = jobs.detail(run, request.user)  # the top is the job_detail component (platform_admin/components.py)
+    detail = jobs.detail(run, request.user)  # the top is the job_detail component (console/components/catalog_staff.py)
     return render(request, 'platform_admin/job.html', {**detail, 'detail': detail})
 
 

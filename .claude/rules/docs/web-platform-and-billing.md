@@ -3,6 +3,7 @@ paths:
   - "platform_admin/**"
   - "console/views_billing.py"
   - "console/components/catalog_billing.py"
+  - "console/components/catalog_staff.py"
   - "events/versions.py"
   - "events/client_info.py"
   - "console/templates/console/admin_usage.html"
