@@ -43,7 +43,7 @@ class AiSpend(models.Model):
     class Meta:
         indexes = [models.Index(fields=['user', 'created_at']), models.Index(fields=['event', 'created_at']),
                    models.Index(fields=['job_run'], name='aispend_job_run', condition=models.Q(job_run__isnull=False))]
-        permissions = [('receive_spend_alerts', 'Get the monthly AI spend alert')]
+        permissions = [('receive_spend_alerts', 'Get the monthly and daily AI spend alerts')]
 
     def __str__(self):
         return f'{self.feature} ${self.cost_usd} ({self.user_id or self.visitor or "attnd"})'
@@ -57,6 +57,8 @@ class AiLimits(models.Model):
                                                 default=5)
     platform_alert_usd = models.DecimalField('Email the owner when the platform passes (USD a month)', max_digits=9,
                                              decimal_places=2, default=100)
+    daily_alert_usd = models.DecimalField('Staff alert when the platform passes (USD a day)', max_digits=8,
+                                          decimal_places=2, default=20)
     agent_daily_usd = models.DecimalField('Ask Attnd per person per day (USD)', max_digits=8, decimal_places=2, default=2)
     studio_daily_usd = models.DecimalField('Studio per event per day (USD)', max_digits=8, decimal_places=2, default=10)
     place_images_daily_usd = models.DecimalField('Place photos, all events, per day (USD)', max_digits=8,
@@ -75,7 +77,8 @@ class AiLimits(models.Model):
 
     # Field → the environment variable that gives its first default.
     ENV = {'monthly_default_usd': ('AI_MONTHLY_CREDIT_USD', 30), 'visitor_allowance_usd': ('AI_VISITOR_CREDIT_USD', 5),
-           'platform_alert_usd': ('AI_PLATFORM_ALERT_USD', 100), 'agent_daily_usd': ('AGENT_DAILY_SPEND_CAP_USD', 2),
+           'platform_alert_usd': ('AI_PLATFORM_ALERT_USD', 100), 'daily_alert_usd': ('AI_DAILY_ALERT_USD', 20),
+           'agent_daily_usd': ('AGENT_DAILY_SPEND_CAP_USD', 2),
            'studio_daily_usd': ('STUDIO_DAILY_SPEND_CAP_USD', 10),
            'place_images_daily_usd': ('PLACE_IMAGES_DAILY_CAP_USD', 1),
            'covers_daily_usd': ('EVENT_COVERS_DAILY_CAP_USD', 2), 'prospects_daily_usd': ('PROSPECT_DAILY_SPEND_CAP_USD', 5),

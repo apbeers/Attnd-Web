@@ -40,9 +40,9 @@
 
   <h2 id="if-you-visit-our-websites">If you visit our websites</h2>
   <ul>
-    <li><strong>attnd.app</strong> (the home page, join and shared-plan pages): no tracking cookies. To show "Happening near you", your browser asks Google's Geolocation service for an approximate position based on your IP address, at most once a day, without asking for your precise location, and sends us that position rounded to about 10 km; we don't store or log it. We count taps on the home page per day, without any identifier.</li>
+    <li><strong>attnd.app</strong> (the home page, join and shared-plan pages): no tracking cookies. To show "Happening near you", your browser asks Google's Geolocation service for an approximate position based on your IP address, at most once a day, without asking for your precise location, and sends us that position rounded to about 10 km; we don't store or log it. We count taps on the home page per day, without any identifier. To see how people find us, we count visits with our own cookie (<code>attnd_v</code>, a random-looking ID, no third party): the pages you open (without what follows "?"), the name of the site that sent you, your device type and, if the page showed "Happening near you", that city. Not your IP address. Kept 90 days.</li>
     <li><strong>If you start an event from the home page</strong> (the composer), the text and file you give us wait on our server for up to a day until you sign up, then go to our AI import.</li>
-    <li><strong>Event websites built with Attnd Studio</strong> (on attnd.site): no cookies and no analytics from us. If a site has a form (for example a vendor sign-up), what you submit goes to the event's organizer, who decides what to do with it; we store it for them until they delete it. "Report this site" sends us your report and the page address.</li>
+    <li><strong>Event websites built with Attnd Studio</strong> (on attnd.site): no cookies and no third-party analytics. We count visits per site and day (pages, the name of the referring site, device type) under an ID that is a one-way hash of the day, your IP address and browser and changes every day; the IP address itself isn't kept. Kept 90 days. If a site has a form (for example a vendor sign-up), what you submit goes to the event's organizer, who decides what to do with it; we store it for them until they delete it. "Report this site" sends us your report and the page address.</li>
   </ul>
 
   <h2 id="if-you-organize-an-event-the-console">If you organize an event (the console)</h2>
@@ -80,6 +80,7 @@
       <tr><td>Anonymous usage counts</td><td>as long as the event's statistics are shown</td></tr>
       <tr><td>Crash, error and performance reports; console activity records</td><td>up to 90 days (routine records sooner)</td></tr>
       <tr><td>Debug logs</td><td>14 days (7 days from our test builds)</td></tr>
+      <tr><td>Visit counts on attnd.app and Studio sites (pages, referring site, device type, city)</td><td>90 days</td></tr>
       <tr><td>Home page composer drafts</td><td>1 day</td></tr>
       <tr><td>Undo history</td><td>24 hours (the event's change history stays with the event)</td></tr>
       <tr><td>Sign-in sessions</td><td>until they end (at most 14 days; staff 1 day)</td></tr>

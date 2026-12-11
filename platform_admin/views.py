@@ -78,8 +78,13 @@ def home(request):
         ctx['rows'] = data.customer_rows(data.customers(q, request.GET.get('sort') or '-date_joined', 300))
         ctx['sort'] = request.GET.get('sort') or '-date_joined'
     elif tab == 'requests':
-        ctx['pending'] = UpgradeRequest.objects.filter(status=UpgradeRequest.PENDING).select_related('event', 'requested_by')
-        ctx['decided'] = (UpgradeRequest.objects.exclude(status=UpgradeRequest.PENDING)
+        rows = UpgradeRequest.objects.all()
+        from attnd import staff_alerts
+        found = staff_alerts.parse(request.GET.get('ref'), 'upgrade')  # a staff alert's link: just that request
+        if found:
+            rows = rows.filter(pk=found['ids'][0])
+        ctx['pending'] = rows.filter(status=UpgradeRequest.PENDING).select_related('event', 'requested_by')
+        ctx['decided'] = (rows.exclude(status=UpgradeRequest.PENDING)
                           .select_related('event', 'requested_by', 'decided_by')[:30])
     elif tab == 'events':
         events = Event.objects.select_related('user').order_by('-created_at')

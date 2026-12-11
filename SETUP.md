@@ -31,6 +31,18 @@ Do these steps once, in order. Each step says which values go where. For any sin
       Staff alerts). In Mailgun (dev's account, the attnd-dev add-on) → Sending → the sandbox domain → Authorized
       Recipients, add `andrew@attnd.app` and click the confirmation link that arrives there. Production (`mg.attnd.app`)
       already delivers to it.
+- [ ] Stripe events for the staff alerts (Dec 11, 2026; [`docs/web/emails.md`](docs/web/emails.md) → Staff alerts):
+      on the live attnd.app event destination (Workbench → Webhooks → the destination → edit events) and on dev's
+      sandbox destination, add **`v1.charge.dispute.created`**, **`v1.checkout.session.expired`**,
+      **`v1.checkout.session.async_payment_failed`** and **`v1.payment_intent.payment_failed`**. The restricted key
+      needs **Disputes: Read** (the books task below asks for it too) and **Checkout Sessions: Read** (it has it) so the
+      dispute and failed-payment alerts name the invoice; without them the alert still goes, with Stripe's ids.
+- [ ] Deploy failure alerts (Dec 11, 2026): make a random secret once and set it in both places, per environment:
+      `python3 -c "import secrets;print(secrets.token_hex(32))"` → GitHub Attnd-Web → Settings → Environments →
+      **dev** → secret `DEPLOY_ALERT_SECRET`, and the same value on attnd-dev
+      (`read -s K && heroku config:set -a attnd-dev DEPLOY_ALERT_SECRET="$K" > /dev/null; unset K`). Then the same
+      with a new value for **production** and attnd-web (production config: your go-ahead). Until then a failed
+      deploy is only GitHub's own failure email.
 - [ ] Let the books read Stripe (Platform → Books, Dec 10, 2026; [`docs/web/bookkeeping.md`](docs/web/bookkeeping.md)):
       in the Stripe Dashboard (live mode) → Developers → API keys, edit the restricted key **"Attnd production"** and
       set **Balance: Read** (required: the sync lists `/v1/balance_transactions`), plus **Payouts: Read**,

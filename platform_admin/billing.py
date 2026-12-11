@@ -315,6 +315,7 @@ def _record_refund(invoice, amount, user, stripe_refund, note, via):
     invoice.stripe_refund = stripe_refund or invoice.stripe_refund
     invoice.save(update_fields=['refunds', 'refunded_usd', 'refund_status', 'refunded_at', 'refunded_by',
                                 'stripe_refund'])
+    _refund_alert(invoice, amount, user, stripe_refund, note, via)
     return True
 
 
@@ -491,6 +492,13 @@ def handle_webhook(payload, signature):
         if not isinstance(charge, dict) or not str(charge.get('id') or '').startswith('ch_'):
             raise MalformedPayload('malformed payload', 'snapshot_without_object')
         return sync_charge_refunds(charge['id'])
+    if body.get('type') in FAILED_TYPES or body.get('type') == 'charge.dispute.created':
+        obj = (body.get('data') or {}).get('object')
+        if not isinstance(obj, dict) or not obj.get('id'):
+            raise MalformedPayload('malformed payload', 'snapshot_without_object')
+        if body['type'] == 'charge.dispute.created':
+            return dispute_opened(obj)
+        return payment_failed(body['type'], obj)
     if body.get('type') != 'checkout.session.completed':
         return True
     session = (body.get('data') or {}).get('object')
@@ -515,12 +523,35 @@ def _handle_thin(payload, signature, secret):
         if not charge_id.startswith('ch_'):
             raise MalformedPayload('malformed payload', 'thin_without_charge')
         return sync_charge_refunds(charge_id)
+    if notification.type == 'v1.charge.dispute.created':  # a chargeback: the dispute is retrieved
+        return dispute_opened(_retrieve('Dispute', getattr(related, 'id', '') or ''))
+    if notification.type.removeprefix('v1.') in FAILED_TYPES:
+        kind = notification.type.removeprefix('v1.')
+        object_id = getattr(related, 'id', '') or ''
+        found = (retrieve_session(object_id) if object_id.startswith('cs_')
+                 else _retrieve('PaymentIntent', object_id) if object_id.startswith('pi_') else None)
+        if found is None:
+            raise MalformedPayload('malformed payload', 'thin_without_object')
+        return payment_failed(kind, found)
     if notification.type != 'v1.checkout.session.completed':
         return True
     session_id = getattr(related, 'id', '') or ''
     if not session_id.startswith('cs_'):
         raise MalformedPayload('malformed payload', 'thin_without_session')
     return complete_session(retrieve_session(session_id))
+
+
+def invoice_of(session):
+    """The invoice a Checkout Session pays, when this server started it (else None: another server's, or an earlier
+    invoice with the same number)."""
+    from platform_admin.models import Invoice
+    number = (session.get('metadata') or {}).get('invoice') or session.get('client_reference_id')
+    meta = session.get('metadata') or {}
+    invoice = Invoice.objects.select_related('event', 'event__user').filter(number=number).first() if number else None
+    if invoice is not None and invoice.stripe_session != session.get('id') and (
+            meta.get('server') != _server() or str(meta.get('event_id') or invoice.event_id) != str(invoice.event_id)):
+        return None
+    return invoice
 
 
 def complete_session(session):
@@ -532,11 +563,7 @@ def complete_session(session):
     # Before InvoiceCounter (Dec 8, 2026) a number came back on this server once its invoice was deleted (the customer
     # journey's cleanup on dev), and sessions for those older invoices still exist: a session that isn't the
     # invoice's own must name the invoice's event too, so an older, paid session never pays a new invoice.
-    meta = session.get('metadata') or {}
-    invoice = Invoice.objects.filter(number=number).first()
-    if invoice is not None and invoice.stripe_session != session.get('id') and (
-            meta.get('server') != _server() or str(meta.get('event_id') or invoice.event_id) != str(invoice.event_id)):
-        invoice = None  # another server's invoice, or an earlier invoice with the same number
+    invoice = invoice_of(session)
     if invoice is None:
         logger.info('Stripe checkout %s for an invoice this server did not start (%s)', session.get('id'), number)
         return True
@@ -551,7 +578,170 @@ def complete_session(session):
             send_payment_confirmation(invoice)
         except Exception:
             logger.exception('Payment confirmation email failed for %s', invoice.number)
+        _payment_alert(invoice)
     return True
+
+
+# ---------------------------------------------------------------------------
+# Staff alerts (attnd/staff_alerts.py): payments, failures, refunds and disputes
+# ---------------------------------------------------------------------------
+
+# Stripe events that say a payment didn't happen (snapshot types; thin ones are the same with `v1.`). The event
+# destination lists the ones it should send (SETUP.md); any other type is answered 200 and ignored.
+FAILED_TYPES = ('checkout.session.expired', 'checkout.session.async_payment_failed', 'payment_intent.payment_failed')
+
+
+def _retrieve(kind, object_id):
+    """One Stripe object as plain data (Dispute, PaymentIntent), or {'id': …} when Stripe won't say (a key without
+    that read): the alert still goes, with the id."""
+    try:
+        with log.span('stripe', f'{kind.lower()}.retrieve', ref=object_id):
+            found = getattr(_stripe(), kind).retrieve(object_id)
+        return found.to_dict() if hasattr(found, 'to_dict') else dict(found)
+    except Exception as exc:
+        log.caught(exc, 'ext', where=f'stripe_{kind.lower()}', level='warning', detail='retrieve')
+        return {'id': object_id}
+
+
+def _invoice_link(invoice, ref):
+    from django.urls import reverse
+    from urllib.parse import quote
+    return f"{reverse('platform:event', args=[invoice.event_id])}?ref={quote(ref)}#invoices"
+
+
+def _owner_email(invoice):
+    return getattr(invoice.event.user, 'email', '') or invoice.billed_to
+
+
+def _is_test(invoice):
+    from attnd import staff_alerts
+    return staff_alerts.is_test_email(_owner_email(invoice)) and staff_alerts.is_test_email(invoice.billed_to)
+
+
+def _payment_alert(invoice):
+    """Kind `payment`: a Stripe payment landed (once: only the call that paid the invoice sends it)."""
+    from attnd import staff_alerts
+    if _is_test(invoice):
+        return
+    event = invoice.event
+    ref = staff_alerts.reference('payment', invoice.pk)
+    staff_alerts.send_on_commit(
+        'payment', ref, f'Payment received: ${(invoice.total_paid_usd or invoice.amount_usd):,.2f} for {event.name}',
+        [f'{_owner_email(invoice) or "The organizer"} paid {invoice.number} ({invoice.get_plan_display()}) for '
+         f'“{event.name}” by Stripe{f" ({invoice.paid_method})" if invoice.paid_method else ""}. The plan is on.'],
+        _invoice_link(invoice, ref), link_label='Open the event in Platform',
+        context=[('Invoice', invoice.number), ('Event', f'{event.name} ({event.event_code}, id {event.pk})'),
+                 ('Plan', invoice.get_plan_display()), ('Price', f'${invoice.amount_usd:,.2f}'),
+                 ('Sales tax', f'${invoice.tax_usd:,.2f}' if invoice.tax_usd is not None else ''),
+                 ('Charged', f'${invoice.total_paid_usd:,.2f}' if invoice.total_paid_usd is not None else ''),
+                 ('Payment ID', invoice.stripe_payment_intent), ('Charge', invoice.stripe_charge)])
+
+
+def payment_failed(kind, obj):
+    """Kind `payment_failed`: a Checkout Session expired or its delayed payment failed, or a payment attempt was
+    declined (a PaymentIntent: its session is looked up). Only for this server's open invoices; once per Stripe object
+    and event type. Always True (answered 200)."""
+    from attnd import staff_alerts
+    from platform_admin.models import Invoice
+    session = obj
+    if str(obj.get('id', '')).startswith('pi_'):
+        try:
+            with log.span('stripe', 'checkout.session.list', ref=obj['id']):
+                found = _stripe().checkout.Session.list(payment_intent=obj['id'], limit=1)
+            data = found.to_dict() if hasattr(found, 'to_dict') else found
+            session = ((data or {}).get('data') or [None])[0] or {}
+        except Exception as exc:
+            log.caught(exc, 'ext', where='stripe_payment_failed', level='warning', detail='session_lookup')
+            session = {}
+    invoice = invoice_of(session) if session else None
+    if invoice is None or invoice.status != Invoice.OPEN or _is_test(invoice):
+        return True
+    event = invoice.event
+    error = (obj.get('last_payment_error') or {}) if isinstance(obj.get('last_payment_error'), dict) else {}
+    what = {'checkout.session.expired': 'Checkout expired before they paid',
+            'checkout.session.async_payment_failed': 'their delayed payment failed',
+            'payment_intent.payment_failed': 'a payment attempt was declined'}.get(kind, kind)
+    ref = staff_alerts.reference('payment_failed', invoice.pk)
+    staff_alerts.send_on_commit(
+        'payment_failed', ref, f'Payment failed: {event.name} ({invoice.number})',
+        [f'{_owner_email(invoice) or "The organizer"} started paying {invoice.number} (${invoice.amount_usd:,.2f}, '
+         f'{invoice.get_plan_display()}) for “{event.name}”, but {what}. The invoice is still open.',
+         *([f'Stripe said: {error.get("message") or error.get("code")}'] if error else [])],
+        _invoice_link(invoice, ref), link_label='Open the event in Platform',
+        context=[('Invoice', invoice.number), ('Event', f'{event.name} ({event.event_code}, id {event.pk})'),
+                 ('Stripe event', kind), ('Stripe object', obj.get('id', '')), ('Checkout session', session.get('id', '')),
+                 ('Decline code', error.get('decline_code') or error.get('code') or '')],
+        after=['They can pay again from Billing (Pay now); Duet: send_invoice sends them the invoice.'],
+        key=f'payment_failed:{obj.get("id", "")}:{kind}')
+    return True
+
+
+def _refund_alert(invoice, amount, user, stripe_refund, note, via):
+    """Kind `refund`: once per refund (its Stripe id, else the invoice's refund count), from Attnd or Stripe."""
+    from attnd import staff_alerts
+    if _is_test(invoice):
+        return
+    event = invoice.event
+    ref = staff_alerts.reference('refund', invoice.pk, len(invoice.refunds))
+    where = {'manual': 'recorded in Attnd (paid back outside Stripe)', 'stripe': 'refunded through Stripe from Attnd',
+             'stripe_dashboard': 'refunded in the Stripe dashboard (or by Stripe)'}.get(via, via)
+    staff_alerts.send_on_commit(
+        'refund', ref, f'Refund: ${amount:,.2f} on {invoice.number} ({event.name})',
+        [f'${amount:,.2f} of {invoice.number} for “{event.name}” was {where}'
+         + (f' by {user.email}' if getattr(user, 'email', '') else '') + '.',
+         f'The invoice is now {invoice.get_refund_status_display().lower()}: ${invoice.refunded_usd:,.2f} of '
+         f'${invoice.charged_usd:,.2f} back.'],
+        _invoice_link(invoice, ref), link_label='Open the event in Platform',
+        context=[('Invoice', invoice.number), ('Event', f'{event.name} ({event.event_code}, id {event.pk})'),
+                 ('Owner', _owner_email(invoice)), ('Stripe refund', stripe_refund), ('Note', note)],
+        key=f'refund:{stripe_refund}' if stripe_refund else ref)
+
+
+def dispute_opened(dispute):
+    """Kind `dispute`: a chargeback opened on a charge (the invoice it paid, when this server has it). Always True."""
+    from django.db.models import Q
+    from django.urls import reverse
+
+    from attnd import staff_alerts
+    from platform_admin.models import Invoice
+    charge = dispute.get('charge') or ''
+    charge = charge.get('id', '') if isinstance(charge, dict) else charge
+    pi = dispute.get('payment_intent') or ''
+    pi = pi.get('id', '') if isinstance(pi, dict) else pi
+    match = Q(pk__in=[])
+    if charge:
+        match |= Q(stripe_charge=charge)
+    if pi:
+        match |= Q(stripe_payment_intent=pi)
+    invoice = Invoice.objects.select_related('event', 'event__user').filter(match).first()
+    amount = _cents(dispute.get('amount'))
+    reason = str(dispute.get('reason') or '').replace('_', ' ')
+    ref = staff_alerts.reference('dispute', invoice.pk if invoice else 0)
+    event = invoice.event if invoice else None
+    staff_alerts.send_on_commit(
+        'dispute', ref, f'Dispute opened: {f"${amount:,.2f} " if amount is not None else ""}'
+                        f'{f"on {invoice.number} ({event.name})" if invoice else "on a Stripe charge"}',
+        [f'A chargeback was opened{f" on {invoice.number} for “{event.name}”" if invoice else ""}'
+         f'{f" (reason: {reason})" if reason else ""}.',
+         'Answer it in the Stripe dashboard (Payments → Disputes) before its due date, with the invoice, the receipt '
+         'and what the event used.'],
+        _invoice_link(invoice, ref) if invoice else f'{reverse("platform:staff_alerts")}?ref={ref}',
+        link_label='Open the event in Platform' if invoice else 'Open it in Platform',
+        context=[('Dispute', dispute.get('id', '')), ('Charge', charge), ('Payment ID', pi),
+                 ('Invoice', invoice.number if invoice else 'none on this server'),
+                 ('Event', f'{event.name} ({event.event_code}, id {event.pk})' if event else ''),
+                 ('Owner', _owner_email(invoice) if invoice else ''), ('Status', dispute.get('status', '')),
+                 ('Due by', _due(dispute))],
+        key=f'dispute:{dispute.get("id", "")}')
+    return True
+
+
+def _due(dispute):
+    due = (dispute.get('evidence_details') or {}).get('due_by') if isinstance(dispute.get('evidence_details'), dict) else None
+    if not due:
+        return ''
+    from datetime import datetime, timezone as dt_timezone
+    return datetime.fromtimestamp(int(due), dt_timezone.utc).strftime('%b %-d, %Y %H:%M UTC')
 
 
 def _cents(value):

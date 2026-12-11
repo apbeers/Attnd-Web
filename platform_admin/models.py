@@ -20,6 +20,8 @@ class PlatformSettings(models.Model):
     standard_price_usd = models.DecimalField('Standard plan price (USD)', max_digits=8, decimal_places=2, default=299)
     studio_price_usd = models.DecimalField('Studio plan price (USD)', max_digits=8, decimal_places=2, default=499)
     free_device_limit = models.PositiveIntegerField('Free phones per unpaid event', default=20)
+    # Staff alert kinds switched off on Platform → Staff alerts (attnd/staff_alerts.py; STAFF_ALERTS_OFF overrides)
+    staff_alerts_off = models.JSONField(default=list, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
 
@@ -27,6 +29,7 @@ class PlatformSettings(models.Model):
         verbose_name = verbose_name_plural = 'Platform settings'
         # In no role (attnd.permissions): superusers only (batch 7 Track E).
         permissions = [('view_architecture', 'See the architecture diagram, its live status and the app options')]
+        constraints = [json_is('staff_alerts_off', 'array')]
 
     def __str__(self):
         return 'Platform settings'
@@ -259,6 +262,74 @@ class EmailLog(models.Model):
     def purge(cls, days=None):
         days = days or int(getattr(settings, 'EMAIL_LOG_DAYS', 90))
         return cls.objects.filter(created_at__lt=timezone.now() - __import__('datetime').timedelta(days=days)).delete()[0]
+
+
+class StaffAlert(models.Model):
+    """One staff alert (attnd/staff_alerts.py; docs/web/emails.md → Staff alerts): what was emailed and its reference.
+    `key` (unique) is the alert's dedupe key, claimed before anything is sent, so one happening is one email; error
+    alerts throttle themselves and have none. Kept STAFF_ALERT_DAYS (90) days; Platform → Staff alerts lists them."""
+    kind = models.CharField(max_length=24)
+    ref = models.CharField(max_length=80, db_index=True)
+    key = models.CharField(max_length=200, unique=True, null=True, blank=True)
+    subject = models.CharField(max_length=200)
+    summary = models.JSONField(default=list, blank=True)  # the email's paragraphs
+    context = models.JSONField(default=list, blank=True)  # [[label, value], …] under the reference
+    link = models.CharField(max_length=500, blank=True)
+    sent = models.PositiveSmallIntegerField(default=0)  # recipients emailed
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        indexes = [models.Index(fields=['kind', '-created_at'], name='staffalert_kind')]
+        constraints = [json_is('summary', 'array'), json_is('context', 'array')]
+        # In the Platform admins role (attnd.permissions): the staff alerts that have no permission of their own.
+        permissions = [('receive_staff_alerts', 'Get the staff alert emails (sign-ups, payments, visitors, system)')]
+
+    def __str__(self):
+        return f'{self.ref} {self.subject[:60]}'
+
+    @classmethod
+    def purge(cls, days=None):
+        from datetime import timedelta
+        days = days or int(getattr(settings, 'STAFF_ALERT_DAYS', 90))
+        return cls.objects.filter(created_at__lt=timezone.now() - timedelta(days=days)).delete()[0]
+
+
+class VisitSession(models.Model):
+    """One real visitor's visits to one site on one day (the owner's, STAFF_ALERT_TIME_ZONE; platform_admin/visits.py; the staff alerts' visitor
+    digest and first-visit alert). No IP address is stored: `visitor` is an id in a first-party cookie (app joins,
+    App Clip or app: a hash of the device id), `referrer` the referring host only, `city` coarse (the home
+    page's "Happening near" city, else blank). Not bots and not signed-in staff. Kept VISIT_DAYS (90) days."""
+    ATTND, STUDIO, APP_CLIP, APP = 'attnd', 'studio', 'app_clip', 'app'
+    SITES = [(ATTND, 'attnd.app'), (STUDIO, 'Studio site'), (APP_CLIP, 'App Clip'), (APP, 'App')]
+    visitor = models.CharField(max_length=32)
+    day = models.DateField()
+    site = models.CharField(max_length=12, choices=SITES)
+    label = models.CharField(max_length=120, blank=True)  # the host, a Studio site's address or the event's name
+    first_visit = models.BooleanField(default=False)  # the visitor's first visit anywhere (no cookie yet)
+    pages = models.JSONField(default=list, blank=True)  # paths, in order, ≤ 30 (no query strings)
+    views = models.PositiveIntegerField(default=0)
+    referrer = models.CharField(max_length=120, blank=True)  # the referring host (not the full URL)
+    city = models.CharField(max_length=80, blank=True)
+    client = models.CharField(max_length=12, blank=True)  # ios / android / desktop
+    event_id = models.IntegerField(null=True, blank=True)  # a Studio site's or an App Clip open's event
+    started_at = models.DateTimeField(default=timezone.now)
+    last_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-started_at', '-id']
+        indexes = [models.Index(fields=['day', 'site'], name='visit_day_site')]
+        constraints = [models.UniqueConstraint(fields=['visitor', 'day', 'site', 'label'], name='visit_session_unique'),
+                       json_is('pages', 'array')]
+
+    def __str__(self):
+        return f'{self.day} {self.site} {self.label} {self.visitor[:6]} ({self.views})'
+
+    @classmethod
+    def purge(cls, days=None):
+        from datetime import timedelta
+        days = days or int(getattr(settings, 'VISIT_DAYS', 90))
+        return cls.objects.filter(day__lt=(timezone.now() - timedelta(days=days)).date()).delete()[0]
 
 
 class GraphSnapshot(models.Model):

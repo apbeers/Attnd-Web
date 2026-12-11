@@ -9,6 +9,13 @@ owns:
   - "attnd/staff_alerts.py"
   - "attnd/recipients.py"
   - "attnd/tests_staff_alerts.py"
+  - "platform_admin/alerts.py"
+  - "platform_admin/visits.py"
+  - "platform_admin/views_alerts.py"
+  - "platform_admin/tests_staff_alerts.py"
+  - "platform_admin/templates/platform_admin/staff_alerts.html"
+  - "platform_admin/templates/platform_admin/visitors.html"
+  - "scripts/ci/deploy_alert.py"
 ---
 # Emails
 
@@ -35,26 +42,88 @@ owns:
   failed → bounced (permanent) / delayed, complained, unsubscribed (also turns that kind off). Our own `Message-ID`
   joins them. The Architecture page's Mailgun status reads the log (24 h sent vs failed / bounced).
 
-## Staff alerts (`attnd/staff_alerts.py`)
+## Staff alerts (`attnd/staff_alerts.py`, `platform_admin/alerts.py`)
 
 An internal email about something that just happened, naming the exact record so a person, or Duet reading the
-owner's mailbox, finds it at once. Today: error alerts (kind `error`, [diagnostics](diagnostics.md) → Error groups and
-alerts); claims, upgrade requests, payments and the other internal emails are meant to move onto it.
+owner's mailbox, finds it at once: a reference id, a concise summary with the context to act on, and a staff-only
+link to the record.
 
-- **One sender**: `staff_alerts.send(kind, ref, subject, summary, link, context=[(label, value)], after=[…])` = an
-  internal `mail.send` of the kind's mail kind per recipient (so the Emails log has it, and an address dev's Mailgun
-  sandbox refuses doesn't fail the others): subject `<subject> [<ref>]`, the summary
+- **One sender**: `staff_alerts.send(kind, ref, subject, summary, link, context=[(label, value)], after=[…], key=ref,
+  reply_to=None)` = an internal `mail.send` of the kind's mail kind per recipient (so the Emails log has it, and an
+  address dev's Mailgun sandbox refuses doesn't fail the others): subject `<subject> [<ref>]`, the summary
   paragraphs, details `Reference: <ref>` then the context pairs (empty ones left out), the link as the button (a path
-  becomes `SITE_URL` + path), and a last line naming the Heroku app the reference belongs to.
-- **Kinds** (`staff_alerts.KINDS`): `Kind(label, permission, mail_kind, prefix)`; `error` = `diagnostics.receive_alerts`,
-  `error_alert`, `ERR`.
+  becomes `SITE_URL` + path), and a last line naming the Heroku app the reference belongs to. `send_on_commit` sends
+  after the transaction commits (billing, MCP grants). It never raises: a failure is logged (`error.caught`).
+- **Once** (idempotent): `key` (default: the reference) is claimed in the alert log (`platform_admin.StaffAlert`,
+  unique) before anything is sent, so a retried webhook, a second dyno or an overlapping scheduler run sends nothing
+  more. A throttle is a key with its time bucket (`job_failed:ingest:2026121114` = once that hour). `key=None` (error
+  alerts, which throttle per group by `ALERT_GAP`) logs without claiming.
 - **References**: `ATTND-<PREFIX>-<ENV>-<id>[-<id>…]` (`reference(kind, *ids)`; ENV is the sending server's, PROD or
-  DEV), e.g. `ATTND-ERR-DEV-42-918273`. `parse(text, kind=None)` finds one in any text (case-insensitive, env optional)
-  → `{kind, env, ids, ref}`. Each kind's page takes `?ref=` and shows that record; its reads (`manage.py`, MCP) accept
-  the reference too.
-- **On / off**: one setting, `STAFF_ALERTS_OFF` (comma-separated kinds); every kind is on otherwise.
+  DEV), e.g. `ATTND-CLM-DEV-42`. `parse(text, kind=None)` finds one in any text (case-insensitive, env optional)
+  → `{kind, env, ids, ref}`. Every Platform page shows a banner for the alert a `?ref=` names (`platform_nav`); list
+  pages filter to it (claims, upgrade requests, the alert log); the `staff_alerts` read takes `ref` too.
+- **On / off, one place**: **Platform → Staff alerts** (`platform:staff_alerts`, platform admins; `save_staff_alerts`)
+  lists every kind by group with its switch, reference prefix, who gets it and when it was last sent, and the alert
+  log (`STAFF_ALERT_DAYS`, 90 days). The switches are `PlatformSettings.staff_alerts_off`; `STAFF_ALERTS_OFF`
+  (comma-separated kinds, or `all`) overrides them on a server.
 - **Recipients** (`recipients(kind)`): everyone with the kind's permission (`attnd.recipients.with_perm`; `ADMIN_EMAILS`
   when nobody has it) plus `STAFF_ALERT_EMAILS` (both apps: `andrew@attnd.app`), each address once (case-insensitive).
-  On dev, `EMAIL_ALLOWED_RECIPIENTS` and the Mailgun sandbox's authorized recipients still apply.
-- **A new kind**: a `Kind` in `KINDS` (a mail kind in `mail.KINDS`, a prefix no other kind uses), `send` where it
-  happens, `?ref=` on its staff page. Tests: `attnd/tests_staff_alerts.py`.
+  On dev, `EMAIL_ALLOWED_RECIPIENTS` and the Mailgun sandbox's authorized recipients still apply. Kinds without a
+  permission of their own use `platform_admin.receive_staff_alerts` (the Platform admins role).
+- **Not customers**: customer kinds skip test and CI accounts (`is_customer`: example.com / .org / .net and their
+  subdomains, `.test`, `.invalid`, `journey-…@`) and staff.
+- **A new kind**: a `Kind` in `KINDS` (label, permission, mail kind, a prefix no other kind uses, group; its mail kind
+  joins `mail.KINDS` as `Staff alert: <label>`), `send` where it happens with a dedupe key, `?ref=` on its staff page,
+  a row below and a test in `platform_admin/tests_staff_alerts.py`.
+
+| Kind | Prefix | Fires | Once per | Links to | Sample subject |
+|---|---|---|---|---|---|
+| **Customers** | | | | | |
+| `claim` | CLM | `prospects.claims.request_claim` | claim | Prospects → Claims (filtered) | `Claim: River Fest by sam@riverfest.org` |
+| `upgrade` | UPG | `platform_admin.plans.request_upgrade` | request | Platform → Requests (filtered) | `Upgrade request: River Fest → Standard` |
+| `publish_review` | PUB | `studio.safety.hold` (content scan held a version) | site version | Studio reports | `Studio site held for review: River Fest` |
+| `signup` | SGN | `console.views.SignUpView` | account | Platform → customer | `New organizer: new@harvestfair.com` |
+| `new_event` | EVT | `Event` post_save (on commit), organizers only | event | Platform → event | `New event: Harvest Fair by maria@riverfest.org` |
+| `support` | SUP | `agent.views.contact` ("Talk to a person"; reply-to the sender) | message | Platform → Staff alerts | `Attnd help request from maria@riverfest.org` |
+| **Money** | | | | | |
+| `payment` | PAY | `billing.complete_session` (the call that pays) | invoice | Platform → event #invoices | `Payment received: $299.00 for River Fest` |
+| `payment_failed` | PFL | webhook: Checkout expired / delayed payment failed / PaymentIntent declined, open invoices only | Stripe object + type | Platform → event | `Payment failed: River Fest (ATT-2026-0007)` |
+| `refund` | RFD | `billing._record_refund` (Attnd, or the Stripe dashboard via `charge.refunded`) | refund | Platform → event | `Refund: $299.00 on ATT-2026-0007 (River Fest)` |
+| `dispute` | DSP | webhook `charge.dispute.created` | dispute | Platform → event | `Dispute opened: $299.00 on ATT-2026-0007 (River Fest)` |
+| `stripe_webhook` | WHK | `console:stripe_webhook` answering 400 / 500 | hour | Diagnostics → Logs | `Stripe webhook failing: BadSignature` |
+| **Sales** | | | | | |
+| `pitch` | PCH | pitch page view, test event join / QR / App Clip | prospect + day | Prospects → prospect | `Harvest Fair opened their pitch page` |
+| **Visitors** | | | | | |
+| `visitor_digest` | VDG | scheduler, after 7:00 owner time, yesterday | day | Platform → Visitors | `Visitors Thu Dec 10: 14 sessions` |
+| `visitor` | VIS | a new visitor's first page / an App Clip's first open (≤ `STAFF_ALERT_VISITORS_PER_DAY`) | visitor + day | Platform → Visitors | `New visitor on attnd.app: Austin` |
+| **System** | | | | | |
+| `error` | ERR | `diagnostics.errors` (new, regressed, spiking groups) | group, `ALERT_GAP` | Diagnostics → error group | `[Attnd dev] New error: KeyError in bundle` |
+| `job_failed` | JOB | `background.runs.finish` with a failure | job name + hour | Platform → Jobs → run | `Job failed: ingest` |
+| `ai_spend` | AIS | scheduler: today's AI spend (UTC) ≥ `AiLimits.daily_alert_usd` | UTC day | AI spend | `AI spend today passed $20: $23.41` |
+| `google_quota` | GQT | `attnd.google._quota_hit` (first refusal) | API + Pacific day | Diagnostics → Endpoints | `Google places quota reached` |
+| `mail_bounce` | MBN | Mailgun webhook: permanent bounce or complaint (not internal mail) | email + event | Platform → Emails (searched) | `Email bounced: maria@riverfest.org` |
+| `unsubscribe` | UNS | an unsubscribe link or Mailgun `unsubscribed`; a prospect contact marked do not contact | person + kind + day / contact | Platform → customer / prospect | `Unsubscribed: maria@riverfest.org from event reminders` |
+| `deploy_failed` | DPL | the deploy jobs' failure step → `platform:deploy_hook` (signed) | run + app | the GitHub Actions run | `Deploy failed: attnd-dev at abc1234567` |
+| **Security** | | | | | |
+| `staff_sign_in` | SSI | `console.user_sessions` sign-in on an unknown device, staff only | sign-in | Platform → customer | `Staff sign-in on a new device: boss@attnd.app` |
+| `mcp_connect` | MCP | `mcp_server.grants.start` (OAuth code exchanged) | grant | Platform → Connected apps | `New MCP connection: Claude for boss@attnd.app` |
+| **Summaries** | | | | | |
+| `weekly` | WKS | scheduler, Mondays after 7:00 owner time | week | Platform → Staff alerts | `Attnd week of Dec 7: 3 sign-ups, $598 revenue` |
+| `unpaid_started` | UNP | scheduler: a published organizer event started (≤ 3 days ago) still unpaid | event | Platform → event | `Started unpaid: River Fest` |
+
+**Visitors** (`platform_admin/visits.py`, `VisitSession`): `VisitMiddleware` counts GET 200 HTML pages on attnd.app
+and the Studio sites host (not the console, API, admin, previews); `events.hooks.event_opened` with a device counts
+App Clip and app opens (the Android instant app has no flag of its own and counts as App). Real visitors only: a
+browser user agent with `Accept-Language`, not a bot (`attnd.user_agents.client_kind`), not signed-in staff (whose
+browser gets a marked cookie, so it stays out when signed out). No IP is stored: the visitor id is a first-party
+cookie (`attnd_v`, 400 days, HttpOnly) or, where no cookie is set (Studio sites set none, a browser refusing
+cookies), a daily hash of SECRET_KEY, the day, the IP and the user agent; app opens hash the device id. Kept: pages
+(paths, ≤ 30), views, the referring host, a coarse city (only the home page's "Happening near" answer), the device
+family and the event. `VISIT_DAYS` (90) days. Platform → Visitors (`platform_visitors`, the `visitors` read) shows a
+day.
+
+**Deploy failures**: the `deploy-dev` / `deploy-prod` jobs end with an `if: failure()` step
+(`scripts/ci/deploy_alert.py`) that POSTs the run's facts, HMAC-signed with the `DEPLOY_ALERT_SECRET` environment
+secret, to `/console/platform/hooks/deploy/` on the server, which still runs its previous release. Without the secret
+the step and the endpoint do nothing (404), and GitHub's own failure email is the fallback (also when the server is
+down). A finished deploy is never emailed.

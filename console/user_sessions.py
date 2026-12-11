@@ -73,8 +73,10 @@ def _on_sign_in(sender, request, user, **kwargs):
     known = list(sec.known_devices or [])
     if hashed in known:
         known.remove(hashed)
-    elif known and _real_browser(ua):
-        _email_new_sign_in(user, ua)
+    elif _real_browser(ua):
+        if known:
+            _email_new_sign_in(user, ua)
+        _staff_sign_in_alert(user, row, ua, first=not known)
     sec.known_devices = (known + [hashed])[-MAX_KNOWN:]
     sec.save(update_fields=['known_devices'])
 
@@ -98,6 +100,27 @@ def _email_new_sign_in(user, user_agent):
                   from_email=settings.DEFAULT_FROM_EMAIL, fail_silently=False)
     except Exception:  # a sign-in never fails because of the email
         logger.exception('Could not send the new sign-in email')
+
+
+def _staff_sign_in_alert(user, row, user_agent, first):
+    """Kind `staff_sign_in` (attnd/staff_alerts.py): a staff account signed in on a device it hasn't used before
+    (once per sign-in row)."""
+    from django.urls import reverse
+
+    from attnd import staff_alerts
+    if not staff_alerts.is_staff(user) or staff_alerts.is_ci_email(user.email):
+        return 0
+    ref = staff_alerts.reference('staff_sign_in', user.pk, row.pk)
+    when = timezone.now().strftime('%b %-d, %Y at %H:%M UTC')
+    return staff_alerts.send(
+        'staff_sign_in', ref, f'Staff sign-in on a new device: {user.email}',
+        [f'The staff account {user.email} was just signed in on '
+         f'{"its first device" if first else "a device it hasn’t used before"}: {describe(user_agent)}, {when}.',
+         'If it wasn’t them, sign that session out (Platform → Customers → the account, or their Account page) and '
+         'change the password.'],
+        f'{reverse("platform:customer", args=[user.pk])}?ref={ref}', link_label='Open the account in Platform',
+        context=[('Account', f'#{user.pk}'), ('Session', f'#{row.pk}'), ('Device', describe(user_agent)),
+                 ('Superuser', 'yes' if user.is_superuser else '')])
 
 
 class SessionTrackingMiddleware:

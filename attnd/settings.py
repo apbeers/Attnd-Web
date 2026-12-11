@@ -86,6 +86,7 @@ MIDDLEWARE = [
     # Exact /api/v2/ request counts per day, route, platform and app version, in memory, written once a minute by a
     # background thread (events/request_counts.py; the Platform usage page's deprecation check).
     'events.request_counts.ApiCountMiddleware',
+    'platform_admin.visits.VisitMiddleware',  # real visitors for the staff alerts (no IP kept; platform_admin/visits.py)
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     # gzip for the API's JSON and the HTML pages (after WhiteNoise, which serves static files pre-compressed).
@@ -466,6 +467,15 @@ ADMINS = [('Attnd admin', e.strip()) for e in os.getenv('ADMIN_EMAILS', '').spli
 # kind's permission holders; STAFF_ALERTS_OFF (comma-separated kinds, e.g. "error") turns kinds off.
 STAFF_ALERT_EMAILS = [e.strip() for e in os.getenv('STAFF_ALERT_EMAILS', '').split(',') if e.strip()]
 STAFF_ALERTS_OFF = [k.strip().lower() for k in os.getenv('STAFF_ALERTS_OFF', '').split(',') if k.strip()]
+# The owner's day for the alerts' daily limits and the digests (visitors at 7:00, the weekly summary on Mondays).
+STAFF_ALERT_TIME_ZONE = os.getenv('STAFF_ALERT_TIME_ZONE', 'America/Los_Angeles')
+# At most this many first-visit emails a day (the digest has everyone); the log of sent alerts keeps STAFF_ALERT_DAYS.
+STAFF_ALERT_VISITORS_PER_DAY = int(os.getenv('STAFF_ALERT_VISITORS_PER_DAY', '20'))
+STAFF_ALERT_DAYS = int(os.getenv('STAFF_ALERT_DAYS', '90'))
+VISIT_DAYS = int(os.getenv('VISIT_DAYS', '90'))  # visitor sessions (platform_admin.VisitSession)
+# A failed deploy (.github/workflows/web.yml) POSTs a notice signed with this secret (HMAC-SHA256) to
+# /console/platform/hooks/deploy/; without it the endpoint is a 404.
+DEPLOY_ALERT_SECRET = os.getenv('DEPLOY_ALERT_SECRET', '')
 # Comma-separated addresses or @domains; when set, mail to anyone else is logged and dropped (use on dev).
 EMAIL_ALLOWED_RECIPIENTS = [e.strip().lower() for e in os.getenv('EMAIL_ALLOWED_RECIPIENTS', '').split(',') if e.strip()]
 # Mailgun's webhook signing key (Sending → Webhooks): delivered / failed / complained events update the Emails log.

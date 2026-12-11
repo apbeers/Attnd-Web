@@ -532,6 +532,7 @@ once_per_file = true
 "home/static/home/prototype.js" = "the clickable prototype: the visitor's own phone (iPhone or Android) is the first frame"
 "home/static/home/pitch.js" = "a pitch page: the phone frames and the Open in Attnd link of the visitor's own phone"
 "home/views_pitch.py" = "a pitch page: bots don't count as views (join.views.client_kind)"
+"platform_admin/visits.py" = "visit counts: only real browsers (Mozilla/, not a bot) are visitors; the cookieless visitor id hashes the user agent"
 "console/static/console/passkeys.js" = "which passkey manager to name on Apple devices"
 "console/passkeys.py" = "passkey names"
 "console/webauthn.py" = "passkey names"

@@ -264,7 +264,7 @@ def send_alerts(alerts):
         for alert in alerts:
             parts = alert_parts(alert[0], alert[1], alert[2] if len(alert) > 2 else None)
             sent += staff_alerts.send(parts.pop('kind'), parts.pop('ref'), parts.pop('subject'), parts.pop('summary'),
-                                      parts.pop('link'), **parts)
+                                      parts.pop('link'), key=None, **parts)  # throttled per group (ALERT_GAP)
         return sent
     except Exception:
         logger.exception('Could not send error alerts')

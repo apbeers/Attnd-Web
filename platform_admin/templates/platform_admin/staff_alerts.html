@@ -1,0 +1,51 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags %}
+{% block title %}Staff alerts{% endblock %}
+{% block content %}
+<div class="stack stack--loose">
+  {% platform_nav "staff_alerts" %}
+  <p class="muted">Emails to staff when something needs a person: each carries a reference (ATTND-…) and a link to the exact record. They go to the people holding each kind's permission{% if extra %} and to {{ extra|join:", " }}{% endif %}. Each event is emailed once.</p>
+  {% if env_off %}<p class="notice notice--warning small">STAFF_ALERTS_OFF on the server turns off: {{ env_off|join:", " }}. Those stay off whatever is ticked here.</p>{% endif %}
+  {% if found %}
+  <section class="panel stack" data-alert-detail>
+    <h2 class="title-3">{{ found.ref }}</h2>
+    {% if alert %}
+      <p><strong>{{ alert.subject }}</strong> <span class="muted small">· {{ alert.created_at|date:"M j, Y H:i" }} · {% if alert.sent %}emailed to {{ alert.sent }}{% else %}not emailed{% endif %}</span></p>
+      {% for p in alert.summary %}<p>{{ p }}</p>{% endfor %}
+      {% if alert.context %}<dl class="details small">{% for pair in alert.context %}<dt>{{ pair.0 }}</dt><dd>{{ pair.1 }}</dd>{% endfor %}</dl>{% endif %}
+      {% if alert.link %}<p><a class="button button--primary button--small" href="{{ alert.link }}">Open the record</a></p>{% endif %}
+    {% else %}
+      <p class="muted">No alert with this reference in the last {{ retention_days }} days ({{ found.kind }}{% if found.env %}, {{ found.env }}{% endif %}).</p>
+    {% endif %}
+  </section>
+  {% endif %}
+  {% action_form capability="save_staff_alerts" class="stack" %}
+    {% for g in groups %}
+    <fieldset class="panel stack stack--tight">
+      <legend class="title-3">{{ g.name }}</legend>
+      {% for k in g.kinds %}
+      <div class="cluster">
+        <label class="check grow" for="alert-{{ k.kind }}"><input type="checkbox" id="alert-{{ k.kind }}" name="on" value="{{ k.kind }}"{% if k.switched_on %} checked{% endif %}> {{ k.label }}</label>
+        <span class="small muted mono">ATTND-{{ k.prefix }}</span>
+        <span class="small muted" title="{{ k.permission }}">{{ k.permission_name }}</span>
+        {% if k.env_off %}<span class="badge badge--warning">off on the server</span>{% endif %}
+        <a class="small" href="?kind={{ k.kind }}">{% if k.last %}last {{ k.last|date:"M j" }}{% else %}none yet{% endif %}</a>
+      </div>
+      {% endfor %}
+    </fieldset>
+    {% endfor %}
+    <div class="cluster"><button class="button button--primary">Save</button></div>
+  {% endaction_form %}
+  <h2 class="title-3">Sent{% if kind %}: {{ kind }} <a class="small" href="?">every kind</a>{% endif %}</h2>
+  <div class="panel panel--flush">{% data_table "When" "Reference" "Kind" "Subject" "To" compact=True class="small" empty="No staff alerts yet." %}
+  {% for r in rows %}{% row %}
+    <td title="{{ r.created_at|date:'c' }}">{{ r.created_at|date:"M j, H:i" }}</td>
+    <td class="mono"><a href="?ref={{ r.ref }}">{{ r.ref }}</a></td>
+    <td>{{ r.kind }}</td>
+    <td>{% if r.link %}<a href="{{ r.link }}">{{ r.subject }}</a>{% else %}{{ r.subject }}{% endif %}</td>
+    <td class="muted">{{ r.sent|default:"not emailed" }}</td>
+  {% endrow %}{% endfor %}
+  {% enddata_table %}</div>
+  {% include 'console/_pager.html' with label='Alert pages' newer='Newer' older='Older' %}
+</div>
+{% endblock %}

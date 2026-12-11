@@ -22,6 +22,9 @@ pipeline prospects/reads.py; the logs diagnostics/reads.py; the home page home/r
 
 * `books_report(period?, …)`: the business books (Platform → Books, platform_admin/books.py): the Schedule C lines,
   net profit, owner draws and contributions, the sales tax kept apart, for the year to date or any range.
+* `staff_alerts(ref?, kind?)`: the staff alert emails (platform_admin/alerts.py): one alert by its ATTND-… reference
+  with its context and the link to its record, or every kind with its switch and the latest alerts.
+* `visitors(day?)`: one day's real visitor sessions (platform_admin/visits.py).
 * `gateway_usage(month?)`: the MCP gateway's most-run capabilities in a month (agent/mcp_history.py), which decides
   what becomes a tool of its own (docs/web/capabilities.md → Promotion; also `manage.py gateway_report`).
 """
@@ -271,3 +274,27 @@ def books_report(user, a):
     start, end, label, _ = books.period({k: a.get(k) for k in ('period', 'year', 'quarter', 'month', 'start', 'end')
                                          if a.get(k) not in (None, '')})
     return books.as_data(books.report(start, end, user, label))
+
+
+@capability('staff_alerts', 'Staff alert emails (platform admins): one alert by its reference (ATTND-…), or every kind '
+                            'and the alerts sent.', ADMIN,
+            _obj({'ref': {'type': 'string', 'description': 'A reference from an alert email, e.g. ATTND-CLM-DEV-42'},
+                  'kind': {'type': 'string', 'description': 'Only this kind (e.g. claim, payment, job_failed)'},
+                  'limit': {'type': 'integer', 'description': 'Alerts to list (default 30, up to 100)'}}),
+            help='With `ref`, that alert: subject, summary, context and the staff link to its record (what to act on). '
+                 'Without, each kind (group, reference prefix, permission, on / off and why, last sent) and the '
+                 'latest alerts. save_staff_alerts switches kinds on or off.',
+            area=PLATFORM, example={'ref': 'ATTND-CLM-DEV-42'})
+def staff_alerts(user, a):
+    from platform_admin import alerts
+    return alerts.tool(a)
+
+
+@capability('visitors', "Real visitors (platform admins): one day's sessions on attnd.app, Studio sites and the "
+                        'apps.', ADMIN,
+            _obj({'day': {'type': 'string', 'description': "YYYY-MM-DD in the owner's time zone (default today)"}}),
+            help='Pages, coarse city, referring host and device. Not bots and not signed-in staff; never IP addresses. The same as Platform → Visitors and the daily '
+                 'visitor digest email.', area=PLATFORM, example={'day': '2026-12-10'})
+def visitors(user, a):
+    from platform_admin import alerts
+    return alerts.visitors_tool(a)

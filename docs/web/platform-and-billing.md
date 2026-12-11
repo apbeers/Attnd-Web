@@ -137,8 +137,13 @@ owns:
   `StripeClient.parse_event_notification`, and on `v1.checkout.session.completed` the session named by
   `related_object.id` is retrieved (`billing.retrieve_session`, the same call as the return path's) and completed;
   a **snapshot event** (`checkout.session.completed` with `data.object`) is completed from its payload; every other
-  type is answered 200 and ignored. **Production uses a Workbench event destination with payload "thin"**
-  (`v1.checkout.session.completed` only). Answers: a signature failure is 400 and `error.caught` `BadSignature`
+  type is answered 200 and ignored, except the staff alerts' ([emails.md](emails.md) → Staff alerts):
+  `checkout.session.expired`, `checkout.session.async_payment_failed` and `payment_intent.payment_failed` (or `v1.`
+  thin; a PaymentIntent's session is looked up) → `payment_failed` for this server's open invoice;
+  `charge.dispute.created` / `v1.charge.dispute.created` (the dispute retrieved) → `dispute`. A refused or failed
+  delivery (400 / 500) also sends `stripe_webhook`, at most once an hour. **Production uses a Workbench event
+  destination with payload "thin"** (`v1.checkout.session.completed`, `v1.charge.refunded`, and for the alerts the four
+  types above: SETUP.md). Answers: a signature failure is 400 and `error.caught` `BadSignature`
   (warning, `detail` = `no_header` / `bad_header` / `too_old` / `wrong_secret` / `body_changed` / `no_match`, never
   the secret or the payload); a signed but unreadable payload is 400 and `MalformedPayload` (`detail` says what was
   wrong); anything else (Stripe unreachable while retrieving, a bug) is 500 and `error.caught` at error level with

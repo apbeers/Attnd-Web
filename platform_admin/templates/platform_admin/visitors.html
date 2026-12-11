@@ -1,0 +1,24 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags %}
+{% block title %}Visitors{% endblock %}
+{% block content %}
+<div class="stack stack--loose">
+  {% platform_nav "visitors" %}
+  <p class="muted">Real visitors on {{ day|date:"l, M j, Y" }} ({{ zone }}): attnd.app, Studio sites, App Clip and app opens. Not bots and not signed-in staff. No IP addresses: a first-party cookie id or a hash of the device, the referring host and a coarse city. Kept {{ days }} days.</p>
+  <div class="cluster">
+    <a class="button button--outline button--small" href="?day={{ prev|date:'Y-m-d' }}">← {{ prev|date:"M j" }}</a>
+    {% if next %}<a class="button button--outline button--small" href="?day={{ next|date:'Y-m-d' }}">{{ next|date:"M j" }} →</a>{% endif %}
+    <span class="small muted grow">{{ rows|length }} session{{ rows|length|pluralize }} · {{ first }} first visit{{ first|pluralize }} · {{ views }} page view{{ views|pluralize }}{% for label, n in by_site %} · {{ label }} {{ n }}{% endfor %}</span>
+  </div>
+  <div class="panel panel--flush">{% data_table "Started" "Where" "Pages" "Referrer" "City" "Device" compact=True class="small" empty="No real visitors that day." %}
+  {% for r in rows %}{% row %}
+    <td title="{{ r.row.started_at|date:'c' }}"{% if r.mark %} data-marked{% endif %}>{% if r.mark %}<strong>{% endif %}{{ r.row.started_at|date:"H:i" }}{% if r.mark %}</strong>{% endif %}{% if r.row.first_visit %} <span class="badge badge--info">new</span>{% endif %}</td>
+    <td>{{ r.site }}{% if r.row.label %} <span class="muted">{{ r.row.label }}</span>{% endif %}</td>
+    <td>{{ r.row.views }} · <span class="muted mono">{{ r.row.pages|join:" → "|truncatechars:160 }}</span></td>
+    <td>{{ r.row.referrer|default:"—" }}</td>
+    <td>{{ r.row.city|default:"—" }}</td>
+    <td>{{ r.row.client|default:"—" }}</td>
+  {% endrow %}{% endfor %}
+  {% enddata_table %}</div>
+</div>
+{% endblock %}

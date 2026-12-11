@@ -24,14 +24,17 @@ Every AI call goes into one ledger and counts toward a monthly credit per person
   website watching) to the event's owner; not counted (`counted=False`): Prospects, covers, showcase / DEMO / App Review
   sample events, CI. Staff are counted but have no monthly limit.
 - **Limits** (`AiLimits`, pk 1, staff-editable live, cached 30 s; first values from `AI_MONTHLY_CREDIT_USD` 30,
-  `AI_VISITOR_CREDIT_USD` 5, `AI_PLATFORM_ALERT_USD` 100 and the old per-day caps, which now read from it too);
+  `AI_VISITOR_CREDIT_USD` 5, `AI_PLATFORM_ALERT_USD` 100, `AI_DAILY_ALERT_USD` 20 and the old per-day caps, which now read from it too);
   `AiLimitOverride` per person (an amount or no limit). Calendar month in UTC.
 - **Enforcement**: `@ai_credit_required` (`credit/decorators.py`) on the AI views (website check, paste import, colours,
   Fill from website, Studio design / start / bring in), the AI path of New event, the home composer's `consume` and
   Ask Attnd's start: "You've used this month's AI credit ($30). It renews on Dec 1." (429 JSON or a message); editing,
   publishing and notifications keep working. Background work checks `ledger.owner_allowed(event)`.
 - **Warnings**: 80 % and 100 % once a month each (`AiCreditNotice`): an email and a line above the Ask Attnd composer
-  (`run_json.credit_note`); the platform alert emails `ADMINS` once a month.
+  (`run_json.credit_note`); the platform alert emails `ADMINS` once a month. **Daily**: when all AI calls of the UTC
+  day together pass `AiLimits.daily_alert_usd` ($20 by default; 0 = off), the `ai_spend` staff alert goes once that
+  day with the top features and events (the scheduler's `staff_alerts` step, `platform_admin/alerts.py`;
+  [emails.md](emails.md) → Staff alerts).
 - **Screens**: Account → **AI credit** (`ai_credit_meter`: used / left / renews, by feature); staff **AI spend**
   (`/console/ai-spend/`, `credit:spend`, the Platform sub-tab "AI spend" and the canvas Platform tab): `ai_spend_summary` (month, by feature /
   model / person / event, latest calls, CSV `credit:export`), `ai_limits_form` and `ai_limit_overrides`. Changing a

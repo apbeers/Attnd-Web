@@ -142,6 +142,7 @@ def pitch_page(request, token):
         return _not_found(request)
     if _counts(request):
         pages.count(page, 'view')
+        pages.alert_opened(page.prospect, 'page')  # the staff alert (kind `pitch`): once a day per prospect
     event = page.prospect.event
     cover, credit = onboarding._cover(event)
     city, _ = onboarding.card_city(event)

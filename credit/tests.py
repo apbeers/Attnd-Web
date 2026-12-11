@@ -155,7 +155,7 @@ class StaffPageTests(CreditTestCase):
 
     def test_save_limits_logs_history(self):
         data = {f: getattr(AiLimits.load(), f) for f in ('monthly_default_usd', 'visitor_allowance_usd',
-                'platform_alert_usd', 'agent_daily_usd', 'studio_daily_usd', 'place_images_daily_usd',
+                'platform_alert_usd', 'daily_alert_usd', 'agent_daily_usd', 'studio_daily_usd', 'place_images_daily_usd',
                 'covers_daily_usd', 'prospects_daily_usd', 'new_account_daily_imports')}
         data['monthly_default_usd'] = '45'
         response = self.client.post(reverse('credit:limits'), data, secure=True)

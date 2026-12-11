@@ -1,5 +1,25 @@
 """A browser's user agent in words, for people: the console's signed-in devices (console/user_sessions.py) and the
-browser records of the unified log (diagnostics/views_logs.py)."""
+browser records of the unified log (diagnostics/views_logs.py); and what kind of client it is (the join pages, the
+pitch pages and the visitor sessions count people, never bots).
+
+    client_kind(ua)   'ios', 'android', 'desktop' or 'bot'
+"""
+
+BOTS = ('bot', 'crawler', 'spider', 'preview', 'facebookexternalhit', 'slackbot', 'whatsapp', 'telegram',
+        'discord', 'embedly', 'skypeuripreview', 'headless')
+
+
+def client_kind(user_agent):
+    """'ios', 'android', 'desktop' or 'bot' from a User-Agent (good enough for routing and counting)."""
+    ua = (user_agent or '').lower()
+    if any(b in ua for b in BOTS):
+        return 'bot'
+    if 'iphone' in ua or 'ipad' in ua or 'ipod' in ua:
+        return 'ios'
+    if 'android' in ua:
+        return 'android'
+    return 'desktop'
+
 
 
 def describe(user_agent):

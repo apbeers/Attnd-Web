@@ -9,12 +9,13 @@ from credit.models import AiLimits
 class AiLimitsForm(forms.ModelForm):
     class Meta:
         model = AiLimits
-        fields = ['monthly_default_usd', 'visitor_allowance_usd', 'platform_alert_usd', 'agent_daily_usd',
+        fields = ['monthly_default_usd', 'visitor_allowance_usd', 'platform_alert_usd', 'daily_alert_usd', 'agent_daily_usd',
                   'studio_daily_usd', 'place_images_daily_usd', 'covers_daily_usd', 'prospects_daily_usd',
                   'new_account_daily_imports']
         labels = {'monthly_default_usd': 'Monthly AI credit per person (USD)',
                   'visitor_allowance_usd': 'Allowance before signing up (USD)',
                   'platform_alert_usd': 'Email me when all AI this month passes (USD)',
+                  'daily_alert_usd': 'Staff alert when all AI today passes (USD)',
                   'agent_daily_usd': 'Ask Attnd per person per day (USD)',
                   'studio_daily_usd': 'Studio per event per day (USD)',
                   'place_images_daily_usd': 'Place photos, all events per day (USD)',
@@ -22,7 +23,8 @@ class AiLimitsForm(forms.ModelForm):
                   'prospects_daily_usd': 'Prospects discovery per day (USD)',
                   'new_account_daily_imports': 'AI imports a day for new accounts'}
         help_texts = {'monthly_default_usd': 'Resets on the 1st (UTC). Overrides below change it for one person.',
-                      'platform_alert_usd': '0 = no email.'}
+                      'platform_alert_usd': '0 = no email.',
+                      'daily_alert_usd': 'Once a day (UTC), as a staff alert (kind ai_spend). 0 = none.'}
 
     def clean(self):
         data = super().clean()

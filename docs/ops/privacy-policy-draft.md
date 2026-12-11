@@ -28,9 +28,15 @@ read it before the LLC launch (docs/ops/llc-migration.md).
    when this goes live.
 5. **Prospects** (staff sales research on publicly listed organizer contacts): the draft discloses it, with an opt-out.
    Confirm you want it in the public policy (US-only today; GDPR/UK would need a legitimate-interest assessment).
+6. **Visit counts** (Dec 11, 2026, the staff alerts' visitor digest; `platform_admin/visits.py`): attnd.app now sets
+   a first-party cookie (`attnd_v`) and Studio sites are counted under a daily one-way hash, with pages, referring
+   host, device type and the "Happening near you" city, 90 days, no IP kept. The draft says so; the live page's "no
+   tracking cookies" on attnd.app needs this text (or the counting off: `STAFF_ALERTS_OFF` doesn't stop the
+   counting, removing `VisitMiddleware` does). In the EU/UK a counting cookie may need consent.
 
 ## What changed against the live policy
 
+- (Dec 11, 2026) First-party visit counts on attnd.app (a cookie) and Studio sites (no cookie, a daily hash), 90 days.
 - (Nov 29, 2026, logging v2, already on the live page too) Apps send crash, error and performance reports
   automatically and anonymously (a random code that changes monthly); console activity is recorded with the account;
   both kept up to 90 days.
@@ -99,10 +105,15 @@ If you are an organizer previewing your own event on your phone, that phone is l
 - **attnd.app** (the home page, join and shared-plan pages): no tracking cookies. To show "Happening near you", your
   browser asks Google's Geolocation service for an approximate position based on your IP address, at most once a day,
   without asking for your precise location, and sends us that position rounded to about 10 km; we don't store or log
-  it. We count taps on the home page per day, without any identifier.
+  it. We count taps on the home page per day, without any identifier. To see how people find us, we count visits
+  with our own cookie (`attnd_v`, a random-looking ID, no third party): the pages you open (without what follows
+  "?"), the name of the site that sent you, your device type and, if the page showed "Happening near you", that city.
+  Not your IP address. Kept 90 days.
 - **If you start an event from the home page** (the composer), the text and file you give us wait on our server for up
   to a day until you sign up, then go to our AI import.
-- **Event websites built with Attnd Studio** (on attnd.site): no cookies and no analytics from us. If a site has a
+- **Event websites built with Attnd Studio** (on attnd.site): no cookies and no third-party analytics. We count visits
+  per site and day (pages, the name of the referring site, device type) under an ID that is a one-way hash of the day,
+  your IP address and browser and changes every day; the IP address itself isn't kept. Kept 90 days. If a site has a
   form (for example a vendor sign-up), what you submit goes to the event's organizer, who decides what to do with it;
   we store it for them until they delete it. "Report this site" sends us your report and the page address.
 
@@ -157,6 +168,7 @@ that. If you ask to claim an event listed on our site, we keep your request and 
 | Anonymous usage counts | as long as the event's statistics are shown |
 | Crash and performance reports | 30 days |
 | Debug logs | 14 days (7 days from our test builds) |
+| Visit counts on attnd.app and Studio sites (pages, referring site, device type, city) | 90 days |
 | Home page composer drafts | 1 day |
 | Undo history | 24 hours (the event's change history stays with the event) |
 | Sign-in sessions | until they end (at most 14 days; staff 1 day) |

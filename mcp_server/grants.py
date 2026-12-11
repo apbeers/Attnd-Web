@@ -61,10 +61,32 @@ def new_session(user):
 
 def start(user, application, token_family, redirect_uri=''):
     """The client exchanged its code: a new grant with its own session."""
-    return McpGrant.objects.create(
+    grant = McpGrant.objects.create(
         user=user, application=application, token_family=token_family, session_key=new_session(user),
         client_name=(application.name or urlsplit(application.client_id).hostname or 'MCP client')[:120],
         redirect_host=(urlsplit(redirect_uri).hostname or '')[:255])
+    _alert(grant)
+    return grant
+
+
+def _alert(grant):
+    """Kind `mcp_connect` (attnd/staff_alerts.py): an assistant was just connected to Attnd through MCP (once per
+    grant). It acts as that person, with their permissions, until revoked or it expires."""
+    from django.urls import reverse
+
+    from attnd import staff_alerts
+    user = grant.user
+    ref = staff_alerts.reference('mcp_connect', grant.pk)
+    return staff_alerts.send_on_commit(
+        'mcp_connect', ref, f'New MCP connection: {grant.client_name} for {user.email}',
+        [f'{grant.client_name} was connected to Attnd through MCP and acts as {user.email} '
+         f'({"a superuser" if user.is_superuser else "staff" if user.is_staff else "an organizer"}) until it is '
+         f'revoked or expires ({settings.MCP_GRANT_MAX_DAYS} days at most).',
+         'If nobody meant to connect it, revoke it on Platform → Connected apps.'],
+        f"{reverse('platform:connected_apps')}?ref={ref}", link_label='Open Connected apps',
+        context=[('Connection', f'#{grant.pk}'), ('Client', grant.client_name), ('Redirects to', grant.redirect_host),
+                 ('Account', f'#{user.pk} {user.email}')],
+        after=['Duet: revoke_connected_app with this connection id revokes it (always asks).'])
 
 
 def revoke(grant, reason='revoked'):

@@ -79,6 +79,7 @@ EXCLUDED = {
     'console:manifest': 'The web app manifest, no content.',
     'console:log': "log.js posts the page's own script errors and failed fetches there; never a person or the agent.",
     'console:stripe_webhook': "Stripe's own server calls it (signed); never a person or the agent.",
+    'platform:deploy_hook': 'The deploy workflow calls it when a deploy fails (signed); never a person or the agent.',
     'studio:version_preview': 'Redirects to a signed preview link on the sites host (outside the console).',
     'platform:architecture_trace_json': "JSON of one node's paths in the connection graph for the diagrams; "
                                         'platform_graph_trace reads the same page and MCP has the trace tool.',
@@ -127,6 +128,7 @@ POST_EXCLUDED = {
     'console:walkthrough_skip': EXCLUDED['console:walkthrough_skip'],
     'console:chat_state': EXCLUDED['console:chat_state'],
     'console:stripe_webhook': EXCLUDED['console:stripe_webhook'],
+    'platform:deploy_hook': EXCLUDED['platform:deploy_hook'],
     'console:log': EXCLUDED['console:log'],
     'mcp:confirm': EXCLUDED['mcp:confirm'],
 }

@@ -477,7 +477,7 @@ def contact(request):
     that helps (their email to reply to, the run id, its request and outcome, the page and event); never session keys,
     attachments or anything a page showed."""
     from attnd.ratelimit import RateLimit
-    from console.mail import email_enabled, site_url
+    from console.mail import email_enabled
     message = (request.POST.get('message') or '').strip()[:4000]
     if not message:
         return _error('Write what you need help with.')
@@ -488,24 +488,37 @@ def contact(request):
     if str(request.POST.get('run') or '').isdigit():
         run = AgentRun.objects.filter(pk=int(request.POST['run']), user=request.user).first()
     from agent.models import SupportMessage
-    SupportMessage.objects.create(user=request.user, email=request.user.email, message=message, run=run,
-                                  page=(request.POST.get('page') or '')[:300])
-    from attnd.recipients import with_perm
-    recipients = with_perm('agent.receive_support_messages')
-    if not recipients or not email_enabled():
+    support = SupportMessage.objects.create(user=request.user, email=request.user.email, message=message, run=run,
+                                            page=(request.POST.get('page') or '')[:300])
+    from attnd import staff_alerts
+    if not staff_alerts.is_ci_email(request.user.email) and staff_alerts.enabled('support') and email_enabled():
+        _support_alert(support)
+    else:
         return JsonResponse({'sent': True, 'text': f'Saved for the Attnd team. We’ll reply to {request.user.email} '
                                                    'by email.'})
-    lines = [message, '', '—', f'From: {request.user.email}', f'Page: {(request.POST.get("page") or "")[:300]}']
-    if run is not None:
-        lines += [f'Ask Attnd run: {run.pk} ({run.status}, {run.created_at:%Y-%m-%d %H:%M} UTC)',
-                  f'Request: {run.goal[:500]}', f'Outcome: {(run.summary or run.error)[:500]}']
-        if run.event_id:
-            lines.append(f'Event: {run.event_id} {getattr(run.event, "name", "")}')
-        lines.append(f'Admin: {site_url("/" + settings.ADMIN_URL_PATH + f"agent/agentrun/{run.pk}/change/")}')
-    from console import mail
-    mail.send('contact', recipients, f'Attnd help request from {request.user.email}', heading='Help request',
-              paragraphs=['\n'.join(lines)], reply_to=[request.user.email])
     return JsonResponse({'sent': True, 'text': f'Sent to the Attnd team. We’ll reply to {request.user.email} by email.'})
+
+
+def _support_alert(support):
+    """The staff alert (kind `support`): the person's message and what helps answer it (their email to reply to, the
+    run, its request and outcome, the page and event); never session keys, attachments or anything a page showed."""
+    from django.urls import reverse
+
+    from attnd import staff_alerts
+    from console.mail import site_url
+    run = support.run
+    ref = staff_alerts.reference('support', support.pk)
+    context = [('Message', f'#{support.pk}'), ('From', support.email), ('Page', support.page)]
+    if run is not None:
+        context += [('Ask Attnd run', f'{run.pk} ({run.status}, {run.created_at:%Y-%m-%d %H:%M} UTC)'),
+                    ('Request', run.goal[:500]), ('Outcome', (run.summary or run.error)[:500]),
+                    ('Event', f'{run.event_id} {getattr(run.event, "name", "")}' if run.event_id else ''),
+                    ('Admin', site_url('/' + settings.ADMIN_URL_PATH + f'agent/agentrun/{run.pk}/change/'))]
+    return staff_alerts.send(
+        'support', ref, f'Attnd help request from {support.email}', [support.message],
+        f'{reverse("platform:staff_alerts")}?ref={ref}', heading='Help request', link_label='Open it in Platform',
+        context=context, reply_to=[support.email],
+        after=['Reply to this email to answer them. Duet: list_support_messages lists the open ones.'])
 
 
 @signed_in

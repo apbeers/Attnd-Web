@@ -5,6 +5,8 @@ import re
 from django.conf import settings
 from django.core.mail.backends.smtp import EmailBackend
 
+from attnd import staff_alerts as _staff_alerts
+
 logger = logging.getLogger(__name__)
 
 
@@ -78,6 +80,9 @@ KINDS = {
     'platform_alert': ('Platform alert (to the Attnd team)', INTERNAL),
     'error_alert': ('Error alert: new, reopened or spiking errors (to the Attnd team)', INTERNAL),
 }
+# Every other staff alert kind (attnd/staff_alerts.py) has its own internal mail kind, named there.
+KINDS.update({k.mail_kind: (f'Staff alert: {k.label}', INTERNAL) for k in _staff_alerts.KINDS.values()
+              if k.mail_kind not in KINDS})
 OPTIONAL_KINDS = {k: label for k, (label, cat) in KINDS.items() if cat == OPTIONAL}
 UNSUBSCRIBE_SALT = 'attnd.email.unsubscribe'
 _CODE = re.compile(r'(?<![\w-])\d{6}(?![\w-])')  # a sign-in code, not part of an id such as ATTND-ERR-DEV-1-123456

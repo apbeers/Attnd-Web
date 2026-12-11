@@ -108,9 +108,17 @@ def hold(site, version, user, reasons):
     site.review_status, site.held_version, site.held_by, site.held_at = (site.REVIEW_HELD, version, user,
                                                                          timezone.now())
     site.save(update_fields=['review_status', 'held_version', 'held_by', 'held_at'])
-    _mail_staff(f'Studio site held for review: {site.slug}',
-                f'The content scan held version {version.number} of “{site.event.name}” ({site.slug}).\n\n'
-                + '\n'.join(f'- {r}' for r in reasons) + f'\n\nReview: {settings.SITE_URL}/console/studio/reports/')
+    from django.urls import reverse
+
+    from attnd import staff_alerts
+    ref = staff_alerts.reference('publish_review', site.pk, version.number)
+    staff_alerts.send(
+        'publish_review', ref, f'Studio site held for review: {site.event.name}',
+        [f'The content scan held version {version.number} of “{site.event.name}” ({site.slug}) before it went live.',
+         *[f'- {r}' for r in reasons]],
+        f'{reverse("studio:reports")}?ref={ref}', link_label='Approve or reject in Studio reports',
+        context=[('Site', f'{site.slug} (#{site.pk})'), ('Version', version.number),
+                 ('Event', f'{site.event.name} (id {site.event_id})'), ('Asked by', getattr(user, 'email', ''))])
 
 
 def approve(site, user):

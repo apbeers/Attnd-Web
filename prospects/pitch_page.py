@@ -127,6 +127,46 @@ def count(page, what):
     return True
 
 
+def alert_opened(prospect, how, device=None):
+    """Kind `pitch` (attnd/staff_alerts.py): the prospect opened their pitch page (`how` 'page') or their test event's
+    join link / QR / App Clip ('test_event'), at most one email per prospect per day (the owner's day: the key and
+    the reference carry the date). Never raises."""
+    try:
+        return _alert_opened(prospect, how, device)
+    except Exception as exc:
+        from diagnostics import log
+        log.caught(exc, 'server', where='prospects.pitch_page.alert', level='warning')
+        return 0
+
+
+def _alert_opened(prospect, how, device):
+    from django.urls import reverse
+
+    from attnd import staff_alerts
+    if prospect is None:
+        return 0
+    day = int(staff_alerts.today().strftime('%Y%m%d'))
+    ref = staff_alerts.reference('pitch', prospect.pk, day)
+    when = timezone.localtime(timezone.now(), staff_alerts.time_zone()).strftime('%b %-d, %-I:%M %p %Z')
+    page = live_page(prospect)
+    what = ('opened their pitch page' if how == 'page' else
+            f'opened their test event{" in the App Clip" if getattr(device, "app_clip", False) else ""}'
+            f'{" (scanned the pitch QR or the join link)" if device is None else " on a phone"}')
+    contacts = ', '.join(c.email for c in prospect.contacts.all() if c.email and not c.do_not_contact)[:300]
+    return staff_alerts.send(
+        'pitch', ref, f'{prospect.name} {what}',
+        [f'Someone at “{prospect.name}” {what} at {when} (first look today; later ones today are counted, not '
+         'emailed).',
+         f'Pitch page: {page.views if page else 0} views, {page.qr_shown if page else 0} QR shown, '
+         f'{page.cta_clicks if page else 0} CTA clicks. Test event: {prospect.view_count} opens.'],
+        f'{reverse("prospects:detail", args=[prospect.pk])}?ref={ref}', link_label='Open the prospect',
+        context=[('Prospect', f'#{prospect.pk} {prospect.name}'), ('City', prospect.city),
+                 ('Status', prospect.get_status_display()), ('Contacts', contacts),
+                 ('Test event', f'{prospect.event.event_code} (id {prospect.event_id})' if prospect.event_id else '')],
+        after=['A good moment for a follow-up (Duet: set_prospect_follow_up, draft_prospect_pitch).'],
+        key=f'pitch:{prospect.pk}:{day}')
+
+
 def _ago(when, now=None):
     if when is None:
         return ''

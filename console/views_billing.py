@@ -138,8 +138,38 @@ def stripe_webhook(request):
         billing.handle_webhook(request.body, request.headers.get('Stripe-Signature', ''))
     except billing.WebhookRejected as exc:  # BadSignature (a wrong secret, or not Stripe) or MalformedPayload
         log.caught(exc, 'ext', where='stripe_webhook', level='warning', detail=exc.detail)
+        _webhook_alert(type(exc).__name__, exc.detail, 400)
         return HttpResponse(status=400)
     except Exception as exc:  # unexpected (Stripe unreachable, a bug): logged with its type; 500, Stripe retries
         log.caught(exc, 'ext', where='stripe_webhook', detail='unexpected')
+        _webhook_alert(type(exc).__name__, 'unexpected', 500)
         return HttpResponse(status=500)
     return HttpResponse(status=200)
+
+
+def _webhook_alert(error, detail, status):
+    """Kind `stripe_webhook`: the webhook refused or failed a delivery; at most one email an hour (the key's hour),
+    however many deliveries fail (a wrong signing secret fails every one)."""
+    from urllib.parse import urlencode
+
+    from django.utils import timezone
+
+    from attnd import staff_alerts
+    now = timezone.now()
+    hour = int(now.strftime('%Y%m%d%H'))
+    ref = staff_alerts.reference('stripe_webhook', hour)
+    why = {'BadSignature': 'its signature didn’t check out (a wrong STRIPE_WEBHOOK_SECRET, a rolled secret, or not '
+                           'Stripe)', 'MalformedPayload': 'Stripe signed it but Attnd couldn’t read it'}.get(
+        error, 'Attnd failed while handling it, so Stripe will retry')
+    logs = reverse('diagnostics:logs') + '?' + urlencode({'name': 'error.caught', 'text': 'stripe_webhook',
+                                                          'since': '2h', 'ref': ref})
+    staff_alerts.send(
+        'stripe_webhook', ref, f'Stripe webhook failing: {error}',
+        [f'A Stripe webhook delivery was answered {status}: {why}.',
+         'Payments may not be marked paid until it works: Billing checks Stripe on the way back from Checkout, and '
+         'Stripe retries for 3 days. This is the only email about it this hour.'],
+        logs, link_label='Open the webhook errors in Platform → Logs',
+        context=[('Error', error), ('Detail', detail), ('Answered', status), ('Hour (UTC)', now.strftime('%Y-%m-%d %H:00'))],
+        after=['Check the event destination in the Stripe dashboard (Workbench → Webhooks): its signing secret must '
+               'be STRIPE_WEBHOOK_SECRET on this Heroku app.'],
+        key=f'stripe_webhook:{hour}')

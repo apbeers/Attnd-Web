@@ -89,7 +89,26 @@ def block_email(email, user=None):
         from prospects import followups
         followups.after_do_not_contact(c.prospect, user)
         changed += 1
+        _dnc_alert(c, user)
     return changed
+
+
+def _dnc_alert(contact, user):
+    """Kind `unsubscribe` (attnd/staff_alerts.py): a contact asked not to be contacted, recorded here; once per
+    contact, so the pipeline and the owner's mailbox agree."""
+    from django.urls import reverse
+
+    from attnd import staff_alerts
+    prospect = contact.prospect
+    ref = staff_alerts.reference('unsubscribe', 0, contact.pk)
+    return staff_alerts.send(
+        'unsubscribe', ref, f'Do not contact: {contact.email} ({prospect.name})',
+        [f'{contact.email} at “{prospect.name}” is now do not contact'
+         + (f' (marked by {user.email})' if getattr(user, 'email', '') else '') + '. Attnd refuses pitch drafts and '
+         'pitch pages for them; never email them again.'],
+        f"{reverse('prospects:detail', args=[prospect.pk])}?ref={ref}", link_label='Open the prospect',
+        context=[('Contact', f'#{contact.pk} {contact.name}'.strip()), ('Prospect', f'#{prospect.pk} {prospect.name}')],
+        key=f'dnc:{contact.pk}')
 
 
 def do_not_contact(user, email=''):

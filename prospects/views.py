@@ -842,7 +842,11 @@ def claims_view(request):
             claims.decline(claim, request.user)
             messages.info(request, 'Claim declined.')
         return redirect('prospects:claims')
-    pager = paging.page(request, ClaimRequest.objects.select_related('event', 'prospect', 'user', 'decided_by')
-                        .order_by('-status', '-created_at'))  # pending sorts first ('pending' > 'declined' > 'approved')
+    rows = ClaimRequest.objects.select_related('event', 'prospect', 'user', 'decided_by')
+    from attnd import staff_alerts
+    found = staff_alerts.parse(request.GET.get('ref'), 'claim')  # a staff alert's link: just that claim
+    if found:
+        rows = rows.filter(pk=found['ids'][0])
+    pager = paging.page(request, rows.order_by('-status', '-created_at'))  # pending first ('pending' > 'declined' > 'approved')
     return render(request, 'prospects/claims.html', {'tab': 'claims', 'claims': pager, 'pager': pager,
                                                       'waiting': ClaimRequest.objects.filter(status='pending').count()})
