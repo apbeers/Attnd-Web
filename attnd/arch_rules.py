@@ -266,6 +266,9 @@ def console_parity(rule, ctx):
         if event is None:
             call_command('load_demo_event', '--owner', 'arch-parity@example.com', '--seed', '7', stdout=io.StringIO())
             event = Event.objects.get(user=user)
+        from background.models import JobRun
+        if not JobRun.objects.exists():  # one finished job, so Platform → Jobs and a job's page draw their components
+            JobRun.objects.create(name='scheduler:covers', status=JobRun.OK, started_at=fixed, finished_at=fixed, ms=40)
         client = TwoFactorClient()
         client.force_login(user)
         try:

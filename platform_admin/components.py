@@ -306,3 +306,122 @@ def customer_detail(user, customer_id=None, customer=None):
             'payments': [{'date': f'{p.paid_at:%b %-d, %Y}', 'event': p.event.name, 'plan': p.get_plan_display(),
                           'amount': f'{p.amount_usd:,.0f}'}
                          for p in PaymentRecord.objects.filter(event__user=person).select_related('event')]}
+
+
+# ---------------------------------------------------------------------------
+# Jobs (superusers: background.view_jobrun): the overview, one job's row and its detail with Stop / Retry. Platform
+# → Jobs and a job's page draw them; so do the chat and MCP cards (Stop and Retry always ask).
+# ---------------------------------------------------------------------------
+
+JOBS_VIEW, JOBS_CHANGE = 'background.view_jobrun', 'background.change_jobrun'
+
+
+def _jobs_viewer(user):
+    if not (getattr(user, 'is_authenticated', False) and user.has_perm(JOBS_VIEW)):
+        raise Http404
+
+
+def _job_json(r):
+    """A jobs.row() as plain JSON (cards are stored): who it ran for, when, how long, its status and AI cost."""
+    return {'id': r['id'], 'kind': r['kind'], 'status': r['status'], 'status_label': r['status_label'],
+            'running': r['running'], 'stuck': r['stuck'], 'failed': r['failed'], 'detail': r['detail'][:300],
+            'started': f"{r['started_at']:%b %-d, %H:%M:%S}", 'started_iso': r['started_at'].isoformat(),
+            'duration': r['duration'], 'cpu': r['cpu'], 'memory': r['memory'], 'memory_growth': r['memory_growth'],
+            'ai_calls': r['ai_calls'], 'ai_cost': f"{r['ai_cost']:.4f}", 'tokens': r['tokens'],
+            'input_tokens': r['input_tokens'], 'output_tokens': r['output_tokens'], 'changes': r['changes'],
+            'key': r['key'], 'trigger': r['trigger'], 'dyno': r['dyno'],
+            'user': r['user'], 'user_id': r['user_id'], 'event': r['event'], 'event_id': r['event_id'],
+            'owner': r['owner'], 'system': r.get('system', ''), 'url': reverse('platform:job', args=[r['id']])}
+
+
+def _jobs(user):
+    from platform_admin import jobs
+    _jobs_viewer(user)
+    data = jobs.recent({}, limit=20)
+    seen, out = set(), []
+    for r in data['running'] + data['rows']:
+        if r['id'] not in seen:
+            seen.add(r['id'])
+            out.append({'job_id': r['id'], 'job_row': r})
+    return out
+
+
+@component('job_row', 'Background job', 'Superusers: one background job: kind, who it ran for, status, duration, AI '
+           'cost.',
+           help='With no ids: the running ones and the 20 most recent. Platform → Jobs filters them all.',
+           ids=('job_id',), expand=_jobs, detail='job_detail', audience='superuser', permission=JOBS_VIEW,
+           page=lambda ids: reverse('platform:job', args=[ids['job_id']]),
+           chat_only='Platform → Jobs is a filterable table; the chat and MCP cards show rows.')
+def job_row(user, job_id=None, job_row=None):
+    from background.models import JobRun
+    from platform_admin import jobs
+    _jobs_viewer(user)
+    if job_row is None:
+        run = JobRun.objects.filter(pk=job_id).first()
+        if run is None:
+            raise Http404
+        users, events = jobs._names([run])
+        job_row = jobs.row(run, users, events)
+    return {**_job_json(job_row), 'name': job_row['kind']}
+
+
+@component('job_detail', 'Background job detail', 'Superusers: one background job: what it ran for, its result, '
+           'AI cost, memory, with Stop / Retry.',
+           help="Stop (a running AI import or Ask Attnd run) and Retry (a failed one, same inputs) always ask. The "
+                "job's page adds its timeline, History with Undo, AI calls and log lines.",
+           ids=('job_id',), audience='superuser', permission=JOBS_VIEW,
+           actions=(('stop_job', 'Stop'), ('retry_job', 'Retry')),
+           page=lambda ids: reverse('platform:job', args=[ids['job_id']]))
+def job_detail(user, job_id=None, detail=None):
+    from background.models import JobRun
+    from platform_admin import jobs
+    _jobs_viewer(user)
+    if detail is None:
+        run = JobRun.objects.filter(pk=job_id).first()
+        if run is None:
+            raise Http404
+        detail = jobs.detail(run, user)
+    r, src, group = detail['row'], detail['source'], detail['group']
+    can_change = user.has_perm(JOBS_CHANGE)
+    actions = []
+    if can_change and detail['can_stop']:
+        actions.append({'name': 'stop_job', 'style': 'danger',
+                        'confirm_text': f"Stop this {r['kind']}? Its run is abandoned and saves nothing more."})
+    if can_change and detail['can_retry']:
+        actions.append({'name': 'retry_job', 'style': 'secondary',
+                        'confirm_text': f"Run this {r['kind']} again with the same inputs? It may spend AI credit."})
+    return {**_job_json(r), 'name': src.get('title') or r['kind'], 'summary': src.get('summary') or '',
+            'error': (src.get('error') or '')[:1500], 'unread': src.get('unread') or '',
+            'dates_estimated': src.get('dates_estimated') or '',
+            'links': [{'label': link['label'], 'url': link['url']} for link in src.get('links') or []],
+            'group': ({'id': group.pk, 'title': group.title[:120], 'count': group.count,
+                       'status': group.get_status_display(), 'url': reverse('diagnostics:log_error', args=[group.pk])}
+                      if group else None),
+            'stuck_after': detail['stuck_after'], 'can_stop': detail['can_stop'], 'logs_url': detail['logs_url'],
+            'actions': actions}
+
+
+@component('jobs_overview', 'Background jobs', 'Superusers: jobs running now, failures and AI cost in 24 h, the '
+           "scheduler's health and the month's AI forecast.",
+           help='Warnings when the scheduler is overdue, the AI forecast passes the alert or the database runs out '
+                'of connections. Platform → Jobs adds the filters, totals per kind and recent jobs.',
+           ids=(), audience='superuser', permission=JOBS_VIEW, page=lambda ids: reverse('platform:jobs'))
+def jobs_overview(user):
+    from django.utils.timesince import timesince
+
+    from platform_admin import jobs
+    _jobs_viewer(user)
+    t = jobs.totals()[0]
+    health, cost, db = jobs.scheduler_health(), jobs.cost(), jobs.db_connections()
+    running = jobs.recent({}, limit=1)['running']
+    last = health['last_run']
+    return {'name': 'Background jobs', 'running': [_job_json(r) for r in running],
+            'runs_24h': t['runs'], 'failed_24h': t['failed'], 'failure_rate': t['failure_rate'],
+            'cost_24h': f"{t['cost']:.2f}", 'work_24h': t['duration'] or '0 ms',
+            'spent': f"{cost['spent']:.2f}", 'projected': f"{cost['projected']:.2f}",
+            'alert': f"{cost['alert']:.0f}" if cost['alert'] else '', 'cost_warning': cost['warning'],
+            'cost_passed': cost['passed'], 'scheduler_overdue': health['scheduler_overdue'],
+            'last_run': last.isoformat() if last else '', 'last_run_ago': f'{timesince(last)} ago' if last else '',
+            'overdue_steps': list(health['overdue']),
+            'db_warning': bool(db and db.get('warning')), 'db_total': (db or {}).get('total'),
+            'db_limit': (db or {}).get('limit'), 'url': reverse('platform:jobs')}

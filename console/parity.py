@@ -72,7 +72,6 @@ BESPOKE_AREAS = {
     'platform:staff_alerts': 'Platform → Staff alerts: the switchboard and the alert log (a bespoke staff screen).',
     'platform:visitors': 'Platform → Visitors: a bespoke staff table.',
     'platform:connected_app': 'Platform → Connected apps: a bespoke staff screen (next to become components).',
-    'platform:job': 'Platform → Jobs: a bespoke staff screen (next to become components).',
     'platform:components': 'Platform → Components: the component gallery (a bespoke staff screen).',
     'platform:site_styles': 'Platform → Site styles: a bespoke staff screen.',
     'books:': 'Platform → Books: a bespoke staff screen (tabs, the report tables, statement lines).',
@@ -136,6 +135,8 @@ def sample_ids(event):
     from platform_admin.models import UpgradeRequest
     out['customer_id'] = [event.user_id] if event.user_id else []
     out['upgrade_request_id'] = list(UpgradeRequest.objects.order_by('pk').values_list('pk', flat=True)[:1])
+    from background.models import JobRun
+    out['job_id'] = list(JobRun.objects.order_by('-pk').values_list('pk', flat=True)[:1])
     return {k: v for k, v in out.items() if v}
 
 
@@ -195,7 +196,8 @@ def chat_coverage(user, event):
 
 
 KWARG_SAMPLES = {'event_id': 'event_id', 'location_id': 'location_id', 'item_id': 'item_id',
-                 'changeset_id': 'changeset_id', 'notification_id': 'notification_id', 'user_id': 'customer_id'}
+                 'changeset_id': 'changeset_id', 'notification_id': 'notification_id', 'user_id': 'customer_id',
+                 'job_id': 'job_id'}
 COMPONENT_CLASS = re.compile(r'\bcomponent--([a-z_]+)\b')
 
 

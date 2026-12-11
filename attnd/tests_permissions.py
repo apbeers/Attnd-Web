@@ -331,7 +331,8 @@ class ComponentAndAgentTests(Fixture):
         from console import components as C
         for name, comp in C.registry().items():
             for user in (self.owner, self.staff, self.staff_member, self.platform_member, self.superuser):
-                expected = user.has_perm(comp.permission) if P.is_platform(comp.permission) else True
+                expected = (user.has_perm(comp.permission)  # platform ones, and Jobs' background.view_jobrun (no role)
+                            if P.is_platform(comp.permission) or comp.audience == 'superuser' else True)
                 self.assertEqual(C.allowed(comp, user), expected, f'{name} {user.username}')
             self.assertFalse(C.allowed(comp, AnonymousUser()), name)
 

@@ -82,6 +82,8 @@ owns:
 - **Jobs** (`platform:jobs`, `platform_admin/views_jobs.py` + `platform_admin/jobs.py`; Dec 3, 2026): the background
   jobs that ran, from `background.JobRun` ([background-work](background-work.md) → Job runs). Superusers only
   (`background.view_jobrun` / `change_jobrun` are in no role); Ask Attnd reads `platform_jobs` and `platform_job`.
+  Components (`platform_admin/components.py`, also chat / MCP cards): `jobs_overview` (the alerts, the four numbers,
+  Running now), `job_detail` (a job's top: status, the facts, its result, Stop / Retry) and `job_row` (chat only).
   The page: alerts (scheduler not run for 25 min or steps overdue, the month's AI spend on course past the platform
   alert, connections ≥ 80 % of the limit), four numbers (running now; jobs, failures and failure rate in 24 h; their
   AI cost and time; AI this month with the straight-line projection), **Running now** (stuck ones flagged past their

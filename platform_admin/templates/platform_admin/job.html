@@ -4,44 +4,8 @@
 {% block content %}
 <div class="stack stack--loose">
   {% platform_nav "jobs" %}
-  <section class="stack stack--tight">
-    <p class="small"><a href="{% url 'platform:jobs' %}">← Jobs</a></p>
-    <h1 class="title-2">{{ source.title|default:row.kind }}</h1>
-    <p class="cluster small">{% with r=row %}{% include 'platform_admin/_job_status.html' %}{% endwith %}<span class="muted">{{ row.kind }} · job {{ row.id }}{% if row.key %} · <span class="mono">{{ row.key }}</span>{% endif %}</span></p>
-    {% if can_change and can_stop or can_change and can_retry %}<div class="cluster">
-      {% if can_stop %}{% action_button "Stop" row.id capability="stop_job" variant="danger" small=True confirm="Stop this "|add:row.kind|add:"? Its run is abandoned and saves nothing more." confirm_label="Stop" %}{% endif %}
-      {% if can_retry %}{% action_button "Retry" row.id capability="retry_job" variant="secondary" small=True confirm="Run this "|add:row.kind|add:" again with the same inputs? It may spend AI credit." confirm_label="Run again" %}{% endif %}
-    </div>{% endif %}
-  </section>
-
-  {% if row.stuck %}<div class="notice notice--error"><p>Running for {{ row.duration }}, past this kind's limit of {{ stuck_after }} minutes.{% if can_stop %} Stop it, or wait: the scheduler closes it once its worker is gone.{% endif %}</p></div>{% endif %}
-  {% if source.unread %}<div class="notice notice--warning"><p>{{ source.unread }}</p></div>{% endif %}
-  {% if source.dates_estimated %}<div class="notice notice--warning" data-dates-estimated><p>{{ source.dates_estimated }}</p></div>{% endif %}
-  {% if source.error %}<div class="notice notice--error"><p class="mono small">{{ source.error|truncatechars:1500 }}</p></div>{% endif %}
-
-  <div class="grid grid--2">
-    <div class="panel stack stack--tight small">
-      <h2 class="title-4">The job</h2>
-      {% item_list class="list list--inset" %}
-        {% item class="cluster" %}<span class="grow muted">For</span><span>{% with r=row %}{% include 'platform_admin/_job_for.html' %}{% endwith %}</span>{% enditem %}
-        {% item class="cluster" %}<span class="grow muted">Started</span><span title="{{ row.started_at|date:'c' }}">{{ row.started_at|date:"M j, Y H:i:s" }}{% if row.trigger %} · {{ row.trigger }}{% endif %}</span>{% enditem %}
-        {% item class="cluster" %}<span class="grow muted">{% if row.running %}Running for{% else %}Took{% endif %}</span><span>{{ row.duration }}{% if row.cpu %} · CPU {{ row.cpu }}{% endif %}</span>{% enditem %}
-        {% item class="cluster" %}<span class="grow muted">Peak memory</span><span>{% if row.memory %}{{ row.memory }}{% if row.memory_growth %} (+{{ row.memory_growth }} while it ran){% endif %}{% else %}—{% endif %}</span>{% enditem %}
-        {% item class="cluster" %}<span class="grow muted">AI</span><span>{% if row.ai_calls %}${{ row.ai_cost|floatformat:4 }} · {{ row.ai_calls }} call{{ row.ai_calls|pluralize }} · {{ row.input_tokens|intcomma }} in / {{ row.output_tokens|intcomma }} out{% else %}none{% endif %}</span>{% enditem %}
-        {% if row.detail %}{% item class="cluster" %}<span class="grow muted">Detail</span><span>{{ row.detail }}</span>{% enditem %}{% endif %}
-        {% if row.dyno %}{% item class="cluster" %}<span class="grow muted">Dyno</span><span class="mono">{{ row.dyno }}</span>{% enditem %}{% endif %}
-      {% enditem_list %}
-      <p class="muted">Peak memory is the process's peak resident size when the job ended (other threads share it); the growth is how much that peak rose while it ran.</p>
-    </div>
-    <div class="panel stack stack--tight small">
-      <h2 class="title-4">Its result</h2>
-      {% if source.summary %}<p>{{ source.summary }}</p>{% endif %}
-      {% if source.links %}<p class="cluster">{% for l in source.links %}<a class="button button--outline button--small" href="{{ l.url }}">{{ l.label }}</a>{% endfor %}</p>{% endif %}
-      {% if group %}<p><span class="badge badge--danger">Error group</span> <a href="{% url 'diagnostics:log_error' group.pk %}">{{ group.title|truncatechars:120 }}</a> · {{ group.count }} time{{ group.count|pluralize }} · {{ group.get_status_display }}</p>{% endif %}
-      <p class="cluster">{% if task_run %}<a href="{% url 'diagnostics:log_task' task_run.pk %}">Task run {{ task_run.pk }}</a> · {{ task_run.db_queries }} queries, {{ task_run.db_ms }} ms in the database · {% endif %}<a href="{{ logs_url }}">All its log lines in Logs</a></p>
-      {% if not source.summary and not source.links and not group %}<p class="muted">{% if row.running %}Still running.{% else %}Nothing more is recorded about its result.{% endif %}</p>{% endif %}
-    </div>
-  </div>
+  <p class="small"><a href="{% url 'platform:jobs' %}">← Jobs</a></p>
+  {% component "job_detail" job_id=row.id detail=detail %}
 
   <section class="stack">
     <h2 class="title-3">Timeline</h2>

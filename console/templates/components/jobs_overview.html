@@ -1,0 +1,21 @@
+{% load console_tags humanize %}{# jobs_overview: background jobs at a glance (superusers): warnings, running now, 24 h and this month's AI. #}<div class="stack component component--jobs_overview">
+  {% if surface == 'chat' %}<h2 class="title-4"><a href="{{ d.url }}">{{ d.name }}</a></h2>{% endif %}
+  {% if d.scheduler_overdue %}<div class="notice notice--error"><p><strong>The scheduler hasn't run since {% if d.last_run_ago %}{{ d.last_run_ago }}{% else %}at least a week{% endif %}.</strong> It should run every 10 minutes (Heroku Scheduler, <code>run_scheduled_tasks</code>).</p></div>
+  {% elif d.overdue_steps %}<div class="notice notice--warning"><p>Scheduler steps overdue: {{ d.overdue_steps|join:", " }}.</p></div>{% endif %}
+  {% if d.cost_passed %}<div class="notice notice--warning"><p>AI spend this month (${{ d.spent }}) has passed the platform alert of ${{ d.alert }}.</p></div>
+  {% elif d.cost_warning %}<div class="notice notice--warning"><p>AI spend is on course for <strong>${{ d.projected }}</strong> this month, past the platform alert of ${{ d.alert }}.</p></div>{% endif %}
+  {% if d.db_warning %}<div class="notice notice--warning"><p>{{ d.db_total }} of {{ d.db_limit }} database connections are in use.</p></div>{% endif %}
+  <div class="grid grid--4 grid--stats">
+    <div class="panel metric"><div class="stat__value">{{ d.running|length }}</div><div class="eyebrow">Running now</div></div>
+    <div class="panel metric"><div class="stat__value">{{ d.runs_24h|intcomma }}</div><div class="eyebrow">Jobs in 24 h · {{ d.failed_24h }} failed ({{ d.failure_rate }}%)</div></div>
+    <div class="panel metric"><div class="stat__value">${{ d.cost_24h }}</div><div class="eyebrow">AI cost of jobs in 24 h · {{ d.work_24h }} of work</div></div>
+    <div class="panel metric"><div class="stat__value">${{ d.spent }}</div><div class="eyebrow">AI this month · on course for ${{ d.projected }}{% if d.alert %}, alert at ${{ d.alert }}{% endif %}</div></div>
+  </div>
+  {% if d.running %}<section class="stack">
+    <h3 class="title-3">Running now</h3>
+    <div class="panel">{% item_list class="list list--inset" %}{% for r in d.running %}{% item class="cluster" %}
+      <span class="grow"><a href="{{ r.url }}">{{ r.kind }}</a>{% if r.stuck %} <span class="badge badge--danger">Stuck</span>{% endif %}<br><span class="small muted">{% include 'platform_admin/_job_for.html' %} · since <time datetime="{{ r.started_iso }}">{{ r.started }}</time> · {{ r.duration }}{% if r.ai_calls %} · ${{ r.ai_cost }} AI{% endif %}</span></span>
+      <a class="button button--ghost button--small" href="{{ r.url }}">Open</a>
+    {% enditem %}{% endfor %}{% enditem_list %}</div>
+  </section>{% endif %}
+</div>

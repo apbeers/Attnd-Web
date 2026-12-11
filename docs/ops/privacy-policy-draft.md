@@ -28,7 +28,8 @@ read it before the LLC launch (docs/ops/llc-migration.md).
    when this goes live.
 5. **Prospects** (staff sales research on publicly listed organizer contacts): the draft discloses it, with an opt-out.
    Confirm you want it in the public policy (US-only today; GDPR/UK would need a legitimate-interest assessment).
-6. **Visit counts** (Dec 11, 2026, the staff alerts' visitor digest; `platform_admin/visits.py`): attnd.app now sets
+6. **Visit counts** (decided Dec 11, 2026: the owner approved the `attnd_v` cookie going live; the staff alerts'
+   visitor digest, `platform_admin/visits.py`): attnd.app now sets
    a first-party cookie (`attnd_v`) and Studio sites are counted under a daily one-way hash, with pages, referring
    host, device type and the "Happening near you" city, 90 days, no IP kept. The draft says so; the live page's "no
    tracking cookies" on attnd.app needs this text (or the counting off: `STAFF_ALERTS_OFF` doesn't stop the

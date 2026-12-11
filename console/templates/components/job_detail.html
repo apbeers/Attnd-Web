@@ -1,0 +1,34 @@
+{% load console_tags humanize %}{# job_detail: one background job (superusers) with Stop / Retry, which always ask. The job's page adds the timeline, History, AI calls and log lines. #}<div class="stack component component--job_detail" data-id="{{ d.id }}">
+  <div class="stack stack--tight">
+    <h2 class="title-2">{{ d.name }}</h2>
+    <p class="cluster small">{% with r=d %}{% include 'platform_admin/_job_status.html' %}{% endwith %}<span class="muted">{{ d.kind }} · job {{ d.id }}{% if d.key %} · <span class="mono">{{ d.key }}</span>{% endif %}</span></p>
+    {% if d.actions %}<div class="cluster">{% include 'components/_actions.html' with actions=d.actions %}</div>{% endif %}
+  </div>
+  {% if d.stuck %}<div class="notice notice--error"><p>Running for {{ d.duration }}, past this kind's limit of {{ d.stuck_after }} minutes.{% if d.can_stop %} Stop it, or wait: the scheduler closes it once its worker is gone.{% endif %}</p></div>{% endif %}
+  {% if d.unread %}<div class="notice notice--warning"><p>{{ d.unread }}</p></div>{% endif %}
+  {% if d.dates_estimated %}<div class="notice notice--warning" data-dates-estimated><p>{{ d.dates_estimated }}</p></div>{% endif %}
+  {% if d.error %}<div class="notice notice--error"><p class="mono small">{{ d.error }}</p></div>{% endif %}
+  <div class="grid grid--2">
+    <div class="panel stack stack--tight small">
+      <h3 class="title-4">The job</h3>
+      {% item_list class="list list--inset" %}
+        {% item class="cluster" %}<span class="grow muted">For</span><span>{% with r=d %}{% include 'platform_admin/_job_for.html' %}{% endwith %}</span>{% enditem %}
+        {% item class="cluster" %}<span class="grow muted">Started</span><span><time datetime="{{ d.started_iso }}">{{ d.started }}</time>{% if d.trigger %} · {{ d.trigger }}{% endif %}</span>{% enditem %}
+        {% item class="cluster" %}<span class="grow muted">{% if d.running %}Running for{% else %}Took{% endif %}</span><span>{{ d.duration }}{% if d.cpu %} · CPU {{ d.cpu }}{% endif %}</span>{% enditem %}
+        {% item class="cluster" %}<span class="grow muted">Peak memory</span><span>{% if d.memory %}{{ d.memory }}{% if d.memory_growth %} (+{{ d.memory_growth }} while it ran){% endif %}{% else %}—{% endif %}</span>{% enditem %}
+        {% item class="cluster" %}<span class="grow muted">AI</span><span>{% if d.ai_calls %}${{ d.ai_cost }} · {{ d.ai_calls }} call{{ d.ai_calls|pluralize }} · {{ d.input_tokens|intcomma }} in / {{ d.output_tokens|intcomma }} out{% else %}none{% endif %}</span>{% enditem %}
+        {% if d.detail %}{% item class="cluster" %}<span class="grow muted">Detail</span><span>{{ d.detail }}</span>{% enditem %}{% endif %}
+        {% if d.dyno %}{% item class="cluster" %}<span class="grow muted">Dyno</span><span class="mono">{{ d.dyno }}</span>{% enditem %}{% endif %}
+      {% enditem_list %}
+      <p class="muted">Peak memory is the process's peak resident size when the job ended (other threads share it); the growth is how much that peak rose while it ran.</p>
+    </div>
+    <div class="panel stack stack--tight small">
+      <h3 class="title-4">Its result</h3>
+      {% if d.summary %}<p>{{ d.summary }}</p>{% endif %}
+      {% if d.links %}<p class="cluster">{% for l in d.links %}<a class="button button--outline button--small" href="{{ l.url }}">{{ l.label }}</a>{% endfor %}</p>{% endif %}
+      {% if d.group %}<p><span class="badge badge--danger">Error group</span> <a href="{{ d.group.url }}">{{ d.group.title }}</a> · {{ d.group.count }} time{{ d.group.count|pluralize }} · {{ d.group.status }}</p>{% endif %}
+      {% if not d.summary and not d.links and not d.group %}<p class="muted">{% if d.running %}Still running.{% else %}Nothing more is recorded about its result.{% endif %}</p>{% endif %}
+      <p><a href="{{ d.logs_url }}">All its log lines in Logs</a>{% if surface == 'chat' %} · <a href="{{ d.url }}">The job's page</a>{% endif %}</p>
+    </div>
+  </div>
+</div>
