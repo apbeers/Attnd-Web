@@ -70,8 +70,11 @@ class AgentTestCase(TestCase):
     def always_ask(self, name):
         """Make an action always-ask for this test: the gate tests use delete_location (one easy row to check) as a
         stand-in, though it runs directly in real life (Undo brings it back; the always-ask-pin rule in docs/arch.toml)."""
+        from agent import capabilities
         patcher = mock.patch.object(registry.registry()['writes'][name], 'ask', 'always')
         patcher.start()
+        capabilities.capabilities.cache_clear()  # never cache the stand-in (the capability inventory test reads it)
+        self.addCleanup(capabilities.capabilities.cache_clear)
         self.addCleanup(patcher.stop)
 
     def setUp(self):

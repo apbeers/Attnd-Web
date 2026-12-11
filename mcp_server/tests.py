@@ -703,8 +703,11 @@ class ApprovalInChatTests(McpTestCase):
         from events.models import ScheduledItem
         # delete_schedule_item stands in for any always-ask action (one row to check, an Undo entry to find); in
         # real life it runs directly (Undo brings it back: the always-ask-pin rule in docs/arch.toml).
+        from agent import capabilities
         patcher = mock.patch.object(registry.registry()['writes']['delete_schedule_item'], 'ask', 'always')
         patcher.start()
+        capabilities.capabilities.cache_clear()  # never cache the stand-in (the capability inventory test reads it)
+        self.addCleanup(capabilities.capabilities.cache_clear)
         self.addCleanup(patcher.stop)
         self.token = self.connect()['access_token']
         self.principal = grants.principal(self.token)
