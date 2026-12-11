@@ -65,7 +65,7 @@ BESPOKE = {
 }
 # Whole areas that are bespoke staff / Studio screens: their pages and the buttons on them (url name prefix → reason).
 BESPOKE_AREAS = {
-    'diagnostics:': 'Diagnostics: a bespoke staff screen (CLAUDE.md → Components).',
+    'diagnostics:': 'Diagnostics: bespoke staff screens (an error group is the error_group component).',
     'platform:architecture': 'Platform → Architecture: the graph, traces and screens (a bespoke staff screen).',
     'platform:app_options': 'Platform → App options: a bespoke staff screen.',
     'platform:brand': 'Platform → Brand: a bespoke staff screen.',
@@ -79,8 +79,13 @@ BESPOKE_AREAS = {
     'studio:reports': 'Studio abuse reports: a bespoke staff screen.',
 }
 
+# Pages inside a bespoke area that components draw all the same (their writes count from the components).
+DRAWN_IN_AREA = {'diagnostics:log_error', 'diagnostics:log_error_status'}
+
 
 def bespoke(url_name):
+    if url_name in DRAWN_IN_AREA:
+        return ''
     if url_name in BESPOKE:
         return BESPOKE[url_name]
     return next((reason for prefix, reason in BESPOKE_AREAS.items() if url_name.startswith(prefix)), '')
@@ -138,6 +143,8 @@ def sample_ids(event):
     from background.models import JobRun
     out['job_id'] = list(JobRun.objects.order_by('-pk').values_list('pk', flat=True)[:1])
     from platform_admin import hooks
+    from diagnostics.models import ErrorGroup
+    out['error_group_id'] = list(ErrorGroup.objects.order_by('pk').values_list('pk', flat=True)[:1])
     out['grant_id'] = list(hooks.mcp_grants().filter(revoked_at=None).order_by('pk').values_list('pk', flat=True)[:1])
     return {k: v for k, v in out.items() if v}
 
@@ -199,7 +206,8 @@ def chat_coverage(user, event):
 
 KWARG_SAMPLES = {'event_id': 'event_id', 'location_id': 'location_id', 'item_id': 'item_id',
                  'changeset_id': 'changeset_id', 'notification_id': 'notification_id', 'user_id': 'customer_id',
-                 'job_id': 'job_id'}
+                 'job_id': 'job_id',
+                 'group_id': 'error_group_id'}
 COMPONENT_CLASS = re.compile(r'\bcomponent--([a-z_]+)\b')
 
 

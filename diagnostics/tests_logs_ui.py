@@ -6,6 +6,7 @@ from datetime import timedelta
 from django.contrib.admin.models import LogEntry
 from django.contrib.auth.models import User
 from django.core.cache import cache
+from django.http import Http404
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
 from django.utils import timezone
@@ -106,6 +107,15 @@ class PageTests(LogData):
         page = self.client.get(reverse('diagnostics:log_error', args=[self.group.pk]))
         self.assertEqual(page.context['events'][0]['code'], 'FAIR26')
         self.assertEqual(len(page.context['occurrences'][0]['rows']), 3)  # the lines before it, then the error
+        url = reverse('diagnostics:log_error_status', args=[self.group.pk])
+        self.assertContains(page, 'component--error_group')  # the error_group component with Mark known / fixed
+        self.assertContains(page, f'action="{url}"')
+        from console import components as C
+        card = C.load(self.staff, 'error_group', {'error_group_id': self.group.pk})
+        self.assertEqual({(a['name'], a['fields']['status'], a['url']) for a in card['actions']},
+                         {('set_error_group_status', 'known', url), ('set_error_group_status', 'fixed', url)})
+        with self.assertRaises(Http404):
+            C.load(self.organizer, 'error_group', {'error_group_id': self.group.pk})
         listing = self.client.get(reverse('diagnostics:log_errors'), {'status': 'new'})
         self.assertEqual(listing.context['groups'][0]['event_labels'][0]['label'], 'FAIR26')
         url = reverse('diagnostics:log_error_status', args=[self.group.pk])

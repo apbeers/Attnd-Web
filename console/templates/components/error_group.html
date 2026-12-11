@@ -1,0 +1,14 @@
+{% load console_tags %}{# error_group: one error group (staff) with Mark new / known / fixed (never asks; History takes it back). #}<div class="panel stack component component--error_group" data-id="{{ d.id }}">
+  {% if surface == 'chat' %}<h2 class="title-4 log-msg"><a href="{{ d.url }}">{{ d.name }}</a></h2>{% endif %}
+  <dl class="grid grid--4 log-facts">
+    <div><dt class="eyebrow">Status</dt><dd><span class="badge badge--{% if d.status == 'new' %}danger{% elif d.status == 'known' %}warning{% else %}success{% endif %}">{{ d.status }}</span>{% if d.fixed_release %} <span class="small muted">fixed in {{ d.fixed_release }}</span>{% endif %}</dd></div>
+    <div><dt class="eyebrow">Count</dt><dd>{{ d.count }} <span class="small muted">({{ d.hour_count }} this hour)</span></dd></div>
+    <div><dt class="eyebrow">Source</dt><dd>{{ d.source }} {{ d.env }}</dd></div>
+    <div><dt class="eyebrow">Event</dt><dd class="mono small">{{ d.event }}</dd></div>
+    <div><dt class="eyebrow">Where</dt><dd class="mono small">{{ d.where|default:"–" }}</dd></div>
+    <div><dt class="eyebrow">First seen</dt><dd class="small">{{ d.first_seen }} · {{ d.first_release|default:"–" }}</dd></div>
+    <div><dt class="eyebrow">Last seen</dt><dd class="small">{{ d.last_seen }} · {{ d.last_release|default:"–" }}</dd></div>
+    <div><dt class="eyebrow">Fingerprint</dt><dd class="mono small">{{ d.fingerprint }}…</dd></div>
+  </dl>
+  {% if d.actions %}<div class="cluster">{% include 'components/_actions.html' with actions=d.actions %}</div>{% endif %}
+</div>

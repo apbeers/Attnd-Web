@@ -269,6 +269,10 @@ def console_parity(rule, ctx):
         from background.models import JobRun
         if not JobRun.objects.exists():  # one finished job, so Platform → Jobs and a job's page draw their components
             JobRun.objects.create(name='scheduler:covers', status=JobRun.OK, started_at=fixed, finished_at=fixed, ms=40)
+        from diagnostics.models import ErrorGroup
+        if not ErrorGroup.objects.exists():  # one error group, so its page draws the error_group component
+            ErrorGroup.objects.create(fingerprint='p' * 40, source='server', event='server.exception',
+                                      title='KeyError: x', first_seen=fixed, last_seen=fixed, count=1)
         client = TwoFactorClient()
         client.force_login(user)
         try:

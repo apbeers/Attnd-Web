@@ -483,3 +483,56 @@ def connected_apps(user):
              for g in rows.filter(revoked_at__isnull=False).order_by('-revoked_at')[:20]]
     return {'name': 'Connected apps', 'parts': parts, 'ended': ended,
             'everyone': user.has_perm('mcp_server.manage_mcp'), 'url': reverse('platform:connected_apps')}
+
+
+# ---------------------------------------------------------------------------
+# Diagnostics error groups (staff: diagnostics.view_diagnosticsession): one group's status, counts and where, with
+# Mark new / known / fixed (diagnostics.change_errorgroup; never asks: History takes it back). The error group page
+# draws it above its occurrences; the chat and MCP cards show it with the same buttons.
+# ---------------------------------------------------------------------------
+
+LOGS_VIEW = 'diagnostics.view_diagnosticsession'
+
+
+def _group(user, error_group_id):
+    from diagnostics.models import ErrorGroup
+    if not (getattr(user, 'is_authenticated', False) and user.has_perm(LOGS_VIEW)):
+        raise Http404
+    group = ErrorGroup.objects.filter(pk=error_group_id).first()
+    if group is None:
+        raise Http404
+    return group
+
+
+def _open_groups(user):
+    from diagnostics.models import ErrorGroup
+    if not (getattr(user, 'is_authenticated', False) and user.has_perm(LOGS_VIEW)):
+        raise Http404
+    return [{'error_group_id': g.pk, 'error_group': g}
+            for g in ErrorGroup.objects.exclude(status=ErrorGroup.FIXED).order_by('-last_seen')[:20]]
+
+
+@component('error_group', 'Error group', 'Staff: one error group (the same error, grouped): status, counts, where, '
+           'first and last seen, with Mark new / known / fixed.',
+           help='Fixed remembers the release, so the error reopens when it comes back on a newer one. The page adds '
+                "the latest occurrences with the lines before each. With no ids: the 20 newest that aren't fixed.",
+           ids=('error_group_id',), expand=_open_groups, audience='staff', permission=LOGS_VIEW,
+           kwarg_map={'group_id': 'error_group_id'},
+           actions=(('set_error_group_status', 'Mark'),),
+           page=lambda ids: reverse('diagnostics:log_error', args=[ids['error_group_id']]))
+def error_group(user, error_group_id=None, error_group=None):
+    from django.utils.timesince import timesince
+
+    from diagnostics.models import ErrorGroup
+    g = error_group or _group(user, error_group_id)
+    actions = [{'name': 'set_error_group_status', 'label': f'Mark {label.lower()}', 'fields': {'status': value},
+                'style': 'primary' if value == ErrorGroup.FIXED else 'secondary'}
+               for value, label in ErrorGroup.STATUSES
+               if value != g.status and user.has_perm('diagnostics.change_errorgroup')]
+    return {'id': g.pk, 'name': g.title or g.event, 'status': g.status,
+            'status_label': g.get_status_display(), 'fixed_release': g.fixed_release, 'count': g.count,
+            'hour_count': g.hour_count, 'source': g.source, 'env': g.env, 'event': g.event, 'where': g.where,
+            'first_seen': f'{timesince(g.first_seen)} ago' if g.first_seen else '',
+            'last_seen': f'{timesince(g.last_seen)} ago' if g.last_seen else '',
+            'first_release': g.first_release, 'last_release': g.last_release, 'fingerprint': g.fingerprint[:16],
+            'url': reverse('diagnostics:log_error', args=[g.pk]), 'actions': actions}

@@ -8,23 +8,7 @@
   <h1 class="title-3 grow log-msg">{{ group.title|default:group.event }}</h1>
   {% include 'diagnostics/logs/_copy.html' %}
 </div>
-<div class="panel">
-  <dl class="grid grid--4 log-facts">
-    <div><dt class="eyebrow">Status</dt><dd><span class="badge badge--{% if group.status == 'new' %}danger{% elif group.status == 'known' %}warning{% else %}success{% endif %}">{{ group.status }}</span>{% if group.fixed_release %} <span class="small muted">fixed in {{ group.fixed_release }}</span>{% endif %}</dd></div>
-    <div><dt class="eyebrow">Count</dt><dd>{{ group.count }} <span class="small muted">({{ group.hour_count }} this hour)</span></dd></div>
-    <div><dt class="eyebrow">Source</dt><dd>{{ group.source }} {{ group.env }}</dd></div>
-    <div><dt class="eyebrow">Event</dt><dd class="mono small">{{ group.event }}</dd></div>
-    <div><dt class="eyebrow">Where</dt><dd class="mono small">{{ group.where|default:"–" }}</dd></div>
-    <div><dt class="eyebrow">First seen</dt><dd class="small">{{ group.first_when }} · {{ group.first_release|default:"–" }}</dd></div>
-    <div><dt class="eyebrow">Last seen</dt><dd class="small">{{ group.last_when }} · {{ group.last_release|default:"–" }}</dd></div>
-    <div><dt class="eyebrow">Fingerprint</dt><dd class="mono small">{{ group.fingerprint|truncatechars:16 }}</dd></div>
-  </dl>
-  {% if perms.diagnostics.change_errorgroup %}
-  <div class="cluster">
-    {% for value, label in statuses %}{% if value != group.status %}
-    {% with lower_label=label|lower %}{% with mark="Mark "|add:lower_label %}{% if value == 'fixed' %}{% action_button mark group.id capability="set_error_group_status" variant="primary" hidden_status=value %}{% else %}{% action_button mark group.id capability="set_error_group_status" hidden_status=value %}{% endif %}{% endwith %}{% endwith %}{% endif %}{% endfor %}
-  </div>{% endif %}
-</div>
+{% component "error_group" error_group_id=group.id %}
 {% if problem %}<p class="notice notice--error" role="alert">{{ problem }}</p>{% endif %}
 {% if this %}
 <section class="panel panel--flush" id="ref" aria-label="This alert's occurrence">
