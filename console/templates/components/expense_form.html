@@ -1,0 +1,10 @@
+{% load console_tags %}{# expense_form: add or edit a business expense (platform admins; the generic form component, with its receipt). #}<div class="stack component component--expense_form">
+  {% if surface == 'chat' %}<h3 class="title-4">{{ d.title }}</h3>{% endif %}
+  {% if d.receipt %}<p class="small">Receipt: <a href="{{ d.receipt_url }}" target="_blank" rel="noopener">{{ d.receipt }}</a></p>{% endif %}
+  {% if d.draft %}<p class="notice notice--warning small">A draft from a bank statement: choose its Schedule C category to count it.</p>{% endif %}
+  {% include 'components/_form.html' with form=d.form %}
+  {% if d.actions %}<div class="cluster">{% include 'components/_actions.html' with actions=d.actions %}</div>{% endif %}
+  {% if surface == 'page' %}<details class="panel small"><summary>The Schedule C lines</summary>
+    {% for l in d.lines %}<p><strong>Line {{ l.line }}</strong> · {{ l.label }}{% if l.help %} <span class="muted">{{ l.help }}</span>{% endif %}</p>{% endfor %}
+  </details>{% endif %}
+</div>

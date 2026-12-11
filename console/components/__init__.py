@@ -89,7 +89,7 @@ def component(name, title, description, **options):
 
 def registry():
     from console.components import (catalog, catalog_chat, catalog_credit, catalog_more,  # noqa: F401  (registers them)
-                                    catalog_billing, catalog_prospects, catalog_screens, catalog_staff,
+                                    catalog_billing, catalog_books, catalog_prospects, catalog_screens, catalog_staff,
                                     catalog_website)
     from platform_admin import components  # noqa: F401  (Platform billing)
     from agent import proposals  # noqa: F401  (change_preview, stage I)

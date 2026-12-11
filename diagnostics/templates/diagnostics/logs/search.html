@@ -32,10 +32,7 @@
   <div class="cluster"><button class="button button--primary">Search</button><a class="button button--ghost" href="{% url 'diagnostics:logs' %}">Clear</a></div>
 {% endaction_form %}
 {% if problem %}<p class="notice notice--error" role="alert">{{ problem }}</p>{% endif %}
-<div class="panel panel--flush">
-  {% if pager %}<p class="small muted log-count">{{ pager.paginator.count }} line{{ pager.paginator.count|pluralize }}, newest first.</p>{% endif %}
-  {% include 'diagnostics/logs/_records.html' with empty="No lines match." %}
-  {% if pager %}{% include 'console/_pager.html' with label='Log pages' newer='Newer' older='Older' %}{% endif %}
-</div>
+{% component "log_search" rows=rows count=pager.paginator.count %}
+{% if pager %}{% include 'console/_pager.html' with label='Log pages' newer='Newer' older='Older' %}{% endif %}
 </div>
 {% endblock %}

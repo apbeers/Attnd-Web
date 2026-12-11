@@ -1,6 +1,10 @@
 """Staff screens as components (capabilities follow-up, Dec 11, 2026): Platform → Staff alerts, Visitors and Emails
-(console/components/catalog_staff.py) draw on their pages, in the chat and as MCP cards; the switchboard's Save works
-from a card, and a card refuses what its component doesn't offer."""
+and the Logs search (console/components/catalog_staff.py) and Platform → Books (catalog_books.py) draw on their pages,
+in the chat and as MCP cards; their buttons and forms are the registry's writes, and a card refuses what its component
+doesn't offer."""
+from datetime import date, timedelta
+from decimal import Decimal
+
 from django.contrib.auth.models import User
 from django.http import Http404
 from django.test import RequestFactory, TestCase, override_settings
@@ -12,7 +16,8 @@ from console import components as C
 from console.testing import TwoFactorClient
 from mcp_server import grants, service
 from mcp_server.tests import McpTestCase
-from platform_admin.models import EmailLog, PlatformSettings, StaffAlert
+from platform_admin.models import (BankStatement, EmailLog, Expense, OwnerEntry, PlatformSettings, StaffAlert,
+                                   StatementLine)
 
 
 class Surfaces:
@@ -117,3 +122,136 @@ class StaffCardsOverMcpTests(McpTestCase):
                                                                'fields': {'standard_price_usd': '1'}})
         self.assertTrue(refused['is_error'])
         self.assertEqual(refused['structured']['status'], 'refused')
+
+
+class LogSearchTests(Surfaces, TestCase):
+    def setUp(self):
+        from django.utils import timezone
+
+        from diagnostics.models import LEVELS, LogRecord
+        self.staff = User.objects.create_user('st', 'st@example.com', 'pw', is_staff=True)
+        now = timezone.now()
+        LogRecord.objects.create(received_at=now, ts=now, level=LEVELS.index('error'), cat='server',
+                                 name='server.exception', msg='<b>boom</b>', source='server', req_id='req-a1234567')
+        LogRecord.objects.create(received_at=now, ts=now, level=LEVELS.index('info'), cat='server',
+                                 name='server.request', msg='fine', source='server')
+
+    def test_the_search_draws_its_lines_and_a_card_shows_the_day_s_warnings(self):
+        self.assert_draws(self.staff, [('log_search', {})], [(reverse('diagnostics:logs'), 'log_search')])
+        card = C.load(self.staff, 'log_search', {})
+        self.assertEqual([r['msg'] for r in card['rows']], ['<b>boom</b>'])  # warnings and errors only
+        html = C.render('log_search', card, None, surface='chat')
+        self.assertIn('&lt;b&gt;boom&lt;/b&gt;', html)  # log text is escaped
+        with self.assertRaises(Http404):
+            C.load(User.objects.create_user('o', 'o@example.com', 'pw'), 'log_search', {})
+
+
+class BooksData(TestCase):
+    def setUp(self):
+        super().setUp()
+        from platform_admin import books
+        self.su = User.objects.create_user('su', 'su@example.com', 'pw', is_superuser=True, is_staff=True)
+        self.staff = User.objects.create_user('st', 'st@example.com', 'pw', is_staff=True)
+        day = books.today()
+        self.expense = Expense.objects.create(date=day, payee='Heroku', amount_usd=Decimal('25'), category='other',
+                                              description='Heroku hosting', created_by=self.su)
+        self.draft = Expense.objects.create(date=day, payee='FIGMA', amount_usd=Decimal('15'), created_by=self.su)
+        self.entry = OwnerEntry.objects.create(date=day, kind='contribution', amount_usd=Decimal('500'),
+                                               note='Opening deposit', created_by=self.su)
+        statement = BankStatement.objects.create(bank='Mercury', filename='november.csv', uploaded_by=self.su)
+        self.line = StatementLine.objects.create(statement=statement, bank='Mercury', date=day - timedelta(days=1),
+                                                 description='HEROKU*HOSTING', amount_usd=Decimal('-25'),
+                                                 fingerprint='t-heroku', status=StatementLine.SUGGESTED)
+
+    def cases(self):
+        return [('books_report', {}), ('expense_row', {'expense_id': self.expense.pk}), ('expense_form', {}),
+                ('expense_form', {'expense_id': self.draft.pk}), ('owner_entry_row', {'owner_entry_id': self.entry.pk}),
+                ('owner_entry_form', {'owner_entry_id': self.entry.pk}), ('owner_entry_form', {}),
+                ('statement_line_row', {'statement_line_id': self.line.pk}), ('bank_statements', {}),
+                ('books_stripe', {})]
+
+
+class BooksComponentTests(Surfaces, BooksData):
+    def test_each_draws_on_its_page_and_in_the_chat(self):
+        home = reverse('books:home')
+        self.assert_draws(self.su, self.cases(), [
+            (home, 'books_report'), (home + '?tab=expenses', 'expense_row'), (home + '?tab=owner', 'owner_entry_row'),
+            (home + '?tab=stripe', 'books_stripe'), (home + '?tab=statements', 'bank_statements'),
+            (home + '?tab=statements', 'statement_line_row'),
+            (reverse('books:expense', args=[self.expense.pk]), 'expense_form'),
+            (reverse('books:expense_new'), 'expense_form'), (reverse('books:owner_new'), 'owner_entry_form'),
+            (reverse('books:owner_entry', args=[self.entry.pk]), 'owner_entry_form'),
+            (reverse('books:statement_upload'), 'bank_statements')])
+
+    def test_platform_admins_only(self):
+        for name, ids in self.cases():
+            with self.subTest(name, ids=ids), self.assertRaises(Http404):
+                C.load(self.staff, name, ids)
+
+    def test_the_report_counts_by_line_and_what_waits(self):
+        rep = C.load(self.su, 'books_report', {})
+        self.assertEqual(rep['total_expenses'], '25.00')
+        self.assertEqual(rep['net_profit'], '-25.00')
+        self.assertEqual([p['description'] for p in rep['part_v']], ['Heroku hosting'])
+        self.assertEqual((rep['waiting']['expenses'], rep['waiting']['lines']), (1, 1))
+        self.assertEqual(len(C.instances(self.su, 'expense_row', [{}])), 2)
+
+    def test_the_buttons_and_forms_are_the_books_writes(self):
+        line = C.load(self.su, 'statement_line_row', {'statement_line_id': self.line.pk})
+        url = reverse('books:line_resolve', args=[self.line.pk])
+        self.assertEqual([(a['fields'], a['url'], a['confirm']) for a in line['actions']],
+                         [({'action': 'link_expense', 'entry_id': str(self.expense.pk)}, url, False),
+                          ({'action': 'draft'}, url, False), ({'action': 'ignore'}, url, False)])
+        row = C.load(self.su, 'expense_row', {'expense_id': self.expense.pk})
+        self.assertEqual(row['actions'][0]['url'], reverse('books:expense_delete', args=[self.expense.pk]))
+        entry = C.load(self.su, 'owner_entry_form', {'owner_entry_id': self.entry.pk})
+        self.assertEqual(entry['actions'][0]['url'], reverse('books:owner_delete', args=[self.entry.pk]))
+        for name, ids, url, posted, write in (
+                ('expense_form', {'expense_id': self.draft.pk}, reverse('books:expense', args=[self.draft.pk]), {},
+                 'edit_expense'),
+                ('expense_form', {}, reverse('books:expense_new'), {}, 'add_expense'),
+                ('expense_row', {'expense_id': self.expense.pk},
+                 reverse('books:expense_delete', args=[self.expense.pk]), {}, 'delete_expense'),
+                ('statement_line_row', {'statement_line_id': self.line.pk}, url, {'action': 'ignore'},
+                 'resolve_statement_line'),
+                ('bank_statements', {}, reverse('books:statement_upload'), {}, 'upload_bank_statement'),
+                ('books_stripe', {}, reverse('books:stripe_sync'), {'from_start': '1'}, 'sync_stripe_books')):
+            with self.subTest(name, write=write):
+                sub = A.offered(self.su, name, ids, url=url, posted=posted)
+                self.assertEqual((sub.action.name, sub.gated), (write, False))
+        with self.assertRaises(A.Refused):  # another expense's delete is not this row's
+            A.offered(self.su, 'expense_row', {'expense_id': self.expense.pk},
+                      url=reverse('books:expense_delete', args=[self.draft.pk]), posted={})
+        with self.assertRaises(A.Refused):  # the report offers no write
+            A.offered(self.su, 'books_report', {}, url=reverse('books:stripe_sync'), posted={})
+
+
+class BooksCardsOverMcpTests(StaffCardsOverMcpTests):
+    def test_the_switchboard_saves_from_its_card(self):
+        pass  # (StaffCardsOverMcpTests' own; here the books)
+
+    def test_books_cards_run_their_writes(self):
+        from platform_admin import books
+        expense = Expense.objects.create(date=books.today(), payee='Heroku', amount_usd=Decimal('25'),
+                                         category='other', description='Heroku hosting')
+        statement = BankStatement.objects.create(bank='Mercury', filename='n.csv')
+        line = StatementLine.objects.create(statement=statement, bank='Mercury', date=books.today(),
+                                            description='COFFEE', amount_usd=Decimal('-4'), fingerprint='t-coffee',
+                                            status=StatementLine.SUGGESTED)
+        for name in ('books_report', 'books_stripe', 'expense_form', 'owner_entry_form'):
+            self.card(name)
+        ref, html = self.card('statement_line_row', {'statement_line_id': line.pk})
+        self.assertIn('data-component-form', html)
+        out = service.call(self.principal, 'card_action', {
+            'card': ref, 'url': reverse('books:line_resolve', args=[line.pk]), 'fields': {'action': 'ignore'}})
+        self.assertFalse(out['is_error'], out['text'])
+        line.refresh_from_db()
+        self.assertEqual(line.status, StatementLine.IGNORED)
+        ref, _ = self.card('expense_row', {'expense_id': expense.pk})
+        refused = service.call(self.principal, 'card_action', {
+            'card': ref, 'url': reverse('books:stripe_sync'), 'fields': {}})  # not this card's
+        self.assertEqual(refused['structured']['status'], 'refused')
+        out = service.call(self.principal, 'card_action', {
+            'card': ref, 'url': reverse('books:expense_delete', args=[expense.pk]), 'fields': {}})
+        self.assertFalse(out['is_error'], out['text'])
+        self.assertFalse(Expense.objects.filter(pk=expense.pk).exists())

@@ -39,11 +39,6 @@ def _back(tab, request=None):
     return redirect(reverse('books:home') + '?' + urlencode(query))
 
 
-def _component(form, action, label):
-    from console.components import form_json
-    return form_json(form, [bf.name for bf in form], action=action, submit=[{'label': label, 'style': 'primary'}])
-
-
 def _errors(form):
     return '; '.join(f'{k}: {v[0]}' for k, v in form.errors.items())
 
@@ -70,20 +65,12 @@ def home(request):
         ctx['expenses'] = sorted(rows, key=lambda e: (bool(e.category), -e.date.toordinal()))
     elif tab == 'owner':
         ctx['entries'] = OwnerEntry.objects.for_user(user).filter(date__gte=start, date__lte=end)
-    elif tab == 'stripe':
+    elif tab == 'stripe':  # the sync status and its buttons are the books_stripe component
         ctx['transactions'] = [{'tx': t, 'date': books.local_date(t.created)}
                                for t in books._stripe_rows(start, end, user).order_by('-created')[:500]]
-        ctx['syncs'] = StripeSync.objects.for_user(user)[:8]
-        ctx['configured'] = books_stripe.configured()
-    elif tab == 'statements':
-        ctx['upload'] = _component(StatementForm(), reverse('books:statement_upload'), 'Upload and import')
-        ctx['mappings'] = BankMapping.objects.for_user(user)
-        ctx['statements'] = BankStatement.objects.for_user(user)[:12]
-        lines = StatementLine.objects.for_user(user).select_related('expense', 'owner_entry', 'payout')
-        ctx['open_lines'] = [{'line': ln, 'suggestions': books_statements.suggestions(ln, user)}
-                             for ln in lines.filter(status__in=(StatementLine.SUGGESTED, StatementLine.MATCHED,
-                                                                StatementLine.DRAFT))[:400] if ln.open]
-        ctx['recent_lines'] = lines[:60]
+    elif tab == 'statements':  # the upload, banks and lines to decide are the bank_statements component
+        ctx['recent_lines'] = StatementLine.objects.for_user(user).select_related('expense', 'owner_entry',
+                                                                                 'payout')[:60]
     return render(request, 'platform_admin/books.html', ctx)
 
 
@@ -101,10 +88,10 @@ def _save_receipt(form, expense, user):
 
 
 def _expense_page(request, form, expense=None):
-    action = reverse('books:expense', args=[expense.pk]) if expense else reverse('books:expense_new')
+    # The form is the expense_form component (console/components/catalog_books.py).
     return render(request, 'platform_admin/books_form.html', {
         'title': 'Edit the expense' if expense else 'Add an expense', 'tab': 'expenses', 'expense': expense,
-        'form': _component(form, action, 'Save'), 'disclaimer': books.DISCLAIMER, 'help': books.CATEGORIES})
+        'form': form, 'disclaimer': books.DISCLAIMER})
 
 
 @agent_action('add_expense', 'Add a business expense on its Schedule C line (Platform → Books), with a receipt.',
@@ -191,10 +178,10 @@ def receipt(request, expense_id):
 # ---------------------------------------------------------------------------------------------------------------------
 
 def _owner_page(request, form, entry=None):
-    action = reverse('books:owner_entry', args=[entry.pk]) if entry else reverse('books:owner_new')
+    # The form is the owner_entry_form component.
     return render(request, 'platform_admin/books_form.html', {
         'title': 'Edit the owner entry' if entry else 'Add an owner draw or contribution', 'tab': 'owner',
-        'entry': entry, 'form': _component(form, action, 'Save'), 'disclaimer': books.DISCLAIMER})
+        'entry': entry, 'form': form, 'disclaimer': books.DISCLAIMER})
 
 
 @agent_action('add_owner_entry', 'Record an owner draw (money to the owner) or contribution (money in from the '
@@ -269,9 +256,8 @@ def owner_delete(request, entry_id):
 @books_required
 def statement_upload(request):
     if request.method != 'POST':
-        return render(request, 'platform_admin/books_form.html', {
-            'title': 'Upload a bank statement', 'tab': 'statements', 'disclaimer': books.DISCLAIMER,
-            'form': _component(StatementForm(), reverse('books:statement_upload'), 'Upload and import')})
+        return render(request, 'platform_admin/books_form.html', {  # the bank_statements component's upload part
+            'title': 'Upload a bank statement', 'tab': 'statements', 'disclaimer': books.DISCLAIMER})
     form = StatementForm(request.POST, request.FILES)
     if not form.is_valid():
         messages.error(request, 'Check the upload: ' + _errors(form))

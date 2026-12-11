@@ -10,6 +10,7 @@ owns:
   - "platform_admin/tests_books.py"
   - "platform_admin/templates/platform_admin/books*.html"
   - "platform_admin/management/commands/sync_stripe_books.py"
+  - "console/components/catalog_books.py"
 ---
 # Bookkeeping for Schedule C (Platform → Books)
 
@@ -24,6 +25,17 @@ range is ready at any time, the year end included. Every page and answer says it
 is `@requires` it (404 for anyone else) and every row is read through `Model.objects.for_user(user)`
 (`BooksQuerySet`: all rows for someone with the permission, none otherwise). The Platform nav shows **Books** for them
 (`areas.AREAS`).
+
+## Components
+
+The pages are drawn by components (`console/components/catalog_books.py`, the same permission, superuser audience),
+so each also works as an Ask Attnd chat card and an MCP card with working buttons: `books_report` (the Schedule C
+lines and net profit for a period, YTD by default; its `notices` part heads every tab), `expense_row` (expand: this
+year's, drafts first) and `expense_form` (add / edit, Delete), `owner_entry_row` and `owner_entry_form`,
+`statement_line_row` (expand: the open lines; Link / Make a draft / Ignore = `resolve_statement_line`),
+`bank_statements` (the upload form, banks and uploads) and `books_stripe` (Sync now, Read all again). Deletes ask on
+the page (`confirm_text`); everything else is a plain form that History or Delete takes back. The CSV downloads are
+`BESPOKE` links (`books_report` offers them in the chat).
 
 ## Income from Stripe (`books_stripe.py`)
 

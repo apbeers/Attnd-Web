@@ -1,0 +1,42 @@
+{% load console_tags %}{# books_report: the Schedule C report of a period (platform admins): income, every expense line, net profit, what's kept apart, a rough estimate. The page puts the notices above its tabs. #}
+{% partialdef notices %}{% if d.waiting.any %}<div class="notice notice--warning"><p>Waiting for you in this range: {% if d.waiting.expenses %}<a href="{{ d.waiting.expenses_url }}">{{ d.waiting.expenses }} draft expense{{ d.waiting.expenses|pluralize }} to categorise</a> {% endif %}{% if d.waiting.owner %}<a href="{{ d.waiting.owner_url }}">{{ d.waiting.owner }} draft owner entr{{ d.waiting.owner|pluralize:"y,ies" }} to check</a> {% endif %}{% if d.waiting.lines %}<a href="{{ d.waiting.lines_url }}">{{ d.waiting.lines }} statement line{{ d.waiting.lines|pluralize }} to decide</a>{% endif %}. Drafts are left out of the totals.</p></div>{% endif %}
+  {% if d.sync and not d.sync.ok %}<div class="notice notice--error"><p><strong>The last Stripe sync didn’t finish.</strong> {{ d.sync.message }}</p></div>{% elif not d.sync %}<p class="small muted">Stripe hasn’t been synced into the books yet: Stripe → Sync now.</p>{% endif %}{% endpartialdef %}
+<div class="stack component component--books_report">
+  {% if surface == 'chat' %}<h2 class="title-4"><a href="{{ d.url }}">{{ d.name }}</a></h2>{% partial notices %}{% endif %}
+  <div class="grid grid--4 grid--stats">
+    <div class="panel metric"><div class="stat__value">${{ d.gross_income }}</div><div class="eyebrow">Gross income (line 7)</div></div>
+    <div class="panel metric"><div class="stat__value">${{ d.total_expenses }}</div><div class="eyebrow">Total expenses (line 28)</div></div>
+    <div class="panel metric"><div class="stat__value">${{ d.net_profit }}</div><div class="eyebrow">Net profit (line 31)</div></div>
+    <div class="panel metric"><div class="stat__value">${{ d.sales_tax }}</div><div class="eyebrow">Sales tax collected (not income)</div></div>
+  </div>
+  {% if surface == 'chat' %}<div class="cluster"><a class="button button--outline button--small" href="{{ d.summary_csv }}">Schedule C summary (CSV)</a>
+    <a class="button button--outline button--small" href="{{ d.transactions_csv }}">Every transaction (CSV)</a></div>{% endif %}
+  <div class="grid grid--2">
+    <section class="stack">
+      <h3 class="title-4">Part I · Income</h3>
+      <div class="panel panel--flush">{% data_table "Line" "" "Amount:num" compact=True class="small" %}
+        {% for r in d.income %}{% row %}<td>{% if r.total %}<strong>{{ r.line }}</strong>{% else %}{{ r.line }}{% endif %}</td><td>{% if r.total %}<strong>{{ r.label }}</strong>{% else %}{{ r.label }}{% endif %}</td><td>{% if r.total %}<strong>${{ r.amount }}</strong>{% else %}${{ r.amount }}{% endif %}</td>{% endrow %}{% endfor %}
+      {% enddata_table %}</div>
+      <h3 class="title-4">Kept apart (not on Schedule C)</h3>
+      <div class="panel panel--flush">{% data_table "" "Amount:num" compact=True class="small" %}
+        {% for r in d.kept_apart %}{% row %}<td>{{ r.label }}</td><td>${{ r.amount }}</td>{% endrow %}{% endfor %}
+      {% enddata_table %}</div>
+      {% if d.not_counted %}<p class="small muted">{{ d.not_counted }} Stripe transaction{{ d.not_counted|pluralize }} of a kind the books don’t count yet: see the Stripe tab.</p>{% endif %}
+      <div class="panel stack stack--tight small"><h3 class="title-4">Rough estimate</h3>
+        <p>Self-employment tax on this net profit: about <strong>${{ d.estimate.tax }}</strong>{% if d.estimate.quarterly %} (about ${{ d.estimate.quarterly }} a quarter; due {{ d.estimate.due }}){% endif %}.</p>
+        <p class="muted">{{ d.estimate.note }}</p></div>
+    </section>
+    <section class="stack">
+      <h3 class="title-4">Part II · Expenses</h3>
+      <div class="panel panel--flush">{% data_table "Line" "" "Amount:num" compact=True class="small" %}
+        {% for r in d.lines %}{% row %}<td>{{ r.line }}</td><td>{{ r.label }}{% if r.note %} <span class="muted">({{ r.note }})</span>{% endif %}</td><td>{% if r.amount %}${{ r.amount }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endrow %}{% endfor %}
+        {% for r in d.totals %}{% row %}<td>{% if r.total %}<strong>{{ r.line }}</strong>{% else %}{{ r.line }}{% endif %}</td><td>{% if r.total %}<strong>{{ r.label }}</strong>{% else %}{{ r.label }}{% endif %}</td><td>{% if r.total %}<strong>${{ r.amount }}</strong>{% else %}${{ r.amount }}{% endif %}</td>{% endrow %}{% endfor %}
+      {% enddata_table %}</div>
+      {% if d.part_v %}<h3 class="title-4">Part V · Other expenses</h3>
+      <div class="panel panel--flush">{% data_table "Description" "Amount:num" compact=True class="small" %}
+        {% for p in d.part_v %}{% row %}<td>{{ p.description }}</td><td>${{ p.amount }}</td>{% endrow %}{% endfor %}
+      {% enddata_table %}</div>{% endif %}
+    </section>
+  </div>
+  {% if surface == 'chat' %}<p class="small muted">{{ d.disclaimer }}</p>{% endif %}
+</div>

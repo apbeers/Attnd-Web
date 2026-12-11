@@ -1,0 +1,5 @@
+{% load console_tags %}{# owner_entry_row: one owner draw or contribution (platform admins) with Edit and Delete (asks on the page; Undo brings it back). #}<li class="cluster component component--owner_entry_row" data-id="{{ d.id }}">
+  <span class="grow"><a href="{{ d.url }}" class="strong">{{ d.kind }}</a> <span class="small muted">{{ d.date }}</span>{% if d.draft %} <span class="badge badge--warning">Draft: check it</span>{% endif %}{% if d.note %}<br><span class="small muted">{{ d.note }}</span>{% endif %}</span>
+  <span class="nowrap">${{ d.amount }}</span>
+  <span class="cluster cluster--tight"><a class="button button--ghost button--small" href="{{ d.url }}">Edit</a>{% include 'components/_actions.html' with actions=d.actions %}</span>
+</li>

@@ -1,7 +1,8 @@
 """Staff components (everything on the Platform and in Diagnostics but billing and the books): Platform health, the
-background jobs, connected apps, error groups, staff alerts, visitors and the Emails log. Each one checks its own permission (Http404 otherwise) and declares it,
-so only the people holding it get the component, its chat and MCP cards and their buttons (agent/card_actions.py).
-Billing is platform_admin/components.py."""
+background jobs, connected apps, error groups, the log search, staff alerts, visitors and the Emails log. Each one
+checks its own permission (Http404 otherwise) and declares it, so only the people holding it get the component, its
+chat and MCP cards and their buttons (agent/card_actions.py). Billing is platform_admin/components.py, the books
+console/components/catalog_books.py."""
 from django.http import Http404
 from django.urls import reverse
 
@@ -384,3 +385,31 @@ def email_log(user, rows=None):
                       'events': [{'event': e.get('event', ''), 'reason': e.get('reason', '')} for e in r.events or []]}
                      for r in rows],
             'url': reverse('platform:emails')}
+
+
+# ---------------------------------------------------------------------------
+# Diagnostics log search (staff: diagnostics.view_diagnosticsession): the matching lines. Logs → Search draws it under
+# its filters (the page keeps the filter form, the pager and Copy for Claude); a chat or MCP card shows the latest
+# warnings and errors of the last day (the search_logs read takes any filters).
+# ---------------------------------------------------------------------------
+
+LOG_KEYS = ('id', 'ts', 'when', 'tone', 'row_class', 'level', 'source', 'app', 'event', 'msg', 'fields_text',
+            'error_text', 'req_id', 'session_id', 'diag', 'event_id', 'event_name', 'event_code', 'group_id', 'task')
+
+
+@component('log_search', 'Log lines', 'Staff: log lines from every source (server, console, apps), newest first, '
+           'with links to their request, session, event, group.',
+           help='With no filters (the chat and MCP cards): warnings and errors of the last 24 hours, 30 lines. Logs → '
+                'Search filters by event, level, source, name, request, session, account, text and time.',
+           ids=(), audience='staff', permission=LOGS_VIEW, page=lambda ids: reverse('diagnostics:logs'))
+def log_search(user, rows=None, count=None, problem=''):
+    from diagnostics import query
+    from diagnostics.views_logs import _label_events, _rows
+    _needs(user, LOGS_VIEW)
+    if rows is None:
+        records = query.records_qs({'level': 'warning', 'since': '24h'}).order_by('-ts', '-id')[:30]
+        rows = _label_events(_rows(query.record_dict(r) for r in records))
+        count = len(rows)
+    return {'name': 'Log lines', 'count': count if isinstance(count, int) else None, 'problem': problem,
+            'rows': [{k: r[k] for k in LOG_KEYS if r.get(k) not in (None, '')} for r in rows],
+            'url': reverse('diagnostics:logs') + '?level=warning&since=24h'}

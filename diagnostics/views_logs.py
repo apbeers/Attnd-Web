@@ -148,7 +148,7 @@ def search(request):
         shown['user'] = 'given'  # never the email in the copied text
     text = copy_text('search', sorted(shown.items()), rows,
                      more=[f'Matches: {pager.paginator.count}' if pager else f'Problem: {problem}'])
-    return _render(request, 'diagnostics/logs/search.html', 'logs', {
+    return _render(request, 'diagnostics/logs/search.html', 'logs', {  # the lines are the log_search component
         'filters': filters, 'rows': rows, 'pager': pager, 'problem': problem, 'copy': text})
 
 

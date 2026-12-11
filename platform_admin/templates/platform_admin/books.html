@@ -21,110 +21,28 @@
     <a class="button button--outline button--small" href="{% url 'books:summary_csv' %}?{{ period_query }}">Schedule C summary (CSV)</a>
     <a class="button button--outline button--small" href="{% url 'books:transactions_csv' %}?{{ period_query }}">Every transaction (CSV)</a></div>
 
-  {% if rep.waiting.draft_expenses or rep.waiting.draft_owner_entries or rep.waiting.statement_lines %}<div class="notice notice--warning"><p>Waiting for you in this range: {% if rep.waiting.draft_expenses %}<a href="?tab=expenses&amp;{{ period_query }}">{{ rep.waiting.draft_expenses }} draft expense{{ rep.waiting.draft_expenses|pluralize }} to categorise</a> {% endif %}{% if rep.waiting.draft_owner_entries %}<a href="?tab=owner&amp;{{ period_query }}">{{ rep.waiting.draft_owner_entries }} draft owner entr{{ rep.waiting.draft_owner_entries|pluralize:"y,ies" }} to check</a> {% endif %}{% if rep.waiting.statement_lines %}<a href="?tab=statements">{{ rep.waiting.statement_lines }} statement line{{ rep.waiting.statement_lines|pluralize }} to decide</a>{% endif %}. Drafts are left out of the totals.</p></div>{% endif %}
-  {% with sync=rep.stripe.last_sync %}{% if sync and sync.status != 'ok' %}<div class="notice notice--error"><p><strong>The last Stripe sync didn’t finish.</strong> {{ sync.message }}</p></div>{% elif not sync %}<p class="small muted">Stripe hasn’t been synced into the books yet: Stripe → Sync now.</p>{% endif %}{% endwith %}
+  {% component "books_report" rep=rep period_query=period_query part="notices" %}
 
   {% if tab == 'report' %}
-  <div class="grid grid--4 grid--stats">
-    <div class="panel metric"><div class="stat__value">${{ rep.gross_income|floatformat:2|intcomma }}</div><div class="eyebrow">Gross income (line 7)</div></div>
-    <div class="panel metric"><div class="stat__value">${{ rep.total_expenses|floatformat:2|intcomma }}</div><div class="eyebrow">Total expenses (line 28)</div></div>
-    <div class="panel metric"><div class="stat__value">${{ rep.net_profit|floatformat:2|intcomma }}</div><div class="eyebrow">Net profit (line 31)</div></div>
-    <div class="panel metric"><div class="stat__value">${{ rep.sales_tax|floatformat:2|intcomma }}</div><div class="eyebrow">Sales tax collected (not income)</div></div>
-  </div>
-  <div class="grid grid--2">
-    <section class="stack">
-      <h3 class="title-4">Part I · Income</h3>
-      <div class="panel panel--flush">{% data_table "Line" "" "Amount:num" compact=True class="small" %}
-        {% row %}<td>1</td><td>Gross receipts <span class="muted">(Stripe charges less sales tax)</span></td><td>${{ rep.gross_receipts|floatformat:2|intcomma }}</td>{% endrow %}
-        {% row %}<td>2</td><td>Returns and allowances <span class="muted">(refunds, disputes)</span></td><td>${{ rep.returns|floatformat:2|intcomma }}</td>{% endrow %}
-        {% row %}<td>3</td><td>Line 1 less line 2</td><td>${{ rep.line3|floatformat:2|intcomma }}</td>{% endrow %}
-        {% row %}<td>4</td><td>Cost of goods sold</td><td>${{ rep.cogs|floatformat:2 }}</td>{% endrow %}
-        {% row %}<td>5</td><td>Gross profit</td><td>${{ rep.gross_profit|floatformat:2|intcomma }}</td>{% endrow %}
-        {% row %}<td>6</td><td>Other income</td><td>${{ rep.other_income|floatformat:2 }}</td>{% endrow %}
-        {% row %}<td><strong>7</strong></td><td><strong>Gross income</strong></td><td><strong>${{ rep.gross_income|floatformat:2|intcomma }}</strong></td>{% endrow %}
-      {% enddata_table %}</div>
-      <h3 class="title-4">Kept apart (not on Schedule C)</h3>
-      <div class="panel panel--flush">{% data_table "" "Amount:num" compact=True class="small" %}
-        {% row %}<td>Owner draws</td><td>${{ rep.owner.draws|floatformat:2|intcomma }}</td>{% endrow %}
-        {% row %}<td>Owner contributions{% if rep.owner.paid_personally %} <span class="muted">(${{ rep.owner.paid_personally|floatformat:2|intcomma }} of expenses paid personally)</span>{% endif %}</td><td>${{ rep.owner.contributions|floatformat:2|intcomma }}</td>{% endrow %}
-        {% row %}<td>Sales tax collected by Stripe Managed Payments</td><td>${{ rep.sales_tax|floatformat:2|intcomma }}</td>{% endrow %}
-        {% row %}<td>Stripe payouts to the bank</td><td>${{ rep.stripe.payouts|floatformat:2|intcomma }}</td>{% endrow %}
-      {% enddata_table %}</div>
-      {% if rep.stripe.not_counted %}<p class="small muted">{{ rep.stripe.not_counted }} Stripe transaction{{ rep.stripe.not_counted|pluralize }} of a kind the books don’t count yet: see the Stripe tab.</p>{% endif %}
-      <div class="panel stack stack--tight small"><h3 class="title-4">Rough estimate</h3>
-        <p>Self-employment tax on this net profit: about <strong>${{ rep.estimate.self_employment_tax|floatformat:2|intcomma }}</strong>{% if rep.estimate.quarterly %} (about ${{ rep.estimate.quarterly|floatformat:2|intcomma }} a quarter; due {{ rep.estimate.due|join:", " }}){% endif %}.</p>
-        <p class="muted">{{ rep.estimate.note }}</p></div>
-    </section>
-    <section class="stack">
-      <h3 class="title-4">Part II · Expenses</h3>
-      <div class="panel panel--flush">{% data_table "Line" "" "Amount:num" compact=True class="small" %}
-        {% for r in rep.lines %}{% if r.key != 'home_office' %}{% row %}<td>{{ r.line }}</td><td>{{ r.label }}{% if r.note %} <span class="muted">({{ r.note }})</span>{% endif %}</td><td>{% if r.amount %}${{ r.amount|floatformat:2|intcomma }}{% else %}<span class="muted">—</span>{% endif %}</td>{% endrow %}{% endif %}{% endfor %}
-        {% row %}<td><strong>28</strong></td><td><strong>Total expenses</strong></td><td><strong>${{ rep.total_expenses|floatformat:2|intcomma }}</strong></td>{% endrow %}
-        {% row %}<td>29</td><td>Tentative profit</td><td>${{ rep.tentative_profit|floatformat:2|intcomma }}</td>{% endrow %}
-        {% row %}<td>30</td><td>Business use of your home</td><td>${{ rep.home_office|floatformat:2|intcomma }}</td>{% endrow %}
-        {% row %}<td><strong>31</strong></td><td><strong>Net profit</strong></td><td><strong>${{ rep.net_profit|floatformat:2|intcomma }}</strong></td>{% endrow %}
-      {% enddata_table %}</div>
-      {% if rep.part_v %}<h3 class="title-4">Part V · Other expenses</h3>
-      <div class="panel panel--flush">{% data_table "Description" "Amount:num" compact=True class="small" %}
-        {% for p in rep.part_v %}{% row %}<td>{{ p.description }}</td><td>${{ p.amount|floatformat:2|intcomma }}</td>{% endrow %}{% endfor %}
-      {% enddata_table %}</div>{% endif %}
-    </section>
-  </div>
+  {% component "books_report" rep=rep period_query=period_query %}
 
   {% elif tab == 'expenses' %}
   <div class="cluster"><p class="grow small muted">Expenses dated in this range; drafts (from bank statements) first.</p><a class="button button--primary button--small" href="{% url 'books:expense_new' %}">{% icon "plus" %} Add an expense</a></div>
-  <div class="panel panel--flush">{% data_table "Date" "Payee" "Line" "Amount:num" "Paid from" "Receipt" "Actions:hidden" compact=True class="small" empty="No expenses in this range." %}
-    {% for e in expenses %}{% row %}
-      <td>{{ e.date|date:"M j, Y" }}</td>
-      <td>{{ e.payee }}{% if e.description %}<br><span class="muted">{{ e.description }}</span>{% endif %}</td>
-      <td>{% if e.category %}{{ e.line_label }}{% else %}<span class="badge badge--warning">Draft: categorise</span>{% endif %}</td>
-      <td>${{ e.amount_usd|floatformat:2|intcomma }}{% if e.category == 'meals' %}<br><span class="muted">50% counts</span>{% endif %}</td>
-      <td>{% if e.paid_from == 'personal' %}<span class="badge">Personal card</span>{% else %}Business{% endif %}</td>
-      <td>{% if e.receipt_id %}<a href="{% url 'books:receipt' e.pk %}" target="_blank" rel="noopener">{{ e.receipt.name|truncatechars:24 }}</a>{% else %}<span class="muted">—</span>{% endif %}</td>
-      <td class="cluster cluster--tight"><a class="button button--ghost button--small" href="{% url 'books:expense' e.pk %}">Edit</a>
-        {% action_form e.pk capability="delete_expense" %}{% submit_button "Delete" variant="ghost" small=True confirm="Delete this expense? Undo brings it back." %}{% endaction_form %}</td>
-    {% endrow %}{% endfor %}
-  {% enddata_table %}</div>
+  <div class="panel"><ul class="list list--inset">{% for e in expenses %}{% component "expense_row" expense=e %}{% empty %}<li class="small muted">No expenses in this range.</li>{% endfor %}</ul></div>
 
   {% elif tab == 'owner' %}
   <div class="cluster"><p class="grow small muted">Draws and contributions are never on Schedule C. Expenses paid with your personal card also count as contributions (${{ rep.owner.paid_personally|floatformat:2|intcomma }} in this range).</p><a class="button button--primary button--small" href="{% url 'books:owner_new' %}">{% icon "plus" %} Add a draw or contribution</a></div>
-  <div class="panel panel--flush">{% data_table "Date" "Kind" "Amount:num" "Note" "Actions:hidden" compact=True class="small" empty="No owner entries in this range." %}
-    {% for o in entries %}{% row %}
-      <td>{{ o.date|date:"M j, Y" }}</td><td>{{ o.get_kind_display }}{% if o.draft %} <span class="badge badge--warning">Draft: check it</span>{% endif %}</td>
-      <td>${{ o.amount_usd|floatformat:2|intcomma }}</td><td>{{ o.note|truncatechars:80 }}</td>
-      <td class="cluster cluster--tight"><a class="button button--ghost button--small" href="{% url 'books:owner_entry' o.pk %}">Edit</a>
-        {% action_form o.pk capability="delete_owner_entry" %}{% submit_button "Delete" variant="ghost" small=True confirm="Delete this owner entry? Undo brings it back." %}{% endaction_form %}</td>
-    {% endrow %}{% endfor %}
-  {% enddata_table %}</div>
+  <div class="panel"><ul class="list list--inset">{% for o in entries %}{% component "owner_entry_row" owner_entry=o %}{% empty %}<li class="small muted">No owner entries in this range.</li>{% endfor %}</ul></div>
 
   {% elif tab == 'stripe' %}
-  <div class="cluster"><p class="grow small muted">Stripe’s balance transactions ({% if stripe_mode %}{{ stripe_mode }} mode{% else %}no key on this server{% endif %}), read every 6 hours. Charges are income without their sales tax; payouts are transfers to the bank, kept to reconcile.</p>
-    {% action_form capability="sync_stripe_books" %}{% submit_button "Sync now" variant="primary" small=True %}{% endaction_form %}
-    {% action_form capability="sync_stripe_books" %}<input type="hidden" name="from_start" value="1">{% submit_button "Read all again" small=True %}{% endaction_form %}</div>
-  {% if syncs %}<div class="panel panel--flush">{% data_table "Started" "Status" "Read:num" "New:num" "Message" compact=True class="small" %}
-    {% for s in syncs %}{% row %}<td>{{ s.started_at|date:"M j, H:i" }} <span class="muted">{{ s.via }}</span></td><td>{% if s.status == 'ok' %}OK{% else %}<span class="badge badge--danger">{{ s.get_status_display }}</span>{% endif %}</td><td>{{ s.fetched }}</td><td>{{ s.created }}</td><td>{{ s.message }}</td>{% endrow %}{% endfor %}
-  {% enddata_table %}</div>{% endif %}
+  {% component "books_stripe" %}
   <div class="panel panel--flush">{% data_table "Date" "Kind" "Description" "Amount:num" "Sales tax:num" "Fee:num" "Net:num" "Id" compact=True class="small" empty="No Stripe transactions in this range." %}
     {% for t in transactions %}{% row %}<td>{{ t.date|date:"M j, Y" }}</td><td>{% if t.tx.kind == 'other' %}<span class="badge badge--warning">{{ t.tx.type }}: not counted</span>{% else %}{{ t.tx.get_kind_display }}{% endif %}</td><td>{{ t.tx.description|truncatechars:60 }}</td><td>${{ t.tx.amount_usd|floatformat:2|intcomma }}</td><td>{% if t.tx.tax_usd %}${{ t.tx.tax_usd|floatformat:2 }}{% else %}—{% endif %}</td><td>${{ t.tx.fee_usd|floatformat:2 }}</td><td>${{ t.tx.net_usd|floatformat:2|intcomma }}</td><td class="mono">{{ t.tx.stripe_id }}</td>{% endrow %}{% endfor %}
   {% enddata_table %}</div>
 
   {% elif tab == 'statements' %}
-  <div class="grid grid--2">
-    <section class="panel stack"><h3 class="title-4">Upload a statement (CSV)</h3>
-      <p class="small muted">Leave the columns empty to use the bank’s saved mapping (the first time, Attnd guesses from the header). Lines already imported are skipped, Stripe payouts are recognised and never count as income, possible matches wait below, and everything else becomes a draft to categorise.</p>
-      {% include 'components/_form.html' with form=upload surface='page' uid='' %}</section>
-    <section class="stack"><h3 class="title-4">Saved banks</h3>
-      {% for m in mappings %}<p class="small"><strong>{{ m.bank }}</strong> · date “{{ m.date_column }}”, description “{{ m.description_column }}”, {% if m.amount_column %}amount “{{ m.amount_column }}”{% else %}out “{{ m.debit_column }}”, in “{{ m.credit_column }}”{% endif %}{% if m.negate %}, money out positive{% endif %}</p>{% empty %}<p class="small muted">None yet: the first upload saves one.</p>{% endfor %}
-      <h3 class="title-4">Recent uploads</h3>
-      {% for s in statements %}<p class="small">{{ s.uploaded_at|date:"M j, Y" }} · {{ s.bank }} · {{ s.filename }} · {{ s.counts.new|default:0 }} new, {{ s.counts.duplicates|default:0 }} already imported, {{ s.counts.payouts|default:0 }} payouts, {{ s.counts.drafts|default:0 }} drafts</p>{% empty %}<p class="small muted">None yet.</p>{% endfor %}</section>
-  </div>
-  <section class="stack"><h3 class="title-4">To decide</h3>
-    <div class="panel panel--flush">{% data_table "Date" "Bank line" "Amount:num" "Possible matches" "Actions:hidden" compact=True class="small" empty="Nothing waits: every line is a payout, a match, a draft or ignored." %}
-      {% for o in open_lines %}{% row %}<td>{{ o.line.date|date:"M j, Y" }}</td><td>{{ o.line.description|truncatechars:70 }}<br><span class="muted">{{ o.line.bank }}</span></td><td>${{ o.line.amount_usd|floatformat:2|intcomma }}</td>
-        <td>{% for s in o.suggestions %}{% action_form o.line.pk capability="resolve_statement_line" class="cluster cluster--tight" %}<input type="hidden" name="action" value="link_{{ s.kind }}"><input type="hidden" name="entry_id" value="{{ s.id }}"><span>{{ s.text }}</span>{% submit_button "Link" variant="secondary" small=True %}{% endaction_form %}{% empty %}<span class="muted">None</span>{% endfor %}</td>
-        <td class="cluster cluster--tight">{% action_form o.line.pk capability="resolve_statement_line" %}<input type="hidden" name="action" value="draft">{% submit_button "Make a draft" variant="ghost" small=True %}{% endaction_form %}
-          {% action_form o.line.pk capability="resolve_statement_line" %}<input type="hidden" name="action" value="ignore">{% submit_button "Ignore" variant="ghost" small=True %}{% endaction_form %}</td>{% endrow %}{% endfor %}
-    {% enddata_table %}</div>
+  {% component "bank_statements" %}
+  <section class="stack">
     <h3 class="title-4">Latest lines</h3>
     <div class="panel panel--flush">{% data_table "Date" "Bank line" "Amount:num" "Became" compact=True class="small" empty="No statement lines yet." %}
       {% for ln in recent_lines %}{% row %}<td>{{ ln.date|date:"M j, Y" }}</td><td>{{ ln.description|truncatechars:70 }}</td><td>${{ ln.amount_usd|floatformat:2|intcomma }}</td><td>{{ ln.get_status_display }}{% if ln.expense %} · <a href="{% url 'books:expense' ln.expense_id %}">{{ ln.expense }}</a>{% elif ln.owner_entry %} · <a href="{% url 'books:owner_entry' ln.owner_entry_id %}">{{ ln.owner_entry }}</a>{% elif ln.payout %} · <span class="mono">{{ ln.payout.source }}</span>{% endif %}</td>{% endrow %}{% endfor %}

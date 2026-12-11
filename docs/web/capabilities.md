@@ -50,10 +50,10 @@ one may run (`agent/card_actions.py`). The tables, by area, are on the pages lis
 
 ## Counts
 
-371 capabilities. source: 247 view, 78 component, 27 function, 19 harness · kind: 209 read, 162 write · ask: 303 never, 10 page, 58 always · mcp: 60 core, 304 catalog, 7 off · chat: 64 core, 301 catalog, 6 off · reauth: 3 · idempotent writes: 43.
+380 capabilities. source: 247 view, 87 component, 27 function, 19 harness · kind: 218 read, 162 write · ask: 312 never, 10 page, 58 always · mcp: 60 core, 313 catalog, 7 off · chat: 64 core, 310 catalog, 6 off · reauth: 3 · idempotent writes: 43.
 
 ## By area
 
 - [An event and the console](capabilities-console.md): cards (4), console (108), event (37), harness (19)
-- [Staff areas](capabilities-staff.md): credit (5), diagnostics (31), prospects (45), staff (12), studio (36)
-- [The Platform and the books](capabilities-platform.md): books (13), platform (45), superuser (16)
+- [Staff areas](capabilities-staff.md): credit (5), diagnostics (31), prospects (45), staff (13), studio (36)
+- [The Platform and the books](capabilities-platform.md): books (13), platform (45), superuser (24)
