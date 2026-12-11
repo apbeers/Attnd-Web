@@ -4,7 +4,6 @@ History (credit.history)."""
 import contextvars
 from contextlib import contextmanager
 from decimal import Decimal
-from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -12,6 +11,7 @@ from django.db import models
 from django.db.models.deletion import CASCADE, ProtectedError
 from django.utils import timezone
 
+from attnd import environment
 from attnd.db import json_is
 
 
@@ -85,14 +85,10 @@ class UpgradeRequest(models.Model):
 _test_billing_delete = contextvars.ContextVar('test_billing_delete', default=False)
 
 
-def _production():
-    return (urlsplit(getattr(settings, 'SITE_URL', '') or '').hostname or '').lower() in ('attnd.app', 'www.attnd.app')
-
-
 @contextmanager
 def deleting_test_billing():
     """Let deletes inside this block take invoices and payments with their events: dev's test cleanups only."""
-    if _production():
+    if environment.is_production():
         raise RuntimeError('Billing records are never deleted on production.')
     token = _test_billing_delete.set(True)
     try:
@@ -110,7 +106,7 @@ def kept_billing(sub_objs):
 
 def protect_billing(collector, field, sub_objs, using):
     """on_delete for Invoice.event and PaymentRecord.event: refuse (ProtectedError) when a kept row would go."""
-    kept = [] if _test_billing_delete.get() and not _production() else kept_billing(sub_objs)
+    kept = [] if _test_billing_delete.get() and not environment.is_production() else kept_billing(sub_objs)
     if kept:
         raise ProtectedError(
             f'Can’t delete the event: it has {kept[0]._meta.verbose_name_plural} that are kept for billing '

@@ -17,6 +17,7 @@ from django.views.decorators.csp import csp_override, csp_report_only_override
 from django.views.decorators.csrf import csrf_exempt
 from oauth2_provider import views as oauth_views
 
+from attnd import environment
 from attnd.permissions import declare, signed_in
 from attnd.public import public
 from attnd.ratelimit import RateLimit, client_ip
@@ -69,7 +70,7 @@ class Authorize(oauth_views.AuthorizationView):
         host = urlsplit(redirect_uri).hostname or ''
         context.update(redirect_host=host, loopback=host in ('localhost', '127.0.0.1', '::1'),
                        max_days=settings.MCP_GRANT_MAX_DAYS,
-                       server=settings.MCP_RESOURCE_URL, dev=not settings.SITE_URL.endswith('//attnd.app'))
+                       server=settings.MCP_RESOURCE_URL, dev=not environment.is_production())
         return context
 
 

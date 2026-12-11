@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 
 from agent.registry import agent_action
 from agent.registry import param as P
+from attnd import environment
 from attnd.permissions import requires
 from platform_admin import hooks
 
@@ -36,7 +37,7 @@ def connected_apps(request):
     return render(request, 'platform_admin/connected_apps.html', {
         'sessions': mcp_history.session_rows(_sessions(request.user)[:30]), 'manage': manage,
         'enabled': settings.MCP_ENABLED,
-        'server': settings.MCP_RESOURCE_URL, 'dev': not settings.SITE_URL.endswith('//attnd.app'),
+        'server': settings.MCP_RESOURCE_URL, 'dev': not environment.is_production(),
         'tools': capabilities.mcp_tool_names(request.user),
         'reachable': capabilities.mcp_reachable_count(request.user), 'max_days': settings.MCP_GRANT_MAX_DAYS,
         'idle_days': settings.MCP_GRANT_IDLE_DAYS})

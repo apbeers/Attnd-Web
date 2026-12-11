@@ -6,7 +6,7 @@
 Every row it makes is marked so `--clean` finds exactly those: diagnostics sessions and reports have
 model `lighthouse-seed`, prospects a `lighthouse-seed` url_key prefix, emails and claims an
 `@lighthouse-seed.example` address, AI spend the feature `lighthouse-seed`. Rows go in with bulk_create, so no
-signal sends an email or a push. Refuses to run on production (SITE_URL https://attnd.app without DEBUG).
+signal sends an email or a push. Refuses to run on production (attnd.environment, without DEBUG).
 """
 import random
 from datetime import timedelta
@@ -16,6 +16,8 @@ from django.contrib.auth.models import User
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 from django.utils import timezone
+
+from attnd import environment
 
 MARK = 'lighthouse-seed'
 DOMAIN = 'lighthouse-seed.example'
@@ -30,7 +32,7 @@ class Command(BaseCommand):
         parser.add_argument('--entries', type=int, default=20000, help='Entries in the one big log session')
 
     def handle(self, *args, clean=False, entries=20000, **options):
-        if getattr(settings, 'SITE_URL', '').rstrip('/') == 'https://attnd.app' and not (settings.DEBUG or settings.TESTING):
+        if environment.is_production() and not (settings.DEBUG or settings.TESTING):
             raise CommandError('Not on production.')
         removed = self.clean()
         self.stdout.write(f'Removed {removed}')

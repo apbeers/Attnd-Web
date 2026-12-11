@@ -1,5 +1,5 @@
 """IndexNow (batch 7, E): tell Bing, Yandex, Seznam and the other IndexNow engines when a public page changes, so
-they recrawl it soon instead of on their own schedule. Production only (SITE_URL = https://attnd.app) and only with
+they recrawl it soon instead of on their own schedule. Production only (attnd.environment) and only with
 INDEXNOW_KEY set.
 
 Which pages: an event's join page when its content is published or it starts / stops being listed (published,
@@ -33,8 +33,8 @@ def key():
 
 
 def enabled():
-    production = settings.SITE_URL.rstrip('/') == 'https://attnd.app'
-    return bool(key()) and (production or getattr(settings, 'INDEXNOW_ANY_SITE', False))
+    from attnd import environment
+    return bool(key()) and (environment.is_production() or getattr(settings, 'INDEXNOW_ANY_SITE', False))
 
 
 def key_response(filename):

@@ -683,6 +683,23 @@ exclude = ["**/tests*.py", "**/testing.py", "**/migrations/**", "live_tests/**",
 marker = "Not logged"
 
 [[rule]]
+id = "environment-from-helper"
+area = "conventions"
+severity = "error"
+matcher = "pattern"
+description = "Which server this is (production, dev, local) comes from attnd.environment only: no code compares SITE_URL or a host to attnd.app / dev.attnd.app to decide it."
+doc = "docs/web/env-vars.md"
+hint = "Use environment.is_production() / is_dev() / name() (attnd/environment.py); the ENVIRONMENT setting overrides the SITE_URL default."
+paths = ["**/*.py", "**/*.html", "**/*.js"]
+exclude = ["**/tests*.py", "live_tests/**", "journey/web/**", "scripts/**", "**/migrations/**"]
+pattern = '''(?:==|!=|\bin\s*\(|endswith\(|startswith\()\s*['"](?:https?:)?(?://)?(?:www\.|dev\.)?attnd\.app/?['"]'''
+message = "decides the environment from a host: {match}"
+[rule.allow]
+"attnd/environment.py" = "the one place that derives it from SITE_URL"
+"attnd/settings.py" = "attnd.app's www alias in ALLOWED_HOSTS and passkey origins: a domain fact, not the environment"
+"attnd/links.py" = "picks the join-link origin (dev.attnd.app or attnd.app) by domain (multi-brand prep item 3)"
+
+[[rule]]
 id = "log-events-in-catalogue"
 area = "conventions"
 severity = "error"

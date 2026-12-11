@@ -117,8 +117,9 @@ def today():
 
 
 def env():
-    """This server's env: prod on https://attnd.app, else dev."""
-    return 'prod' if settings.SITE_URL.rstrip('/') == 'https://attnd.app' else 'dev'
+    """This server's env: prod on production (attnd.environment), else dev."""
+    from attnd import environment
+    return 'prod' if environment.is_production() else 'dev'
 
 
 def reference(kind, *ids, env_name=None):

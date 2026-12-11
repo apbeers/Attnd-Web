@@ -3,7 +3,7 @@ different kinds, each with places, a schedule, details for the assistant, a colo
 kept happening now like DEMO (``refresh`` from ``run_scheduled_tasks``).
 
 - ``Event.showcase``: exempt from the free limit (API-025), never in nearby search, no usage counts, unlisted.
-- Created on dev only for now: ``SHOWCASE_EVENTS`` (default on when ``SITE_URL`` is dev.attnd.app, or with DEBUG); the
+- Created on dev only for now: ``SHOWCASE_EVENTS`` (default on on dev, ``attnd.environment``, or with DEBUG); the
   release phase runs ``load_showcase_events --if-enabled``. Production turns it on later with the setting.
 - Cover images: ``load_showcase_events --images`` asks Studio's image model for one cover per event (OpenAI; costs a
   few cents each), stored as the event's flyer in our media; without it the cards draw the theme's colours.
@@ -12,7 +12,6 @@ kept happening now like DEMO (``refresh`` from ``run_scheduled_tasks``).
 """
 
 from datetime import timedelta
-from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.db import transaction
@@ -127,8 +126,8 @@ KINDS = {s['code']: s['kind'] for s in SHOWCASE}
 def enabled():
     if getattr(settings, 'SHOWCASE_EVENTS', None) is not None:
         return bool(settings.SHOWCASE_EVENTS)
-    host = urlsplit(getattr(settings, 'SITE_URL', '') or '').hostname or ''
-    return bool(settings.DEBUG) or host == 'dev.attnd.app'
+    from attnd import environment
+    return bool(settings.DEBUG) or environment.is_dev()
 
 
 def kind_of(event):

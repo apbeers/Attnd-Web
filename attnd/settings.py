@@ -375,6 +375,12 @@ GITHUB_SYMBOLICATE_REF = os.getenv('GITHUB_SYMBOLICATE_REF', 'main')
 
 # Public base URL of this deployment, for links in emails (dev: https://dev.attnd.app).
 SITE_URL = os.getenv('SITE_URL', 'https://attnd.app').rstrip('/')
+# Which server this is: production, dev or local (attnd/environment.py, the one place that decides it). Unset = derived
+# from SITE_URL's host (attnd.app / www.attnd.app → production, dev.attnd.app → dev, else local).
+ENVIRONMENT = os.getenv('ENVIRONMENT', '').strip().lower()
+if ENVIRONMENT not in ('', 'production', 'dev', 'local'):
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured(f'ENVIRONMENT must be production, dev or local, not {ENVIRONMENT!r}')
 
 # --- MCP server (docs/web/mcp-design.md): Claude and other assistants run Attnd's tools as a staff member, through OAuth.
 # Off unless MCP_ENABLED is set (on for dev.attnd.app; production stays off until the owner signs off). Every URL is
@@ -821,7 +827,7 @@ ANDROID_SIGNING_CERT_SHA256 = os.getenv('ANDROID_SIGNING_CERT_SHA256', '') or os
 SEE_IT_WORK = _env_bool('SEE_IT_WORK', False)
 
 # The customer journey pipeline (docs/system/journey.md): set on attnd-dev only. Without it every /journey/ URL is a
-# 404; on production (SITE_URL attnd.app) it stays off whatever this says (journey.runs.enabled).
+# 404; on production (attnd.environment) it stays off whatever this says (journey.runs.enabled).
 JOURNEY_CI_KEY = os.getenv('JOURNEY_CI_KEY', '')
 
 

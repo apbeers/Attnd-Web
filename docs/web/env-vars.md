@@ -28,6 +28,7 @@ owns:
 | `MAILGUN_WEBHOOK_SIGNING_KEY` / `EMAIL_LOG_DAYS` | No | Mailgun's webhook signing key (delivered / bounced events in the Emails log; unset = the webhook is off) / the log's retention (90) |
 | `DEFAULT_FROM_EMAIL` | No | Default `Attnd <noreply@mg.attnd.app>` |
 | `SITE_URL` | No | Base URL for links in emails, default `https://attnd.app` (dev: `https://dev.attnd.app`) |
+| `ENVIRONMENT` | No | Which server this is: `production`, `dev` or `local` (anything else fails at startup). Unset = derived from `SITE_URL`'s host: attnd.app / www.attnd.app → `production`, dev.attnd.app → `dev`, anything else → `local`. `attnd/environment.py` (`is_production()`, `is_dev()`, `name()`) is the only place that decides it: indexing and IndexNow, PROD / DEV in staff-alert references and the logs' `env`, the MCP pages' dev notice, the showcase default, the journey and its pushes (never on production), test-billing deletes and `seed_staff_volume`; the `environment-from-helper` architecture rule rejects new host comparisons. attnd-web: `production`, attnd-dev: `dev` |
 | `SIGNUPS_OPEN` | No | Default on: anyone signs up and makes demo events (20 phones each, API-025). `0` = invited emails only (console.signups) |
 | `FREE_DEVICE_LIMIT` / `NEW_ACCOUNT_DAILY_IMPORTS` | No | API-025 phones per unpaid event (20) / AI imports a day for accounts under a week old (3) |
 | `SHOWCASE_EVENTS` | No | The home page's showcase events: unset = dev.attnd.app and DEBUG only; `1` / `0` overrides |

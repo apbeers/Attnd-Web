@@ -45,9 +45,8 @@ APNS_SANDBOX_HOST = 'https://api.sandbox.push.apple.com'
 
 def journey_pushes():
     """True on dev while the customer journey is on (JOURNEY_CI_KEY set); never on production, whatever its config."""
-    from urllib.parse import urlsplit
-    host = (urlsplit(getattr(settings, 'SITE_URL', '') or '').hostname or '').lower()
-    return bool(getattr(settings, 'JOURNEY_CI_KEY', '')) and host not in ('attnd.app', 'www.attnd.app')
+    from attnd import environment
+    return bool(getattr(settings, 'JOURNEY_CI_KEY', '')) and not environment.is_production()
 
 
 def pushable(devices=None):
