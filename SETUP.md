@@ -49,8 +49,11 @@ Do these steps once, in order. Each step says which values go where. For any sin
   - [ ] **Old staff accounts:** production has 8 staff accounts besides yours with a password, no second factor and
         MCP access (5 at an outside domain). Decide who stays; deactivate the rest (`is_active=False`, a go-ahead to
         Claude is enough).
-  - [ ] **Android upload key:** the reset is requested; on or after Dec 12, 8:39 PM Central switch the four GitHub
-        secrets to the new keystore (Key reference → `ANDROID_KEYSTORE_BASE64`), then delete `Untitled.jks`.
+  - [ ] **Android upload key:** the reset is requested; the new key is valid on **Dec 12, 2026 at 8:39 PM Central**.
+        Play rejects the old key from now until then, so **Android CI uploads fail until then (expected)**. You are
+        setting the four `ANDROID_*` GitHub secrets to the new keystore now (Key reference →
+        `ANDROID_KEYSTORE_BASE64`); after Dec 12, 8:39 PM re-run an Android upload to confirm, then delete
+        `Untitled.jks`.
   - [ ] **Legal:** Terms of Service / organizer agreement, publish the privacy rewrite (task below), set
         `LEGAL_ADDRESS` on attnd-web (invoices, email footers), and create the `support@attnd.app` alias (the
         `LEGAL_EMAIL` default on every footer and invoice; test from an outside address).
@@ -1173,7 +1176,7 @@ When Claude needs one, it opens a secure form for you; never paste keys into cha
   - **Backup:** the `.jks` and the password also go in the password manager (secure note "Attnd Android upload key").
   - **Play:** the reset was requested Dec 10. The new key becomes valid Dec 12, 2026 at 8:39 PM (Central). After that, set the four GitHub secrets from the new keystore (alias `upload`, both passwords from the Keychain item), then delete `Untitled.jks`.
   - **Why:** the old key's password and alias were published in Attnd-Android `docs/release-setup.md` (a public repo). The keystore file itself never left the Mac and the GitHub secrets. The app signing key is Google's (RSA 4096) and is unaffected.
-- **Status:** ⬜ switch the secrets to the new key on or after Dec 12, 8:39 PM (see above). Until then the old key's secrets still work.
+- **Status:** ⏳ the owner is setting the four secrets to the new keystore now (Dec 11, 2026). Play rejects the old key since the reset request and accepts the new one only from Dec 12, 2026, 8:39 PM Central, so Android CI uploads to Play fail until then: expected, not a CI fault. After that time, re-run an Android upload to confirm.
 - **Password manager:** **required.** Attach the `.jks` and save all three values. Losing this key means asking Google support to reset it, which takes days.
 - **If you ever need to re-add it:** `base64 -i upload.jks | pbcopy`, then paste into `ANDROID_KEYSTORE_BASE64`.
 

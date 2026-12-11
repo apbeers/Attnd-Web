@@ -58,6 +58,9 @@ Returns everything the app shows, in one response.
 
     With `If-None-Match` an unchanged bundle is a bodiless `304`. Don't show a spinner or an error for these refreshes.
     (Builds before API-007 poll every 5 s; the server still supports that.)
+  - after a failed automatic refresh, retry with backoff: 15 s, doubling, capped at 5 minutes, ±20 % jitter, reset on
+    success; manual refresh, pushes and joins are immediate ([`docs/shared/screens.md`](docs/shared/screens.md) → Retrying
+    a failed refresh).
 ```json
 {
   "schema_version": 2,
