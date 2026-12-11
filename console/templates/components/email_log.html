@@ -1,0 +1,19 @@
+{% load console_tags %}{# email_log: whether email is sending, the last 24 h by status, and the emails sent (staff; never the body). #}<div class="stack component component--email_log">
+  {% if surface == 'chat' %}<h2 class="title-4"><a href="{{ d.url }}">{{ d.name }}</a></h2>{% endif %}
+  <div class="cluster">
+    <span class="badge{% if d.enabled %} badge--success{% else %} badge--warning{% endif %}">{% if d.enabled %}Sending through Mailgun{% else %}Email off: logged only{% endif %}</span>
+    {% if d.allow_list %}<span class="badge badge--info">Allow list on</span>{% endif %}
+    <span class="badge{% if d.webhook_on %} badge--success{% endif %}">{% if d.webhook_on %}Mailgun events on{% else %}Mailgun events off (no signing key){% endif %}</span>
+    <span class="small muted">{{ d.total_24h }} in 24 h{% for c in d.counts %} · {{ c.label }} {{ c.count }}{% endfor %}</span>
+  </div>
+  <div class="panel panel--flush">{% data_table "When" "To" "Kind" "Subject" "Status" "Mailgun" compact=True class="small" empty="No emails yet." %}
+  {% for r in d.rows %}{% row %}
+    <td title="{{ r.when_iso }}">{{ r.when }}</td>
+    <td class="mono">{{ r.to }}</td>
+    <td>{{ r.kind }}{% if r.optional %} <span class="badge">optional</span>{% endif %}</td>
+    <td>{{ r.subject }}</td>
+    <td><span class="badge{% if r.tone %} badge--{{ r.tone }}{% endif %}">{{ r.status_label }}</span>{% if r.error %} <span class="small muted">{{ r.error }}</span>{% endif %}</td>
+    <td class="small muted">{% for e in r.events %}{{ e.event }}{% if e.reason %} ({{ e.reason }}){% endif %}{% if not forloop.last %} · {% endif %}{% empty %}—{% endfor %}</td>
+  {% endrow %}{% endfor %}
+  {% enddata_table %}</div>
+</div>

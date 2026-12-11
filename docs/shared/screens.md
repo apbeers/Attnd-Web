@@ -1,6 +1,6 @@
 ---
 kind: shared-spec
-summary: Server-driven screens and display both apps implement: the sections header and saved ETag, layout rules and facts, the one renderer, catalogue 2 screens, display defaults, tabs, theme colours, status pills, swipe to dismiss, the in-app banner.
+summary: Server-driven screens and display both apps implement: the sections header and saved ETag, the refresh retry backoff, layout rules and facts, the one renderer, catalogue 2 screens, display defaults, tabs, theme colours, status pills, swipe to dismiss, the in-app banner.
 read-when: changing server-driven screens, Home, the details, tabs, display config, the theme, status pills or banners in either app
 owns:
 ---
@@ -36,6 +36,20 @@ The server's side of the same rules: `events/tests_layout.py`.
   it and gets a full `200`. So a `304` never keeps a body made for another catalogue (one saved before the header, or
   by an older build, has no `layout` and no Home).
 - A new section type is a new catalogue version (and the server's `since` for it).
+
+### Retrying a failed refresh (both apps)
+
+When an automatic `bundle/` refresh fails (network error, timeout, `5xx`, `429`), the app retries with one backoff
+rule, the same on iOS and Android:
+
+- the first retry after **15 s**, then doubling (30 s, 60 s, …), **capped at 5 minutes**;
+- each wait gets **±20 % random jitter**, so the phones at one event don't retry together;
+- a successful refresh (`200` or `304`) **resets** the backoff to 15 s;
+- **manual refresh** (pull-to-refresh), a **`content_updated` push** and a **join** fetch at once, whatever the
+  backoff (a push keeps its own `jitter_ms` delay, `API_V2.md`); a success among them resets the backoff too.
+
+The safety poll's own interval (`API_V2.md` → when to fetch) is unchanged; the backoff only replaces it while refreshes
+are failing. The status pill in §9 shows the refresh problem meanwhile.
 
 ## 2. Decoding (lenient)
 

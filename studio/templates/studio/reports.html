@@ -10,12 +10,12 @@
     <p class="small muted">The pre-publish content scan held these versions. Approve publishes them as their organizer asked; Reject keeps them offline and emails the owner.</p>
     {% for s in held %}<div class="stack stack--tight"><div class="cluster"><span class="grow"><span class="mono">{{ s.slug }}</span> · {{ s.event.name }} · version {{ s.held_version.number }}<span class="small muted"> · {{ s.held_by.email|default:"" }} · {{ s.held_at|date:"M j, g:i A" }}</span></span>
       {% if s.held_version %}<a class="button button--outline button--small" href="{% url 'studio:version_preview' s.event_id s.held_version_id %}" target="_blank" rel="noopener">Preview ↗</a>{% endif %}
-      {% if perms.studio.review_site %}{% action_button "Approve" variant="primary" hidden_site=s.pk hidden_action="approve" confirm="Approve "|add:s.slug|add:"? Its version goes live now." agent_action="approve_held_site" %}
-      {% action_button "Reject" variant="danger" hidden_site=s.pk hidden_action="reject" confirm="Reject "|add:s.slug|add:"? It stays offline and the owner is emailed." agent_action="reject_held_site" %}{% endif %}</div>
+      {% if perms.studio.review_site %}{% action_button "Approve" capability="approve_held_site" variant="primary" hidden_site=s.pk confirm="Approve "|add:s.slug|add:"? Its version goes live now." %}
+      {% action_button "Reject" capability="reject_held_site" variant="danger" hidden_site=s.pk confirm="Reject "|add:s.slug|add:"? It stays offline and the owner is emailed." %}{% endif %}</div>
       {% if s.held_version.scan.reasons %}{% text_list s.held_version.scan.reasons class="small" %}{% endif %}</div>{% endfor %}</div>{% endif %}
   {% if suspended %}<div class="panel stack stack--tight"><h2 class="title-4">Taken down</h2>
     {% for s in suspended %}<div class="cluster"><span class="grow mono">{{ s.slug }}</span><span class="small muted">{{ s.event.name }} · {{ s.suspended_reason }}</span>
-      {% action_button "Restore" hidden_site=s.pk hidden_action="reinstate" %}</div>{% endfor %}</div>{% endif %}
+      {% action_button "Restore" capability="reinstate_studio_site" hidden_site=s.pk confirm="Restore "|add:s.slug|add:"? It goes public again." %}</div>{% endfor %}</div>{% endif %}
   <div class="panel panel--flush">
     {% data_table "When" "Site" "Reason" "Details" "Status" "Actions:hidden" empty="No reports." %}
       {% for r in reports %}
@@ -25,8 +25,8 @@
           <td class="small break">{{ r.details|truncatechars:300 }}{% if r.page %}<div class="muted">Page: {{ r.page }}</div>{% endif %}{% if r.email %}<div class="muted">{{ r.email }}</div>{% endif %}</td>
           <td>{% if r.status == 'open' %}<span class="badge badge--warning">Open</span>{% else %}<span class="badge badge--neutral">Resolved</span>{% endif %}</td>
           <td><div class="cluster cluster--tight">
-            {% if not r.site.suspended %}{% action_button "Take down" variant="danger" hidden_site=r.site.pk hidden_action="suspend" hidden_reason=r.get_reason_display confirm="Take "|add:r.site.slug|add:" down?" agent_action="take_down_studio_site" %}{% endif %}
-            {% if r.status == 'open' %}{% action_button "Resolve" variant="ghost" hidden_site=r.site.pk hidden_action="resolve" %}{% endif %}</div></td>{% endrow %}
+            {% if not r.site.suspended %}{% action_button "Take down" capability="take_down_studio_site" variant="danger" hidden_site=r.site.pk hidden_reason=r.get_reason_display confirm="Take "|add:r.site.slug|add:" down?" %}{% endif %}
+            {% if r.status == 'open' %}{% action_button "Resolve" capability="resolve_studio_reports" variant="ghost" hidden_site=r.site.pk confirm="Resolve the reports on "|add:r.site.slug|add:"? They close for good." %}{% endif %}</div></td>{% endrow %}
       {% endfor %}
     {% enddata_table %}
   </div>

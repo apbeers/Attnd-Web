@@ -21,12 +21,12 @@ Every console view is either registered here (with ``@agent_action`` on the view
   POST data (formsets, ``accept_<id>`` style names); ``prefill``: GET the page first and start from the form's
   current values like a browser does (True = the same URL, or a URL name with the same kwargs); ``json``: send
   ``Accept: application/json`` (the inline-JSON endpoints).
-* ``ask='always'`` (alias ``confirm=True``): always ask. The run pauses and the person sees ``summary(ctx)`` with
+* ``ask='always'``: always ask. The run pauses and the person sees ``summary(ctx)`` with
   Confirm / Cancel; nothing runs until they click (over MCP: the approval prompt in the chat, else the confirmation
   link; agent/gate.py decides for every surface). Only for what is public or customer-facing, reaches someone outside
   Attnd or moves money, is security-sensitive, or can't be undone (a permanent delete). The exact set is pinned in
   docs/arch.toml (the always-ask-pin rule of scripts/arch/check.py).
-* ``ask='page'`` (alias ``page_confirm=True``): the console's own button asks the person who clicks it
+* ``ask='page'``: the console's own button asks the person who clicks it
   (``data-confirm``), but Ask Attnd and MCP run it directly: it stays inside Attnd and Undo / History (or a new draft
   version) takes it back. Every ``data-confirm`` button's action asks ``always`` or ``page`` (the data-confirm-declared
   rule). Default ``'never'``.
@@ -34,10 +34,12 @@ Every console view is either registered here (with ``@agent_action`` on the view
   confirm (console/recent_auth.py).
 * ``idempotent``: the same arguments again end in the same state (set a value, not add one). Default: the name says
   so (``IDEMPOTENT_PREFIXES``); MCP clients see it as idempotentHint.
-* ``exposure``: how MCP clients reach it: ``'core'`` (a tool of its own; alias ``mcp=True``), ``'catalog'`` (the
+* ``exposure``: how MCP clients reach it: ``'core'`` (a tool of its own), ``'catalog'`` (the
   default: through the gateway, ``find_actions`` → ``describe_action`` → ``run_action``) or ``'off'`` (with
   ``off_reason``), or a dict ``{'mcp': …, 'chat': …}``. Always-ask tools still wait for the person's approval.
-* ``example``: arguments that run it on the DEMO event (docs/web/capabilities.md).
+* ``example``: arguments that run it on the DEMO event (docs/web/capabilities.md), naming the fixture's objects by
+  reference (``'$event'``, ``'$location:Taco Row'``…, agent/examples.py); the contract test runs every one from every
+  origin. ``no_example='why'`` instead when the DEMO fixture can't give it what it needs (writes-declare-example).
 * ``help``: the longer text after the short ``description`` (at most 130 characters, what a model sees in every list);
   tool definitions send both, ``describe_action`` shows both, ``find_actions`` only the description.
 * ``data`` (reads): how the page answers a model as data instead of page text: ``'json'``, ``'csv'`` (rows as
@@ -77,6 +79,7 @@ EXCLUDED = {
     'console:manifest': 'The web app manifest, no content.',
     'console:log': "log.js posts the page's own script errors and failed fetches there; never a person or the agent.",
     'console:stripe_webhook': "Stripe's own server calls it (signed); never a person or the agent.",
+    'platform:deploy_hook': 'The deploy workflow calls it when a deploy fails (signed); never a person or the agent.',
     'studio:version_preview': 'Redirects to a signed preview link on the sites host (outside the console).',
     'platform:architecture_trace_json': "JSON of one node's paths in the connection graph for the diagrams; "
                                         'platform_graph_trace reads the same page and MCP has the trace tool.',
@@ -113,6 +116,8 @@ EXCLUDED = {
     'agent:mcp_sessions': 'Ask Attnd\'s own endpoints (the history sheet\'s Claude side; Connected apps has a read).',
     'agent:mcp_session': 'Ask Attnd\'s own endpoints (one Claude session in the chat; platform_connected_app_session reads it).',
     'mcp:confirm': 'Where the person confirms a change an MCP client asked for: only their click confirms.',
+    'books:receipt': "An expense's receipt file (an image or PDF) for the person's browser; the books page links it and "
+                     'edit_expense replaces it.',
 }
 
 # Console views whose source handles POST but that have no write action, with the reason.
@@ -123,12 +128,13 @@ POST_EXCLUDED = {
     'console:walkthrough_skip': EXCLUDED['console:walkthrough_skip'],
     'console:chat_state': EXCLUDED['console:chat_state'],
     'console:stripe_webhook': EXCLUDED['console:stripe_webhook'],
+    'platform:deploy_hook': EXCLUDED['platform:deploy_hook'],
     'console:log': EXCLUDED['console:log'],
     'mcp:confirm': EXCLUDED['mcp:confirm'],
 }
 
 NAMESPACE_AUDIENCE = {'diagnostics': 'staff', 'prospects': 'staff', 'studio': 'studio', 'credit': 'staff',
-                      'platform': 'superuser'}
+                      'platform': 'superuser', 'books': 'superuser'}
 URL_AUDIENCE = {'studio:reports': 'staff', 'console:admin_usage': 'superuser', 'console:event_paid': 'staff'}
 # Event pages that also need a platform permission (the view checks it too).
 URL_PERMISSION = {'console:admin_usage': 'events.view_all_usage', 'console:event_paid': 'events.mark_event_paid'}
@@ -149,13 +155,12 @@ class Action:
     name: str
     description: str
     kind: str = 'write'
-    ask: str = None  # never | page | always (None: from the aliases below)
-    confirm: bool = False  # alias of ask='always'
-    page_confirm: bool = False  # alias of ask='page'
+    ask: str = 'never'  # never | page | always
     reauth: bool = False  # always-ask, and the person signed in within 20 minutes (console/recent_auth.py)
     idempotent: bool = None  # None: from the name (IDEMPOTENT_PREFIXES)
-    exposure: object = None  # 'core' | 'off' | {'mcp': …, 'chat': …} (None: from `mcp`)
-    example: dict = None  # arguments that run it on the DEMO event
+    exposure: object = None  # 'core' | 'catalog' | 'off' | {'mcp': …, 'chat': …} (None: catalog)
+    example: dict = None  # arguments that run it on the DEMO event (agent/examples.py: '$event'… name its objects)
+    no_example: str = ''  # writes: why it has no example (what the DEMO fixture can't give it), instead of one
     help: str = ''  # the longer text after `description` (which stays at most 130 characters)
     off_reason: str = ''  # why exposure is 'off' on a surface (required then)
     data: str = ''  # reads: '' (page text) | 'json' | 'csv' | 'image' | 'link'
@@ -174,50 +179,54 @@ class Action:
     permission: str = ''  # the permission it needs (default: what its view declares, attnd.permissions)
     exclude_fields: tuple = ()
     title: str = ''  # what the step list says ("Edited a location")
-    mcp: bool = False  # alias of exposure='core': offered to MCP clients as a tool of its own
     # Filled in by the registry:
     view: object = None
     route: str = ''
     kwargs: tuple = ()  # URL kwargs in order, with their converter type: (('event_id', 'int'), ...)
 
     def __post_init__(self):
-        """One declaration: `ask` and its aliases agree, and the defaults are filled in (idempotent's name rule,
-        exposure from `mcp`)."""
+        """One declaration, checked, with the defaults filled in (idempotent's name rule, exposure)."""
         if self.kind not in ('read', 'write'):
             raise ValueError('kind must be read or write')
-        if self.confirm and self.page_confirm:
-            raise ValueError('confirm already asks everywhere; page_confirm is for actions the agent runs directly')
-        alias = 'always' if self.confirm else 'page' if self.page_confirm else None
-        if self.ask is None:
-            self.ask = alias or 'never'
-        elif self.ask not in ASK:
+        if self.ask not in ASK:
             raise ValueError(f'ask must be one of {ASK}')
-        elif alias and alias != self.ask:
-            raise ValueError(f'{self.name}: ask={self.ask!r} disagrees with confirm / page_confirm')
-        self.confirm, self.page_confirm = self.ask == 'always', self.ask == 'page'
         if self.kind == 'read' and self.ask != 'never':
             raise ValueError('reads never need a confirmation')
         if self.reauth and self.ask != 'always':
             raise ValueError(f'{self.name}: reauth is checked when the person confirms: it needs ask="always"')
+        if self.example is not None and self.no_example:
+            raise ValueError(f'{self.name}: an example, or no_example with the reason, not both')
         if self.idempotent is None:
             self.idempotent = self.kind == 'read' or self.name.startswith(IDEMPOTENT_PREFIXES)
         if self.data and (self.kind != 'read' or self.data not in DATA_KINDS):
             raise ValueError(f'{self.name}: data= is for reads, one of {DATA_KINDS}')
         exposure = self.exposure
         if exposure is None:
-            exposure = {'mcp': 'core' if self.mcp else 'catalog'}
+            exposure = {'mcp': 'catalog'}
         elif isinstance(exposure, str):
             exposure = {'mcp': exposure}
         exposure = dict(exposure)
         for surface, tier in exposure.items():
             if surface not in ('mcp', 'chat') or tier not in TIERS:
                 raise ValueError(f'{self.name}: exposure {surface}={tier!r}')
-        if self.mcp and exposure.get('mcp') != 'core':
-            raise ValueError(f'{self.name}: mcp=True disagrees with exposure')
         if 'off' in exposure.values() and not self.off_reason:
             raise ValueError(f'{self.name}: exposure off needs off_reason (why no model may reach it)')
         self.exposure = exposure
-        self.mcp = exposure.get('mcp') == 'core'
+
+    @property
+    def confirm(self):
+        """Always asks (ask='always'): the gate pauses it for the person from every surface."""
+        return self.ask == 'always'
+
+    @property
+    def page_confirm(self):
+        """The console's own button asks (ask='page'); the agent runs it directly."""
+        return self.ask == 'page'
+
+    @property
+    def mcp(self):
+        """A core MCP tool of its own (exposure mcp='core')."""
+        return self.exposure.get('mcp') == 'core'
 
     @property
     def is_write(self):
@@ -227,9 +236,9 @@ class Action:
         return self.title or self.name.replace('_', ' ').capitalize()
 
 
-def agent_action(name, description, kind='write', confirm=False, summary=None, **options):
+def agent_action(name, description, kind='write', summary=None, **options):
     """Register a console view with Ask Attnd. Stack it (outermost) once per tool / readable page."""
-    spec = Action(name=name, description=description, kind=kind, confirm=confirm, summary=summary, **options)
+    spec = Action(name=name, description=description, kind=kind, summary=summary, **options)
 
     def decorator(view):
         actions = view.__dict__.setdefault('_agent_actions', [])

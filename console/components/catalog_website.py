@@ -46,7 +46,8 @@ def _start_form(action, label, style, busy):
            actions=(('publish_website', 'Publish the draft'), ('unpublish_website', 'Take the site offline'),
                     ('request_upgrade', 'Upgrade to publish'), ('pay_invoice', 'Pay for Studio'), ('fix_website_issues', 'Fix automatically'),
                     ('update_website_from_check', 'Update the site')),
-           audience='studio', permission='studio.change_site', page=lambda ids: reverse('studio:editor', args=[ids['event_id']]))
+           audience='studio', permission='studio.change_site', page=lambda ids: reverse('studio:editor', args=[ids['event_id']]),
+           renders=('bring_into_studio', 'start_website_from_scratch'))
 def website_overview(user, event_id=None, event=None):
     from studio import hosting
     from platform_admin import plans

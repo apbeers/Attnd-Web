@@ -22,6 +22,8 @@ urlpatterns = [
     path('s/<str:code>/delete/', views.session_delete, name='session_delete'),
     path('reports/', views.reports, name='reports'),
     path('reports/<int:pk>/', views.report_detail, name='report'),
+    path('answers/', views.answer_reports, name='answer_reports'),  # API-033 "Report this answer"
+    path('answers/<int:pk>/', views.answer_report, name='answer_report'),
     path('endpoints/', views.endpoints, name='endpoints'),
     path('symbols/', views.symbols, name='symbols'),
 ]

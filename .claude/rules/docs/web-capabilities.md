@@ -2,6 +2,7 @@
 paths:
   - "agent/capabilities.py"
   - "agent/reads.py"
+  - "agent/examples.py"
   - "agent/management/commands/docs_capabilities.py"
 ---
 

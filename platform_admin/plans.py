@@ -5,7 +5,6 @@ every price shown or charged for an event is `prices(event)` / `price_label(kind
 upgrade is paid through Checkout (platform_admin/billing.py); without it, a request the owner approves."""
 from decimal import Decimal
 
-from django.conf import settings
 from django.utils import timezone
 
 FREE, STANDARD, STUDIO = 'free', 'standard', 'studio'
@@ -130,25 +129,36 @@ from studio.access import can_go_live  # noqa: E402,F401
 
 def request_upgrade(event, user, kind, message=''):
     """An upgrade request (one pending per event and kind) + an email to the admins. Returns (request, created)."""
-    from django.urls import reverse
-
-    from console import mail
-
     from platform_admin.models import UpgradeRequest
     pending = UpgradeRequest.objects.filter(event=event, kind=kind, status=UpgradeRequest.PENDING).first()
     if pending is not None:
         return pending, False
     req = UpgradeRequest.objects.create(event=event, requested_by=user, kind=kind, price_usd=prices(event)[kind],
                                         message=(message or '')[:2000])
-    from attnd.recipients import with_perm
-    admins = with_perm('platform_admin.receive_upgrade_requests')
-    if admins:
-        mail.send('upgrade_request', admins, f'Upgrade request: {event.name} → {LABELS[kind]}',
-                  paragraphs=[f'{getattr(user, "email", "Someone")} asks for {LABELS[kind]} ({price_label(kind, event)}) on '
-                              f'“{event.name}” ({event.event_code}, id {event.pk}).', message or '(no note)'],
-                  button={'label': 'Decide in the Platform admin',
-                          'url': f'{settings.SITE_URL}{reverse("platform:home")}?tab=requests'})
+    alert(req)
     return req, True
+
+
+def alert(req):
+    """The staff alert (kind `upgrade`): who asks for which plan on which event, with the link to decide."""
+    from django.urls import reverse
+
+    from attnd import staff_alerts
+    event, user = req.event, req.requested_by
+    if staff_alerts.is_ci_email(getattr(user, 'email', '')):
+        return 0
+    ref = staff_alerts.reference('upgrade', req.pk)
+    what = {STANDARD: 'remove the free phone limit (Standard)', STUDIO: 'publish the website (Studio)'}.get(
+        req.kind, LABELS.get(req.kind, req.kind))
+    return staff_alerts.send(
+        'upgrade', ref, f'Upgrade request: {event.name} → {LABELS[req.kind]}',
+        [f'{getattr(user, "email", "Someone")} asks to {what} for {price_label(req.kind, event)} on “{event.name}” '
+         f'({event.event_code}, id {event.pk}).', f'Their note: {req.message}' if req.message else '(no note)'],
+        f'{reverse("platform:home")}?tab=requests&ref={ref}', link_label='Approve or decline in Platform',
+        context=[('Request', f'#{req.pk}'), ('Event', f'{event.name} ({event.event_code}, id {event.pk})'),
+                 ('Plan', LABELS[req.kind]), ('Price', f'${req.price_usd:,.2f}'),
+                 ('Owner', getattr(event.user, 'email', ''))],
+        after=['Duet: approve_upgrade_request or decline_upgrade_request with this request id.'])
 
 
 def approve(req, user):

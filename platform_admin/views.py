@@ -1,5 +1,5 @@
 """The Platform admin (D2, superusers only; `/console/platform/`): pricing, customers, upgrade requests, event
-overrides, AI spend and a health glance. Every change always asks (page `data-confirm`, Ask Attnd confirm=True) and
+overrides, AI spend and a health glance. Every change always asks (page `data-confirm`, Ask Attnd ask='always') and
 is a History LogEntry (credit.history)."""
 import csv
 from functools import wraps
@@ -34,19 +34,6 @@ def _back(tab, **extra):
     return redirect(reverse('platform:home') + '?' + urlencode({'tab': tab, **extra}))
 
 
-def _as_component(form, action, confirm, confirm_action):
-    """A platform form drawn by the generic form component (_form.html): Save asks with the page's confirm dialog,
-    as the action always asks (confirm=True)."""
-    from console.components import form_json
-    return form_json(form, [bf.name for bf in form], action=action, confirm_action=confirm_action,
-                     submit=[{'label': 'Save', 'style': 'primary', 'confirm': confirm}])
-
-
-def _pricing_component(form):
-    return _as_component(form, reverse('platform:pricing'), 'Change the prices and limits for everyone?',
-                         'save_platform_pricing')
-
-
 def _pricing_form(post=None):
     from credit.ledger import limits
     conf = PlatformSettings.load()
@@ -72,14 +59,18 @@ def home(request):
     q = (request.GET.get('q') or '').strip()
     ctx = {'tabs': TABS, 'tab': tab, 'q': q, 'area': areas.HOME_TABS[tab]}
     if tab == 'pricing':
-        ctx['form'] = _pricing_form()
-        ctx['pricing'] = _pricing_component(ctx['form'])
+        ctx['form'] = _pricing_form()  # drawn by the platform_pricing component
     elif tab == 'customers':
         ctx['rows'] = data.customer_rows(data.customers(q, request.GET.get('sort') or '-date_joined', 300))
         ctx['sort'] = request.GET.get('sort') or '-date_joined'
     elif tab == 'requests':
-        ctx['pending'] = UpgradeRequest.objects.filter(status=UpgradeRequest.PENDING).select_related('event', 'requested_by')
-        ctx['decided'] = (UpgradeRequest.objects.exclude(status=UpgradeRequest.PENDING)
+        rows = UpgradeRequest.objects.all()
+        from attnd import staff_alerts
+        found = staff_alerts.parse(request.GET.get('ref'), 'upgrade')  # a staff alert's link: just that request
+        if found:
+            rows = rows.filter(pk=found['ids'][0])
+        ctx['pending'] = rows.filter(status=UpgradeRequest.PENDING).select_related('event', 'requested_by')
+        ctx['decided'] = (rows.exclude(status=UpgradeRequest.PENDING)
                           .select_related('event', 'requested_by', 'decided_by')[:30])
     elif tab == 'events':
         events = Event.objects.select_related('user').order_by('-created_at')
@@ -91,15 +82,16 @@ def home(request):
 
 
 @agent_action('save_platform_pricing', 'Change the plan prices (Standard, Studio), the free phone limit and AI imports '
-              'a day for new accounts (superusers).', confirm=True, form=PricingForm, prefill=True,
-              title='Changed the platform prices')
+              'a day for new accounts (superusers).', ask='always', form=PricingForm, prefill=True,
+              title='Changed the platform prices',
+              example={'standard_price_usd': 299, 'studio_price_usd': 599, 'free_device_limit': 100,
+                       'new_account_daily_imports': 3})
 @superuser_required
 def save_pricing(request):
     from credit.models import AiLimits
     if request.method != 'POST':  # the form on its own (Ask Attnd's prefill reads it here)
-        form = _pricing_form()
         return render(request, 'platform_admin/home.html', {'tabs': TABS, 'tab': 'pricing', 'area': 'pricing',
-                                                            'form': form, 'pricing': _pricing_component(form)})
+                                                            'form': _pricing_form()})
     conf = PlatformSettings.load()
     if conf._state.adding:
         conf.save()
@@ -126,8 +118,9 @@ def save_pricing(request):
 
 
 @agent_action('approve_upgrade_request', 'Approve an upgrade request (superusers): sets the plan and paid, records the '
-              'payment at its price.', confirm=True, params={'request_id': P('integer', 'The upgrade request id')},
-              title='Approved an upgrade', mcp=True)
+              'payment at its price.', ask='always', params={'request_id': P('integer', 'The upgrade request id')},
+              title='Approved an upgrade', exposure='core',
+              example={'request_id': '$upgrade'})
 @superuser_required
 @require_POST
 def approve_request(request):
@@ -140,8 +133,9 @@ def approve_request(request):
     return _back('requests')
 
 
-@agent_action('decline_upgrade_request', 'Decline an upgrade request (superusers).', confirm=True,
-              params={'request_id': P('integer', 'The upgrade request id')}, title='Declined an upgrade', mcp=True)
+@agent_action('decline_upgrade_request', 'Decline an upgrade request (superusers).', ask='always',
+              params={'request_id': P('integer', 'The upgrade request id')}, title='Declined an upgrade', exposure='core',
+              example={'request_id': '$upgrade'})
 @superuser_required
 @require_POST
 def decline_request(request):
@@ -159,13 +153,8 @@ def event_detail(request, event_id):
     event = get_object_or_404(Event.objects.select_related('user'), pk=event_id)
     override = EventOverride.of(event) or EventOverride(event=event)
     form = _override_form(event, override)
-    return render(request, 'platform_admin/event.html', {
-        'tabs': TABS, 'tab': 'events', 'event': event, 'form': form,
-        'overrides': _as_component(form, reverse('platform:event_save', args=[event.pk]),
-                                   "Change this event's plan and overrides?", 'save_event_overrides'),
-        'plan': plans.LABELS[plans.plan_of(event)], 'prices': _price_rows(event),
-        'payments': PaymentRecord.objects.filter(event=event), 'requests': event.upgrade_requests.all(),
-        'invoices': event.invoices.select_related('refunded_by')})
+    # The page is two components (platform_admin/components.py): platform_event_overrides, platform_event_billing.
+    return render(request, 'platform_admin/event.html', {'tabs': TABS, 'tab': 'events', 'event': event, 'form': form})
 
 
 def _price_rows(event):
@@ -188,7 +177,8 @@ def _override_form(event, override, post=None):
 @agent_action('save_event_overrides', "Set one event's plan (free / standard / studio), free phone limit, website "
               'publishing, Studio AI cap, nearby listing.',
               help="Website watching, its owner's AI credit and notes (superusers).",
-              confirm=True, form=OverrideForm, prefill='platform:event', title='Changed an event\'s overrides')
+              ask='always', form=OverrideForm, prefill='platform:event', title='Changed an event\'s overrides',
+              example={'event_id': '$event', 'plan': 'standard', 'free_device_limit': 500, 'notes': 'Pilot customer'})
 @superuser_required
 @require_POST
 def save_event(request, event_id):
@@ -231,13 +221,8 @@ def save_event(request, event_id):
               'they used.', kind='read')
 @superuser_required
 def customer(request, user_id):
-    from events.models import Event
-    user = get_object_or_404(get_user_model(), pk=user_id)
-    rows = data.customer_rows([u for u in data.customers(user.email) if u.pk == user.pk])
-    events = [{'event': e, 'plan': plans.LABELS[plans.plan_of(e)]} for e in Event.objects.filter(user=user)]
-    return render(request, 'platform_admin/customer.html', {
-        'tabs': TABS, 'tab': 'customers', 'customer': user, 'row': rows[0] if rows else None, 'events': events,
-        'payments': PaymentRecord.objects.filter(event__user=user).select_related('event')})
+    user = get_object_or_404(get_user_model(), pk=user_id)  # drawn by the customer_detail component
+    return render(request, 'platform_admin/customer.html', {'tabs': TABS, 'tab': 'customers', 'customer': user})
 
 
 @agent_action('customers_export', 'The customers list as rows (the CSV export; superusers).', kind='read', data='csv',
@@ -263,10 +248,11 @@ def customers_csv(request):
 @agent_action('send_invoice', "Email an invoice for an event's plan (superusers).",
               help="The event's open invoice for that plan, or a new one at the current price (or `amount`), with "
                    'its PDF. Always asks first.',
-              confirm=True,
-              title='Sent an invoice', mcp=True,
+              ask='always',
+              title='Sent an invoice', exposure='core',
               params={'plan': P('string', 'standard or studio'), 'to': P('string', 'the email address to send it to'),
-                      'amount': P('number', 'USD (default: the plan\'s price)', nullable=True)})
+                      'amount': P('number', 'USD (default: the plan\'s price)', nullable=True)},
+              example={'event_id': '$event', 'plan': 'standard', 'to': 'treasurer@example.org'})
 @superuser_required
 @require_POST
 def send_invoice(request, event_id):
@@ -301,9 +287,10 @@ def send_invoice(request, event_id):
 
 
 @agent_action('record_payment', "Record a payment for an event by hand (cheque, bank transfer): a paid invoice, the plan "
-              'applied (superusers).', confirm=True, title='Recorded a payment',
+              'applied (superusers).', ask='always', title='Recorded a payment',
               params={'plan': P('string', 'standard or studio'), 'amount': P('number', 'USD'),
-                      'note': P('string', 'how it was paid', nullable=True)}, mcp=True)
+                      'note': P('string', 'how it was paid', nullable=True)}, exposure='core',
+              example={'event_id': '$event', 'plan': 'standard', 'amount': 299, 'note': 'Check #1042'})
 @superuser_required
 @require_POST
 def record_payment(request, event_id):
@@ -332,14 +319,15 @@ def record_payment(request, event_id):
                    'sales tax Managed Payments added); `amount` for a partial refund. The invoice stays Paid and '
                    'shows Refunded / Partly refunded. `back_to_free` (default false) also puts the event back on '
                    'Free, with a full refund only. Always asks first.',
-              confirm=True,
-              summary=S.refund_invoice, title='Refunded an invoice', mcp=True,
+              ask='always',
+              summary=S.refund_invoice, title='Refunded an invoice', exposure='core',
               params={'invoice': P('string', "the invoice number, e.g. ATT-2026-0001 (default: the event's latest "
                                              'paid invoice with money left to refund)', nullable=True),
                       'amount': P('number', 'USD to refund (default: everything still refundable)', nullable=True),
                       'note': P('string', 'why (kept on the invoice)', nullable=True),
                       'back_to_free': P('boolean', 'true = also put the event back on Free (full refunds only; '
-                                                   'default false)', nullable=True)})
+                                                   'default false)', nullable=True)},
+              example={'event_id': '$event', 'invoice': '$invoice', 'amount': 50, 'note': 'Goodwill credit'})
 @superuser_required
 @require_POST
 def refund_invoice(request, event_id):
@@ -381,8 +369,9 @@ def refund_invoice(request, event_id):
                    "Stripe Checkout, the labels) uses it instead of the platform price. At least 0.50 (Stripe's card "
                    "minimum); no price = back to the platform price. The event's open invoices for that plan at "
                    'another amount become void (the next Pay now is issued at the new price).',
-              confirm=True, form=EventPriceForm, summary=S.set_event_price,
-              title="Set an event's price", mcp=True)
+              ask='always', form=EventPriceForm, summary=S.set_event_price,
+              title="Set an event's price", exposure='core',
+              example={'event_id': '$event', 'plan': 'standard', 'price': 249})
 @superuser_required
 @require_POST
 def set_event_price(request, event_id):
@@ -407,12 +396,16 @@ def set_event_price(request, event_id):
                    'you made; set_event_price can then give it its own price, and its Billing page takes payment. To '
                    'make it for someone else use create_event_for_owner.',
               form=StaffEventForm, exclude_fields=('owner_email',),
-              fixed={'for': 'self'}, title='Created an event', mcp=True)
+              fixed={'for': 'self'}, title='Created an event', exposure='core',
+              example={'name': 'Spring Art Walk', 'start': '2027-04-10', 'timezone': 'America/Chicago',
+                       'address': 'Near Southside, Fort Worth, TX'})
 @agent_action('create_event_for_owner', 'Create a regular draft event owned by someone else (superusers).',
               help="Like create_event, plus the owner's account email (they must have signed up and confirmed it). "
                    'They see it on Your events and can edit, publish and pay for it.',
-              confirm=True, form=StaffEventForm,
-              fixed={'for': 'owner'}, summary=S.create_event_for_owner, title='Created an event for an organizer')
+              ask='always', form=StaffEventForm,
+              fixed={'for': 'owner'}, summary=S.create_event_for_owner, title='Created an event for an organizer',
+              example={'name': 'Spring Art Walk', 'start': '2027-04-10', 'timezone': 'America/Chicago',
+                       'owner_email': '$email:admin'})
 @superuser_required
 @require_POST
 def create_event(request):

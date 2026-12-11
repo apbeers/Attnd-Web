@@ -17,6 +17,7 @@ from django.views.decorators.csp import csp_override, csp_report_only_override
 from django.views.decorators.csrf import csrf_exempt
 from oauth2_provider import views as oauth_views
 
+from attnd import environment
 from attnd.permissions import declare, signed_in
 from attnd.public import public
 from attnd.ratelimit import RateLimit, client_ip
@@ -53,6 +54,11 @@ class Authorize(oauth_views.AuthorizationView):
     def dispatch(self, request, *args, **kwargs):
         if request.user.is_authenticated and not request.user.has_perm(grants.PERMISSION):
             raise Http404  # staff only: no entry point for anyone else (attnd/permissions.py)
+        if request.user.is_authenticated:
+            from console import twofactor
+            if twofactor.pending_step(request) is not None:  # TwoFactorMiddleware already sends these away
+                raise Http404
+            grants.note_consent(request)  # the code exchange checks it (oauth.Validator.validate_code)
         if request.method == 'GET' and not request.GET.get('client_id'):  # opened by hand, not by an assistant
             return render(request, 'mcp_server/authorize.html', {'start_here': True,
                                                                  'server': settings.MCP_RESOURCE_URL})
@@ -69,7 +75,7 @@ class Authorize(oauth_views.AuthorizationView):
         host = urlsplit(redirect_uri).hostname or ''
         context.update(redirect_host=host, loopback=host in ('localhost', '127.0.0.1', '::1'),
                        max_days=settings.MCP_GRANT_MAX_DAYS,
-                       server=settings.MCP_RESOURCE_URL, dev=not settings.SITE_URL.endswith('//attnd.app'))
+                       server=settings.MCP_RESOURCE_URL, dev=not environment.is_production())
         return context
 
 

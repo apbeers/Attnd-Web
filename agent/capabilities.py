@@ -16,9 +16,9 @@ several places; this module reads all of them and describes each the same way, r
 Each capability says who may list it (``permission``, one ``allowed()`` for every source), whether Attnd asks first
 (``ask``: never / page / always), whether it needs a recent sign-in (``reauth``), whether running it twice ends in the
 same state (``idempotent``), its area, the components that offer it (``offered_by``) and how each model surface reaches
-it today (``exposure``: core = a tool of its own, catalog = through a generic tool such as read_page or
-show_component, off). Nothing here runs anything: runners go through agent/loop.py, agent/gate.py and the views;
-the gate's recent sign-in check and MCP's annotations read the declarations this module describes. ``agent/tests_capabilities.py`` holds the contract (with ``KNOWN_GAPS``); ``manage.py docs_capabilities``
+it (``exposure``: core = a tool of its own, catalog = through the gateway on MCP and a deferred tool found with tool
+search in the chat, or a generic tool such as read_page / show_component, off). Nothing here runs anything: runners go through agent/loop.py, agent/gate.py and the views;
+the gate's recent sign-in check and MCP's annotations read the declarations this module describes. ``agent/tests_capabilities.py`` holds the contract (no known gaps); ``manage.py docs_capabilities``
 writes the matrix.
 """
 
@@ -139,7 +139,7 @@ MCP_TOOLS = {
             'url': {'type': 'string', 'description': "A form's address"},
             'fields': {'type': 'object', 'description': "The form's values: name → value or [values]"}}}}),
     # The gateway (mcp_server/gateway.py): every capability the person may run that isn't a tool of its own.
-    'find_actions': ('read', 'The chat loads its tools by area (agent/tools.py); phase 4 gives it the same tiers.', {
+    'find_actions': ('read', "The chat finds its catalog tools with the API's tool search (agent/tools.py).", {
         'name': 'find_actions', 'title': 'Find Attnd actions',
         'description': 'Find what else you can read or do in Attnd (every console action, page, card and export) by '
                        'words.',
@@ -226,11 +226,11 @@ def _area(url_name):
     return (url_name or '').split(':')[0] or 'console'
 
 
-def _chat_tier(action, area=None):
-    """The chat loads every write and function read it may run, except an area's (Studio, Prospects, Diagnostics)
-    until the request names it (agent/tools.py ``chat_tier``); a declared chat tier wins."""
+def _chat_tier(spec):
+    """The chat's tier of a write or function read (agent/tools.py ``chat_tier``): core loaded up front, catalog
+    deferred and found with the API's tool search; a declared chat tier wins, else MCP's core is the chat's core."""
     from agent.tools import chat_tier
-    return chat_tier(action, _area(action.url_name) if area is None else area)
+    return chat_tier(spec)
 
 
 def _views(offered):
@@ -286,7 +286,7 @@ def _functions():
         if read.cards:  # a card set: the chat draws the same components with show
             chat, chat_reach = read.exposure.get('chat', 'catalog'), 'show'
         else:
-            chat = _chat_tier(read, read.area)
+            chat = _chat_tier(read)
             chat_reach = read.name
         out.append(Capability(
             name=read.name, title=read.label(), description=read.description, help=read.help, kind='read',
@@ -302,14 +302,22 @@ def _functions():
 # ---------------------------------------------------------------------------
 
 def _offered():
-    """{write name: {component names whose buttons or forms offer it}} from the components' declarations."""
+    """{write name: {component names whose buttons (``actions``) or forms (``renders``) offer it}} from the components'
+    declarations."""
     from console import components as C
     out = {}
     for comp in C.registry().values():
-        for entry in comp.actions:
+        for entry in tuple(comp.actions) + tuple(comp.renders):
             name = entry[0] if isinstance(entry, (tuple, list)) else entry
             out.setdefault(name, set()).add(comp.name)
     return out
+
+
+def offered_by(name):
+    """The components whose buttons or forms offer a write (their ``actions`` and ``renders``): all a card of one
+    may run (agent/card_actions.py)."""
+    cap = get(name)
+    return cap.offered_by if cap is not None else ()
 
 
 class DuplicateCapability(Exception):
@@ -370,6 +378,7 @@ read-when: adding an action, component or MCP tool, or changing who may run it, 
 owns:
   - "agent/capabilities.py"
   - "agent/reads.py"
+  - "agent/examples.py"
   - "agent/management/commands/docs_capabilities.py"
 ---
 
@@ -388,20 +397,29 @@ depends on `ask` / `reauth` alone, the origin only picks how the person answers 
 source. The MCP tool list is generated from it (`mcp_server/service.py` `tools`): the core capabilities the person
 may list, then the four gateway tools (`mcp_server/gateway.py`: `find_actions`, `describe_action`, `run_read`,
 `run_action`) that reach every catalog capability with the same dispatch and gate; MCP's annotations and instructions
-come from it too. A declaration is catalog unless it says `exposure='core'` (`mcp=True` is its alias) or off (with
-`off_reason`). The chat's tiers follow in phase 4.
+come from it too. A declaration is catalog unless it says `exposure='core'` or off (with
+`off_reason`). The chat uses the same tiers (`agent/tools.py`): core loaded up front, catalog deferred and found
+with the API's tool search.
+The console's buttons derive from it too: every `{% action_button %}` / `{% action_form %}` that POSTs names its
+`capability=` and the registry gives the URL, the fixed values and the confirm dialog (`console/action_buttons.py`,
+the `console-buttons-declare-capability` rule); a card runs only what its component offers (`offered_by`: the
+component's `actions` and `renders`, `agent/card_actions.py`).
 `agent/tests_capabilities.py` is the contract: every capability well formed and listed by its permission, components
-offer only real writes, the always-ask set is the pinned one, MCP lists exactly the core capabilities each person may
+offer only real writes and declare every address they draw (`OfferedByTests`), the always-ask set is the pinned one, MCP lists exactly the core capabilities each person may
 list with annotations from their fields, the core list fits its budget (60 tools, 25K tokens), every capability is
-reachable on MCP or off with a reason, and `KNOWN_GAPS` only shrinks (empty since phase 3). The
-`capability-exposure` architecture rule checks the same at commit time; `writes-declare-example` warns about writes
-without `example=`. `gateway_usage` (and `manage.py gateway_report`) shows the gateway's most-run capabilities by
+reachable on MCP or off with a reason, and there are no gaps (`test_no_gaps`; none since phase 3). The
+`capability-exposure` architecture rule checks the same at commit time. Every write declares `example=`, naming the
+DEMO fixture's objects by reference (`'$event'`, `'$location:Taco Row'`: `agent/examples.py`), or `no_example=` with
+the reason (`writes-declare-example`, an error); `ExampleTests` runs each through the gate from all four origins and
+every one succeeds (Stripe, Google, Apple Music, GitHub and the photo finder are mocked at their edge, `outside()`). `gateway_usage` (and `manage.py gateway_report`) shows the gateway's most-run capabilities by
 month: the candidates for core.
 
 **ask**: never / page (only the page's button asks) / always (the person confirms first, on every surface).
 **flags**: `R` needs a recent sign-in, `I` idempotent (writes). **MCP**: core = a tool of its own, catalog = through
-the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own, catalog = through a generic tool
-(`read_page`, `show`), off. **offered by**: the components whose buttons or forms offer it.
+the gateway (`run_read` / `run_action`), off. **chat**: core = a tool of its own loaded up front, catalog = a tool of
+its own sent with `defer_loading` and found with the API's tool search (pages and components: through `read_page` and
+`show`), off. **offered by**: the components whose buttons (`actions`) or forms (`renders`) offer it: all a card of
+one may run (`agent/card_actions.py`). The tables, by area, are on the pages listed under By area.
 """
 
 
@@ -410,25 +428,72 @@ def _perm(p):
             'events.manage_event': 'event: manage'}.get(p, p)
 
 
-def markdown(caps=None):
+# The per-area pages (each under the docs' 40,000-character budget): page → (title, its areas). An area no page names
+# goes on the first.
+PAGES = {
+    'docs/web/capabilities-console.md': (
+        'Capabilities: the console', 'An event and the console', ('console', 'event', 'cards', 'harness'),
+        "you need one console or event capability's permission, ask, MCP / chat tier or the cards that offer it"),
+    'docs/web/capabilities-staff.md': (
+        'Capabilities: staff areas', 'Staff areas', ('credit', 'diagnostics', 'prospects', 'staff', 'studio'),
+        "you need one Diagnostics, Prospects, Studio or AI credit capability's permission, ask, tier or cards"),
+    'docs/web/capabilities-platform.md': (
+        'Capabilities: the Platform', 'The Platform and the books', ('books', 'platform', 'superuser'),
+        "you need one Platform, billing, jobs or books capability's permission, ask, tier or cards"),
+}
+
+
+def _page_of(area):
+    return next((path for path, (_, _, areas, _) in PAGES.items() if area in areas), next(iter(PAGES)))
+
+
+def _table(rows):
+    lines = ['| name | kind | source | permission | ask | flags | MCP | chat | offered by |',
+             '|---|---|---|---|---|---|---|---|---|']
+    for x in rows:
+        flags = ('R' if x.reauth else '') + ('I' if x.kind == 'write' and x.idempotent else '')
+        lines.append(f'| `{x.name}` | {x.kind} | {x.source} | {_perm(x.permission)} | {x.ask} | {flags} | '
+                     f'{x.exposure.get("mcp")} | {x.exposure.get("chat")} | {", ".join(x.offered_by)} |')
+    return lines
+
+
+def pages(caps=None):
+    """{repo path: text}: docs/web/capabilities.md (what a capability is, the counts, the legend and an index) and one
+    page per group of areas with their tables (manage.py docs_capabilities writes them all)."""
     caps = caps or capabilities()
     c = counts(caps)
-    lines = [_HEAD]
-    lines.append('## Counts\n')
-    lines.append(f'{c["total"]} capabilities. ' + ' · '.join(
-        f'{k}: ' + ', '.join(f'{v} {n}' for n, v in c[k].items()) for k in ('source', 'kind', 'ask', 'mcp', 'chat'))
-        + f' · reauth: {c["reauth"]} · idempotent writes: {c["idempotent_writes"]}.\n')
     by_area = {}
     for cap in caps.values():
         by_area.setdefault(cap.area, []).append(cap)
-    for area in sorted(by_area):
-        rows = sorted(by_area[area], key=lambda x: (x.kind, x.name))
-        lines.append(f'## {area}\n')
-        lines.append('| name | kind | source | permission | ask | flags | MCP | chat | offered by |')
-        lines.append('|---|---|---|---|---|---|---|---|---|')
-        for x in rows:
-            flags = ('R' if x.reauth else '') + ('I' if x.kind == 'write' and x.idempotent else '')
-            lines.append(f'| `{x.name}` | {x.kind} | {x.source} | {_perm(x.permission)} | {x.ask} | {flags} | '
-                         f'{x.exposure.get("mcp")} | {x.exposure.get("chat")} | {", ".join(x.offered_by)} |')
-        lines.append('')
-    return '\n'.join(lines).rstrip() + '\n'
+    out = {}
+    lines = [_HEAD, '## Counts\n']
+    lines.append(f'{c["total"]} capabilities. ' + ' · '.join(
+        f'{k}: ' + ', '.join(f'{v} {n}' for n, v in c[k].items()) for k in ('source', 'kind', 'ask', 'mcp', 'chat'))
+        + f' · reauth: {c["reauth"]} · idempotent writes: {c["idempotent_writes"]}.\n')
+    lines.append('## By area\n')
+    for path, (_title, label, _areas, _when) in PAGES.items():
+        areas = sorted(a for a in by_area if _page_of(a) == path)
+        name = path.rsplit('/', 1)[1]
+        lines.append(f'- [{label}]({name}): ' + ', '.join(
+            f'{a} ({len(by_area[a])})' for a in areas))
+    out[DOC] = '\n'.join(lines).rstrip() + '\n'
+    for path, (title, label, _areas, when) in PAGES.items():
+        areas = sorted(a for a in by_area if _page_of(a) == path)
+        body = ['---', 'kind: generated',
+                f'summary: {label}: each capability with who may run it, whether it asks, how MCP and the chat reach '
+                'it and the components that offer it.',
+                f'read-when: {when} (what a capability is: docs/web/capabilities.md)',
+                'owns:', '---', '', f'# {title}', '',
+                'Generated by `agent/capabilities.py` with [`capabilities.md`](capabilities.md) (the legend; refresh: '
+                '`uv run python manage.py docs_capabilities`). Areas: ' + ', '.join(areas) + '.', '']
+        for area in areas:
+            body.append(f'## {area}\n')
+            body += _table(sorted(by_area[area], key=lambda x: (x.kind, x.name)))
+            body.append('')
+        out[path] = '\n'.join(body).rstrip() + '\n'
+    return out
+
+
+def markdown(caps=None):
+    """docs/web/capabilities.md alone (the index page; pages() has the area pages too)."""
+    return pages(caps)[DOC]

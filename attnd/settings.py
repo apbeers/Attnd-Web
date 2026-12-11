@@ -86,6 +86,7 @@ MIDDLEWARE = [
     # Exact /api/v2/ request counts per day, route, platform and app version, in memory, written once a minute by a
     # background thread (events/request_counts.py; the Platform usage page's deprecation check).
     'events.request_counts.ApiCountMiddleware',
+    'platform_admin.visits.VisitMiddleware',  # real visitors for the staff alerts (no IP kept; platform_admin/visits.py)
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     # gzip for the API's JSON and the HTML pages (after WhiteNoise, which serves static files pre-compressed).
@@ -149,18 +150,24 @@ WSGI_APPLICATION = 'attnd.wsgi.application'
 # Without DATABASE_URL this points at the local database from `scripts/dev_db.sh` (Postgres 18 in Docker).
 import dj_database_url  # noqa: E402
 
-# psycopg 3 with Django's connection pool (psycopg_pool, one per process): the web dyno's 4 threads plus the
-# background threads (AI jobs, Ask Attnd, place images) share up to DB_POOL_MAX connections (essential-0 allows 20 in
-# all, and the release phase and Heroku Scheduler have their own). DB_POOL=0 = Django's persistent connections.
+# psycopg 3 with Django's connection pool (psycopg_pool, one per process), sized for essential-0's 20 connections, and
+# Postgres timeouts per process (attnd/dbconfig.py; docs/web/performance.md → Database connections): the web process
+# DB_POOL_MAX (12) connections, a 30 s statement limit; manage.py processes DB_POOL_MAX_COMMAND (3), 5 min; `migrate`
+# no statement limit but a 10 s lock_timeout. DB_POOL=0 = Django's persistent connections (CONN_MAX_AGE 600).
+import sys  # noqa: E402
+
+from attnd import dbconfig  # noqa: E402
+
 DB_POOL = os.getenv('DB_POOL', '1') != '0'
+DB_ROLE = dbconfig.role(sys.argv)
 DATABASES = {
     'default': dj_database_url.config(
         default='postgres://attnd:attnd@localhost:5432/attnd', conn_max_age=0 if DB_POOL else 600,
         conn_health_checks=not DB_POOL),
 }
+DATABASES['default'].setdefault('OPTIONS', {})['options'] = dbconfig.options(DB_ROLE, os.environ)
 if DB_POOL:
-    DATABASES['default'].setdefault('OPTIONS', {})['pool'] = {
-        'min_size': 1, 'max_size': int(os.getenv('DB_POOL_MAX', '8')), 'timeout': 20}
+    DATABASES['default']['OPTIONS']['pool'] = dbconfig.pool(DB_ROLE, os.environ)
 
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
@@ -268,6 +275,8 @@ RATE_LIMITS = {
     'diagnostics_ip': _rate('diagnostics_ip', '600/600'),  # debug log uploads per IP, 10 min (API-013)
     'diagnostics_reports_ip': _rate('diagnostics_reports_ip', '60/3600'),  # crash/hang report uploads per IP
     'diagnostics_anon': _rate('diagnostics_anon', '20/3600'),  # production error uploads per anon_id (API-032)
+    'answer_report_ip': _rate('answer_report_ip', '30/3600'),  # Ask Attnd answer reports per IP (API-033)
+    'answer_report_device': _rate('answer_report_device', '10/3600'),  # … and per device id
     'studio_form_ip': _rate('studio_form_ip', '10/600'),       # Studio site form posts per IP per site, 10 min
     'studio_form_site': _rate('studio_form_site', '300/3600'),  # Studio site form posts per site, 1 hour
     'studio_report_ip': _rate('studio_report_ip', '5/3600'),    # "Report this site" per IP, 1 hour
@@ -374,6 +383,12 @@ GITHUB_SYMBOLICATE_REF = os.getenv('GITHUB_SYMBOLICATE_REF', 'main')
 
 # Public base URL of this deployment, for links in emails (dev: https://dev.attnd.app).
 SITE_URL = os.getenv('SITE_URL', 'https://attnd.app').rstrip('/')
+# Which server this is: production, dev or local (attnd/environment.py, the one place that decides it). Unset = derived
+# from SITE_URL's host (attnd.app / www.attnd.app → production, dev.attnd.app → dev, else local).
+ENVIRONMENT = os.getenv('ENVIRONMENT', '').strip().lower()
+if ENVIRONMENT not in ('', 'production', 'dev', 'local'):
+    from django.core.exceptions import ImproperlyConfigured
+    raise ImproperlyConfigured(f'ENVIRONMENT must be production, dev or local, not {ENVIRONMENT!r}')
 
 # --- MCP server (docs/web/mcp-design.md): Claude and other assistants run Attnd's tools as a staff member, through OAuth.
 # Off unless MCP_ENABLED is set (on for dev.attnd.app; production stays off until the owner signs off). Every URL is
@@ -466,6 +481,15 @@ ADMINS = [('Attnd admin', e.strip()) for e in os.getenv('ADMIN_EMAILS', '').spli
 # kind's permission holders; STAFF_ALERTS_OFF (comma-separated kinds, e.g. "error") turns kinds off.
 STAFF_ALERT_EMAILS = [e.strip() for e in os.getenv('STAFF_ALERT_EMAILS', '').split(',') if e.strip()]
 STAFF_ALERTS_OFF = [k.strip().lower() for k in os.getenv('STAFF_ALERTS_OFF', '').split(',') if k.strip()]
+# The owner's day for the alerts' daily limits and the digests (visitors at 7:00, the weekly summary on Mondays).
+STAFF_ALERT_TIME_ZONE = os.getenv('STAFF_ALERT_TIME_ZONE', 'America/Los_Angeles')
+# At most this many first-visit emails a day (the digest has everyone); the log of sent alerts keeps STAFF_ALERT_DAYS.
+STAFF_ALERT_VISITORS_PER_DAY = int(os.getenv('STAFF_ALERT_VISITORS_PER_DAY', '20'))
+STAFF_ALERT_DAYS = int(os.getenv('STAFF_ALERT_DAYS', '90'))
+VISIT_DAYS = int(os.getenv('VISIT_DAYS', '90'))  # visitor sessions (platform_admin.VisitSession)
+# A failed deploy (.github/workflows/web.yml) POSTs a notice signed with this secret (HMAC-SHA256) to
+# /console/platform/hooks/deploy/; without it the endpoint is a 404.
+DEPLOY_ALERT_SECRET = os.getenv('DEPLOY_ALERT_SECRET', '')
 # Comma-separated addresses or @domains; when set, mail to anyone else is logged and dropped (use on dev).
 EMAIL_ALLOWED_RECIPIENTS = [e.strip().lower() for e in os.getenv('EMAIL_ALLOWED_RECIPIENTS', '').split(',') if e.strip()]
 # Mailgun's webhook signing key (Sending → Webhooks): delivered / failed / complained events update the Emails log.
@@ -811,7 +835,7 @@ ANDROID_SIGNING_CERT_SHA256 = os.getenv('ANDROID_SIGNING_CERT_SHA256', '') or os
 SEE_IT_WORK = _env_bool('SEE_IT_WORK', False)
 
 # The customer journey pipeline (docs/system/journey.md): set on attnd-dev only. Without it every /journey/ URL is a
-# 404; on production (SITE_URL attnd.app) it stays off whatever this says (journey.runs.enabled).
+# 404; on production (attnd.environment) it stays off whatever this says (journey.runs.enabled).
 JOURNEY_CI_KEY = os.getenv('JOURNEY_CI_KEY', '')
 
 

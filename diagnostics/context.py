@@ -2,7 +2,7 @@
 
 Two layers:
 
-- **process facts**, once per process: `source` (server), `env` (prod when SITE_URL is https://attnd.app, else dev),
+- **process facts**, once per process: `source` (server), `env` (prod on production (attnd.environment), else dev),
   `app` (the git sha, short: HEROKU_SLUG_COMMIT / SOURCE_VERSION, else `git rev-parse`), `build` (Heroku's release,
   HEROKU_RELEASE_VERSION, e.g. v240), `os` (the Python version) and `model` (the dyno, DYNO).
 - **the current context**, a `contextvars` dict set by the request middleware (req_id, router_id, user_id, event_id,
@@ -44,7 +44,8 @@ def _git_sha():
 
 
 def env():
-    return 'prod' if settings.SITE_URL.rstrip('/') == 'https://attnd.app' else 'dev'
+    from attnd import environment
+    return 'prod' if environment.is_production() else 'dev'
 
 
 @lru_cache(maxsize=1)

@@ -190,7 +190,7 @@ jobs:
       - name: Step summary
         if: ${{ !cancelled() }}
         run: cat journey-out/summary.md >> "$GITHUB_STEP_SUMMARY" || true
-      - name: Screenshots, traces, results
+      - name: Screenshots and results (never Playwright traces, the artifacts are public)
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
         with:

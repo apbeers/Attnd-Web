@@ -8,7 +8,7 @@
 <h2 class="title-3">{% if p %}Edit prospect{% else %}Add prospect{% endif %}</h2>
 {% if not p %}<p class="muted small">An event discovery missed. Attnd checks the website and the name against the prospects it has and won't add the same event twice.</p>{% endif %}
 
-{% if p %}{% url 'prospects:edit' p.pk as save_url %}{% else %}{% url 'prospects:new' as save_url %}{% endif %}{% action_form url=save_url class="panel stack" %}
+{% if p %}{% url 'prospects:edit' p.pk as save_url %}{% else %}{% url 'prospects:new' as save_url %}{% endif %}{% action_form url=save_url capability=p|yesno:"edit_prospect,create_prospect,create_prospect" class="panel stack" %}
   <div class="grid grid--2">
     <label class="field"><span class="field__label">Event name</span><input name="name" value="{{ p.name }}" required maxlength="256"></label>
     <label class="field"><span class="field__label">Official website</span><input name="website" value="{{ p.primary_url }}" placeholder="https://"></label>
@@ -38,12 +38,12 @@
   <p class="muted small">An email on the do-not-contact list is saved as do not contact. Remove contacts on the prospect's page.</p>
   {% for c in contacts %}<details>
     <summary class="strong">{{ c }}{% if c.do_not_contact %} <span class="badge badge--muted">Do not contact</span>{% endif %}</summary>
-    {% action_form "prospects:contact" p.pk class="stack stack--tight details-body" hidden_action="edit" hidden_contact=c.pk %}
+    {% action_form p.pk capability="edit_prospect_contact" class="stack stack--tight details-body" hidden_contact=c.pk %}
       {% include 'prospects/_contact_fields.html' %}
       <div class="cluster">{% submit_button "Save contact" variant="outline" small=True %}</div>
     {% endaction_form %}
   </details>{% empty %}<p class="muted small">No contacts yet.</p>{% endfor %}
-  {% action_form "prospects:contact" p.pk class="stack stack--tight" hidden_action="add" %}
+  {% action_form p.pk capability="add_prospect_contact" class="stack stack--tight" %}
     <h3 class="title-5">Add a contact</h3>
     {% include 'prospects/_contact_fields.html' with c=None %}
     <div class="cluster">{% submit_button "Add contact" variant="secondary" small=True icon="plus" %}</div>
@@ -54,7 +54,7 @@
   <h2 class="title-4 tone-danger">Delete prospect</h2>
   {% if cannot_delete %}<p class="small muted">{{ cannot_delete }}</p>{% else %}
   <p class="small muted">For mistakes and duplicates; dismiss it otherwise. {% if p.event %}Its test event {{ p.event.event_code }} stays.{% endif %}</p>
-  {% action_button "Delete prospect" "prospects:delete" p.pk variant="danger" confirm="Delete this prospect, its contacts and activity? This can't be undone." agent_action="delete_prospect" %}{% endif %}
+  {% action_button "Delete prospect" p.pk capability="delete_prospect" variant="danger" confirm="Delete this prospect, its contacts and activity? This can't be undone." %}{% endif %}
 </div>
 {% endif %}
 </div>

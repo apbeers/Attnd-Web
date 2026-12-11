@@ -1,0 +1,6 @@
+{% load console_tags %}{# owner_entry_form: add or edit an owner draw or contribution (platform admins; the generic form component). #}<div class="stack component component--owner_entry_form">
+  {% if surface == 'chat' %}<h3 class="title-4">{{ d.title }}</h3>{% endif %}
+  {% if d.draft %}<p class="notice notice--warning small">A draft from a bank statement: check the kind and save to count it as an owner entry.</p>{% endif %}
+  {% include 'components/_form.html' with form=d.form %}
+  {% if d.actions %}<div class="cluster">{% include 'components/_actions.html' with actions=d.actions %}</div>{% endif %}
+</div>

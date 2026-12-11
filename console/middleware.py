@@ -9,15 +9,16 @@ from console import twofactor
 
 class TwoFactorMiddleware:
     """Signed in with the password but not past the second step yet (console/twofactor.py)? Then the
-    console, the Django admin and the password-change pages send you to the code prompt, or, for staff
-    without an authenticator, to enrollment. A new account whose email isn't confirmed yet
+    console, the Django admin, the password-change pages and the MCP consent page (`/oauth/authorize/`: a grant must
+    never come from a password alone) send you to the code prompt, or, for staff without an authenticator, to
+    enrollment. A new account whose email isn't confirmed yet
     (console/email_confirm.py) is sent to "Check your email" from those pages, an event claim and OAuth sign-in.
     Everything else (public site, API, sign-out, the two-factor and confirm pages themselves) is unaffected."""
 
     def __init__(self, get_response):
         self.get_response = get_response
-        self.protected = ('/console/', '/' + settings.ADMIN_URL_PATH, '/accounts/password_change/')
-        self.needs_confirmed_email = self.protected + ('/claim/', '/oauth/authorize/')
+        self.protected = ('/console/', '/' + settings.ADMIN_URL_PATH, '/accounts/password_change/', '/oauth/authorize/')
+        self.needs_confirmed_email = self.protected + ('/claim/',)
 
     def __call__(self, request):
         if request.path.startswith(self.needs_confirmed_email) and request.user.is_authenticated:

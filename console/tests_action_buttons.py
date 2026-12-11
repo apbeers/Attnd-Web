@@ -47,11 +47,10 @@ class ActionButtonTests(TestCase):
 
     def test_confirm_uses_the_in_page_dialog(self):
         html, _ = render('{% action_button "Remove" variant="danger" confirm="Remove “"|add:name|add:"”?" '
-                         'confirm_label="Remove" agent_action="leave_event" %}', name='<b>Key</b>')
+                         'confirm_label="Remove" %}', name='<b>Key</b>')
         self.assertIn('data-confirm="Remove “&lt;b&gt;Key&lt;/b&gt;”?"', html)
         self.assertIn('data-confirm-label="Remove"', html)
         self.assertIn('button--danger', html)
-        self.assertNotIn('agent_action', html)
         self.assertNotIn('onclick', html)
 
     def test_icon_label_and_accessible_name(self):
@@ -88,6 +87,52 @@ class ActionButtonTests(TestCase):
             render('{% action_button "X" colour="red" %}')
         with self.assertRaises(ValueError):
             render('{% action_button "X" variant="neon" %}')
+
+
+class CapabilityTests(TestCase):
+    """capability= names the registry write: its URL, fixed values and whether the page asks come from the registry."""
+
+    def test_the_url_and_fixed_values_come_from_the_registry(self):
+        html, _ = render('{% action_button "Hide" 7 capability="hide_event" %}')
+        self.assertIn(f'action="{reverse("console:event_status", args=[7])}"', html)
+        self.assertIn('data-capability="hide_event"', html)
+        self.assertIn('<input type="hidden" name="action" value="hide">', html)
+        # hide_event always asks: the page's confirm dialog, worded by the template or else by the registry.
+        self.assertIn('data-confirm="Hide event?"', html)
+        html, _ = render('{% action_button "Hide" 7 capability="hide_event" confirm="Hide it?" %}')
+        self.assertIn('data-confirm="Hide it?"', html)
+
+    def test_a_write_that_never_asks_has_no_dialog(self):
+        html, _ = render('{% action_button "Show" 7 capability="unhide_event" %}')
+        self.assertNotIn('data-confirm', html)
+        from console.action_buttons import CapabilityError
+        with self.assertRaises(CapabilityError):
+            render('{% action_button "Show" 7 capability="unhide_event" confirm="Sure?" %}')
+
+    def test_unknown_or_disagreeing_capabilities_fail_loudly(self):
+        from console.action_buttons import CapabilityError
+        with self.assertRaises(CapabilityError):
+            render('{% action_button "X" capability="no_such_write" %}')
+        with self.assertRaises(CapabilityError):  # its URL needs the event
+            render('{% action_button "X" capability="hide_event" %}')
+        with self.assertRaises(CapabilityError):  # url= must be its view
+            render('{% action_button "X" url="/console/" capability="hide_event" %}')
+        with self.assertRaises(CapabilityError):  # a fixed value can't be overridden
+            render('{% action_button "X" 7 capability="hide_event" hidden_action="publish" %}')
+
+    def test_an_action_form_and_its_submit(self):
+        html, _ = render('{% action_form 7 capability="delete_event" %}<input name="confirm_code">'
+                         '{% submit_button "Delete" %}{% endaction_form %}')
+        self.assertIn(f'action="{reverse("console:event_delete", args=[7])}"', html)
+        self.assertIn('data-confirm="Delete event?"', html)
+
+    def test_a_bulk_form_names_a_capability_per_submit(self):
+        html, _ = render('{% action_form class="stack" %}{% submit_button "Dismiss" capability="dismiss_prospect" %}'
+                         '{% submit_button "Feature" capability="feature_on_home" name="featured" value="yes" %}'
+                         '{% endaction_form %}')
+        self.assertIn(f'name="action" value="dismiss" formaction="{reverse("prospects:list")}"', html)
+        self.assertIn(f'name="featured" value="yes" formaction="{reverse("prospects:feature_on_home")}" '
+                      'data-confirm="Feature on home?"', html)
 
 
 class ActionFormTests(TestCase):

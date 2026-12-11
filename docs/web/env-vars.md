@@ -28,6 +28,7 @@ owns:
 | `MAILGUN_WEBHOOK_SIGNING_KEY` / `EMAIL_LOG_DAYS` | No | Mailgun's webhook signing key (delivered / bounced events in the Emails log; unset = the webhook is off) / the log's retention (90) |
 | `DEFAULT_FROM_EMAIL` | No | Default `Attnd <noreply@mg.attnd.app>` |
 | `SITE_URL` | No | Base URL for links in emails, default `https://attnd.app` (dev: `https://dev.attnd.app`) |
+| `ENVIRONMENT` | No | Which server this is: `production`, `dev` or `local` (anything else fails at startup). Unset = derived from `SITE_URL`'s host: attnd.app / www.attnd.app → `production`, dev.attnd.app → `dev`, anything else → `local`. `attnd/environment.py` (`is_production()`, `is_dev()`, `name()`) is the only place that decides it: indexing and IndexNow, PROD / DEV in staff-alert references and the logs' `env`, the MCP pages' dev notice, the showcase default, the journey and its pushes (never on production), test-billing deletes and `seed_staff_volume`; the `environment-from-helper` architecture rule rejects new host comparisons. attnd-web: `production`, attnd-dev: `dev` |
 | `SIGNUPS_OPEN` | No | Default on: anyone signs up and makes demo events (20 phones each, API-025). `0` = invited emails only (console.signups) |
 | `FREE_DEVICE_LIMIT` / `NEW_ACCOUNT_DAILY_IMPORTS` | No | API-025 phones per unpaid event (20) / AI imports a day for accounts under a week old (3) |
 | `SHOWCASE_EVENTS` | No | The home page's showcase events: unset = dev.attnd.app and DEBUG only; `1` / `0` overrides |
@@ -35,8 +36,13 @@ owns:
 | `SEE_IT_WORK` | No | Default off: See it work (`/see-it-work/`, `/see-it-work/try/`, the story-build polling, the remote-control sandbox) answers 404, has no home-page nav link, is out of the sitemap and the scheduler skips its sandbox step. `1` on dev.attnd.app; the embed widget and pitch pages work either way ([home-and-onboarding.md](home-and-onboarding.md)) |
 | `CHAT_DEFAULT_ON` | No | Default on: new accounts open the console in the full-screen chat (off in tests) |
 | `ADMIN_EMAILS` | No | Comma-separated; the fallback for internal emails (error alerts, claims, support messages) when nobody has the role's permission |
-| `STAFF_ALERT_EMAILS` | No | Comma-separated; get every staff alert (today: error alerts) on top of each kind's permission holders (both apps: `andrew@attnd.app`; [emails.md](emails.md) → Staff alerts) |
-| `STAFF_ALERTS_OFF` | No | Comma-separated staff alert kinds that don't send (e.g. `error`); unset = all on |
+| `STAFF_ALERT_EMAILS` | No | Comma-separated; get every staff alert on top of each kind's permission holders (both apps: `andrew@attnd.app`; [emails.md](emails.md) → Staff alerts) |
+| `STAFF_ALERTS_OFF` | No | Comma-separated staff alert kinds that don't send on this server (e.g. `visitor,visitor_digest`; `all` = none send), over Platform → Staff alerts' switches; unset = the switches decide |
+| `STAFF_ALERT_TIME_ZONE` | No | The owner's day for staff alerts (the visitor digest, the weekly summary, "once a day" throttles, Platform → Visitors); default `America/Los_Angeles` |
+| `STAFF_ALERT_VISITORS_PER_DAY` | No | At most this many new-visitor alerts in 24 hours (default 20; the daily digest has everyone) |
+| `STAFF_ALERT_DAYS` | No | Days the staff alert log is kept (default 90) |
+| `VISIT_DAYS` | No | Days real visitor sessions are kept (default 90; [emails.md](emails.md) → Visitors) |
+| `DEPLOY_ALERT_SECRET` | No | Shared with the GitHub environment secret of the same name: signs the deploy workflow's failure notice (`deploy_failed` staff alert); unset = the endpoint is off (404) |
 | `EMAIL_ALLOWED_RECIPIENTS` | No | Comma-separated addresses/@domains; when set, nobody else is emailed (for dev) |
 | `MAILGUN_*` | — | Set by the Mailgun add-on (SMTP server/port, API key, sandbox domain) |
 | `APPLE_APP_BUNDLE_ID` | Prod | For App Attest verification |
@@ -84,7 +90,7 @@ owns:
 | `APPLE_MUSIC_KEY_ID` / `APPLE_MUSIC_PRIVATE_KEY` | No | API-030 artist links: the MusicKit key's id and the whole `.p8` (team = `APPLE_TEAM_ID`); unset = no lookups (SETUP step 20) |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No | Billing: Stripe Checkout, Customer Portal and the signed webhook; unset = "Payments aren't set up yet" (SETUP open tasks) |
 | `PLAN_SUGGESTIONS_MODEL` | No | API-021 "Plan your day" suggestions, default `claude-haiku-5-5` (needs `ANTHROPIC_API_KEY`; without it the deterministic fallback is used) |
-| `AI_MONTHLY_CREDIT_USD` / `AI_VISITOR_CREDIT_USD` / `AI_PLATFORM_ALERT_USD` | No | First values of the staff-editable AI limits (credit/): monthly credit per person (30), visitor allowance (5), monthly platform alert (100); the database row wins once saved, as for the per-day caps below |
+| `AI_MONTHLY_CREDIT_USD` / `AI_VISITOR_CREDIT_USD` / `AI_PLATFORM_ALERT_USD` / `AI_DAILY_ALERT_USD` | No | First values of the staff-editable AI limits (credit/): monthly credit per person (30), visitor allowance (5), monthly platform alert (100), daily spend staff alert (20); the database row wins once saved, as for the per-day caps below |
 | `AGENT_DAILY_SPEND_CAP_USD` | No | Ask Attnd AI spend per person per UTC day, default `2` |
 | `AGENT_MAX_STEPS` / `AGENT_RUN_MAX_MINUTES` | No | Model calls per run (40) / wall clock per run while it works (15 min) |
 | `AGENT_EFFORT` | No | Ask Attnd's reasoning effort, one for every call of a run and the whole conversation (so the prompt cache holds), default `medium`. Replaces `AGENT_PLANNING_EFFORT` (still read as a fallback) and `AGENT_STEP_EFFORT` (ignored) |
@@ -93,7 +99,13 @@ owns:
 | `MCP_GRANT_MAX_DAYS` / `MCP_GRANT_IDLE_DAYS` | No | An MCP connection's maximum age (90) / how long an unused refresh token lasts (30) |
 | `MCP_CIMD_HOSTS` | No | Hosts whose Client ID Metadata Documents may identify an MCP client, default `claude.ai,claude.com` |
 | `TASKS_BACKEND` | No | `threads` (default) or `database` (django.tasks on the Postgres queue, F5; scale the `tasks` dyno or rely on the scheduler) |
-| `DB_POOL` / `DB_POOL_MAX` | No | psycopg 3 connection pool on (default `1`) / its size per process (default `8`) |
+| `DB_POOL` / `DB_POOL_MAX` | No | psycopg 3 connection pool on (default `1`) / its size in the web process (default `12`) |
+| `DB_POOL_MAX_COMMAND` | No | the pool's size in every `manage.py` process: release phase, scheduler, worker / tasks dynos, one-offs (default `3`) |
+| `DB_POOL_TIMEOUT` | No | seconds a request waits for a free pooled connection before it fails (default `10`) |
+| `DB_STATEMENT_TIMEOUT_MS` | No | Postgres `statement_timeout` for the web process (default `30000`; `0` = none) |
+| `DB_JOB_STATEMENT_TIMEOUT_MS` | No | `statement_timeout` for `manage.py` commands other than `migrate` (default `300000`; `0` = none) |
+| `DB_MIGRATE_LOCK_TIMEOUT_MS` | No | `lock_timeout` for `migrate` (the release phase; default `10000`); it has no statement limit |
+| `DB_IDLE_IN_TRANSACTION_TIMEOUT_MS` | No | `idle_in_transaction_session_timeout` everywhere (default `60000`) |
 | `CACHE_BACKEND` | No | `database` (default, the `attnd_cache` table) or `locmem` |
 | `EVENT_COVERS_DAILY_CAP_USD` | No | The home page gallery's card covers (events/covers.py): Wikimedia checks + AI pictures per UTC day, default `2` |
 | `PLACE_IMAGES_ENABLED` / `PLACE_IMAGES_DAILY_CAP_USD` | No | Place images found automatically (API-022), default on (needs `ANTHROPIC_API_KEY`) / `1` USD per UTC day for every look |

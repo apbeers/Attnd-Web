@@ -78,6 +78,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started · — not needed. "dev"
 | API-032 | Logging v2: record format v2 (`diagnostics/log_catalogue.json`), production apps upload errors anonymously (`reason: "error"`, `anon_id`, breadcrumbs) | additive (v1 still accepted) | ✅ dev · ⬜ prod | ✅ dev (c7fed73) | ✅ dev (38105ef) |
 | API-030 | Artist links: `schedule[].context.performers[].apple_music_url` (optional, `https://music.apple.com/…`; confident matches from the Apple Music catalog, or set by the organizer); console "Find music links" | additive (new optional key) | 🚧 built · ⬜ prod (needs `APPLE_MUSIC_*` on attnd-web) | ✅ dev (TestFlight 2.0.180: "Listen on Apple Music", https://music.apple.com links only) · ⬜ prod | ✅ dev (a4e3429: "Listen on Apple Music", `ACTION_VIEW`) |
 | API-025 | Free limit: an unpaid event takes 20 different devices on `join/`; a new device beyond it gets `409 {error: "event_full_free", message, limit}` (rejoin always works; paid, DEMO, App Review sample and showcase events exempt) | additive (new error answer on an existing endpoint, for unpaid events only) | 🚧 built · ⬜ prod | ⬜ | ✅ dev (036e359; the server's message on `409 event_full_free`, `JoinErrors`) |
+| API-033 | Report an Ask Attnd answer: `POST events/<id>/assistant/reports/` (answer, question, reason, note, device id; staff Diagnostics → Answer reports and an alert) | additive (new endpoint) | ✅ dev · ⬜ prod | ⬜ | ✅ dev (285ac5e) · ⬜ prod |
 | API-003 | Update check: `/api/app-status/`, update screen, 410 for retired versions | additive | ✅ dev · ✅ prod (Nov 15, 2026) | ✅ dev · ⬜ prod | ✅ dev · ⬜ prod |
 
 API-012 is reserved (Android FCM → Firebase Installation ID registration, `ROADMAP.md`).
@@ -85,6 +86,27 @@ API-012 is reserved (Android FCM → Firebase Installation ID registration, `ROA
 ## Log
 
 Newest first. Each entry says what changed and what each app must do.
+
+### API-033: Report an Ask Attnd answer
+
+Owner, Dec 11, 2026 (launch audit: Google Play's AI-generated content policy wants a way to report an offensive or
+wrong AI answer from inside the app; App Review expects the same). Spec: `docs/shared/assistant.md` → Reporting an
+answer; contract: `API_V2.md` → Ask Attnd answer reports.
+- **Server**: `POST events/<id>/assistant/reports/` with `answer` (required, cut at 8,000), `question` (2,000),
+  `reason` (`wrong` / `harmful` / `inappropriate` / `other`, optional), `note` (1,000), `device_id`, `platform`,
+  `app_version` → `200 {"status": "ok"}`; `400` without an answer, `404` unknown / draft event, `429` + `Retry-After`
+  (10 an hour per device, 30 per network). Stored as `diagnostics.AnswerReport` (180 days), Diagnostics → Answer
+  reports for staff, staff alert `answer_report` (once an hour per event). CI key / `ci-` device: answered, not stored.
+- **iOS** (app and App Clip alike): on every assistant answer that came from the on-device model (and the router's
+  answers too: one rule for all answers), a **Report this answer** item (the turn's `…` menu or a long press; a small
+  flag button where there is room). It opens a sheet: the four reasons as a single choice (Wrong or made up / Harmful
+  or dangerous / Offensive or inappropriate / Something else), an optional note, **Send**. Send posts the answer's
+  visible text, the question that led to it, the reason, the note and `device_id` / `platform` / `app_version` in the
+  background, then shows "Thanks, the Attnd team will look at it." whatever the result (retry once on a network error;
+  never an error dialog, nothing queued across launches). Log `assistant.report` (reason, `answer_len`, result;
+  never the text). Not in screenshot mode.
+- **Android**: the same, with a Material 3 bottom sheet (radio list, note field, Send) from the answer's overflow
+  menu / long press, a coroutine on the repository's API client, and a snackbar thanking them.
 
 ### API-032: Logging v2 (one catalogue, anonymous production error upload)
 

@@ -5,31 +5,7 @@
 <div class="stack stack--loose">
   {% platform_nav "jobs" %}
   <p class="small muted">Background jobs: AI imports and updates, Studio and Ask Attnd runs, scheduler steps, queued tasks and prospect discovery (push sends are in the logs). Kept 90 days.</p>
-  {% if health.scheduler_overdue %}<div class="notice notice--error"><p><strong>The scheduler hasn't run since {% if health.last_run %}{{ health.last_run|naturaltime }}{% else %}at least a week{% endif %}.</strong> It should run every 10 minutes (Heroku Scheduler, <code>run_scheduled_tasks</code>).</p></div>
-  {% elif health.overdue %}<div class="notice notice--warning"><p>Scheduler steps overdue: {{ health.overdue|join:", " }}.</p></div>{% endif %}
-  {% if cost.passed %}<div class="notice notice--warning"><p>AI spend this month (${{ cost.spent|floatformat:2 }}) has passed the platform alert of ${{ cost.alert|floatformat:0 }}.</p></div>
-  {% elif cost.warning %}<div class="notice notice--warning"><p>AI spend is on course for <strong>${{ cost.projected|floatformat:2 }}</strong> this month, past the platform alert of ${{ cost.alert|floatformat:0 }}.</p></div>{% endif %}
-  {% if db.warning %}<div class="notice notice--warning"><p>{{ db.total }} of {{ db.limit }} database connections are in use.</p></div>{% endif %}
-
-  <div class="grid grid--4 grid--stats">
-    <div class="panel metric"><div class="stat__value">{{ running|length }}</div><div class="eyebrow">Running now</div></div>
-    {% with t=totals.0 %}<div class="panel metric"><div class="stat__value">{{ t.runs|intcomma }}</div><div class="eyebrow">Jobs in 24 h · {{ t.failed }} failed ({{ t.failure_rate }}%)</div></div>
-    <div class="panel metric"><div class="stat__value">${{ t.cost|floatformat:2 }}</div><div class="eyebrow">AI cost of jobs in 24 h · {{ t.duration|default:"0 ms" }} of work</div></div>{% endwith %}
-    <div class="panel metric"><div class="stat__value">${{ cost.spent|floatformat:2 }}</div><div class="eyebrow">AI this month · on course for ${{ cost.projected|floatformat:0 }}{% if cost.alert %}, alert at ${{ cost.alert|floatformat:0 }}{% endif %}</div></div>
-  </div>
-
-  {% if running %}<section class="stack">
-    <h2 class="title-3">Running now</h2>
-    <div class="panel panel--flush">{% data_table "Job" "For" "Started" "Running for:num" "AI:num" "Actions:hidden" compact=True class="small" %}
-    {% for r in running %}{% row %}
-      <td><a href="{% url 'platform:job' r.id %}">{{ r.kind }}</a>{% if r.stuck %} <span class="badge badge--danger">Stuck</span>{% endif %}{% if r.detail %}<br><span class="muted">{{ r.detail|truncatechars:80 }}</span>{% endif %}</td>
-      <td>{% include 'platform_admin/_job_for.html' %}</td>
-      <td title="{{ r.started_at|date:'c' }}">{{ r.started_at|date:"M j, H:i:s" }}</td>
-      <td>{{ r.duration }}</td><td>{% if r.ai_calls %}${{ r.ai_cost|floatformat:4 }}{% else %}—{% endif %}</td>
-      <td><a class="button button--ghost button--small" href="{% url 'platform:job' r.id %}">Open</a></td>
-    {% endrow %}{% endfor %}
-    {% enddata_table %}</div>
-  </section>{% endif %}
+  {% component "jobs_overview" %}
 
   <section class="stack">
     <h2 class="title-3">Recent jobs</h2>

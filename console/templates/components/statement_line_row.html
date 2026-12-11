@@ -1,0 +1,5 @@
+{% load console_tags %}{# statement_line_row: one bank statement line to decide (platform admins): Link to a possible match, Make a draft, Ignore (Undo takes it back). #}<li class="stack stack--tight component component--statement_line_row" data-id="{{ d.id }}">
+  <div class="cluster"><span class="grow">{{ d.name }}<br><span class="small muted">{{ d.date }} · {{ d.bank }}{% if not d.open %} · {{ d.status }}{% if d.became %}: {{ d.became }}{% endif %}{% endif %}</span></span>
+    <span class="nowrap">${{ d.amount }}</span></div>
+  {% if d.actions %}<div class="cluster cluster--tight">{% include 'components/_actions.html' with actions=d.actions %}</div>{% endif %}
+</li>

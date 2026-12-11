@@ -111,6 +111,7 @@ and codes, ids for a code, "may this person edit it", the API-014 performance ta
 | `DiagnosticReport` | crash / hang / exit report | `received_at`, `signature` | 30 d |
 | `SymbolFile` | Android R8 mapping (gzip) per build | (platform, kind, build) unique | the newest 20 (`DIAGNOSTICS_MAX_SYMBOL_FILES`) |
 | `EndpointTiming` | route × method × hour histogram | (hour, method, route) unique | 30 d |
+| `AnswerReport` | Ask Attnd answer an attendee reported (API-033) | `received_at`, (status, received_at) | 180 d |
 
 - **Columns vs the record**: `LogRecord.name` = `event` (`event` would read like the event FK), `fields` = `f`,
   `session_key` = `session_id` (`session_id` is the debug session's FK column), `app_version` = `app`; `flags` holds
@@ -169,8 +170,8 @@ group, then that occurrence with the 10 lines before and after it in its context
 `search_logs`, `get_request`, `list_error_groups`, `get_error_group` (by `group_id`, or `ref` = an alert's reference:
 then also `occurrence`, that record with the 10 lines before and after it), `slow_endpoints`, `event_timeline`,
 `log_stats`: the same query functions with the same parameters (`diagnostics/reads.py`, function reads declared with
-`@capability`, [capabilities](capabilities.md); permission `diagnostics.view_diagnosticsession` = the Staff role; the
-chat loads them when the request names logs or crashes). Output is compact and
+`@capability`, [capabilities](capabilities.md); permission `diagnostics.view_diagnosticsession` = the Staff role; in the
+chat deferred tools it finds with tool search). Output is compact and
 bounded: records without `v` / `received_at` / `mono_ms` / `seq` / `model` / `state` / `net`, stacks cut to 6 frames
 (`frames_cut`), `search_logs` ≤ 200 records (default 50), a request's server and app lines ≤ 200 each, an error group's
 occurrences ≤ 10 (default 5), an event timeline ≤ 300 items; a bad filter answers `{"error": …}`. Tests:
@@ -186,9 +187,9 @@ Event timeline · Tasks · Debug sessions · Crash & hang reports · Endpoint ti
 
 | Page | URL (`diagnostics:`) | Notes |
 |------|----------------------|-------|
-| Search | `/console/diagnostics/logs/` (`logs`) | every `records_qs` filter as a field (event code or id, level, source, name, req, session, anon, user = email or id, diag, task, text, since / until), newest first, 50 a page (`console/paging.py`); each row links to its request, session, debug session, event timeline, error group and task. An alert's reference in the **Error reference** field (`?ref=`) or typed as text redirects to its occurrence |
+| Search | `/console/diagnostics/logs/` (`logs`) | every `records_qs` filter as a field (event code or id, level, source, name, req, session, anon, user = email or id, diag, task, text, since / until), newest first, 50 a page (`console/paging.py`); each row links to its request, session, debug session, event timeline, error group and task. An alert's reference in the **Error reference** field (`?ref=`) or typed as text redirects to its occurrence; the results are the `log_search` component (`console/components/catalog_staff.py`; as a chat / MCP card with no rows, the last day's warnings and errors, 30 at most) |
 | Errors | `logs/errors/` (`log_errors`) | groups (status, count, first / last seen, source, releases, affected events from `query.group_events`), ?status / source / since |
-| Error group | `logs/errors/<id>/` (`log_error`) | facts; with `?ref=<reference>` (the alert's link) that occurrence first (`#ref`): the 10 lines before, the error highlighted (`.log-row--current`), the 10 after, a link to its request, and the reference in Copy for Claude (a reference to another group, another server or a purged record says so); affected events, releases, task runs, the latest occurrences each with its 10 lines before; **Mark new / known / fixed** = `POST logs/errors/<id>/status/` (`log_error_status`, agent write `set_error_group_status`, permission `diagnostics.change_errorgroup` in the Staff role, `errors.set_status`, a History `LogEntry`) |
+| Error group | `logs/errors/<id>/` (`log_error`) | facts and the status buttons are the `error_group` component (`console/components/catalog_staff.py`; also a chat / MCP card, with no ids the 20 newest not fixed); with `?ref=<reference>` (the alert's link) that occurrence first (`#ref`): the 10 lines before, the error highlighted (`.log-row--current`), the 10 after, a link to its request, and the reference in Copy for Claude (a reference to another group, another server or a purged record says so); affected events, releases, task runs, the latest occurrences each with its 10 lines before; **Mark new / known / fixed** = `POST logs/errors/<id>/status/` (`log_error_status`, agent write `set_error_group_status`, permission `diagnostics.change_errorgroup` in the Staff role, `errors.set_status`, a History `LogEntry`) |
 | Slow | `logs/slow/` (`log_slow`) | `slow_routes`: p50 / p95 / max per route, example request ids; ?since=1h/24h/7d/30d, ?route= |
 | Request | `logs/request/<req_id>/` (`log_request`) | the RequestLog facts, a spans waterfall (CSS bars: `--start` / `--width` custom properties, `.waterfall__bar--span`), server lines, app lines around it (same req_id / session ±2 min), previous / next request of the same app session |
 | Event timeline | `logs/event/?event=&around=&minutes=` (`log_event`) | records, kept requests and task runs interleaved |
@@ -208,7 +209,21 @@ text is untrusted: templates escape it and the pages have no scripts of their ow
 `events/usage.py` `PERF_METRICS`), a debug session page `s/<code>/` (summaries, canvas lanes timeline, filters, entry
 list, network waterfall, server lines joined by `req_id`, `.jsonl` export, delete), crash reports grouped by
 signature (`reports/`, one report with retrace or Symbolicate), endpoint p50 / p95 (`endpoints/`), Android mappings
-with paste-and-retrace (`symbols/`). The JS only uses `textContent`; no inline scripts.
+with paste-and-retrace (`symbols/`), Ask Attnd answer reports (`answers/`, below). The JS only uses `textContent`; no
+inline scripts.
+
+### Ask Attnd answer reports (API-033, `answer_reports.py`)
+
+"Report this answer" in the apps' assistant chat (Google Play's policy for AI-generated content) posts
+`events/<id>/assistant/reports/` (`events/apis_v2.AnswerReportV2`: the v2 auth, `answer_report_ip` 30 / hour per
+network and `answer_report_device` 10 / hour per device id, `429` with `Retry-After`; a CI key or a `ci-` device is
+answered and nothing is stored). `answer_reports.receive` cuts the text to its caps (answer 8,000, question 2,000,
+note 1,000 characters), stores an unknown `reason` as `other`, and refuses only a missing answer (`400`). The answer
+was written on the phone, so the report is the only copy the server has: it keeps the app's install id (`device_id`)
+for support and the per-device limit. Staff read them on **Diagnostics → Answer reports** (`answers/`, New by
+default; reads `diagnostics_answer_reports`, `diagnostics_answer_report`) and mark one reviewed or new again
+(`review_answer_report`, `reopen_answer_report`, never ask). Each report fires the staff alert `answer_report`, at
+most once an hour per event. Kept 180 days.
 
 ## Symbols
 

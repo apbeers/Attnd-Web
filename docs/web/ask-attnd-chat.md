@@ -141,6 +141,6 @@ The agent, its tools, confirms, the full-screen canvas and components in the cha
   address), with no per-component code; agent.js runs it as before (`act` → the confirm card, `form` →
   `submitForm`), the MCP App calls `card_action` through the host ([`mcp.md`](mcp.md) → Cards that work). What a
   click means is decided on the server by `agent/card_actions.py` for both (`offered`: the component loaded again as
-  the person; only what it draws right now; a form's address resolves to its registry write; `confirm=True` always
-  waits). Tests: `mcp_server/tests_cards.py` (every component's forms and buttons map to a registered write with
+  the person; only what it draws right now; a form's address resolves to its registry write, which must be one the
+  registry says the component offers, `offered_by` = its `actions` and `renders`; `ask='always'` always waits). Tests: `mcp_server/tests_cards.py` (every component's forms and buttons map to a registered write with
   valid arguments).

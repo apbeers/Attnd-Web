@@ -10,6 +10,8 @@ Environment:
   JOURNEY_RUN            an existing run's token (the workflow's setup job made it); a new run otherwise
   JOURNEY_SKIP_PAYMENTS, JOURNEY_SKIP_AI   1 to skip Stripe / to import by hand instead of with AI
   JOURNEY_OUT            where screenshots, traces (failed steps), results.json and summary.md go (default journey-out)
+  JOURNEY_TRACE          1 to record Playwright traces of failed steps (local runs only: a trace holds the requests,
+                         staff session cookies included, so CI never records one: its artifacts are public)
   JOURNEY_ONLY           comma-separated phases to run (public,import,links,claim,payments,edits,live,health)
   JOURNEY_CLEANUP        1 to clean up and finish the run here too (local runs; the workflow's teardown does it)
   JOURNEY_APPS           comma-separated app participants in this run (android, ios): the web participant waits for
@@ -69,15 +71,18 @@ def main():
     with sync_playwright() as pw:
         proxy = os.getenv('HTTPS_PROXY') or os.getenv('https_proxy')  # a sandbox's egress proxy (none in Actions)
         browser = pw.chromium.launch(proxy={'server': proxy} if proxy else None)
-        # Tracing is per context, in one chunk per step: a failed step keeps its chunk (traces/NN-<step>-<i>.zip,
-        # lib.Journey.trace_chunk); passing steps keep none.
-        orig_new_context = browser.new_context
+        # Tracing (JOURNEY_TRACE=1, local runs only, never in CI) is per context, in one chunk per step: a failed step
+        # keeps its chunk (traces/NN-<step>-<i>.zip, lib.Journey.trace_chunk); passing steps keep none. Off, every
+        # step still has its screenshot.
+        J.tracing = os.getenv('JOURNEY_TRACE') == '1' and not os.getenv('CI')
+        if J.tracing:
+            orig_new_context = browser.new_context
 
-        def traced_context(**kw):
-            ctx = orig_new_context(**kw)
-            ctx.tracing.start(screenshots=True, snapshots=True, sources=False)
-            return ctx
-        browser.new_context = traced_context
+            def traced_context(**kw):
+                ctx = orig_new_context(**kw)
+                ctx.tracing.start(screenshots=True, snapshots=True, sources=False)
+                return ctx
+            browser.new_context = traced_context
         crashed = True  # until every phase returned: an exception outside a step keeps the contexts' last chunk
         try:
             if 'public' in only:
@@ -104,7 +109,8 @@ def main():
         finally:
             for i, ctx in enumerate(J.contexts):
                 try:
-                    ctx.tracing.stop(path=os.path.join(out, 'traces', f'crash-{i + 1:02d}.zip') if crashed else None)
+                    if J.tracing:
+                        ctx.tracing.stop(path=os.path.join(out, 'traces', f'crash-{i + 1:02d}.zip') if crashed else None)
                     ctx.close()
                 except Exception as exc:  # a context that already closed has no trace left to save
                     print(f'  (trace {i + 1} not saved: {exc})')

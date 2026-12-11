@@ -165,6 +165,10 @@ class ApiContractTests(TestCase):
                     'event': 'net.request.finished', 'msg': 'ok'}]}),
             'POST diagnostics/reports/': self.call('post', '/api/v2/diagnostics/reports/', {
                 'platform': 'android', 'reports': [{'kind': 'crash', 'stack': 'x'}]}),
+            # API-033: "Report this answer" for Ask Attnd.
+            'POST events/<id>/assistant/reports/': self.call('post', f'/api/v2/events/{e}/assistant/reports/', {
+                'answer': 'Taco Row is by the north gate.', 'question': 'tacos?', 'reason': 'wrong',
+                'device_id': 'contract-device', 'platform': 'ios', 'app_version': '2.0.1'}),
             # Unversioned, CI only (attnd-android's release job).
             'POST /api/diagnostics/symbols/': self.symbols(),
         }

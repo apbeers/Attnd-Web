@@ -49,7 +49,7 @@ Upgrade Python packages with `uv run python scripts/upgrade_deps.py` (also runs 
   in `journey.yml`) and the screenshot stories (`npm install playwright@…` in `web.yml` / `story.yml`); CI installs
   the newest `uv`, and `scripts/dev_db.sh` runs `postgres:18` (the newest 18.x when pulled)
 - **Django 6.1** (no DRF)
-- **PostgreSQL 18 everywhere**: Heroku Postgres (essential-0), CI (`postgres:18` service) and local dev/tests (`scripts/dev_db.sh`, Docker). No SQLite: without `DATABASE_URL` the settings point at the local `postgres://attnd:attnd@localhost:5432/attnd`
+- **PostgreSQL 18** in CI and locally, Heroku Postgres (essential-0) in production (still **17.10** on Dec 11, 2026, until the upgrade in `SETUP.md` → Keeping Heroku current): CI (`postgres:18` service) and local dev/tests (`scripts/dev_db.sh`, Docker). No SQLite: without `DATABASE_URL` the settings point at the local `postgres://attnd:attnd@localhost:5432/attnd`
 - **Cloudinary** for media storage in production (falls back to local filesystem)
 - **Whitenoise** for static files
 - **Gunicorn** with its own **ASGI worker** (no extra dependency): `attnd/asgi.py` = Django's WSGI app on a
@@ -58,8 +58,9 @@ Upgrade Python packages with `uv run python scripts/upgrade_deps.py` (also runs 
   on the event loop (no thread, no DB connection; one poller per process checks every waiter in two queries every
   0.5 s; ≤ 500 per process) and then hands them to Django marked as waited. `attnd/wsgi.py` still works (the views keep
   their thread-based wait, ≤ 2). Numbers: `docs/archive/db-review.md` → Async server. Tests: `attnd/tests_asgi.py`.
-- **psycopg 3** with Django's connection pool (`psycopg[binary,pool]`, `DB_POOL` on by default, `DB_POOL_MAX` 8 per
-  process; essential-0 allows 20 connections in all); **database cache** (`django_cache` table `attnd_cache`, made by
+- **psycopg 3** with Django's connection pool (`psycopg[binary,pool]`, `DB_POOL` on by default, `DB_POOL_MAX` 12 in
+  the web process and 3 per manage.py process, statement / lock timeouts per connection; essential-0 allows 20
+  connections in all: [performance.md](performance.md) → Database connections); **database cache** (`django_cache` table `attnd_cache`, made by
   `createcachetable` in the release phase) for rate limits and shared caches, `caches['local']` (LocMemCache) for
   per-process rebuildable ones (the bundle, the diagnostics size)
 - **Outside web pages** (`attnd/fetch.py`, the standard library's `urllib`): one SSRF-guarded fetcher for the AI

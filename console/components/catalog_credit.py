@@ -108,7 +108,8 @@ def ai_limits_form(user, form=None):
     _staff(user)
     conf = AiLimits.load()
     form = form or AiLimitsForm(instance=conf)
-    data = form_json(form, [('grid', 'monthly_default_usd', 'visitor_allowance_usd'), 'platform_alert_usd',
+    data = form_json(form, [('grid', 'monthly_default_usd', 'visitor_allowance_usd'),
+                            ('grid', 'platform_alert_usd', 'daily_alert_usd'),
                             ('details', 'Safety caps per day', [('grid', 'agent_daily_usd', 'studio_daily_usd'),
                                                                 ('grid', 'place_images_daily_usd', 'covers_daily_usd'),
                                                                 ('grid', 'prospects_daily_usd', 'new_account_daily_imports')])],

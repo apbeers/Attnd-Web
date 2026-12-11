@@ -1,0 +1,16 @@
+{% load console_tags %}{# bank_statements: upload a statement CSV, the saved banks, recent uploads, and the lines still to decide (statement_line_row). #}
+<div class="stack component component--bank_statements">
+  {% if surface == 'chat' %}<h2 class="title-4"><a href="{{ d.url }}">{{ d.name }}</a></h2>{% endif %}
+  <div class="grid grid--2">
+    <section class="panel stack"><h3 class="title-4">Upload a statement (CSV)</h3>
+      <p class="small muted">Leave the columns empty to use the bank’s saved mapping (the first time, Attnd guesses from the header). Lines already imported are skipped, Stripe payouts are recognised and never count as income, possible matches wait below, and everything else becomes a draft to categorise.</p>
+      {% include 'components/_form.html' with form=d.form %}</section>
+    <section class="stack"><h3 class="title-4">Saved banks</h3>
+      {% for m in d.banks %}<p class="small"><strong>{{ m.bank }}</strong> · date “{{ m.date }}”, description “{{ m.description }}”, {% if m.amount %}amount “{{ m.amount }}”{% else %}out “{{ m.debit }}”, in “{{ m.credit }}”{% endif %}{% if m.negate %}, money out positive{% endif %}</p>{% empty %}<p class="small muted">None yet: the first upload saves one.</p>{% endfor %}
+      <h3 class="title-4">Recent uploads</h3>
+      {% for s in d.uploads %}<p class="small">{{ s.when }} · {{ s.bank }} · {{ s.filename }} · {{ s.new }} new, {{ s.duplicates }} already imported, {{ s.payouts }} payouts, {{ s.drafts }} drafts</p>{% empty %}<p class="small muted">None yet.</p>{% endfor %}</section>
+  </div>
+  <section class="stack"><h3 class="title-4">To decide</h3>
+    <div class="panel"><ul class="list list--inset">{% for p in d.parts %}{% component p.component data=p %}{% empty %}<li class="small muted">Nothing waits: every line is a payout, a match, a draft or ignored.</li>{% endfor %}</ul></div>
+  </section>
+</div>

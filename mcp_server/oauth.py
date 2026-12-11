@@ -23,6 +23,13 @@ class Validator(OAuth2Validator):
                 raise errors.CustomOAuth2Error(
                     error='invalid_target', description=f'Only {wanted} can be requested here.', request=request)
 
+    def validate_code(self, client_id, code, client, request, *args, **kwargs):
+        # A code exchange starts a grant only when the consent passed the second step (staff always need it):
+        # otherwise invalid_grant, and nothing is made (docs/web/mcp-design.md → Two-factor).
+        if not super().validate_code(client_id, code, client, request, *args, **kwargs):
+            return False
+        return grants.second_step_ok(request.user)
+
     def _create_refresh_token(self, request, refresh_token_code, access_token, previous_refresh_token):
         refresh = super()._create_refresh_token(request, refresh_token_code, access_token, previous_refresh_token)
         if previous_refresh_token is None:  # a code exchange: a new connection

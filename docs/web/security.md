@@ -35,7 +35,8 @@ to the console (`console/tests_signin_flow.py`). People only ever see and sign i
   single use, an HMAC of code + address stored, sends limited per account `email_confirm_user`, wrong codes
   `otp_user`). **Check your email** (`/accounts/confirm-email/`, `views_auth.confirm_email`) takes the code, resends
   it, switches to another address ("Wrong address?", same checks as sign-up) or signs out; `TwoFactorMiddleware` sends
-  an unconfirmed account there from the console, the admin, `/claim/` and `/oauth/authorize/` (a confirmed account is
+  an unconfirmed account there from the console, the admin, `/claim/` and `/oauth/authorize/` (the MCP consent page
+  also needs the second step, like the console; a confirmed account is
   remembered in the session, `_email_confirmed`, set at sign-in and on confirming, so pages pay no query). Until it confirms,
   `claim_invites` (also run at every sign-in), `prospects.handover`, `prospects.claims.request_claim`, the team page's
   direct add / owner assignment and `home.onboarding.consume` skip it (Prospects and home ask through
@@ -80,6 +81,12 @@ contributor) are object permissions from `PermissionMixin` (on the site's one au
   event with `editable_event`; platform ones the area's permission; the person's own cards `'signed_in'`). **Ask
   Attnd** tools take their view's permission (`agent_action(..., permission=)` when a view's action needs more, e.g.
   `assign_event_owner`). **Templates** ask `perms.<app>.<codename>`, never `user.is_staff` for access.
+- **Buttons and cards**: a console button names its write (`capability=`; the registry gives its URL
+  and whether it asks, rule `console-buttons-declare-capability`). A chat or MCP card's button or form runs only a
+  write its component offers (`offered_by` = the component's `actions` + `renders`, `agent/card_actions.py`; 409
+  otherwise) and only as the person, through the gate: a card may run anything that person can do, and an always-ask
+  write started from a card waits for them (the chat's confirm card, over MCP the approval prompt or a confirmation
+  link). Platform billing and Jobs cards are platform-admin / superuser components (`permission=`).
 - Inline checks inside a view use the same permissions (`event.can_edit` / `can_manage_team` are
   `has_perm('events.change_event' / 'events.manage_event', event)`; `studio.access.can_publish` =
   `studio.publish_site` + the Studio plan). `is_staff` / `is_superuser` stay only for role facts that aren't access
@@ -138,7 +145,7 @@ rest of the policy unchanged; only published, listed, non-test events; `noindex`
   [`system/journey.md`](../system/journey.md)) and sends `X-Robots-Tag: noindex, nofollow` on everything. Self-canonicals on the home page, privacy and join / shared
   plan pages (`SITE_URL`-based, no query); join pages of events that aren't published + listed + paid (test, showcase,
   demo, shared plans) say `noindex`; `sitemap.xml` lists the static pages and those events' join pages
-  (`home/sitemaps.py`); the sites host has its own `sitemap.xml` of published sites and each site page a canonical
+  (`home/sitemaps.py`: at most 5,000 events, the newest; cached an hour per process); the sites host has its own `sitemap.xml` of published sites and each site page a canonical
   to its address. `public/llms.txt` says what Attnd is; the home page's JSON-LD has Organization (+ `sameAs` from
   `SOCIAL_PROFILES`), WebSite and SoftwareApplication. One host: `WwwRedirectMiddleware` 301s www.attnd.app to
   https://attnd.app (same path and query) except `/.well-known/` (the AASA must not redirect); http → https is

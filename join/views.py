@@ -15,23 +15,7 @@ from attnd.links import join_url, qr_svg, shared_plan_url
 
 from events import theme as event_theme
 from events.models import Event
-
-
-
-_BOTS = ('bot', 'crawler', 'spider', 'preview', 'facebookexternalhit', 'slackbot', 'whatsapp', 'telegram',
-         'discord', 'embedly', 'skypeuripreview', 'headless')
-
-
-def client_kind(user_agent):
-    """'ios', 'android', 'desktop' or 'bot' from a User-Agent (good enough for routing and counting)."""
-    ua = (user_agent or '').lower()
-    if any(b in ua for b in _BOTS):
-        return 'bot'
-    if 'iphone' in ua or 'ipad' in ua or 'ipod' in ua:
-        return 'ios'
-    if 'android' in ua:
-        return 'android'
-    return 'desktop'
+from attnd.user_agents import client_kind  # the join pages' rule (pitch pages and visitor sessions too)
 
 
 def _app_store_id():

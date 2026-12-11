@@ -1,10 +1,11 @@
 """Diagnostics (API-013, record v2: docs/shared/logging.md): log records from every source, kept requests, spans, task runs,
-error groups, app log sessions, crash/hang reports, Android symbol files, endpoint timings.
+error groups, app log sessions, crash/hang reports, Android symbol files, endpoint timings, Ask Attnd answer reports.
 
 Everything here is operator data for staff, never shown to organizers, and kept small (see purge.py):
 log sessions are deleted after 7 days (dev builds) / 14 days (production debug mode), reports after
 30 days, and the tables together stay under settings.DIAGNOSTICS_MAX_BYTES (250 MB), oldest sessions first.
-Nothing links a session or report to a device id or a person: a session is keyed by its random debug code.
+Nothing links a session or crash report to a device id or a person: a session is keyed by its random debug code. Ask
+Attnd answer reports are the exception: they keep the reporting app's install id.
 """
 from django.contrib.postgres.indexes import BrinIndex, GinIndex, OpClass
 from django.db import models
@@ -327,3 +328,32 @@ class EndpointTiming(models.Model):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=['hour', 'method', 'route'], name='diag_timing_unique')]
+
+
+class AnswerReport(models.Model):
+    """An attendee reported one Ask Attnd answer (API-033, `POST events/<id>/assistant/reports/`; Google Play's policy
+    for AI-generated content). The answer was written on the phone by the on-device model, so the report carries its
+    text: staff read it on Diagnostics → Answer reports and mark it reviewed. Kept 180 days (purge.py)."""
+    REASONS = ('wrong', 'harmful', 'inappropriate', 'other')
+    NEW, REVIEWED = 'new', 'reviewed'
+    MAX_ANSWER, MAX_QUESTION, MAX_NOTE = 8000, 2000, 1000
+
+    received_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    event_id = models.IntegerField(null=True, blank=True)  # no FK: the event may be deleted
+    event_name = models.CharField(max_length=200, blank=True)
+    platform = models.CharField(max_length=12, blank=True)
+    app_version = models.CharField(max_length=32, blank=True)
+    device_id = models.CharField(max_length=64, blank=True)  # the app's install id (support; the per-device limit)
+    question = models.TextField(blank=True)
+    answer = models.TextField()
+    reason = models.CharField(max_length=16, blank=True)  # one of REASONS, or '' when the attendee chose none
+    note = models.TextField(blank=True)
+    status = models.CharField(max_length=12, default=NEW)
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-received_at']
+        indexes = [models.Index(fields=['status', 'received_at'], name='diag_answer_status')]
+
+    def __str__(self):
+        return f'Answer report {self.pk} ({self.reason or "no reason"})'

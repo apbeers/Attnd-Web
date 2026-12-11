@@ -117,8 +117,33 @@ def _quota_hit(api, detail='', daily=False):
         logger.warning('Google %s quota reached (%s, %s): answering "nothing" %s', api, detail[:120],
                        'per day' if daily else 'not said to be per day',
                        'until midnight Pacific' if daily else f'for {seconds} s')
+        _quota_alert(api, detail, daily, seconds)
     _count(api, 'quota')
     cache.set(_quota_key(api), True, seconds)
+
+
+def _quota_alert(api, detail, daily, seconds):
+    """The staff alert (kind `google_quota`, attnd/staff_alerts.py): once per API per Google quota day (Pacific)."""
+    from django.urls import reverse
+
+    from attnd import staff_alerts
+    day = _today()
+    ref = staff_alerts.reference('google_quota', day.replace('-', ''), APIS.index(api) + 1 if api in APIS else 0)
+    today = usage().get(api, {})
+    return staff_alerts.send(
+        'google_quota', ref, f'Google {api} quota reached',
+        [f'Google refused a {api} call for its quota ({detail or "no detail"}). Attnd answers "nothing" for that API '
+         + ('until midnight Pacific, when Google’s daily quotas reset.' if daily else f'for {seconds} s, then asks '
+            'again.'),
+         'Imports keep going without those pins, photos or addresses and say why. Raise the quota in Google Cloud '
+         '(APIs & Services → Quotas) if this happens often.'],
+        f"{reverse('diagnostics:endpoints')}?ref={ref}", link_label='Open the Google usage in Platform → Logs',
+        context=[('API', api), ('Quota', 'per day' if daily else 'per minute or unnamed'),
+                 ('Today (Pacific)', f'{today.get("calls", 0)} calls, {today.get("hits", 0)} cache hits, '
+                                     f'{today.get("errors", 0)} errors'),
+                 ('Text searches a day', getattr(settings, 'GOOGLE_PLACES_TEXT_DAILY', 400) if api == 'places_text'
+                  else '')],
+        key=f'google_quota:{api}:{day}')
 
 
 # ---------------------------------------------------------------------------

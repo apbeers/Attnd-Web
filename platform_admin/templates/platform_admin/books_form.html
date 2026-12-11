@@ -1,0 +1,16 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags %}
+{% block title %}{{ title }} · Books{% endblock %}
+{% block content %}
+<div class="stack">
+  {% platform_nav "books" %}
+  <p class="small"><a href="{% url 'books:home' %}?tab={{ tab }}">← Books</a></p>
+  <div class="panel stack">
+    <h2 class="title-3">{{ title }}</h2>
+    {% if tab == 'expenses' %}{% component "expense_form" expense=expense form=form %}
+    {% elif tab == 'owner' %}{% component "owner_entry_form" owner_entry=entry form=form %}
+    {% else %}{% component "bank_statements" form=form %}{% endif %}
+  </div>
+  <p class="small muted">{{ disclaimer }}</p>
+</div>
+{% endblock %}

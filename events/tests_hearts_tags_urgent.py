@@ -57,6 +57,11 @@ class HeartTests(Base):
     def test_heart_metrics_are_accepted_with_valid_ids_only(self):
         other = Event.objects.create(name='Other', event_code='OTHER', start_time=timezone.now())
         elsewhere = Location.objects.create(event=other, name='Elsewhere')
+        # A location id of this event that is no item id (the two sequences can line up in a fresh database).
+        item_ids = set(ScheduledItem.objects.values_list('id', flat=True))
+        not_an_item = self.stage
+        while not_an_item.id in item_ids:
+            not_an_item = Location.objects.create(event=self.event, name='Spare')
         resp = self.usage([
             {'name': 'location_heart', 'detail': str(self.stage.id), 'count': 2},
             {'name': 'location_unheart', 'detail': str(self.stage.id)},
@@ -64,7 +69,7 @@ class HeartTests(Base):
             {'name': 'schedule_item_unheart', 'detail': str(self.band.id)},
             {'name': 'location_heart'},                                   # no id: dropped
             {'name': 'location_heart', 'detail': str(elsewhere.id)},      # another event's location
-            {'name': 'schedule_item_heart', 'detail': str(self.stage.id)},  # a location id is not an item id
+            {'name': 'schedule_item_heart', 'detail': str(not_an_item.id)},  # a location id is not an item id
             {'name': 'location_heart', 'detail': 'main'},
         ])
         self.assertEqual(resp.json(), {'status': 'ok', 'accepted': 4})

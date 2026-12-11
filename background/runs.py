@@ -74,10 +74,34 @@ def finish(job, *, outcome, ms, detail='', event_id=None, user_id=None, fingerpr
         if user_id:
             values['user_id'] = user_id
         JobRun.objects.filter(pk=job['id']).update(**values)
+        if status == JobRun.FAILED:
+            failed_alert(job, values)
     except Exception as exc:
         from diagnostics import log
         log.warning('task.job.record_failed', f'Could not record the end of {job.get("name", "")}: '
                     f'{type(exc).__name__}', where='finish', name=str(job.get('name', ''))[:80], type=type(exc).__name__)
+
+
+def failed_alert(job, values):
+    """The staff alert (kind `job_failed`, attnd/staff_alerts.py): at most one email an hour per kind of job (its
+    name), so a scheduler step failing every 10 minutes is one email; Platform → Jobs has every run."""
+    from django.urls import reverse
+
+    from attnd import staff_alerts
+    name, run_id = str(job.get('name', ''))[:80], job['id']
+    hour = timezone.now().strftime('%Y%m%d%H')
+    ref = staff_alerts.reference('job_failed', run_id)
+    seconds = round(values.get('ms', 0) / 1000)
+    return staff_alerts.send(
+        'job_failed', ref, f'Job failed: {name}',
+        [f'The background job {name} failed after {seconds} s: {values.get("detail") or "no detail"}.',
+         'Platform → Jobs shows its timeline, log lines, AI calls and error group; Retry is there when the job has '
+         'one. Further failures of this kind this hour are not emailed.'],
+        f"{reverse('platform:job', args=[run_id])}?ref={ref}", link_label='Open the job in Platform → Jobs',
+        context=[('Job run', f'#{run_id}'), ('Event', values.get('event_id') or ''),
+                 ('User', values.get('user_id') or ''), ('Error group', values.get('fingerprint') or ''),
+                 ('Dyno', os.getenv('DYNO', ''))],
+        after=[f'Duet: jobs with job_id {run_id}.'], key=f'job_failed:{name}:{hour}')
 
 
 def _open_jobs():

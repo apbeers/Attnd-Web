@@ -1,0 +1,4 @@
+{% load console_tags %}{# customer_row: one customer (platform admins). #}<div class="cluster component component--customer_row row-link" data-id="{{ d.id }}">
+  <a class="grow row-link__target" href="{{ d.url }}"><strong>{{ d.email }}</strong></a>
+  <span class="small muted">joined {{ d.joined }} · {{ d.events }} event{{ d.events|pluralize }}{% if d.plans %} · {{ d.plans }}{% endif %} · paid ${{ d.paid }} · AI ${{ d.ai_month }} this month</span>
+</div>

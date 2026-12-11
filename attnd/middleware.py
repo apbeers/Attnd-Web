@@ -52,9 +52,9 @@ class SecurityHeadersMiddleware:
 
 
 def indexable():
-    """Only production (SITE_URL https://attnd.app) may be indexed; dev.attnd.app and its sites host never."""
-    from django.conf import settings
-    return (getattr(settings, 'SITE_URL', '') or '').rstrip('/') == 'https://attnd.app'
+    """Only production (attnd.environment) may be indexed; dev.attnd.app and its sites host never."""
+    from attnd import environment
+    return environment.is_production()
 
 
 def private_path(path):

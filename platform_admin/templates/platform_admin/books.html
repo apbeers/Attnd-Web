@@ -1,0 +1,53 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags humanize %}
+{% block title %}Books{% endblock %}
+{% block content %}
+<div class="stack stack--loose">
+  {% platform_nav "books" %}
+  <p class="notice notice--info small">{{ disclaimer }}</p>
+  <nav class="tabs" aria-label="Books">{% for key, label in tabs %}<a class="tabs__tab" href="?tab={{ key }}&amp;{{ period_query }}"{% if key == tab %} aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}</nav>
+
+  {% action_form method="get" class="cluster" %}
+    <input type="hidden" name="tab" value="{{ tab }}">
+    <select name="period" aria-label="Period">{% for value, label in periods %}<option value="{{ value }}"{% if value == params.period %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+    <select name="year" aria-label="Year">{% for y in years %}<option value="{{ y }}"{% if y == params.year %} selected{% endif %}>{{ y }}</option>{% endfor %}</select>
+    <select name="quarter" aria-label="Quarter">{% for q in "1234" %}<option value="{{ q }}"{% if q == quarter %} selected{% endif %}>Q{{ q }}</option>{% endfor %}</select>
+    <input type="month" name="month" aria-label="Month" value="{{ params.month|default:'' }}">
+    <input type="date" name="start" aria-label="From" value="{{ params.start|default:'' }}">
+    <input type="date" name="end" aria-label="To" value="{{ params.end|default:'' }}">
+    {% submit_button "Show" variant="secondary" small=True %}
+  {% endaction_form %}
+  <div class="cluster"><h2 class="title-3 grow">{{ rep.label }}</h2>
+    <a class="button button--outline button--small" href="{% url 'books:summary_csv' %}?{{ period_query }}">Schedule C summary (CSV)</a>
+    <a class="button button--outline button--small" href="{% url 'books:transactions_csv' %}?{{ period_query }}">Every transaction (CSV)</a></div>
+
+  {% component "books_report" rep=rep period_query=period_query part="notices" %}
+
+  {% if tab == 'report' %}
+  {% component "books_report" rep=rep period_query=period_query %}
+
+  {% elif tab == 'expenses' %}
+  <div class="cluster"><p class="grow small muted">Expenses dated in this range; drafts (from bank statements) first.</p><a class="button button--primary button--small" href="{% url 'books:expense_new' %}">{% icon "plus" %} Add an expense</a></div>
+  <div class="panel"><ul class="list list--inset">{% for e in expenses %}{% component "expense_row" expense=e %}{% empty %}<li class="small muted">No expenses in this range.</li>{% endfor %}</ul></div>
+
+  {% elif tab == 'owner' %}
+  <div class="cluster"><p class="grow small muted">Draws and contributions are never on Schedule C. Expenses paid with your personal card also count as contributions (${{ rep.owner.paid_personally|floatformat:2|intcomma }} in this range).</p><a class="button button--primary button--small" href="{% url 'books:owner_new' %}">{% icon "plus" %} Add a draw or contribution</a></div>
+  <div class="panel"><ul class="list list--inset">{% for o in entries %}{% component "owner_entry_row" owner_entry=o %}{% empty %}<li class="small muted">No owner entries in this range.</li>{% endfor %}</ul></div>
+
+  {% elif tab == 'stripe' %}
+  {% component "books_stripe" %}
+  <div class="panel panel--flush">{% data_table "Date" "Kind" "Description" "Amount:num" "Sales tax:num" "Fee:num" "Net:num" "Id" compact=True class="small" empty="No Stripe transactions in this range." %}
+    {% for t in transactions %}{% row %}<td>{{ t.date|date:"M j, Y" }}</td><td>{% if t.tx.kind == 'other' %}<span class="badge badge--warning">{{ t.tx.type }}: not counted</span>{% else %}{{ t.tx.get_kind_display }}{% endif %}</td><td>{{ t.tx.description|truncatechars:60 }}</td><td>${{ t.tx.amount_usd|floatformat:2|intcomma }}</td><td>{% if t.tx.tax_usd %}${{ t.tx.tax_usd|floatformat:2 }}{% else %}—{% endif %}</td><td>${{ t.tx.fee_usd|floatformat:2 }}</td><td>${{ t.tx.net_usd|floatformat:2|intcomma }}</td><td class="mono">{{ t.tx.stripe_id }}</td>{% endrow %}{% endfor %}
+  {% enddata_table %}</div>
+
+  {% elif tab == 'statements' %}
+  {% component "bank_statements" %}
+  <section class="stack">
+    <h3 class="title-4">Latest lines</h3>
+    <div class="panel panel--flush">{% data_table "Date" "Bank line" "Amount:num" "Became" compact=True class="small" empty="No statement lines yet." %}
+      {% for ln in recent_lines %}{% row %}<td>{{ ln.date|date:"M j, Y" }}</td><td>{{ ln.description|truncatechars:70 }}</td><td>${{ ln.amount_usd|floatformat:2|intcomma }}</td><td>{{ ln.get_status_display }}{% if ln.expense %} · <a href="{% url 'books:expense' ln.expense_id %}">{{ ln.expense }}</a>{% elif ln.owner_entry %} · <a href="{% url 'books:owner_entry' ln.owner_entry_id %}">{{ ln.owner_entry }}</a>{% elif ln.payout %} · <span class="mono">{{ ln.payout.source }}</span>{% endif %}</td>{% endrow %}{% endfor %}
+    {% enddata_table %}</div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

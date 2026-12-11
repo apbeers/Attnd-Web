@@ -8,10 +8,10 @@
 <div class="panel panel--flush">{% data_table "Version" "Build" "Size:num" "SHA-256" "Uploaded" "Actions:hidden" empty="No mappings yet." %}
   {% for f in files %}{% row %}<td>{{ f.app_version }}</td><td class="mono">{{ f.build }}</td><td class="num">{{ f.size|filesizeformat }}</td>
     <td class="mono small">{{ f.sha256|truncatechars:16 }}</td><td class="nowrap">{{ f.uploaded_at|date:"M j, Y g:i A" }}</td>
-    <td>{% action_button "Delete" variant="ghost" button_class="tone-danger" hidden_id=f.id name="action" value="delete" confirm="Delete the mapping for build "|add:f.build|add:"?" agent_action="delete_symbol_mapping" %}</td>{% endrow %}{% endfor %}
+    <td>{% action_button "Delete" capability="delete_symbol_mapping" variant="ghost" button_class="tone-danger" hidden_id=f.id confirm="Delete the mapping for build "|add:f.build|add:"?" %}</td>{% endrow %}{% endfor %}
 {% enddata_table %}</div>
 
-{% action_form class="panel stack" %}
+{% action_form capability="retrace_stack" class="panel stack" %}
   <h2 class="title-4">Retrace a stack trace</h2>
   <label class="field"><span class="field__label">Mapping</span><select name="mapping">{% for f in files %}<option value="{{ f.id }}"{% if selected == f.id|stringformat:"s" %} selected{% endif %}>{{ f.app_version }} ({{ f.build }})</option>{% endfor %}</select></label>
   <label class="field"><span class="field__label">Obfuscated stack trace</span><textarea name="stack" rows="10" class="mono" spellcheck="false">{{ stack }}</textarea></label>

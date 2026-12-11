@@ -2,7 +2,9 @@
 
 One definition, many runners: the in-app chat's loop (agent/loop.py) takes its tools from here, and the MCP server
 generates its list from the same capabilities (agent/capabilities.py, mcp_server/service.py ``tools``), so a tool is
-offered by the same rules everywhere (who may run it, the area it belongs to, whether it is always loaded). Nothing in this module runs a tool; runners do that through agent/internal.py.
+offered by the same rules everywhere: who may run it, and its tier (core: loaded up front; catalog: the chat defers it
+and the model finds it with the API's tool search, MCP reaches it through the gateway). Nothing in this module runs a
+tool; runners do that through agent/internal.py.
 """
 
 from agent import registry
@@ -58,49 +60,40 @@ FIXED_TOOLS = [
 ]
 
 
-ALWAYS_LOADED = {'design_website'}
-AREAS = {'studio': ('studio', 'website', ' site', 'hero', 'homepage', 'web page', 'landing page', 'sponsors page'), 'prospects': ('prospect',),
-         'diagnostics': ('diagnostic', 'crash', ' log')}
-
-
-def _areas_for(run):
-    if run is None:
-        return set(AREAS)
-    text = f' {(run.goal or "").lower()} '
-    page = run.page_url or ''
-    return {area for area, words in AREAS.items() if f'/{area}/' in page or any(w in text for w in words)}
-
-
-def chat_tier(spec, area):
-    """How the chat reaches a write or function read (`spec`: a registry Action or Read): 'core' (always loaded),
-    'catalog' (an area's: loaded once the request or page names it, AREAS) or a declared tier."""
+def chat_tier(spec):
+    """How the chat reaches a write or function read (`spec`: a registry Action or Read), the same tiers as MCP
+    (docs/web/capabilities.md): a declared chat tier wins; else MCP's core is the chat's core too, and everything
+    else is catalog: sent with ``defer_loading`` and found with the API's tool search (agent/providers.py)."""
     if spec.exposure.get('chat'):
         return spec.exposure['chat']
-    return 'catalog' if area in AREAS and spec.name not in ALWAYS_LOADED else 'core'
+    return 'core' if spec.exposure.get('mcp') == 'core' else 'catalog'
 
 
-def _loaded(spec, area, areas):
-    tier = chat_tier(spec, area)
-    return tier == 'core' or (tier == 'catalog' and area in AREAS and area in areas)
+def _tool(definition, tier):
+    return {**definition, 'defer': True} if tier == 'catalog' else definition
 
 
-def function_tools(user, areas=None):
-    """The function reads (``@capability``) the chat offers this person: their own tool each, in the same tiers as
-    the writes."""
-    areas = set(AREAS) if areas is None else areas
-    return [{'name': r.name, 'description': r.definition()['description'], 'parameters': r.params}
+def function_tools(user):
+    """The function reads (``@capability``) the chat offers this person: their own tool each, deferred unless core."""
+    return [_tool({'name': r.name, 'description': r.definition()['description'], 'parameters': r.params},
+                  chat_tier(r))
             for r in registry.function_reads().values()
-            if r.fn is not None and registry.allowed(r, user) and _loaded(r, r.area, areas)]
+            if r.fn is not None and registry.allowed(r, user) and chat_tier(r) != 'off']
 
 
 def tools_for(user, run=None):
+    """Every tool the chat sends for this person: the harness tools and their core capabilities loaded up front, every
+    other write and function read they may run marked ``defer`` (the provider sends it with ``defer_loading`` next to
+    the tool search tool). The list depends only on the person, never on the request (`run` is kept for the callers),
+    so it is the same on every call of a run and across runs: the prompt cache holds."""
     from agent import components
-    areas = _areas_for(run)
-    writes = [a for a in registry.writes_for(user).values() if _loaded(a, (a.url_name or '').split(':')[0], areas)]
     from agent.proposals import TOOL as PROPOSE_TOOL
     from agent.search_tool import TOOL as SEARCH_TOOL
-    return (FIXED_TOOLS + [PROPOSE_TOOL, SEARCH_TOOL] + components.tool_definitions(user) + function_tools(user, areas)
-            + [registry.tool_definition(a) for a in writes])
+    writes = [_tool(registry.tool_definition(a), chat_tier(a)) for a in registry.writes_for(user).values()
+              if chat_tier(a) != 'off']
+    tools = (FIXED_TOOLS + [PROPOSE_TOOL, SEARCH_TOOL] + components.tool_definitions(user) + function_tools(user)
+             + writes)
+    return [t for t in tools if not t.get('defer')] + [t for t in tools if t.get('defer')]
 
 
 # ---------------------------------------------------------------------------

@@ -291,6 +291,8 @@ class Journey:
         """End the step's trace chunk in every open context (kept as traces/NN-<step>-<i>.zip for a failed step only,
         so passing steps cost no trace files) and start the next one."""
         kept = []
+        if not getattr(self, 'tracing', False):  # off unless JOURNEY_TRACE=1 (run.py): never in CI
+            return ''
         for i, ctx in enumerate(self.contexts):
             path = os.path.join(self.out, 'traces', f'{len(self.results):02d}-{slug(name)}-{i + 1}.zip') if keep else None
             try:

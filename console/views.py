@@ -68,6 +68,7 @@ class SignUpView(View):
             form.add_error('email', 'An account with this email already exists.')
             return self._render(request, form, form_open=True)
 
+        _signup_alert(request, user)
         # Signed in, but held on "Check your email" until the emailed code confirms the address: only then are
         # invitations, handovers and the home page's pending import attached to it (console/email_confirm.py).
         login(request, user)  # pending team invites for this email are claimed on login (console.signals)
@@ -76,6 +77,25 @@ class SignUpView(View):
         from console.views_auth import send_confirm_code
         send_confirm_code(request, user)
         return redirect('confirm_email')
+
+
+def _signup_alert(request, user):
+    """The staff alert (kind `signup`): a new organizer account (not test or CI addresses)."""
+    from attnd import staff_alerts
+    from attnd.user_agents import describe
+    if not staff_alerts.is_customer(user):
+        return 0
+    ref = staff_alerts.reference('signup', user.pk)
+    building = request.GET.get('building') or request.POST.get('building')
+    return staff_alerts.send(
+        'signup', ref, f'New organizer: {user.email}',
+        [f'{user.email} just made an Attnd account'
+         + (' from the home page’s “Build my event” composer.' if building else '.'),
+         'Their events, sign-ins and AI use show on their Platform customer page.'],
+        f'{reverse("platform:customer", args=[user.pk])}?ref={ref}', link_label='Open the customer in Platform',
+        context=[('Account', f'#{user.pk}'), ('Email', user.email),
+                 ('Email confirmed', 'not yet' if settings.EMAIL_CONFIRM_REQUIRED else 'not required'),
+                 ('Browser', describe(request.headers.get('User-Agent', '')))])
 
 
 # Account changes that need a recent sign-in (console/recent_auth.py). Renaming a passkey and the email / Ask

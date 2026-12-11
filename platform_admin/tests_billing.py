@@ -202,6 +202,49 @@ class BillingTests(TestCase):
         self.assertEqual(len([m for m in mail.outbox if 'Payment received' in m.subject]), 1)
 
     @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x')
+    def test_a_delayed_payment_pays_when_its_money_arrives(self):
+        """Launch audit H4: a delayed method completes Checkout unpaid; `async_payment_succeeded` (snapshot or thin)
+        pays the invoice once, `async_payment_failed` leaves it open."""
+        invoice = billing.issue(self.event, 'standard', self.owner)
+        invoice.stripe_session = 'cs_1'
+        invoice.save()
+        unpaid = {'id': 'cs_1', 'metadata': {'invoice': invoice.number}, 'payment_status': 'unpaid',
+                  'customer': 'cus_1'}
+        paid = {**unpaid, 'payment_status': 'paid'}
+
+        def snapshot(kind, session):
+            return {'id': 'evt_2', 'object': 'event', 'type': kind, 'data': {'object': session}}
+        self.assertEqual(self.post_webhook(snapshot('checkout.session.completed', unpaid)).status_code, 200)
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, 'open')
+        self.assertEqual(self.post_webhook(snapshot('checkout.session.async_payment_succeeded', paid)).status_code,
+                         200)
+        session = mock.Mock()
+        session.to_dict.return_value = paid
+        with mock.patch('stripe.checkout.Session.retrieve', return_value=session):
+            thin_ok = self.post_webhook(thin('v1.checkout.session.async_payment_succeeded'))  # both styles, retried
+        self.assertEqual(thin_ok.status_code, 200)
+        invoice.refresh_from_db()
+        self.assertEqual((invoice.status, invoice.method), ('paid', 'stripe'))
+        self.assertEqual(PaymentRecord.objects.filter(event=self.event).count(), 1)
+        self.assertEqual(len([m for m in mail.outbox if 'Payment received' in m.subject]), 1)
+
+    @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x')
+    def test_a_thin_delayed_payment_failure_leaves_the_invoice_open(self):
+        invoice = billing.issue(self.event, 'standard', self.owner)
+        invoice.stripe_session = 'cs_1'
+        invoice.save()
+        session = mock.Mock()
+        session.to_dict.return_value = {'id': 'cs_1', 'metadata': {'invoice': invoice.number},
+                                        'payment_status': 'unpaid'}
+        with mock.patch('stripe.checkout.Session.retrieve', return_value=session), \
+                mock.patch.object(billing, 'payment_failed', wraps=billing.payment_failed) as failed:
+            self.assertEqual(self.post_webhook(thin('v1.checkout.session.async_payment_failed')).status_code, 200)
+        self.assertEqual(failed.call_args.args[0], 'checkout.session.async_payment_failed')
+        invoice.refresh_from_db()
+        self.assertEqual(invoice.status, 'open')
+
+    @override_settings(STRIPE_SECRET_KEY='sk_test_x', STRIPE_WEBHOOK_SECRET='whsec_x')
     def test_webhook_failures_are_told_apart(self):
         invoice = billing.issue(self.event, 'standard', self.owner)
         with mock.patch('stripe.checkout.Session.retrieve') as retrieve:

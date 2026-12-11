@@ -1,0 +1,7 @@
+{% load console_tags %}{# log_search: log lines (staff), newest first; the text comes from apps and browsers: escaped, never markup. #}<div class="stack component component--log_search">
+  {% if surface == 'chat' %}<h2 class="title-4"><a href="{{ d.url }}">{{ d.name }}</a> <span class="small muted">warnings and errors, last 24 h</span></h2>{% endif %}
+  <div class="panel panel--flush">
+    {% if d.count is not None %}<p class="small muted log-count">{{ d.count }} line{{ d.count|pluralize }}, newest first.</p>{% endif %}
+    {% include 'diagnostics/logs/_records.html' with rows=d.rows empty="No lines match." %}
+  </div>
+</div>

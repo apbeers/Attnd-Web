@@ -27,7 +27,7 @@ it, and link back here.
 - **Same commit.** A change that alters behaviour updates the doc that owns the file in the same commit.
   `python3 scripts/docs/check.py --owner <path>` names the doc; `--changed origin/develop` lists docs whose files
   changed without them.
-- **Generated, not hand-kept**, where the code knows: [`web/data-model.md`](web/data-model.md)
+- **Generated, not hand-kept**, where the code knows: [`web/data-model.md`](web/data-model.md) and [`web/data-model-platform.md`](web/data-model-platform.md)
   (`manage.py docs_models`), [`web/capabilities.md`](web/capabilities.md) (`manage.py docs_capabilities`, also run by
   `check.py --write`), [`web/parity.md`](web/parity.md) (the `console-parity` rule of `scripts/arch/check.py`), `LOG_EVENTS.md`
   (`scripts/logging/gen.py`), the rules in `.claude/rules/docs/`, this index and the "Read before" list in
@@ -58,6 +58,7 @@ it, and link back here.
 |---|---|---|
 | [`db-review.md`](archive/db-review.md) | The database review of Nov 22, 2026: indexes, constraints, measurements. (snapshot) | checking why an index or constraint exists |
 | [`decisions-2026-11.md`](archive/decisions-2026-11.md) | The dated owner decisions of November 2026, moved out of decisions.md to keep it under the doc budget. (decision) | you wonder why something decided in November 2026 is the way it is |
+| [`decisions-2026-12-01.md`](archive/decisions-2026-12-01.md) | The dated owner decisions of December 1–5, 2026, moved out of decisions.md to keep it under the doc budget. (decision) | you wonder why something decided in the first days of December 2026 is the way it is |
 | [`handoff.md`](archive/handoff.md) | Where work stopped on Nov 22, 2026. (snapshot) | only for history |
 | [`logging-spec.md`](archive/logging-spec.md) | The first logging spec (Nov 15, 2026), replaced by docs/shared/logging.md. (snapshot) | only for history |
 | [`permissions-review.md`](archive/permissions-review.md) | The permissions review of Nov 22, 2026 (deny by default). (snapshot) | checking why a permission rule exists |
@@ -83,6 +84,7 @@ it, and link back here.
 | Doc | What it covers | Read when |
 |---|---|---|
 | [`event-ops.md`](plans/event-ops.md) | Work mode, roles, staff tools and modular features (agreed, not built). (plan) | planning event ops features |
+| [`multi-brand.md`](plans/multi-brand.md) | Draft, not started. What a second product (a passport app) on the Attnd platform takes: brand config, hosting, platform vs product code, billing, Books, MCP, the apps, stores and legal, and the prep work worth doing now. (plan) | planning a second product or brand on the platform |
 
 ### `docs/shared/`
 
@@ -95,7 +97,7 @@ it, and link back here.
 | [`logging.md`](shared/logging.md) | Unified logging, record format v2: the catalogue, envelope, levels per build, redaction, request ids, debug mode, uploads, crash reports, perf counts, how to read logs. (shared-spec) | logging anything, adding a log event, or reading logs (all three repos) |
 | [`my-schedule.md`](shared/my-schedule.md) | My schedule, the one stored list both apps keep: entries, sources and reasons, reminders, organizer changes, migration, the heart, sections, proposals and Undo, the derived day view, sharing. (shared-spec) | changing My schedule, the heart, reminders, the planner's proposals or the Undo history in either app |
 | [`planner.md`](shared/planner.md) | The planner both apps implement (preferences, plan requests, TF-IDF similarity, scheduling rules 1–20, reasons, swap, summary, change detection) and the onboarding cards. (shared-spec) | changing the planner, plan requests, the planner's example requests or onboarding in either app |
-| [`screens.md`](shared/screens.md) | Server-driven screens and display both apps implement: the sections header and saved ETag, layout rules and facts, the one renderer, catalogue 2 screens, display defaults, tabs, theme colours, status pills, swipe to dismiss, the in-app banner. (shared-spec) | changing server-driven screens, Home, the details, tabs, display config, the theme, status pills or banners in either app |
+| [`screens.md`](shared/screens.md) | Server-driven screens and display both apps implement: the sections header and saved ETag, the refresh retry backoff, layout rules and facts, the one renderer, catalogue 2 screens, display defaults, tabs, theme colours, status pills, swipe to dismiss, the in-app banner. (shared-spec) | changing server-driven screens, Home, the details, tabs, display config, the theme, status pills or banners in either app |
 | [`search.md`](shared/search.md) | In-app search both apps implement: the sheet, matching, weights, time words, ranking, results, the My Schedule list, jumps, usage. (shared-spec) | changing search in either app |
 
 ### `docs/system/`
@@ -118,12 +120,18 @@ it, and link back here.
 |---|---|---|
 | [`ai-credit.md`](web/ai-credit.md) | The AI spend ledger, monthly limits, overrides, warnings and the staff AI spend page. (reference) | adding an AI call or entry point, or changing AI limits |
 | [`ask-attnd-chat.md`](web/ask-attnd-chat.md) | The Ask Attnd chat UI: the panel and its one composer, one chat on every width, working cards, the send animation, status marks, the thinking line. (reference) | changing the chat panel, the composer, working cards (editable components in the chat) or how the chat looks and scrolls |
+| [`ask-attnd-model.md`](web/ask-attnd-model.md) | What Ask Attnd sends the model: its tools in tiers (core loaded, catalog deferred behind tool search), the provider and request rules, the quality harness. (reference) | changing the chat's tool list, the model, the provider's request, the system prompt or the quality harness |
 | [`ask-attnd.md`](web/ask-attnd.md) | Registry of console views as tools, internal requests, the run loop, confirms, the chat and full-screen canvas, components in the chat. (reference) | changing Ask Attnd, its tools, the chat panel, the full-screen canvas or agent.js |
 | [`background-work.md`](web/background-work.md) | AI jobs, django.tasks on Postgres, the 10-minute scheduler, push sending. (reference) | adding background or scheduled work, or changing push sending |
+| [`bookkeeping.md`](web/bookkeeping.md) | Platform → Books, the business's bookkeeping for Schedule C: the Stripe sync, expenses and receipts, owner entries, bank statements, the report and its exports. (reference) | changing the books, the Stripe sync, expense categories, bank statement imports or the Schedule C report |
+| [`capabilities-console.md`](web/capabilities-console.md) | An event and the console: each capability with who may run it, whether it asks, how MCP and the chat reach it and the components that offer it. (generated) | you need one console or event capability's permission, ask, MCP / chat tier or the cards that offer it (what a capability is: docs/web/capabilities.md) |
+| [`capabilities-platform.md`](web/capabilities-platform.md) | The Platform and the books: each capability with who may run it, whether it asks, how MCP and the chat reach it and the components that offer it. (generated) | you need one Platform, billing, jobs or books capability's permission, ask, tier or cards (what a capability is: docs/web/capabilities.md) |
+| [`capabilities-staff.md`](web/capabilities-staff.md) | Staff areas: each capability with who may run it, whether it asks, how MCP and the chat reach it and the components that offer it. (generated) | you need one Diagnostics, Prospects, Studio or AI credit capability's permission, ask, tier or cards (what a capability is: docs/web/capabilities.md) |
 | [`capabilities.md`](web/capabilities.md) | Every capability (console views, components, function reads, the runners' own tools) and how each surface reaches it. (generated) | adding an action, component or MCP tool, or changing who may run it, whether it asks, or where it is offered |
 | [`console.md`](web/console.md) | Components, history, undo, drafts and Publish, theme, screens editor, maps, forms, toasts, overview, parity, widths and breakpoints. (reference) | changing console pages, components, forms, undo/history, drafts, the theme or the console JavaScript |
 | [`content-pipeline.md`](web/content-pipeline.md) | AI import, manual editing and locks, website watching, review and change sets, content_version and pushes, the adaptive layout preset. (reference) | changing the AI import, the crawler, website watching, change sets or how content reaches the apps |
-| [`data-model.md`](web/data-model.md) | Every model of our Django apps with its fields, relations and indexes, generated from the code. (generated) | you need a table's exact fields (the notes on what they mean are in docs/web/event-content.md and each area's doc) |
+| [`data-model-platform.md`](web/data-model-platform.md) | Every model of the platform-side Django apps (platform_admin, prospects, studio, home, background, mcp_server, attestation, join) with its fields, relations and indexes, generated from the code. (generated) | you need the exact fields of a platform, billing, books, prospects, Studio or home table |
+| [`data-model.md`](web/data-model.md) | Every model of the event-side Django apps (events, scrape, console, agent, credit, diagnostics) with its fields, relations and indexes, generated from the code. (generated) | you need a table's exact fields (the notes on what they mean are in docs/web/event-content.md and each area's doc; the platform apps are in docs/web/data-model-platform.md) |
 | [`design-system.md`](web/design-system.md) | One CSS design system: tokens, layers, layout primitives, components, rules. (reference) | writing CSS, templates or new page layouts |
 | [`diagnostics.md`](web/diagnostics.md) | The server side of unified logging: the logger and capture, request log, uploads, storage and purge, error groups, symbols and retrace, the staff panel and Logs explorer, the browser capture. (reference) | changing diagnostics uploads, storage, retention, symbols or the staff diagnostics pages |
 | [`emails.md`](web/emails.md) | The one mail.send, email kinds and unsubscribe, staff alerts (reference ids and links), the Emails log and Mailgun webhook. (reference) | sending a new email or changing email templates, or adding a staff alert |

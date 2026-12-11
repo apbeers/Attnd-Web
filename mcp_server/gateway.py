@@ -118,8 +118,9 @@ def describe(user, args):
         return _error(f'Unknown action “{args.get("name")}”, or not available to you. find_actions lists them.')
     data = {**_row(cap), 'help': cap.help, 'ask': cap.ask, 'needs_recent_sign_in': cap.reauth,
             'idempotent': cap.idempotent, 'arguments': _schema(cap)}
-    if cap.example:
-        data['example'] = cap.example
+    if cap.example is not None:
+        from agent import examples
+        data['example'] = examples.shown(cap.example)
     if cap.offered_by:
         data['offered_by_cards'] = list(cap.offered_by)
     if cap.ask == 'always':

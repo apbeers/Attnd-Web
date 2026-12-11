@@ -10,6 +10,8 @@ Request rules for claude-haiku-5-5 (see the model's migration notes):
 - adaptive thinking is the default: `thinking` is omitted; depth is `output_config.effort` (one `AGENT_EFFORT` for every call, so the cache holds);
 - no temperature / top_p / top_k, no assistant prefill (the conversation always ends with a user turn);
 - strict tools, `tool_choice` auto with `disable_parallel_tool_use`;
+- catalog tools deferred (`defer_loading`) behind the API's tool search tool (BM25); its `server_tool_use` and
+  `tool_search_tool_result` blocks go back unchanged with the rest of the turn;
 - prompt caching: a breakpoint on the (stable) system prompt caches tools + system; one on the newest message caches
   the conversation so far. Everything volatile (the context block: now, the event, the page) is in the first user
   message, after the system breakpoint;
@@ -32,6 +34,20 @@ MAX_CONTINUATIONS = 3
 # (show / get_component / fill_form are not strict: their id sets alone were 24 optional parameters, and the API allows
 # 24 optional and 16 union-typed parameters across all strict schemas of a request; their handlers validate the ids.)
 STRICT_TOOLS = {'search_everything', 'remember', 'propose_changes', 'read_page', 'list_pages', 'list_events', 'search_events', 'ask_user', 'finish', 'platform_help'}
+
+# Catalog tools (agent/tools.py: ``defer``) go with ``defer_loading`` next to the API's tool search tool, so only the
+# core tools are in the model's context and the rest load when it searches (BM25: natural-language queries). Every
+# model Ask Attnd runs on supports it (Haiku 5.5, its refusal fallback Sonnet 5.5); a model that doesn't gets every tool
+# loaded, as before.
+TOOL_SEARCH = {'type': 'tool_search_tool_bm25_20251119', 'name': 'tool_search_tool_bm25'}
+TOOL_SEARCH_MODELS = ('claude-haiku-5', 'claude-sonnet-5', 'claude-opus-5', 'claude-fable-', 'claude-mythos-',
+                      'claude-opus-4-5', 'claude-opus-4-6', 'claude-opus-4-7', 'claude-opus-4-8', 'claude-sonnet-4-5',
+                      'claude-sonnet-4-6', 'claude-haiku-4-5')
+
+
+def supports_tool_search(model):
+    return str(model or '').startswith(TOOL_SEARCH_MODELS)
+
 
 # Strict schemas the API refused once (too complex): this process sends tools without `strict` from then on.
 _strict_refused = set()
@@ -202,14 +218,24 @@ class ClaudeProvider:
     def tools(self, tools):
         """Strict mode only for Ask Attnd's own small tools (STRICT_TOOLS). Found on dev: the API takes at most 20
         strict tools, and with the console's ~80 form-derived write schemas strict even "compiled grammar is too
-        large". The writes are validated by their views (form errors go back to the model) anyway."""
+        large". The writes are validated by their views (form errors go back to the model) anyway.
+
+        Tools marked ``defer`` (catalog, agent/tools.py) are sent with ``defer_loading`` after the tool search tool:
+        the API keeps them out of the model's context until a search returns them, and every request sends the same
+        list (deferred tools stay out of the cached prefix)."""
         strict = self.model not in _strict_refused
-        out = []
+        search = supports_tool_search(self.model)
+        out, searched = [], False
         for t in tools:
             tool = {'name': t['name'], 'description': t['description'][:1000],
                     'input_schema': tool_input_schema(t['parameters'])}
             if strict and t.get('strict') and t['name'] in STRICT_TOOLS:
                 tool['strict'] = True
+            if search and t.get('defer'):
+                if not searched:
+                    out.append(dict(TOOL_SEARCH))
+                    searched = True
+                tool['defer_loading'] = True
             out.append(tool)
         return out
 

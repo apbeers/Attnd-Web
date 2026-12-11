@@ -6,6 +6,7 @@ owns:
   - "platform_admin/**"
   - "console/views_billing.py"
   - "console/components/catalog_billing.py"
+  - "console/components/catalog_staff.py"
   - "events/versions.py"
   - "events/client_info.py"
   - "console/templates/console/admin_usage.html"
@@ -75,9 +76,15 @@ owns:
   (`platform:brand`, staff; public copy `/brand/`, `home:brand`): wordmark and app icon SVG, the PNG icons, colours,
   type, voice, do / don't, a zip of everything. The brand data, files and page response are the design system's
   (`design/brand.py`, `design/_brand_body.html`); `home.views.brand_public` draws the public copy.
+- **Books** (`books:home`, `/console/platform/books/`, `platform_admin.manage_books`: platform admins and superusers):
+  the business's bookkeeping for Schedule C: Stripe's balance transactions synced as income, fees, refunds and payouts
+  (the sales tax kept apart), expenses with private receipts, owner draws and contributions, bank statement CSVs and
+  the report for any date range with its CSVs. Its own doc: [bookkeeping](bookkeeping.md).
 - **Jobs** (`platform:jobs`, `platform_admin/views_jobs.py` + `platform_admin/jobs.py`; Dec 3, 2026): the background
   jobs that ran, from `background.JobRun` ([background-work](background-work.md) → Job runs). Superusers only
   (`background.view_jobrun` / `change_jobrun` are in no role); Ask Attnd reads `platform_jobs` and `platform_job`.
+  Components (`console/components/catalog_staff.py`, also chat / MCP cards): `jobs_overview` (the alerts, the four numbers,
+  Running now), `job_detail` (a job's top: status, the facts, its result, Stop / Retry) and `job_row` (chat only).
   The page: alerts (scheduler not run for 25 min or steps overdue, the month's AI spend on course past the platform
   alert, connections ≥ 80 % of the limit), four numbers (running now; jobs, failures and failure rate in 24 h; their
   AI cost and time; AI this month with the straight-line projection), **Running now** (stuck ones flagged past their
@@ -102,7 +109,7 @@ owns:
   **Retry** (failed or lost AI imports that didn't read an attached file: `jobs.restart` / a prospect's
   `testing.restart`; Studio runs: `studio.agent.retry` within the event's Studio budget, one run at a time; discovery:
   a new run; queued tasks: a copy of the row) always ask (page `data-confirm`, Ask Attnd `stop_job` / `retry_job`,
-  confirm=True) and log `task.job.action`; scheduler steps aren't retried (the next run is ≤ 10 min away). The
+  `ask='always'`) and log `task.job.action`; scheduler steps aren't retried (the next run is ≤ 10 min away). The
   scheduler's `jobs` step (`jobs.watch`) closes running rows whose worker is gone as `lost` (a newer run of the same
   key, its own row ended, or 6 h with nothing to ask), logs `task.job.stuck` once per run past its limit and
   `task.job.failing` when a kind's last 3 finished runs in 24 h all failed (error records: an error group per kind, so
@@ -112,7 +119,9 @@ owns:
 - **Connected apps** (`platform:connected_apps`, `platform_admin/views_mcp.py`, `mcp_server.use_mcp`): the MCP
   grants ([`mcp-design.md`](mcp-design.md)). The page reads and revokes them through `platform_admin/hooks.py`
   (`mcp_grants`, `revoke_mcp_grant`), which `mcp_server/apps.py` provides: the Platform admin never imports the MCP
-  server above it. **Recent sessions** (Dec 2, 2026, replacing the last 30 MCP runs): the last 30 MCP sessions
+  server above it. The connections are components (`console/components/catalog_staff.py`, also chat / MCP cards):
+  `connected_apps` (every connection the person may see, and the recently ended ones) of `connected_app_row` (one
+  connection with Revoke, which always asks). **Recent sessions** (Dec 2, 2026, replacing the last 30 MCP runs): the last 30 MCP sessions
   ([`mcp.md`](mcp.md) → Sessions and history) in a `data_table`: started, person (admins), assistant, length,
   changes (with "N waiting" / "N failed" badges), reads, events touched and **Open** →
   `platform:connected_app_session` (`/console/platform/connected-apps/sessions/<id>/`, `@requires(mcp_server.use_mcp)`, the
@@ -130,11 +139,20 @@ owns:
   `billing.handle_webhook` takes **both payload styles**, so the Stripe side can be set up either way: it checks the
   `Stripe-Signature` header first (`stripe.WebhookSignature.verify_header`, the same scheme for both), then reads the
   JSON: a **thin event notification** (`object: v2.core.event`, or a `related_object` and no `data`) goes through
-  `StripeClient.parse_event_notification`, and on `v1.checkout.session.completed` the session named by
-  `related_object.id` is retrieved (`billing.retrieve_session`, the same call as the return path's) and completed;
-  a **snapshot event** (`checkout.session.completed` with `data.object`) is completed from its payload; every other
-  type is answered 200 and ignored. **Production uses a Workbench event destination with payload "thin"**
-  (`v1.checkout.session.completed` only). Answers: a signature failure is 400 and `error.caught` `BadSignature`
+  `StripeClient.parse_event_notification`, and on `v1.checkout.session.completed` or
+  `v1.checkout.session.async_payment_succeeded` (a delayed payment method's money arriving after Checkout completed
+  unpaid) the session named by `related_object.id` is retrieved (`billing.retrieve_session`, the same call as the
+  return path's) and completed; a **snapshot event** (`checkout.session.completed` /
+  `checkout.session.async_payment_succeeded` with `data.object`) is completed from its payload. Completing pays only a
+  session whose `payment_status` is paid, once, under the invoice's row lock (`billing.COMPLETED_TYPES`); every other
+  type is answered 200 and ignored, except the staff alerts' ([emails.md](emails.md) → Staff alerts):
+  `checkout.session.expired`, `checkout.session.async_payment_failed` and `payment_intent.payment_failed` (or `v1.`
+  thin; a PaymentIntent's session is looked up) → `payment_failed` for this server's open invoice;
+  `charge.dispute.created` / `v1.charge.dispute.created` (the dispute retrieved) → `dispute`. A refused or failed
+  delivery (400 / 500) also sends `stripe_webhook`, at most once an hour. **Production uses a Workbench event
+  destination with payload "thin"** (`v1.checkout.session.completed`,
+  `v1.checkout.session.async_payment_succeeded`, `v1.charge.refunded`, and for the alerts the four types above:
+  SETUP.md). Answers: a signature failure is 400 and `error.caught` `BadSignature`
   (warning, `detail` = `no_header` / `bad_header` / `too_old` / `wrong_secret` / `body_changed` / `no_match`, never
   the secret or the payload); a signed but unreadable payload is 400 and `MalformedPayload` (`detail` says what was
   wrong); anything else (Stripe unreachable while retrieving, a bug) is 500 and `error.caught` at error level with
@@ -205,10 +223,18 @@ owns:
   publishing, Studio daily AI cap, nearby listing, website watching, the owner's AI credit (`AiLimitOverride`), notes;
   `EventOverride`, read by `events.free_limit` (through `events.hooks.event_override`, provided in
   `platform_admin/apps.py`), `studio.ai.daily_cap` and `studio.access.can_go_live` the same way), **AI spend** (the
-  credit components; `/console/ai-spend/` still works). Pricing and Event overrides are drawn by the generic form
-  component (`form_json` + `_form.html`, `confirm_action`), the buttons by the action button component
-  ([`console.md`](console.md)). Every change always asks (page `data-confirm`, Ask Attnd
-  `save_platform_pricing`, `approve_upgrade_request`, `decline_upgrade_request`, `save_event_overrides`, confirm=True,
+  credit components; `/console/ai-spend/` still works). The billing pages are components
+  (`platform_admin/components.py`, audience `superuser`, permission `change_platformsettings`), so the chat and MCP
+  cards draw them with working forms and buttons: `platform_pricing` (Pricing), `upgrade_request_row` (one request,
+  Approve / Decline), `platform_new_event` (New event), `platform_event_overrides` and `platform_event_billing` (the
+  event page: prices, payments, invoices, Refund, Send an invoice; `platform_event` = both, chat only),
+  `customer_row` (chat only; the tab stays a sortable table with the CSV) and `customer_detail` (the customer page);
+  tests `platform_admin/tests_components.py`. `platform_admin/components.py` holds only these billing components; every
+  other staff component (Platform health, jobs, connected apps, error groups, staff alerts, visitors, the Emails log) is in
+  `console/components/catalog_staff.py`,
+  which the component registry imports with the other catalogs (console may import the Platform admin; the Platform
+  admin's billing file still imports only `console.components`). Every change always asks (page `data-confirm`, Ask Attnd
+  `save_platform_pricing`, `approve_upgrade_request`, `decline_upgrade_request`, `save_event_overrides`, `ask='always'`,
   namespace audience `superuser`) and is a History `LogEntry`. Tests: `platform_admin/tests.py`.
 
 ## App usage: app versions and the deprecation check (`console:admin_usage`, `events/versions.py`)

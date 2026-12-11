@@ -3,6 +3,7 @@
     "devices/",
     "diagnostics/logs/",
     "diagnostics/reports/",
+    "events/<int:event_id>/assistant/reports/",
     "events/<int:event_id>/bundle/",
     "events/<int:event_id>/changes/",
     "events/<int:event_id>/join/",
@@ -570,6 +571,9 @@
     "POST diagnostics/reports/": {
       "accepted": "integer",
       "rejected": "integer",
+      "status": "string"
+    },
+    "POST events/<id>/assistant/reports/": {
       "status": "string"
     },
     "POST /api/diagnostics/symbols/": {

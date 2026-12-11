@@ -56,7 +56,7 @@ class WorkingCardTests(AgentTestCase):
 
     def test_read_only_cards_and_pages_are_not_framed(self):
         self.assertNotIn('data-working-card', self.render('location_row', [{'event_id': self.event.pk}]))
-        data = C.get('location_form').data(self.owner, event_id=self.event.pk, location_id=self.booth.pk)
+        data = C.load(self.owner, 'location_form', {'event_id': self.event.pk, 'location_id': self.booth.pk})
         self.assertNotIn('data-working-card', C.render('location_form', data, surface='page'))
         self.assertIn('data-working-card', C.render('location_form', data, surface='chat', uid='c1-'))
         self.assertIsNone(C.working_card('location_row', {'title': 'x'}))

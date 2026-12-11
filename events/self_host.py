@@ -85,7 +85,7 @@ def _later(fn):
         return
     import threading
 
-    from django.db import close_old_connections, transaction
+    from django.db import connection, transaction
 
     def run():
         try:
@@ -93,5 +93,5 @@ def _later(fn):
         except Exception:
             logger.exception('Self-hosting an image failed')
         finally:
-            close_old_connections()
+            connection.close()  # back to the pool: a thread that ends holding it never returns it
     transaction.on_commit(lambda: threading.Thread(target=run, daemon=True, name='self-host-image').start())

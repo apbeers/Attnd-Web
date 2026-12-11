@@ -64,14 +64,26 @@ def request_claim(user, event, data):
     claim = ClaimRequest.objects.create(event=event, prospect=prospect, user=user, email=data['email'],
                                         role=data['role'], note=data.get('note', ''),
                                         domain_match=domain_hint(data['email'], event, prospect))
-    from attnd.recipients import with_perm
-    admins = with_perm('prospects.receive_claims')
-    if admins:
-        mail.send('claim_request', admins, f'Claim: {event.name}',
-                  paragraphs=[f'{data["email"]} ({data["role"]}) asks for “{event.name}” ({event.event_code}).',
-                              claim.domain_match or 'No domain match.'],
-                  button={'label': 'Review claims', 'url': f'{settings.SITE_URL}{reverse("prospects:claims")}'})
+    alert(claim)
     return True, 'Thanks! We check every claim by hand and email you when the event is yours.'
+
+
+def alert(claim):
+    """The staff alert (kind `claim`): who asks for which event, with the link to approve or decline it."""
+    from attnd import staff_alerts
+    if staff_alerts.is_ci_email(getattr(claim.user, 'email', '')):
+        return 0
+    event = claim.event
+    ref = staff_alerts.reference('claim', claim.pk)
+    return staff_alerts.send(
+        'claim', ref, f'Claim: {event.name} by {claim.email}',
+        [f'{claim.email} ({claim.role}) asks for “{event.name}” ({event.event_code}). Approving hands the event to '
+         'them; check the email and role first.', claim.domain_match or 'No domain match.',
+         *([f'Their note: {claim.note}'] if claim.note else [])],
+        f'{reverse("prospects:claims")}?ref={ref}', link_label='Approve or decline in Prospects → Claims',
+        context=[('Claim', f'#{claim.pk}'), ('Event', f'{event.name} ({event.event_code}, id {event.pk})'),
+                 ('Account', getattr(claim.user, 'email', '')), ('Prospect', f'#{claim.prospect_id}' if claim.prospect_id else '')],
+        after=['Duet: approve_event_claim or decline_event_claim with this claim id.'])
 
 
 @transaction.atomic

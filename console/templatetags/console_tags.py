@@ -255,10 +255,24 @@ def action_button(context, label, *route_and_args, **options):
     return A.action_button(context, label, route, *args, **options)
 
 
-@register.simple_tag
-def submit_button(label, variant='primary', small=False, **options):
-    """{% submit_button "Save" %} inside {% action_form %}: the same button as action_button's."""
+@register.simple_tag(takes_context=True)
+def submit_button(context, label, variant='primary', small=False, **options):
+    """{% submit_button "Save" %} inside {% action_form %}: the same button as action_button's. Inside a form that
+    names its capability, the confirm dialog follows the capability (it asks when the write asks)."""
     from console import action_buttons as A
+    name = options.pop('capability', None)
+    if name:  # one of several submits of a form, each running its own write (a bulk selection)
+        action = A.write_named(name)
+        options['formaction'], fixed = A.capability_target(context, action)
+        if len(fixed) > 1:
+            raise A.CapabilityError(f'{name}: a submit button carries one fixed value; give the form capability=')
+        for key, value in fixed.items():
+            options['name'], options['value'] = key, value
+        options['confirm'] = A.confirm_text(action, options.get('confirm', ''), options.get('disabled', False))
+        return A.button(label, variant=variant, small=small, **options)
+    action = context.get(A.FORM_CAPABILITY)
+    if action is not None and not options.get('formaction'):
+        options['confirm'] = A.confirm_text(action, options.get('confirm', ''), options.get('disabled', False))
     return A.button(label, variant=variant, small=small, **options)
 
 
@@ -271,20 +285,34 @@ class ActionFormNode(template.Node):
         args = [a.resolve(context) for a in self.args]
         options = {k: v.resolve(context) for k, v in self.kwargs.items()}
         hidden_fields, attrs, rest = A.split_options(options)
-        route, args = (args[0], args[1:]) if args else ('', ())
         css_class = rest.pop('class', '')
+        name = rest.pop('capability', None)
         unknown = set(rest) - {'url', 'method', 'hidden', 'next', 'csrf', 'multipart'}
         if unknown:
             raise template.TemplateSyntaxError(f'action_form: unknown option(s) {", ".join(sorted(unknown))}')
+        action = None
+        if name:  # the registry gives the address, the fixed values and whether its submit asks
+            action = A.write_named(name)
+            if args and args[0] == action.url_name:
+                args = args[1:]
+            rest['url'], fixed = A.capability_target(context, action, tuple(args), rest.get('url'))
+            hidden_fields = A._merge_fixed(action, fixed, hidden_fields)
+            attrs['data-capability'] = action.name
+            route, args = '', ()
+        else:
+            route, args = (args[0], args[1:]) if args else ('', ())
         opening = A.form_open(context, route, args, css_class=css_class, hidden_fields=hidden_fields, attrs=attrs,
                               **rest)
-        return opening + self.nodelist.render(context) + '</form>'
+        with context.push(**{A.FORM_CAPABILITY: action}):
+            body = self.nodelist.render(context)
+        return opening + body + '</form>'
 
 
 @register.tag
 def action_form(parser, token):
-    """{% action_form [route args…] [url=…] [method="get"] [class=…] [hidden_<name>=…] [next=…] %}…{% endaction_form %}:
-    a form with fields a person fills in, around the same shell as action_button (CSRF, hidden fields, busy state)."""
+    """{% action_form [args…] capability="<write>" [class=…] [hidden_<name>=…] [next=…] %}…{% endaction_form %} (or
+    [route args…] / [url=…] / [method="get"] without a capability): a form with fields a person fills in, around the
+    same shell as action_button (CSRF, hidden fields, busy state)."""
     from django.template.base import token_kwargs
     bits = token.split_contents()[1:]
     args, kwargs = [], {}

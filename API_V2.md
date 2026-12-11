@@ -58,6 +58,9 @@ Returns everything the app shows, in one response.
 
     With `If-None-Match` an unchanged bundle is a bodiless `304`. Don't show a spinner or an error for these refreshes.
     (Builds before API-007 poll every 5 s; the server still supports that.)
+  - after a failed automatic refresh, retry with backoff: 15 s, doubling, capped at 5 minutes, ±20 % jitter, reset on
+    success; manual refresh, pushes and joins are immediate ([`docs/shared/screens.md`](docs/shared/screens.md) → Retrying
+    a failed refresh).
 ```json
 {
   "schema_version": 2,
@@ -355,6 +358,32 @@ Used only by attnd-ios's `symbolicate.yml`, which the panel dispatches with a on
   "frames": [{"uuid": "3F2A…", "binary": "Attnd", "offset": 123456}]}` (unique frames, crashed thread first).
 - `POST {"frames": [{"uuid": "3F2A…", "offset": 123456, "symbol": "EventViewModel.refresh() (EventViewModel.swift:42)"}]}`
   or `{"error": "No dSYM for build 131"}` → `{"status": "ok", "symbols": 1}`. The token is used up by the POST.
+
+---
+
+## Ask Attnd answer reports (API-033)
+
+### `POST events/<id>/assistant/reports/`
+"Report this answer" under an answer of the on-device assistant (Google Play's policy for AI-generated content; both
+apps). Same auth as the rest of v2. The answer was written on the phone, so the body carries its text.
+```json
+{"answer": "Taco Row is by the north gate.", "question": "where are the tacos", "reason": "wrong",
+ "note": "It's next to the main stage", "device_id": "uuid", "platform": "android", "app_version": "2.0.190"}
+```
+→ `200 {"status": "ok"}`
+
+- `answer` (string, required): the answer's text as shown (components as their visible text). Cut at **8,000**
+  characters; send it whole, the server cuts.
+- `question` (optional): the attendee's message the answer replied to, cut at **2,000**.
+- `reason` (optional): `wrong`, `harmful`, `inappropriate` or `other`; an unknown value is stored as `other`.
+- `note` (optional): what the attendee typed, cut at **1,000**.
+- `device_id` (the install id the app sends to `join/` and `devices/`), `platform` (`ios` / `android`),
+  `app_version`: optional, as elsewhere.
+- `400` without a non-empty `answer` or with a body that isn't a JSON object; `404` for an unknown or draft event;
+  `429` with `Retry-After` after 10 reports an hour from one device or 30 from one network. A CI key (DEMO only) or a
+  `ci-` device gets the same `200` and nothing is stored.
+- Staff see the report on Diagnostics → Answer reports and get a staff alert; nobody else sees it.
+- **Client behaviour:** see `docs/shared/assistant.md` → Reporting an answer.
 
 ---
 

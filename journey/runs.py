@@ -15,7 +15,6 @@ import hmac
 import os
 import time
 from datetime import timedelta
-from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.db import transaction
@@ -23,6 +22,7 @@ from django.db.models import Count, Max, Q, Sum
 from django.urls import reverse
 from django.utils import timezone
 
+from attnd import environment
 from diagnostics import log
 from journey.models import JourneyMark, JourneyRun
 
@@ -38,14 +38,9 @@ PLACES_SEARCHES_NEEDED = 60  # the web journey's two imports and the console's p
 # On or off
 # ---------------------------------------------------------------------------
 
-def is_production():
-    host = (urlsplit(getattr(settings, 'SITE_URL', '') or '').hostname or '').lower()
-    return host in ('attnd.app', 'www.attnd.app')
-
-
 def enabled():
     """True only with JOURNEY_CI_KEY set, and never on production whatever its config says."""
-    return bool(getattr(settings, 'JOURNEY_CI_KEY', '')) and not is_production()
+    return bool(getattr(settings, 'JOURNEY_CI_KEY', '')) and not environment.is_production()
 
 
 def key_ok(given):

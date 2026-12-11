@@ -11,7 +11,9 @@ from attnd.permissions import SIGNED_IN, declare
 from attnd.public import mark, public, public_include
 from console import views_auth, views_passkeys
 from events.app_status import app_status_view, retired_api_view
-from home.sitemaps import EventSitemap, StaticSitemap
+from django.views.decorators.cache import cache_page
+
+from home.sitemaps import CACHE_SECONDS, EventSitemap, StaticSitemap
 from join import views as join_views
 from mcp_server import views as mcp_views
 from platform_admin import views_email
@@ -25,7 +27,9 @@ urlpatterns = [
     path('health/', public(attnd_views.health), name='health'),
     re_path(r'^(?P<filename>[A-Za-z0-9-]{8,128}\.txt)$', public(indexnow.key_file), name='indexnow_key'),
     path('img/places/<int:location_id>/', public(views_photos.place_photo), name='place_photo'),  # API-031
-    path('sitemap.xml', public(sitemap), {'sitemaps': sitemaps}, name='django.contrib.sitemaps.views.sitemap'),
+    # Cached per process (no database for crawlers in between; home/sitemaps.py bounds the query).
+    path('sitemap.xml', public(cache_page(CACHE_SECONDS, cache='local')(sitemap)), {'sitemaps': sitemaps},
+         name='django.contrib.sitemaps.views.sitemap'),
     path('', public_include('home.urls'), name='home'),
     # The admin lives at ADMIN_URL_PATH (/admin/ is a 404). Its login page goes to the site's sign-in,
     # which is rate limited and leads to the two-factor step.
@@ -47,6 +51,7 @@ urlpatterns = [
     path('console/mcp/', include('mcp_server.urls')),
     path('console/diagnostics/', include('diagnostics.urls')),  # staff only (API-013)
     path('console/ai-spend/', include('credit.urls')),  # staff; also the Platform admin's AI spend tab
+    path('console/platform/books/', include('platform_admin.urls_books')),  # platform admins: the business books (Schedule C)
     path('console/platform/', include('platform_admin.urls')),  # superusers: prices, customers, upgrades (D2)  # staff only: AI spend, limits, overrides (credit/)
     path('console/prospects/', include('prospects.urls')),  # staff only: the sales pipeline
     path('console/agent/', include('agent.urls')),  # Ask Attnd, the console's AI agent (signed-in organizers)

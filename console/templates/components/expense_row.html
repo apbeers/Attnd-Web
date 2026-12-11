@@ -1,0 +1,6 @@
+{% load console_tags %}{# expense_row: one business expense (platform admins) with Edit and Delete (asks on the page; Undo brings it back). #}<li class="cluster component component--expense_row" data-id="{{ d.id }}">
+  <span class="grow"><a href="{{ d.url }}" class="strong">{{ d.name }}</a> <span class="small muted">{{ d.date }}</span>{% if d.description %}<br><span class="small muted">{{ d.description }}</span>{% endif %}<br>
+    <span class="small">{% if d.draft %}<span class="badge badge--warning">Draft: categorise</span>{% else %}{{ d.line }}{% endif %}{% if d.personal %} · <span class="badge">Personal card</span>{% endif %}{% if d.receipt %} · <a href="{{ d.receipt_url }}" target="_blank" rel="noopener">{{ d.receipt|truncatechars:24 }}</a>{% endif %}</span></span>
+  <span class="nowrap">${{ d.amount }}{% if d.meals %}<br><span class="small muted">50% counts</span>{% endif %}</span>
+  <span class="cluster cluster--tight"><a class="button button--ghost button--small" href="{{ d.url }}">Edit</a>{% include 'components/_actions.html' with actions=d.actions %}</span>
+</li>

@@ -13,6 +13,7 @@ from django.views.decorators.http import require_POST
 
 from agent.registry import agent_action
 from agent.registry import param as P
+from attnd import environment
 from attnd.permissions import requires
 from platform_admin import hooks
 
@@ -32,13 +33,11 @@ def connected_apps(request):
     from agent import mcp_history
     from agent import capabilities
     manage = request.user.has_perm('mcp_server.manage_mcp')
-    rows = _visible(request.user)
+    # The connections are the connected_apps component (console/components/catalog_staff.py), each row with Revoke.
     return render(request, 'platform_admin/connected_apps.html', {
-        'active': list(rows.filter(revoked_at__isnull=True)[:100]),
-        'revoked': list(rows.filter(revoked_at__isnull=False)[:20]),
         'sessions': mcp_history.session_rows(_sessions(request.user)[:30]), 'manage': manage,
         'enabled': settings.MCP_ENABLED,
-        'server': settings.MCP_RESOURCE_URL, 'dev': not settings.SITE_URL.endswith('//attnd.app'),
+        'server': settings.MCP_RESOURCE_URL, 'dev': not environment.is_production(),
         'tools': capabilities.mcp_tool_names(request.user),
         'reachable': capabilities.mcp_reachable_count(request.user), 'max_days': settings.MCP_GRANT_MAX_DAYS,
         'idle_days': settings.MCP_GRANT_IDLE_DAYS})
@@ -74,9 +73,10 @@ def _revoke_summary(ctx):
 
 
 @agent_action('revoke_connected_app', 'Revoke an MCP connection (Claude or another assistant): its tokens stop '
-              'working at once and it has to connect again.', confirm=True, summary=_revoke_summary,
+              'working at once and it has to connect again.', ask='always', summary=_revoke_summary,
               params={'grant_id': P('integer', 'The connection id (from the Connected apps page)')},
-              title='Revoked a connected app')
+              title='Revoked a connected app',
+              example={'grant_id': '$grant'})
 @requires(hooks.MCP_PERMISSION)
 @require_POST
 def revoke_connected_app(request):

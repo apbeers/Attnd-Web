@@ -22,7 +22,7 @@ from agent.registry import agent_action, param as P
 
 from console import paging
 from diagnostics import hooks, records, retrace, storage, summary, symbolicate, timing
-from diagnostics.models import (APP_CATEGORIES, LEVELS, REASONS, SERVER_CATEGORY, DiagnosticReport,
+from diagnostics.models import (APP_CATEGORIES, LEVELS, REASONS, SERVER_CATEGORY, AnswerReport, DiagnosticReport,
                                 DiagnosticSession, SymbolFile)
 
 
@@ -124,8 +124,9 @@ def session_export(request, code):
     return response
 
 
-@agent_action('delete_diagnostics_session', 'Delete a debug log session and its entries (staff).', confirm=True,
-              title='Deleted a log session')
+@agent_action('delete_diagnostics_session', 'Delete a debug log session and its entries (staff).', ask='always',
+              title='Deleted a log session',
+              example={'code': '$diagnostics'})
 @staff_required
 @require_POST
 def session_delete(request, code):
@@ -159,11 +160,14 @@ def mapping_for(report):
 
 
 @agent_action('symbolicate_report', 'Start symbolicating an iOS report (GitHub workflow).', ask='always',
-              fixed={'action': 'symbolicate'}, title='Started symbolication')
+              fixed={'action': 'symbolicate'}, title='Started symbolication',
+              example={'pk': '$report:ios'})
 @agent_action('retrace_report', 'Retrace an Android report with its R8 mapping.', fixed={'action': 'retrace'},
-              title='Retraced a report')
-@agent_action('delete_diagnostics_report', 'Delete a crash report.', confirm=True, fixed={'action': 'delete'},
-              title='Deleted a report')
+              title='Retraced a report',
+              example={'pk': '$report:android'})
+@agent_action('delete_diagnostics_report', 'Delete a crash report.', ask='always', fixed={'action': 'delete'},
+              title='Deleted a report',
+              example={'pk': '$report:android'})
 @agent_action('diagnostics_report', 'One crash report (staff).', kind='read')
 @staff_required
 def report_detail(request, pk):
@@ -200,6 +204,47 @@ def report_detail(request, pk):
     })
 
 
+@agent_action('diagnostics_answer_reports', 'Ask Attnd answers attendees reported from the apps (staff).',
+              kind='read')
+@staff_required
+def answer_reports(request):
+    """API-033: "Report this answer" from the apps' assistant, newest first; New first by default."""
+    status = request.GET.get('status', AnswerReport.NEW)
+    rows = AnswerReport.objects.all()
+    if status in (AnswerReport.NEW, AnswerReport.REVIEWED):
+        rows = rows.filter(status=status)
+    if request.GET.get('reason') in AnswerReport.REASONS:
+        rows = rows.filter(reason=request.GET['reason'])
+    if (request.GET.get('event') or '').isdigit():
+        rows = rows.filter(event_id=int(request.GET['event']))
+    pager = paging.page(request, rows)
+    return render(request, 'diagnostics/answer_reports.html', {
+        'section': 'diagnostics', 'reports': pager, 'pager': pager, 'filters': request.GET, 'status': status,
+        'reasons': AnswerReport.REASONS, 'new_count': AnswerReport.objects.filter(status=AnswerReport.NEW).count()})
+
+
+@agent_action('review_answer_report', 'Mark a reported Ask Attnd answer as reviewed.', fixed={'action': 'reviewed'},
+              title='Marked an answer report reviewed', example={'pk': '$answer_report'})
+@agent_action('reopen_answer_report', 'Mark a reviewed Ask Attnd answer report as new again.',
+              fixed={'action': 'new'}, title='Reopened an answer report', example={'pk': '$answer_report'})
+@agent_action('diagnostics_answer_report', 'One reported Ask Attnd answer (staff).', kind='read')
+@staff_required
+def answer_report(request, pk):
+    report = get_object_or_404(AnswerReport, pk=pk)
+    if request.method == 'POST':
+        if request.POST.get('action') == 'reviewed':
+            report.status, report.reviewed_at = AnswerReport.REVIEWED, timezone.now()
+            messages.success(request, 'Marked reviewed.')
+        elif request.POST.get('action') == 'new':
+            report.status, report.reviewed_at = AnswerReport.NEW, None
+            messages.success(request, 'Marked new again.')
+        report.save(update_fields=['status', 'reviewed_at'])
+        return redirect('diagnostics:answer_report', pk=report.pk)
+    return render(request, 'diagnostics/answer_report.html', {
+        'section': 'diagnostics', 'report': report,
+        'same_event': AnswerReport.objects.filter(event_id=report.event_id).count() if report.event_id else 0})
+
+
 @agent_action('diagnostics_endpoints', 'API endpoint timings p50/p95 (staff).', kind='read')
 @staff_required
 def endpoints(request):
@@ -233,9 +278,12 @@ def _indexnow_rows():
 
 @agent_action('retrace_stack', 'Retrace a pasted Android stack trace with a stored mapping.', returns_page=True,
               params={'mapping': P('integer', 'mapping id'), 'stack': P('string', 'the stack trace')},
-              title='Retraced a stack')
-@agent_action('delete_symbol_mapping', 'Delete a stored R8 mapping.', confirm=True, fixed={'action': 'delete'},
-              params={'id': P('integer', 'mapping id')}, title='Deleted a mapping')
+              title='Retraced a stack',
+              example={'mapping': '$symbols',
+                       'stack': 'java.lang.IllegalStateException: boom\n\tat a.b.c(SourceFile:12)'})
+@agent_action('delete_symbol_mapping', 'Delete a stored R8 mapping.', ask='always', fixed={'action': 'delete'},
+              params={'id': P('integer', 'mapping id')}, title='Deleted a mapping',
+              example={'id': '$symbols'})
 @agent_action('diagnostics_symbols', 'Stored Android R8 mappings (staff).', kind='read')
 @staff_required
 def symbols(request):

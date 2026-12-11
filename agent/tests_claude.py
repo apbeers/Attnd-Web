@@ -93,7 +93,17 @@ class ClaudeProviderTests(AgentTestCase):
         self.assertEqual(strict, providers.STRICT_TOOLS & {t['name'] for t in body['tools']})  # the API's limits
         self.assertEqual(body['tools'][0]['name'], 'read_page')
         self.assertTrue(body['tools'][0]['strict'])
-        self.assertTrue(all(t['input_schema']['additionalProperties'] is False for t in body['tools']))
+        own = [t for t in body['tools'] if 'type' not in t]  # (the tool search tool is the API's own)
+        self.assertTrue(all(t['input_schema']['additionalProperties'] is False for t in own))
+        # Catalog tools are deferred behind one tool search tool; the core ones are loaded, the search tool before
+        # the deferred ones (agent/tools.py, agent/providers.py).
+        self.assertEqual([t for t in body['tools'] if 'type' in t], [providers.TOOL_SEARCH])
+        index = body['tools'].index(providers.TOOL_SEARCH)
+        self.assertFalse(any(t.get('defer_loading') for t in body['tools'][:index]))
+        self.assertTrue(all(t.get('defer_loading') for t in body['tools'][index + 1:]))
+        names = {t['name'] for t in body['tools'][:index]}
+        self.assertTrue({'edit_location', 'add_schedule_item', 'send_notification', 'update_event_theme'} <= names)
+        self.assertIn('reorder_locations', {t['name'] for t in body['tools'][index + 1:]})
         # The stable system prompt carries the breakpoint (tools + system cached); nothing volatile in it.
         self.assertEqual(body['system'], [{'type': 'text', 'text': SYSTEM_PROMPT, 'cache_control': {'type': 'ephemeral'}}])
         self.assertNotIn('now_utc', json.dumps(body['system']))
@@ -135,6 +145,37 @@ class ClaudeProviderTests(AgentTestCase):
         self.assertEqual(usage[1].provider, 'anthropic')
         self.assertEqual(usage[1].cost_usd, token_cost('claude-haiku-5-5', 3200, 40, 3000))
 
+    def test_a_deferred_tool_found_by_tool_search_runs_and_the_search_blocks_go_back(self):
+        """The model searches (a server tool: no tool_result from us), the API loads the tool, the model calls it."""
+        search = [{'type': 'server_tool_use', 'id': 'srvtoolu_1', 'name': 'tool_search_tool_bm25',
+                   'input': {'query': 'reorder locations'}},
+                  {'type': 'tool_search_tool_result', 'tool_use_id': 'srvtoolu_1',
+                   'content': {'type': 'tool_search_tool_search_result',
+                               'tool_references': [{'type': 'tool_reference', 'tool_name': 'reorder_locations'}]}}]
+        order = [self.stage.pk, self.booth.pk]
+        run, client = self.run_claude([
+            message(search + tool_use('reorder_locations', {'event_id': self.event.pk, 'order': order},
+                                      thinking=False)),
+            message([{'type': 'text', 'text': 'Reordered.'}], stop='end_turn'),
+        ])
+        self.assertEqual(run.status, AgentRun.DONE, run.error)
+        step = run.steps.get(tool='reorder_locations')
+        self.assertTrue(step.ok, step.result)
+        second = client.requests[1]
+        self.assertEqual(second['tools'], client.requests[0]['tools'])  # the same list: the cache holds
+        sent = second['messages'][1]['content']
+        self.assertEqual([b['type'] for b in sent], ['server_tool_use', 'tool_search_tool_result', 'tool_use'])
+        self.assertEqual([b['tool_use_id'] for b in second['messages'][2]['content']], ['toolu_1'])  # ours only
+
+    def test_a_model_without_tool_search_gets_every_tool_loaded(self):
+        tools = loop.tools_for(self.owner)
+        sent = providers.ClaudeProvider(model='claude-3-7-sonnet', client=FakeClient([])).tools(tools)
+        self.assertNotIn(providers.TOOL_SEARCH, sent)
+        self.assertFalse(any(t.get('defer_loading') for t in sent))
+        self.assertEqual(len(sent), len(tools))
+        self.assertTrue(providers.supports_tool_search('claude-haiku-5-5'))
+        self.assertTrue(providers.supports_tool_search('claude-sonnet-5-5'))
+
     def test_schemas_fit_anthropic_strict_mode(self):
         """Found on dev: "Enum value 'new' does not match declared type ['string', 'null']"."""
         schema = {'type': 'object', 'additionalProperties': False, 'required': ['when', 'n'], 'properties': {
@@ -163,7 +204,7 @@ class ClaudeProviderTests(AgentTestCase):
                 for v in node:
                     walk(v)
         for tool in providers.ClaudeProvider(client=FakeClient([])).tools(tools_for(self.owner)):
-            walk(tool['input_schema'])
+            walk(tool.get('input_schema', {}))  # (the tool search tool has none)
 
     def test_haiku_price(self):
         cost = token_cost('claude-haiku-5-5', 1_000_000, 1_000_000)

@@ -83,3 +83,34 @@ class StaffEventForm(forms.Form):
         if data.get('start') and data.get('end') and data['end'] < data['start']:
             self.add_error('end', 'The end is before the start.')
         return data
+
+
+PLAN_CHOICES = [('standard', 'Standard'), ('studio', 'Studio')]
+
+
+class RecordPaymentForm(forms.Form):
+    """A payment made by hand (record_payment; the view reads the same names)."""
+    plan = forms.ChoiceField(choices=PLAN_CHOICES)
+    amount = forms.DecimalField(label='Amount (USD)', min_value=0, max_digits=8, decimal_places=2)
+    note = forms.CharField(max_length=200, required=False, help_text='Cheque, bank transfer…')
+
+
+class RefundForm(forms.Form):
+    """A refund of one of the event's paid invoices (refund_invoice; the view reads the same names)."""
+    invoice = forms.ChoiceField(choices=[], help_text='Paid invoices with money left to refund')
+    amount = forms.DecimalField(label='Amount (USD)', required=False, min_value=Decimal('0.01'), max_digits=8,
+                                decimal_places=2, help_text='Empty = everything left (what Stripe charged, tax included)')
+    note = forms.CharField(max_length=200, required=False, help_text='Why (kept on the invoice)')
+    back_to_free = forms.BooleanField(label='Back to Free (full refunds)', required=False)
+
+    def __init__(self, *args, invoices=(), **kwargs):
+        super().__init__(*args, **kwargs)
+        self.fields['invoice'].choices = [(i.number, f'{i.number} (${i.refundable_usd:,.2f} left)') for i in invoices]
+
+
+class SendInvoiceForm(forms.Form):
+    """Email an invoice for a plan (send_invoice; the view reads the same names)."""
+    plan = forms.ChoiceField(choices=PLAN_CHOICES)
+    to = forms.EmailField(label='Send to')
+    amount = forms.DecimalField(label='Amount (USD)', required=False, min_value=0, max_digits=8, decimal_places=2,
+                                help_text="Empty = the plan's price for this event")

@@ -4,7 +4,6 @@ History (credit.history)."""
 import contextvars
 from contextlib import contextmanager
 from decimal import Decimal
-from urllib.parse import urlsplit
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -12,6 +11,7 @@ from django.db import models
 from django.db.models.deletion import CASCADE, ProtectedError
 from django.utils import timezone
 
+from attnd import environment
 from attnd.db import json_is
 
 
@@ -20,6 +20,8 @@ class PlatformSettings(models.Model):
     standard_price_usd = models.DecimalField('Standard plan price (USD)', max_digits=8, decimal_places=2, default=299)
     studio_price_usd = models.DecimalField('Studio plan price (USD)', max_digits=8, decimal_places=2, default=499)
     free_device_limit = models.PositiveIntegerField('Free phones per unpaid event', default=20)
+    # Staff alert kinds switched off on Platform → Staff alerts (attnd/staff_alerts.py; STAFF_ALERTS_OFF overrides)
+    staff_alerts_off = models.JSONField(default=list, blank=True)
     updated_at = models.DateTimeField(auto_now=True)
     updated_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
 
@@ -27,6 +29,7 @@ class PlatformSettings(models.Model):
         verbose_name = verbose_name_plural = 'Platform settings'
         # In no role (attnd.permissions): superusers only (batch 7 Track E).
         permissions = [('view_architecture', 'See the architecture diagram, its live status and the app options')]
+        constraints = [json_is('staff_alerts_off', 'array')]
 
     def __str__(self):
         return 'Platform settings'
@@ -82,14 +85,10 @@ class UpgradeRequest(models.Model):
 _test_billing_delete = contextvars.ContextVar('test_billing_delete', default=False)
 
 
-def _production():
-    return (urlsplit(getattr(settings, 'SITE_URL', '') or '').hostname or '').lower() in ('attnd.app', 'www.attnd.app')
-
-
 @contextmanager
 def deleting_test_billing():
     """Let deletes inside this block take invoices and payments with their events: dev's test cleanups only."""
-    if _production():
+    if environment.is_production():
         raise RuntimeError('Billing records are never deleted on production.')
     token = _test_billing_delete.set(True)
     try:
@@ -107,7 +106,7 @@ def kept_billing(sub_objs):
 
 def protect_billing(collector, field, sub_objs, using):
     """on_delete for Invoice.event and PaymentRecord.event: refuse (ProtectedError) when a kept row would go."""
-    kept = [] if _test_billing_delete.get() and not _production() else kept_billing(sub_objs)
+    kept = [] if _test_billing_delete.get() and not environment.is_production() else kept_billing(sub_objs)
     if kept:
         raise ProtectedError(
             f'Can’t delete the event: it has {kept[0]._meta.verbose_name_plural} that are kept for billing '
@@ -261,6 +260,74 @@ class EmailLog(models.Model):
         return cls.objects.filter(created_at__lt=timezone.now() - __import__('datetime').timedelta(days=days)).delete()[0]
 
 
+class StaffAlert(models.Model):
+    """One staff alert (attnd/staff_alerts.py; docs/web/emails.md → Staff alerts): what was emailed and its reference.
+    `key` (unique) is the alert's dedupe key, claimed before anything is sent, so one happening is one email; error
+    alerts throttle themselves and have none. Kept STAFF_ALERT_DAYS (90) days; Platform → Staff alerts lists them."""
+    kind = models.CharField(max_length=24)
+    ref = models.CharField(max_length=80, db_index=True)
+    key = models.CharField(max_length=200, unique=True, null=True, blank=True)
+    subject = models.CharField(max_length=200)
+    summary = models.JSONField(default=list, blank=True)  # the email's paragraphs
+    context = models.JSONField(default=list, blank=True)  # [[label, value], …] under the reference
+    link = models.CharField(max_length=500, blank=True)
+    sent = models.PositiveSmallIntegerField(default=0)  # recipients emailed
+    created_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+        indexes = [models.Index(fields=['kind', '-created_at'], name='staffalert_kind')]
+        constraints = [json_is('summary', 'array'), json_is('context', 'array')]
+        # In the Platform admins role (attnd.permissions): the staff alerts that have no permission of their own.
+        permissions = [('receive_staff_alerts', 'Get the staff alert emails (sign-ups, payments, visitors, system)')]
+
+    def __str__(self):
+        return f'{self.ref} {self.subject[:60]}'
+
+    @classmethod
+    def purge(cls, days=None):
+        from datetime import timedelta
+        days = days or int(getattr(settings, 'STAFF_ALERT_DAYS', 90))
+        return cls.objects.filter(created_at__lt=timezone.now() - timedelta(days=days)).delete()[0]
+
+
+class VisitSession(models.Model):
+    """One real visitor's visits to one site on one day (the owner's, STAFF_ALERT_TIME_ZONE; platform_admin/visits.py; the staff alerts' visitor
+    digest and first-visit alert). No IP address is stored: `visitor` is an id in a first-party cookie (app joins,
+    App Clip or app: a hash of the device id), `referrer` the referring host only, `city` coarse (the home
+    page's "Happening near" city, else blank). Not bots and not signed-in staff. Kept VISIT_DAYS (90) days."""
+    ATTND, STUDIO, APP_CLIP, APP = 'attnd', 'studio', 'app_clip', 'app'
+    SITES = [(ATTND, 'attnd.app'), (STUDIO, 'Studio site'), (APP_CLIP, 'App Clip'), (APP, 'App')]
+    visitor = models.CharField(max_length=32)
+    day = models.DateField()
+    site = models.CharField(max_length=12, choices=SITES)
+    label = models.CharField(max_length=120, blank=True)  # the host, a Studio site's address or the event's name
+    first_visit = models.BooleanField(default=False)  # the visitor's first visit anywhere (no cookie yet)
+    pages = models.JSONField(default=list, blank=True)  # paths, in order, ≤ 30 (no query strings)
+    views = models.PositiveIntegerField(default=0)
+    referrer = models.CharField(max_length=120, blank=True)  # the referring host (not the full URL)
+    city = models.CharField(max_length=80, blank=True)
+    client = models.CharField(max_length=12, blank=True)  # ios / android / desktop
+    event_id = models.IntegerField(null=True, blank=True)  # a Studio site's or an App Clip open's event
+    started_at = models.DateTimeField(default=timezone.now)
+    last_at = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-started_at', '-id']
+        indexes = [models.Index(fields=['day', 'site'], name='visit_day_site')]
+        constraints = [models.UniqueConstraint(fields=['visitor', 'day', 'site', 'label'], name='visit_session_unique'),
+                       json_is('pages', 'array')]
+
+    def __str__(self):
+        return f'{self.day} {self.site} {self.label} {self.visitor[:6]} ({self.views})'
+
+    @classmethod
+    def purge(cls, days=None):
+        from datetime import timedelta
+        days = days or int(getattr(settings, 'VISIT_DAYS', 90))
+        return cls.objects.filter(day__lt=(timezone.now() - timedelta(days=days)).date()).delete()[0]
+
+
 class GraphSnapshot(models.Model):
     """Each deploy's platform graph, the last KEEP per server (docs/system/platform-graph.md → Releases)."""
     # Stored by the release phase (`manage.py store_graph`), one row per web + app commits on this server. `data` is
@@ -287,3 +354,226 @@ class GraphSnapshot(models.Model):
 
     def __str__(self):
         return f'{self.site} {self.web_sha[:10]} ({self.deployed_at:%Y-%m-%d %H:%M})'
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# Bookkeeping for Schedule C (Platform → Books; docs/web/bookkeeping.md). Attnd, LLC is a single-member LLC: its profit
+# goes on the owner's Schedule C. Every row is reached through `for_user` (only `platform_admin.manage_books`).
+# ---------------------------------------------------------------------------------------------------------------------
+
+BOOKS_PERMISSION = 'platform_admin.manage_books'
+
+
+class BooksQuerySet(models.QuerySet):
+    def for_user(self, user):
+        """Every row for someone who keeps the books (platform admins and superusers), nothing for anyone else."""
+        if user is None or not getattr(user, 'is_authenticated', False) or not user.is_active:
+            return self.none()
+        return self.all() if user.has_perm(BOOKS_PERMISSION) else self.none()
+
+
+class StripeTransaction(models.Model):
+    """One Stripe balance transaction (books_stripe.sync), stored once by its id (txn_…). `tax_usd` is the sales tax
+    Managed Payments collected inside `amount_usd` (not income), `fee_usd` Stripe's own fees (its fee column less that
+    withheld tax). A payout is a transfer to the bank: kept for reconciliation, never income."""
+    CHARGE, REFUND, DISPUTE, FEE, PAYOUT, OTHER = 'charge', 'refund', 'dispute', 'fee', 'payout', 'other'
+    KINDS = [(CHARGE, 'Charge'), (REFUND, 'Refund'), (DISPUTE, 'Dispute or adjustment'), (FEE, 'Stripe fee'),
+             (PAYOUT, 'Payout'), (OTHER, 'Other (not counted)')]
+
+    stripe_id = models.CharField(max_length=64, unique=True)
+    type = models.CharField(max_length=48)  # Stripe's own type (charge, payment, refund, adjustment, payout…)
+    kind = models.CharField(max_length=10, choices=KINDS)
+    created = models.DateTimeField(db_index=True)
+    amount_usd = models.DecimalField(max_digits=12, decimal_places=2)
+    fee_usd = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    tax_usd = models.DecimalField(max_digits=12, decimal_places=2, default=0)
+    net_usd = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, default='usd')
+    description = models.CharField(max_length=300, blank=True)
+    source = models.CharField(max_length=64, blank=True)  # ch_ / re_ / dp_ / po_ …
+    reporting_category = models.CharField(max_length=48, blank=True)
+    livemode = models.BooleanField(default=False)
+    raw = models.JSONField(default=dict, blank=True)
+    synced_at = models.DateTimeField(auto_now=True)
+
+    objects = BooksQuerySet.as_manager()
+
+    class Meta:
+        ordering = ['-created', '-id']
+        verbose_name = 'Stripe transaction'
+        # In the Platform admins role (attnd.permissions): the business's books.
+        permissions = [('manage_books', 'Keep the business books (Schedule C)')]
+        constraints = [json_is('raw', 'object')]
+
+    def __str__(self):
+        return f'{self.get_kind_display()} {self.stripe_id} ${self.amount_usd}'
+
+
+class StripeSync(models.Model):
+    """One run of the Stripe sync (the scheduler, Sync now, the management command)."""
+    RUNNING, OK, FAILED, NO_PERMISSION = 'running', 'ok', 'failed', 'permission'
+    STATUSES = [(RUNNING, 'Running'), (OK, 'OK'), (FAILED, 'Failed'), (NO_PERMISSION, 'Missing permission')]
+
+    started_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=12, choices=STATUSES, default=RUNNING)
+    via = models.CharField(max_length=12, blank=True)  # scheduler / button / command
+    user = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    fetched = models.PositiveIntegerField(default=0)
+    created = models.PositiveIntegerField(default=0)
+    updated = models.PositiveIntegerField(default=0)
+    message = models.CharField(max_length=500, blank=True)
+
+    objects = BooksQuerySet.as_manager()
+
+    class Meta:
+        ordering = ['-started_at', '-id']
+
+    def __str__(self):
+        return f'Stripe sync {self.started_at:%Y-%m-%d %H:%M} ({self.status})'
+
+
+class Receipt(models.Model):
+    """An expense's receipt (an image or PDF), kept in the database so it is never at a public address; served only
+    to people who keep the books. Not deleted with its expense, so Undo can bring the expense back with it."""
+    name = models.CharField(max_length=200)
+    content_type = models.CharField(max_length=100)
+    size = models.PositiveIntegerField()
+    data = models.BinaryField()
+    created_at = models.DateTimeField(default=timezone.now)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+
+    objects = BooksQuerySet.as_manager()
+
+    def __str__(self):
+        return self.name
+
+
+class Expense(models.Model):
+    """A business expense on its Schedule C line (books.CATEGORIES). No category = a draft to categorise (a bank
+    statement line nothing matched); drafts are left out of the report's totals."""
+    BUSINESS, PERSONAL = 'business', 'personal'
+    PAID_FROM = [(BUSINESS, 'Business account'), (PERSONAL, "Owner's personal card (an owner contribution)")]
+
+    date = models.DateField()
+    payee = models.CharField(max_length=200)
+    amount_usd = models.DecimalField('Amount (USD)', max_digits=10, decimal_places=2)
+    category = models.CharField('Schedule C category', max_length=24, blank=True)
+    description = models.CharField(max_length=200, blank=True)  # what it was (required for Part V other expenses)
+    note = models.TextField(blank=True)
+    receipt = models.ForeignKey(Receipt, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    paid_from = models.CharField(max_length=10, choices=PAID_FROM, default=BUSINESS)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = BooksQuerySet.as_manager()
+
+    class Meta:
+        ordering = ['-date', '-id']
+
+    def __str__(self):
+        return f'{self.payee} ${self.amount_usd} ({self.date:%b %d, %Y})'
+
+    @property
+    def draft(self):
+        return not self.category
+
+
+class OwnerEntry(models.Model):
+    """Money between the owner and the business: a draw (out to the owner) or a contribution (in from the owner).
+    Never on the Schedule C totals. `draft`: made from a bank statement line, waiting for the owner to check it."""
+    DRAW, CONTRIBUTION = 'draw', 'contribution'
+    KINDS = [(DRAW, 'Draw (to the owner)'), (CONTRIBUTION, 'Contribution (from the owner)')]
+
+    date = models.DateField()
+    kind = models.CharField(max_length=12, choices=KINDS)
+    amount_usd = models.DecimalField('Amount (USD)', max_digits=10, decimal_places=2)
+    note = models.CharField(max_length=300, blank=True)
+    draft = models.BooleanField(default=False)
+    created_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = BooksQuerySet.as_manager()
+
+    class Meta:
+        ordering = ['-date', '-id']
+        verbose_name = 'owner entry'
+        verbose_name_plural = 'owner entries'
+
+    def __str__(self):
+        return f'{self.get_kind_display().split(" (")[0]} ${self.amount_usd} ({self.date:%b %d, %Y})'
+
+
+class BankMapping(models.Model):
+    """How one bank's statement CSV reads (books_statements): its column names, saved at the first upload."""
+    bank = models.CharField(max_length=80, unique=True)
+    date_column = models.CharField(max_length=80)
+    description_column = models.CharField(max_length=80)
+    amount_column = models.CharField(max_length=80, blank=True)  # one signed column (+ in, − out) …
+    debit_column = models.CharField(max_length=80, blank=True)  # … or money out and money in apart
+    credit_column = models.CharField(max_length=80, blank=True)
+    negate = models.BooleanField(default=False)  # the bank writes money out as positive amounts
+    updated_at = models.DateTimeField(auto_now=True)
+
+    objects = BooksQuerySet.as_manager()
+
+    class Meta:
+        ordering = ['bank']
+
+    def __str__(self):
+        return self.bank
+
+
+class BankStatement(models.Model):
+    """One uploaded statement CSV and what its import did."""
+    bank = models.CharField(max_length=80)
+    filename = models.CharField(max_length=200, blank=True)
+    uploaded_at = models.DateTimeField(default=timezone.now)
+    uploaded_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    counts = models.JSONField(default=dict, blank=True)  # lines, new, duplicates, payouts, matched, suggested, drafts
+
+    objects = BooksQuerySet.as_manager()
+
+    class Meta:
+        ordering = ['-uploaded_at', '-id']
+        constraints = [json_is('counts', 'object')]
+
+    def __str__(self):
+        return f'{self.bank} statement {self.uploaded_at:%Y-%m-%d}'
+
+
+class StatementLine(models.Model):
+    """One bank statement line (+ money in, − money out), imported once (`fingerprint`). It ends as a Stripe payout
+    (never counted again), linked to an expense or owner entry (matched or a draft made from it), suggested (a
+    possible match the owner decides on) or ignored."""
+    SUGGESTED, MATCHED, PAYOUT, DRAFT, IGNORED = 'suggested', 'matched', 'payout', 'draft', 'ignored'
+    STATUSES = [(SUGGESTED, 'Possible match'), (MATCHED, 'Matched'), (PAYOUT, 'Stripe payout'),
+                (DRAFT, 'Draft to categorise'), (IGNORED, 'Ignored')]
+
+    statement = models.ForeignKey(BankStatement, on_delete=models.CASCADE, related_name='lines')
+    bank = models.CharField(max_length=80)
+    date = models.DateField()
+    description = models.CharField(max_length=300, blank=True)
+    amount_usd = models.DecimalField(max_digits=12, decimal_places=2)
+    fingerprint = models.CharField(max_length=64, unique=True)
+    status = models.CharField(max_length=10, choices=STATUSES)
+    expense = models.ForeignKey(Expense, on_delete=models.SET_NULL, null=True, blank=True, related_name='lines')
+    owner_entry = models.ForeignKey(OwnerEntry, on_delete=models.SET_NULL, null=True, blank=True, related_name='lines')
+    payout = models.ForeignKey(StripeTransaction, on_delete=models.SET_NULL, null=True, blank=True, related_name='lines')
+
+    objects = BooksQuerySet.as_manager()
+
+    class Meta:
+        ordering = ['-date', '-id']
+
+    def __str__(self):
+        return f'{self.date} {self.description[:60]} {self.amount_usd}'
+
+    @property
+    def open(self):
+        """Still waiting for the owner: a possible match, or its draft / match was deleted since."""
+        if self.status == self.SUGGESTED:
+            return True
+        return self.status in (self.MATCHED, self.DRAFT) and not self.expense_id and not self.owner_entry_id

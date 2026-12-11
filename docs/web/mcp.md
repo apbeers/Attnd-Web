@@ -14,7 +14,7 @@ MCP. Dev (`https://dev.attnd.app/mcp`) and production (`https://attnd.app/mcp`; 
 Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are separate servers with separate clients, tokens and data; everything derives from `SITE_URL`.
 - **Layers (no duplicated logic)**: the chat and MCP are parallel entry points over the same pieces. The tool list is
   generated from the capabilities ([capabilities](capabilities.md)): `service.tools(user)` = the
-  **core** capabilities the person may list (`exposure='core'`, alias `mcp=True`: the harness reads, the everyday
+  **core** capabilities the person may list (`exposure='core'`: the harness reads, the everyday
   event, sales and business tools, the named card sets, `show_component`, the app-only `card_action`), then the four
   **gateway** tools; every other capability is **catalog** (the default) and reached through the gateway, or off with
   a reason (the chat-only harness tools, `get_component`). Every MCP call runs through the chat's own dispatcher
@@ -83,7 +83,8 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   Endpoints: `/oauth/authorize/` (consent, staff only, 404 for others), `/oauth/token/` (rate limited),
   `/oauth/revoke/`, `/.well-known/oauth-authorization-server`, `/.well-known/oauth-protected-resource[/mcp]`.
 - **Grants** (`McpGrant`, `mcp_server/grants.py`): the code exchange (`oauth.Validator._create_refresh_token`) starts
-  one per connection with **its own Django session** signed in as the person (two-factor done, no recent sign-in),
+  one per connection with **its own Django session** signed in as the person (two-factor done when the consent's
+  session was, which staff's always is: see mcp-design.md → Two-factor; no recent sign-in),
  so it outlives the browser (connect once). Checked on every call and refresh: active, `mcp_server.use_mcp`
   (Staff role), the session still theirs (a password change or sign-out everywhere ends it), younger than
   `MCP_GRANT_MAX_DAYS`; otherwise revoked. Platform admins have `mcp_server.manage_mcp` (everyone's connections).
@@ -97,7 +98,7 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   **stateful session with SSE responses** (a second SDK manager, sessions in this process's memory, each tied to the
   grant that opened it) so the server can ask it something mid-call; its later requests carry `Mcp-Session-Id`.
 - **Always-ask actions** never run on the model's say-so. They are exactly Ask Attnd's always-ask set (registry
-  `confirm=True`, listed and pinned in docs/web/ask-attnd.md → Always ask; the same over MCP and in the chat): public
+  `ask='always'`, listed and pinned in docs/web/ask-attnd.md → Always ask; the same over MCP and in the chat): public
   or customer-facing changes, anything reaching an outside person or moving money, access / security, permanent
   deletes. Everything else (edits, undoable deletes of places, schedule items and scheduled notifications, applying AI
   suggestions, restoring a version, test events, prospects and contacts, follow-ups) runs at once and returns its
@@ -146,8 +147,9 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   `params` for an always-ask button or gated form, or `url` + `fields` for a form). The tool is app-only
   (`_meta.ui.visibility: ["app"]`, never in the model's list) and annotated as a write. The server loads the
   component again as the person (`card_actions.offered`, the same mapping as the chat's `components/act`): only an
-  address or button the card draws now, resolved to its registry write (any write the person may run, not only
-  `mcp=True` ones: the person tapped it in Attnd's own card). **Always-ask** (`confirm=True`, or a form whose submit
+  address or button the card draws now, resolved to its registry write and offered by that component (the registry's
+  `offered_by`: its `actions` and `renders`; any write the person may run, whatever its MCP tier: the person tapped
+  it in Attnd's own card). **Always-ask** (`ask='always'`, or a form whose submit
   always asks) → a waiting step and the confirmation link only (no approval prompt: the host hands the result to the
   card, not to the person); the card shows "Confirm in Attnd". **Everything else** posts the form to its view as the
   person through the grant's session (`agent.internal.request` with `X-Attnd-Component`), so the view's checks,

@@ -259,3 +259,38 @@ class McpToolTests(TestCase):
         self.assertEqual(one['job']['status'], 'failed')
         self.assertEqual(one['timeline'][0]['text'], 'Started')
         self.assertEqual(registry.call_function(admin, 'jobs', {'job_id': 0}), {'error': 'No such job.'})
+
+
+class ComponentTests(TestCase):
+    """Jobs as components (capabilities phase 6): jobs_overview, job_row and job_detail draw on the pages and as
+    chat / MCP cards, superusers only; job_detail offers Stop / Retry when they apply."""
+
+    def setUp(self):
+        self.admin = User.objects.create_superuser('jobs-admin', 'ja@example.com', 'pw')
+
+    def test_cards(self):
+        from django.http import Http404
+        from django.test import RequestFactory
+
+        from console import components as C
+        failed_task = QueuedTask.objects.create(id=uuid.uuid4().hex, task_path='events.tasks.find_place_image',
+                                                args=[1], status='FAILED')
+        failed = _run(name='task:find_place_image', status=JobRun.FAILED, key=f'task:{failed_task.pk}')
+        _run(name='studio:run', status=JobRun.RUNNING, ago=timedelta(minutes=50), key='studio:999')
+        request = RequestFactory().get('/')
+        request.user = self.admin
+        for name, ids in (('jobs_overview', {}), ('job_row', {'job_id': failed.pk}),
+                          ('job_detail', {'job_id': failed.pk})):
+            data = C.load(self.admin, name, ids)
+            for surface in ('page', 'chat'):
+                self.assertTrue(C.render(name, data, request, surface=surface).strip())
+        detail = C.load(self.admin, 'job_detail', {'job_id': failed.pk})
+        self.assertEqual([a['name'] for a in detail['actions']], ['retry_job'])
+        self.assertEqual(detail['actions'][0]['url'], f'/console/platform/jobs/{failed.pk}/retry/')
+        self.assertTrue(detail['actions'][0]['confirm'])
+        self.assertEqual(len(C.instances(self.admin, 'job_row', [{}], limit=10)), 2)
+        self.assertEqual(C.load(self.admin, 'jobs_overview', {})['running'][0]['kind'], jobs.kind_label('studio:run'))
+        staff = User.objects.create_user('jobs-staff', 'js@example.com', 'pw', is_staff=True)
+        for name, ids in (('jobs_overview', {}), ('job_detail', {'job_id': failed.pk})):
+            with self.assertRaises(Http404):
+                C.load(staff, name, ids)

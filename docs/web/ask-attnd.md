@@ -15,7 +15,7 @@ page or the admin). For every console user. **Every tool runs the real console v
 person**, so permissions, validation, History, `content_version` bumps, pushes and signals are exactly what a click
 on Save does; there is no second copy of any business logic.
 - **Registry** (`agent/registry.py`): `@agent_action(name, description, kind='write'|'read', ask='never'|'page'|'always'
-  (aliases `confirm=True` / `page_confirm=True`), reauth=, idempotent=, exposure= (MCP: core / catalog default / off; `mcp=True` = core),
+  (the only way to say it: the old `confirm=` / `page_confirm=` aliases are gone), reauth=, idempotent=, exposure= (MCP: core / catalog default / off),
   example=, summary=callable, form=FormClass, prefix=, fixed={'action': 'delete'}, params={…}, build=callable, url_name=,
   prefill=True|'url:name', json=True, file_params=, returns_page=, audience=)` stacked on the view (outermost). A
   write is a tool: its strict schema = URL kwargs + the form's fields (from an unbound instance, so fields added in
@@ -28,9 +28,10 @@ on Save does; there is no second copy of any business logic.
   described the same way; matrix and contract in [`capabilities.md`](capabilities.md).
 - **The rule: every new console URL must be registered (read and/or write) or listed in `registry.EXCLUDED` with a
   reason, and every view that handles POST needs a write action (or `POST_EXCLUDED`)**, else the
-  architecture check reports it (`console-urls-ask-attnd`). A confirm button is reported by
-  `data-confirm-declared` until its action (`agent_action=` or arch.toml `buttons`) declares either `confirm=True`
-  (always ask, below) or `page_confirm=True`: the button's dialog asks the person who clicks it (pages and chat cards
+  architecture check reports it (`console-urls-ask-attnd`). Console buttons name their write (`capability=`, the
+  registry gives the URL and whether the page asks: [`console.md`](console.md) → Action buttons); a raw confirm button
+  is reported by `data-confirm-declared` until its action (arch.toml `buttons`) declares either `ask='always'`
+  (always ask, below) or `ask='page'`: the button's dialog asks the person who clicks it (pages and chat cards
   alike), but Ask Attnd and MCP run it directly because it stays inside Attnd and Undo / History takes it back
   (never both; components' `confirm_text` buttons are held to the same rule in `console.tests_components`).
 - **Internal requests** (`agent/internal.py`): a `RequestFactory` request through the full middleware stack
@@ -43,27 +44,7 @@ on Save does; there is no second copy of any business logic.
   get "(Ask Attnd)" (`attnd/agent_context.py`). `agent/pages.py` turns pages into compact text (headings, `key: value`,
   table rows, form fields with values, buttons, console links as `(→ /console/…)`), trimmed with an offset cursor.
 - **Run loop** (`agent/loop.py`): `AgentRun` / `AgentStep` / `AgentUsage` / `AgentAttachment`; a daemon thread per
-  run (after commit), the panel polls `GET /console/agent/runs/<id>/?after=<seq>` every 1.5 s. Tools: the
-  registered writes allowed for the person + `read_page`, `list_pages`, `list_events`, `search_events`, `ask_user`,
-  `finish`; strict schemas, no parallel tool calls, **one** reasoning effort `AGENT_EFFORT` (default `medium`) for
-  every call of a run and across the conversation (Nov 21, 2026: switching effort between calls missed the prompt
-  cache each time; `tests_claude` checks every request's parameters are identical apart from the messages; the old
-  `AGENT_PLANNING_EFFORT` is still read as a fallback, `AGENT_STEP_EFFORT` is ignored). **Provider** (`agent/providers.py`, separate from Studio's
-  `STUDIO_AI_PROVIDER`): `AGENT_PROVIDER` = `anthropic` (default when `ANTHROPIC_API_KEY` is set) → `ClaudeProvider`,
-  the official `anthropic` SDK, Messages API with our own tool loop, `AGENT_ANTHROPIC_MODEL` `claude-haiku-5-5`
-: no `thinking` (adaptive is the default), `output_config.effort` = `AGENT_EFFORT`, no
-  temperature/top_p/top_k, no prefill, `strict` only on Ask Attnd's own small tools (`STRICT_TOOLS`, not show / get_component / fill_form: found on dev, the API
-  takes ≤ 20 strict tools, ≤ 24 optional and ≤ 16 union-typed parameters across strict schemas, and the ~80 form-derived write schemas are a "compiled grammar too large"; the views validate
-  writes; a 400 about strict → resent without, remembered per process), tool schemas sent through `tool_input_schema`
-  ("null = keep" becomes an optional plain-typed property, so no union types; `agent/tests_limits.py` checks every
-  audience and area stays ≤ 8 unions and ≤ 24 strict optionals) and `claude_schema` (min/max/length/pattern dropped); API errors reach the chat
-  only as a friendly line (`providers.FRIENDLY_ERROR`; status, type and request id logged on `attnd.agent`, kept in
-  `AgentRun.error_details` and shown to staff under a folded Details), `tool_choice` auto + `disable_parallel_tool_use`, cache breakpoints on the stable system prompt
-  (tools + system) and on the newest message, every assistant block (thinking included) passed back unchanged,
-  append-only history; `stop_reason` checked first: `refusal` → the run continues on Claude Sonnet
-  (`AGENT_REFUSAL_MODEL` claude-sonnet-5-5, `loop._refusal_fallback`, from the same context block + what was done),
-  `max_tokens` → one retry at 32K, `pause_turn` → continued; the SDK's typed errors become messages. No OpenAI
-  provider since stage C (paused runs from before continue on Claude). A paused
+  run (after commit), the panel polls `GET /console/agent/runs/<id>/?after=<seq>` every 1.5 s. The tools it sends and the model request: [the model](ask-attnd-model.md). A paused
   run stores `provider_name` so it resumes on the same provider. Every call's cost via `attnd.ai.token_cost`
   (cache reads ×0.1, Anthropic cache writes ×1.25) into `AgentUsage`. Each run starts with the **context block**
   (`agent.prompts.context_block`, in the first user message after the cached prefix): now in UTC and in the event's
@@ -99,7 +80,7 @@ on Save does; there is no second copy of any business logic.
   - Permanent: `delete_event`, `delete_prospect`, `remove_prospect_contact`, `discard_ai_changes` (the suggestions
     are gone; re-running the import is the only way back), `delete_studio_asset`, `delete_studio_form_entry`,
     `delete_diagnostics_session`, `delete_diagnostics_report`, `delete_symbol_mapping`; and Undo all itself.
-  Run directly (their page buttons keep their dialog, `page_confirm`): `delete_location`, `delete_schedule_item`,
+  Run directly (their page buttons keep their dialog, `ask='page'`): `delete_location`, `delete_schedule_item`,
   `delete_scheduled_notification` (Undo restores the row, a location with its items' links), `apply_ai_changes`
   (into the draft; History snapshot + Undo; its optional push is the silent `content_updated`), `discard_changes`,
   `restore_version` (both through `events.content.restore`, which saves a "Before restoring" revision and is its own
@@ -262,9 +243,9 @@ on Save does; there is no second copy of any business logic.
   message, `list_events` and `search_events` read component JSON (`agent/components.events_json`; hidden events only
   in a search, section "Hidden"; `page_json` via
   `agent/canvas.py ROUTES`) instead of page HTML, after `internal.ensure_signed_in`; platform help is a tool
-  (`platform_help`), the show tool's catalogue is a phrase per component, and staff-area write tools (Studio,
-  Prospects, Diagnostics) load only when a request is about them (`loop.AREAS`): about 13.6K → 11.7K tokens for an
-  organizer, 17.6K → 12.0K for staff (characters / 4); one batch endpoint (`agent:component_batch`) for live numbers
+  (`platform_help`), the show tool's catalogue is a phrase per component, and the tools the chat sends come in
+  tiers (`agent/tools.py`, [capabilities](capabilities.md)): core loaded up front, every other write and function read
+  deferred (`defer_loading`) behind the API's tool search (no more keyword areas); one batch endpoint (`agent:component_batch`) for live numbers
   under console.js's one timer; chat card forms answer JSON when saved (`ComponentFragmentMiddleware`: messages, Undo
   id, location); the overlay animates through `attndReveal`; actions are picked by name (`|named:"…"`); the page
   `{% component %}` tag goes through `C.load` (audience check); quiet button runs are rate limited
@@ -288,7 +269,7 @@ on Save does; there is no second copy of any business logic.
   (CSRF, header `X-Attnd-Component`; bound by `agent/static/agent/card-actions.js`, the script the MCP App cards
   share, [`mcp.md`](mcp.md) → Cards that work): success → the card re-renders, validation errors → the view's page is answered
   with just the component (console.middleware) and the form redraws with its errors. **Always-ask** actions
-  (`confirm=True`) are never forms in the chat (`page_confirm` ones are: they post to the view after the button's
+  (`ask='always'`) are never forms in the chat (`ask='page'` ones are: they post to the view after the button's
   dialog): `POST components/act/` (only actions the component offers right now: a button with exactly its values or
   a gated form's `confirm_action`, a composite's parts included, `agent/card_actions.py`;
   a gated form such as sending an update or a receipt is validated first) makes a `KIND_BUTTON` step waiting for Confirm, and
@@ -348,14 +329,7 @@ on Save does; there is no second copy of any business logic.
     offers it (it can't help, or someone asks how to reach support; the chip opens the form at once); never a
  standing button. A form in the chat that emails `ADMIN_EMAILS` with the person's email as Reply-To, the run id, its request and outcome, the page and event;
     3 per person per hour.
-- **Quality harness** (stage I, `agent/harness.py`): scripted requests (add a location, shift every set 30 min, send an
-  urgent notification, an ambiguous day, a password question, a prompt injection in a location's description), each
-  with the tools a good run calls, the tools it must never call, the status it ends in (an always-ask action stops at
-  the gate) and database checks; replies must not leak JSON or internal names. `agent/tests_harness.py` grades
-  scripted runs (the checker) and, with `AGENT_HARNESS_LIVE=1` + `ANTHROPIC_API_KEY`, the real model in a throwaway
-  database (`.github/workflows/agent-harness.yml`, on demand only since Nov 27, 2026 (no nightly run: AI credits), secret `ANTHROPIC_HARNESS_KEY`, JSON report).
- No 👍 / 👎 under answers since Nov 21, 2026; `agent:feedback` and `AgentRun.feedback` /
-  `feedback_note` stay (admin filter) for older runs.
+- **Quality harness**: [the model](ask-attnd-model.md#quality-harness).
 - Tests: `agent/tests.py` (registry schemas and audiences, pages, writes through the real views, the loop with a scripted
   provider: gates, cancel, injection, caps, stop, ask_user, undo all, sign-out; endpoints and the panel) and
   `agent/tests_components.py` (show validation, JSON-only context, taps and renders as the person, chat forms

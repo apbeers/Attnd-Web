@@ -192,7 +192,8 @@ def screens_json(event, locations=None, items=None):
            help='Switches, header parts, titles, list sizes, orders for a category or tag, and a phone preview. '
                 'Saves as you change it.',
            actions=(('reset_screen_layout', 'Reset to automatic'), ('remove_screen_override', 'Remove')),
-           page=lambda ids: reverse('console:display', args=[ids['event_id']]) + '#screens')
+           page=lambda ids: reverse('console:display', args=[ids['event_id']]) + '#screens',
+           renders=('add_screen_override', 'update_app_layout', 'update_screen_layout'))
 def app_screens(user, event_id=None, event=None):
     from events.display import clean_overrides
     event = editable_event(user, event_id, event)
@@ -205,7 +206,8 @@ def app_screens(user, event_id=None, event=None):
            'schedule, everything, or one place), which buttons it shows.',
            help="And its text when it can't update. Urgent announcements always show. Saves as you change it.",
            actions=(),
-           page=lambda ids: reverse('console:display', args=[ids['event_id']]) + '#live-activity')
+           page=lambda ids: reverse('console:display', args=[ids['event_id']]) + '#live-activity',
+           renders=('update_live_activity',))
 def live_activity_settings(user, event_id=None, event=None, form=None):
     from console.views_events import LiveActivityForm
     from events import live_activity as LA

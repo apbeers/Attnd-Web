@@ -37,6 +37,7 @@ deny = { mcp_server = ["console.views*", "studio.views*", "*.views", "*.views_*"
 "attnd/arch_rules.py" = "the architecture check's own rules read every app on purpose"
 "**/management/commands/**" = "commands are entry points (the scheduler runs every app's jobs)"
 "**/tests*.py" = "tests"
+"agent/examples.py" = "the DEMO fixture the contract test runs every write's example on: one object of every app's kind"
 "**/tests/**" = "test packages"
 "**/migrations/**" = "migrations"
 [rule.allow]   # every edge points down the layer order (or sideways within a layer); none points up
@@ -378,7 +379,7 @@ severity = "error"
 matcher = "django:data_confirm_declared"
 description = "Every data-confirm button belongs to an action that always asks (confirm) or whose page asks (page_confirm)."
 doc = "docs/web/ask-attnd.md"
-hint = "Declare the action confirm=True (always ask) or page_confirm=True (undoable: only the page asks) and list the button in `buttons`."
+hint = "Name the capability on the action button (capability=), or declare the action ask=\"always\" / ask=\"page\" and list a raw button in `buttons`."
 paths = ["**/templates/**/*.html"]
 trigger = ["**/templates/**/*.html", "**/views*.py", "agent/registry.py"]
 buttons = [
@@ -394,6 +395,26 @@ buttons = [
 "console/account.html" = "off-limits (account security)"
 "components/_form.html" = "a submit's data-confirm only on forms with confirm_action (an always-ask action, checked in credit.tests)"
 "components/_actions.html" = "components' data-confirm buttons: console.tests_components checks each is declared"
+
+[[rule]]
+id = "console-buttons-declare-capability"
+area = "components"
+severity = "error"
+matcher = "django:console_buttons_declare_capability"
+description = "Every {% action_button %} / {% action_form %} that POSTs to a console URL names its capability (capability=): the registry gives its URL, fixed values and confirm dialog."
+doc = "docs/web/console.md"
+hint = "Add capability=\"<write>\" (the registry write the POST runs; positional arguments are its URL's), drop the route, hidden_action and confirm the registry already gives; a bulk form names one per submit_button."
+paths = ["**/templates/**/*.html"]
+trigger = ["**/templates/**/*.html", "**/views*.py", "agent/registry.py", "console/action_buttons.py"]
+[rule.skip_templates]
+"console/account.html" = "off-limits to the agent (account security): its forms are no capabilities"
+"console/confirm_email.html" = "the sign-in flow (confirm the email address): no capability, before the console"
+"console/confirm_identity.html" = "the recent sign-in check (console/recent_auth.py): only the person, never a capability"
+"console/two_factor_setup.html" = "the sign-in flow (two-factor setup): no capability, before the console"
+"console/two_factor_verify.html" = "the sign-in flow (two-factor code): no capability, before the console"
+"console/password_reset_form.html" = "the sign-in flow (password reset): public, no capability"
+"console/password_reset_confirm.html" = "the sign-in flow (password reset): public, no capability"
+"platform_admin/unsubscribe.html" = "the public email unsubscribe page (/email/unsubscribe/, csrf-exempt): outside the console"
 
 [[rule]]
 id = "components-drawn-by-page"
@@ -511,6 +532,7 @@ once_per_file = true
 "home/static/home/prototype.js" = "the clickable prototype: the visitor's own phone (iPhone or Android) is the first frame"
 "home/static/home/pitch.js" = "a pitch page: the phone frames and the Open in Attnd link of the visitor's own phone"
 "home/views_pitch.py" = "a pitch page: bots don't count as views (join.views.client_kind)"
+"platform_admin/visits.py" = "visit counts: only real browsers (Mozilla/, not a bot) are visitors; the cookieless visitor id hashes the user agent"
 "console/static/console/passkeys.js" = "which passkey manager to name on Apple devices"
 "console/passkeys.py" = "passkey names"
 "console/webauthn.py" = "passkey names"
@@ -661,6 +683,23 @@ exclude = ["**/tests*.py", "**/testing.py", "**/migrations/**", "live_tests/**",
 marker = "Not logged"
 
 [[rule]]
+id = "environment-from-helper"
+area = "conventions"
+severity = "error"
+matcher = "pattern"
+description = "Which server this is (production, dev, local) comes from attnd.environment only: no code compares SITE_URL or a host to attnd.app / dev.attnd.app to decide it."
+doc = "docs/web/env-vars.md"
+hint = "Use environment.is_production() / is_dev() / name() (attnd/environment.py); the ENVIRONMENT setting overrides the SITE_URL default."
+paths = ["**/*.py", "**/*.html", "**/*.js"]
+exclude = ["**/tests*.py", "live_tests/**", "journey/web/**", "scripts/**", "**/migrations/**"]
+pattern = '''(?:==|!=|\bin\s*\(|endswith\(|startswith\()\s*['"](?:https?:)?(?://)?(?:www\.|dev\.)?attnd\.app/?['"]'''
+message = "decides the environment from a host: {match}"
+[rule.allow]
+"attnd/environment.py" = "the one place that derives it from SITE_URL"
+"attnd/settings.py" = "attnd.app's www alias in ALLOWED_HOSTS and passkey origins: a domain fact, not the environment"
+"attnd/links.py" = "picks the join-link origin (dev.attnd.app or attnd.app) by domain (multi-brand prep item 3)"
+
+[[rule]]
 id = "log-events-in-catalogue"
 area = "conventions"
 severity = "error"
@@ -701,41 +740,43 @@ id = "docs-data-model-current"
 area = "conventions"
 severity = "error"
 matcher = "django:data_model_doc_current"
-description = "docs/web/data-model.md matches the models."
+description = "docs/web/data-model.md and data-model-platform.md match the models."
 doc = "docs/web/data-model.md"
 hint = "uv run python manage.py docs_models"
-trigger = ["**/models.py", "**/models/**", "**/migrations/**", "docs/web/data-model.md"]
+trigger = ["**/models.py", "**/models/**", "**/migrations/**", "docs/web/data-model*.md"]
 
 [[rule]]
 id = "docs-capabilities-current"
 area = "conventions"
 severity = "error"
 matcher = "django:capabilities_doc_current"
-description = "docs/web/capabilities.md matches the capabilities (agent/capabilities.py)."
+description = "docs/web/capabilities.md and its area pages (capabilities-*.md) match the capabilities (agent/capabilities.py)."
 doc = "docs/web/capabilities.md"
 hint = "uv run python manage.py docs_capabilities"
-trigger = ["**/views*.py", "agent/**", "console/components/**", "mcp_server/**", "console/recent_auth.py", "docs/web/capabilities.md"]
+trigger = ["**/views*.py", "agent/**", "console/components/**", "mcp_server/**", "console/recent_auth.py", "docs/web/capabilities*.md"]
 
 [[rule]]
 id = "capability-exposure"
 area = "conventions"
 severity = "error"
 matcher = "django:capability_exposure"
-description = "Every capability is reachable or off with a reason; MCP tools come only from the registry; the core list fits its budget; always-ask is pinned."
+description = "Every capability is reachable or off with a reason; MCP tools come only from the registry; the core lists (MCP's, the chat's loaded tools) fit their budgets; always-ask is pinned."
 doc = "docs/web/capabilities.md"
 hint = "Declare exposure= on the capability (core / catalog / off with off_reason); move tools to catalog when core is over budget."
 trigger = ["**/views*.py", "**/reads.py", "agent/**", "console/components/**", "mcp_server/**", "docs/arch.toml"]
 core_tools = 60
 core_tokens = 25000
+chat_core_tools = 70
+chat_core_tokens = 25000
 
 [[rule]]
 id = "writes-declare-example"
 area = "conventions"
-severity = "warn"
+severity = "error"
 matcher = "django:writes_declare_example"
-description = "Every write declares example= (arguments that run it on the DEMO event) for describe_action and the evals."
+description = "Every write declares example= (arguments that run it on the DEMO event) for describe_action and the contract test, or no_example= with the reason."
 doc = "docs/web/capabilities.md"
-hint = "Add example={...} to the @agent_action: arguments that work on the DEMO event."
+hint = "Add example={...} to the @agent_action: arguments that work on the DEMO event, naming its objects as '$event', '$location:Taco Row'… (agent/examples.py); or no_example='why'."
 trigger = ["**/views*.py"]
 
 # --- cross-repo: what the apps must agree on (run when ../Attnd-iOS and ../Attnd-Android are checked out next to this

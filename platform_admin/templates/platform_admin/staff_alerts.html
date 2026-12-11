@@ -1,0 +1,26 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags %}
+{% block title %}Staff alerts{% endblock %}
+{% block content %}
+<div class="stack stack--loose">
+  {% platform_nav "staff_alerts" %}
+  <p class="muted">Emails to staff when something needs a person: each carries a reference (ATTND-…) and a link to the exact record.</p>
+  {% if found %}{% if alert %}{% component "staff_alert" alert=alert %}{% else %}
+  <section class="panel stack" data-alert-detail>
+    <h2 class="title-3">{{ found.ref }}</h2>
+    <p class="muted">No alert with this reference in the last {{ retention_days }} days ({{ found.kind }}{% if found.env %}, {{ found.env }}{% endif %}).</p>
+  </section>{% endif %}{% endif %}
+  {% component "staff_alerts" %}
+  <h2 class="title-3">Sent{% if kind %}: {{ kind }} <a class="small" href="?">every kind</a>{% endif %}</h2>
+  <div class="panel panel--flush">{% data_table "When" "Reference" "Kind" "Subject" "To" compact=True class="small" empty="No staff alerts yet." %}
+  {% for r in rows %}{% row %}
+    <td title="{{ r.created_at|date:'c' }}">{{ r.created_at|date:"M j, H:i" }}</td>
+    <td class="mono"><a href="?ref={{ r.ref }}">{{ r.ref }}</a></td>
+    <td>{{ r.kind }}</td>
+    <td>{% if r.link %}<a href="{{ r.link }}">{{ r.subject }}</a>{% else %}{{ r.subject }}{% endif %}</td>
+    <td class="muted">{{ r.sent|default:"not emailed" }}</td>
+  {% endrow %}{% endfor %}
+  {% enddata_table %}</div>
+  {% include 'console/_pager.html' with label='Alert pages' newer='Newer' older='Older' %}
+</div>
+{% endblock %}

@@ -35,8 +35,13 @@ def note_open(event, request=None, device=None):
     from prospects.models import Prospect
     now = timezone.now()
     try:
-        return Prospect.objects.filter(event_id=event.pk).update(
+        counted = Prospect.objects.filter(event_id=event.pk).update(
             view_count=F('view_count') + 1, last_viewed_at=now, first_viewed_at=Coalesce('first_viewed_at', now))
     except Exception:
         logger.exception('Could not count a test event open')
         return 0
+    if counted:  # the staff alert (kind `pitch`): once a day per prospect
+        from prospects import pitch_page
+        for prospect in Prospect.objects.filter(event_id=event.pk).select_related('event')[:3]:
+            pitch_page.alert_opened(prospect, 'test_event', device=device)
+    return counted

@@ -219,7 +219,7 @@ def schedule(event_id, delay=0):
     def run():
         import time
 
-        from django.db import close_old_connections
+        from django.db import connection
         if delay:
             time.sleep(delay)
 
@@ -231,7 +231,7 @@ def schedule(event_id, delay=0):
         except Exception:
             logger.exception('Event cover failed for %s', event_id)
         finally:
-            close_old_connections()
+            connection.close()  # back to the pool: a thread that ends holding it never returns it
 
     threading.Thread(target=run, daemon=True, name=f'cover-{event_id}').start()
 

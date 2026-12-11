@@ -123,7 +123,8 @@ def metric(request):
 
 def near(request):
     """"Happening near <city>": the browser asked Google's Geolocation API for an approximate position from the
-    visitor's IP (no prompt, home.js) and sends it here rounded to 0.1° (~10 km). Nothing is stored or logged."""
+    visitor's IP (no prompt, home.js) and sends it here rounded to 0.1° (~10 km). The coordinates are never stored or
+    logged; the city label it answers is kept as the visitor session's coarse city (platform_admin/visits.py)."""
     from attnd.ratelimit import RateLimit, client_ip
     try:
         lat, lng = round(float(request.GET['lat']), 1), round(float(request.GET['lng']), 1)
@@ -137,7 +138,8 @@ def near(request):
     limit.hit(ip)
     near_you, _ = onboarding.gallery((lat, lng))
     html = ''.join(render_to_string('home/_card.html', {'c': c}, request=request) for c in near_you)
-    return JsonResponse({'count': len(near_you), 'html': html, 'place': onboarding.near_place(near_you)})
+    request.visit_city = onboarding.near_place(near_you)  # the visitor session's coarse city (platform_admin/visits.py)
+    return JsonResponse({'count': len(near_you), 'html': html, 'place': request.visit_city})
 
 
 @login_required

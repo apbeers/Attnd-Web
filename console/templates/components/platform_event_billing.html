@@ -1,0 +1,18 @@
+{% load console_tags %}{# platform_event_billing: one event's prices, payments, invoices and refunds (platform admins). Every form always asks. #}<div class="stack component component--platform_event_billing">
+  <section class="stack stack--tight"><h3 class="title-4">Price for this event</h3>
+    <p class="small muted">What its organizer sees and pays (upgrade, invoices, Pay now). Empty = the platform price.</p>
+    {% for p in d.prices %}<p class="small"><strong>{{ p.label }}</strong> · {{ p.price }}{% if p.own %} <span class="badge badge--warning">Own price</span> <span class="muted">(platform: {{ p.platform }})</span>{% else %} <span class="muted">(the platform price)</span>{% endif %}</p>{% endfor %}
+    {% include 'components/_form.html' with form=d.price_form %}</section>
+  <div class="grid grid--2">
+    <section class="stack stack--tight"><h3 class="title-4">Payments</h3>
+      {% for p in d.payments %}<p class="small">{{ p.date }} · {{ p.plan }} · ${{ p.amount }}{% if p.note %} · {{ p.note }}{% endif %}</p>{% empty %}<p class="small muted">None recorded.</p>{% endfor %}
+      {% include 'components/_form.html' with form=d.payment_form %}</section>
+    <section class="stack stack--tight"><h3 class="title-4">Invoices and refunds</h3>
+      {% for i in d.invoices %}<p class="small"><a class="mono" href="{{ i.pdf }}">{{ i.number }}</a> · {{ i.plan }} · ${{ i.charged }} · {% if i.paid and i.refund %}<span class="badge badge--{% if i.refund == 'full' %}neutral{% else %}warning{% endif %}">{{ i.refund_label }}</span> ${{ i.refunded }} back{% if i.refunded_at %} {{ i.refunded_at }}{% endif %}{% if i.refunded_by %} by {{ i.refunded_by }}{% endif %}{% if i.stripe_refund %} · <span class="mono">{{ i.stripe_refund }}</span>{% endif %}{% else %}{{ i.status }}{% endif %} · {{ i.method }}</p>{% empty %}<p class="small muted">No invoices.</p>{% endfor %}
+      {% if d.refund_form %}{% include 'components/_form.html' with form=d.refund_form %}{% else %}<p class="small muted">Nothing left to refund.</p>{% endif %}</section>
+  </div>
+  <section class="stack stack--tight"><h3 class="title-4">Send an invoice</h3>
+    <p class="small muted">The event's open invoice for that plan, or a new one at its price (or the amount), with its PDF.</p>
+    {% include 'components/_form.html' with form=d.invoice_form %}</section>
+  {% if d.requests %}<section class="stack stack--tight"><h3 class="title-4">Upgrade requests</h3>{% for r in d.requests %}<p class="small">{{ r.date }} · {{ r.kind }} · {{ r.status }}</p>{% endfor %}</section>{% endif %}
+</div>

@@ -1,0 +1,5 @@
+{% load console_tags %}{# platform_new_event: a regular draft event made from the Platform (platform admins). Creating it always asks. #}<div class="stack component component--platform_new_event">
+  <h2 class="title-4">{{ d.name }}</h2>
+  <p class="small muted">A regular draft event (not testing-only). The owner must have an account with a confirmed email; empty = you own it.</p>
+  {% include 'components/_form.html' with form=d.form %}
+</div>

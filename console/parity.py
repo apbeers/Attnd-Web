@@ -59,18 +59,36 @@ BESPOKE = {
     'console:event_qr': 'The join QR code PNG (live_on_phone shows it; a data read, event_qr_code).',
     'console:event_preview_qr': 'The Preview on my phone QR code PNG (live_on_phone shows it; event_preview_qr_code).',
     'console:event_phones': 'JSON for the preview phones list (live_on_phone draws it; a data read, event_phones).',
+    'platform:connected_app_session': "One MCP session's calls (a bespoke staff table; connected_apps links to it).",
+    'books:transactions_csv': 'A CSV download of the books transactions (books_report links to it).',
+    'books:summary_csv': 'A CSV download of the Schedule C summary (books_report links to it).',
+    'platform:customers_csv': 'A CSV download of the customers (the Customers tab links to it).',
     'credit:export': "A CSV download of a month's AI calls (the AI spend page links to it; ai_calls_export).",
 }
 # Whole areas that are bespoke staff / Studio screens: their pages and the buttons on them (url name prefix → reason).
 BESPOKE_AREAS = {
-    'diagnostics:': 'Diagnostics: a bespoke staff screen (CLAUDE.md → Components).',
-    'platform:': 'The Platform admin: bespoke staff screens (Health is the platform_health component).',
+    'diagnostics:': 'Diagnostics: reports, sessions, symbols and the other log views stay bespoke staff screens (raw '
+                    'uploads, waterfalls, retrace); error groups and the log search are components.',
+    'platform:architecture': 'Platform → Architecture: an interactive dependency graph, traces and app screenshots '
+                             '(drawn on a canvas, not data a card shows).',
+    'platform:app_options': 'Platform → App options: a generated reference of every option the apps read (no data '
+                            'of the business, no actions).',
+    'platform:brand': 'Platform → Brand: the logo, icons, colours and voice to look at and download (no actions).',
+    'platform:components': 'Platform → Components: the gallery that draws every component itself (as a card it would '
+                           'draw itself).',
+    'platform:site_styles': "Platform → Site styles: live previews of Studio's site styles (whole rendered sites, "
+                            'not a card).',
     'prospects:': 'Prospects: bespoke staff screens with a bulk-select table (rows and detail are components).',
     'studio:reports': 'Studio abuse reports: a bespoke staff screen.',
 }
 
+# Pages inside a bespoke area that components draw all the same (their writes count from the components).
+DRAWN_IN_AREA = {'diagnostics:log_error', 'diagnostics:log_error_status', 'diagnostics:logs'}
+
 
 def bespoke(url_name):
+    if url_name in DRAWN_IN_AREA:
+        return ''
     if url_name in BESPOKE:
         return BESPOKE[url_name]
     return next((reason for prefix, reason in BESPOKE_AREAS.items() if url_name.startswith(prefix)), '')
@@ -122,6 +140,21 @@ def sample_ids(event):
         out['prospect_run_id'] = list(ProspectRun.objects.order_by('pk').values_list('pk', flat=True)[:1])
     except Exception:  # Not logged: parity check samples: no prospects to sample is fine
         pass
+    from platform_admin.models import UpgradeRequest
+    out['customer_id'] = [event.user_id] if event.user_id else []
+    out['upgrade_request_id'] = list(UpgradeRequest.objects.order_by('pk').values_list('pk', flat=True)[:1])
+    from background.models import JobRun
+    out['job_id'] = list(JobRun.objects.order_by('-pk').values_list('pk', flat=True)[:1])
+    from platform_admin import hooks
+    from diagnostics.models import ErrorGroup
+    out['error_group_id'] = list(ErrorGroup.objects.order_by('pk').values_list('pk', flat=True)[:1])
+    from platform_admin.models import StaffAlert
+    out['staff_alert_id'] = list(StaffAlert.objects.order_by('-pk').values_list('pk', flat=True)[:1])
+    from platform_admin.models import Expense, OwnerEntry, StatementLine
+    out['expense_id'] = list(Expense.objects.order_by('pk').values_list('pk', flat=True)[:1])
+    out['owner_entry_id'] = list(OwnerEntry.objects.order_by('pk').values_list('pk', flat=True)[:1])
+    out['statement_line_id'] = list(StatementLine.objects.order_by('pk').values_list('pk', flat=True)[:1])
+    out['grant_id'] = list(hooks.mcp_grants().filter(revoked_at=None).order_by('pk').values_list('pk', flat=True)[:1])
     return {k: v for k, v in out.items() if v}
 
 
@@ -155,6 +188,8 @@ def chat_coverage(user, event):
     for cname, comp in sorted(C.for_user(user).items()):
         for tool, _label in comp.actions:
             out.setdefault(tool, set()).add(f'{cname} (button)')
+        for tool in comp.renders:  # a form (or a button) the component's template posts to
+            out.setdefault(tool, set()).add(f'{cname} (form)')
         found_data = []
         for items in _samples(comp, samples):
             try:
@@ -179,7 +214,10 @@ def chat_coverage(user, event):
 
 
 KWARG_SAMPLES = {'event_id': 'event_id', 'location_id': 'location_id', 'item_id': 'item_id',
-                 'changeset_id': 'changeset_id', 'notification_id': 'notification_id'}
+                 'changeset_id': 'changeset_id', 'notification_id': 'notification_id', 'user_id': 'customer_id',
+                 'job_id': 'job_id',
+                 'group_id': 'error_group_id', 'expense_id': 'expense_id', 'entry_id': 'owner_entry_id',
+                 'line_id': 'statement_line_id'}
 COMPONENT_CLASS = re.compile(r'\bcomponent--([a-z_]+)\b')
 
 
@@ -256,9 +294,14 @@ def markdown(rows):
              'for each write tool how the chat reaches it (a component\'s button or form; "tool only" = Ask Attnd '
              'calls it when asked, with the reason). URLs in `agent/registry.py` EXCLUDED are left out.', '',
              '| URL | Page (read) | Drawn by | Writes → in the chat via |', '|---|---|---|---|']
+    areas = {reason: prefix for prefix, reason in BESPOKE_AREAS.items()}
     for r in rows:
         writes = '<br>'.join(f"`{w['tool']}` → {', '.join(w['chat']) or '**missing**'}" for w in r['writes']) or '—'
-        drawn = ', '.join(f'`{c}`' for c in r['components']) or (f"bespoke: {r['bespoke']}" if r['bespoke'] else '—')
+        # A whole bespoke area's reason is said once, under the table, not on each of its rows.
+        reason = f"bespoke area `{areas[r['bespoke']]}`" if r['bespoke'] in areas else f"bespoke: {r['bespoke']}"
+        drawn = ', '.join(f'`{c}`' for c in r['components']) or (reason if r['bespoke'] else '—')
         lines.append(f"| `{r['url']}`<br><span>{r['route']}</span> | {('`' + r['read'] + '`') if r['read'] else '—'} "
                      f"| {drawn} | {writes} |")
+    lines += ['', 'Bespoke areas (`BESPOKE_AREAS`):', '']
+    lines += [f'- `{prefix}` {reason}' for prefix, reason in BESPOKE_AREAS.items()]
     return '\n'.join(lines) + '\n'

@@ -1,0 +1,8 @@
+{% load console_tags %}{# books_stripe: Stripe in the books (platform admins): the key's mode, the last syncs, Sync now / Read all again (read-only on Stripe). #}<div class="stack component component--books_stripe">
+  {% if surface == 'chat' %}<h2 class="title-4"><a href="{{ d.url }}">{{ d.name }}</a></h2>{% endif %}
+  <div class="cluster"><p class="grow small muted">Stripe’s balance transactions ({% if d.mode %}{{ d.mode }} mode{% else %}no key on this server{% endif %}), read every 6 hours. Charges are income without their sales tax; payouts are transfers to the bank, kept to reconcile.</p>
+    {% include 'components/_actions.html' with actions=d.actions %}</div>
+  {% if d.syncs %}<div class="panel panel--flush">{% data_table "Started" "Status" "Read:num" "New:num" "Message" compact=True class="small" %}
+    {% for s in d.syncs %}{% row %}<td>{{ s.started }} <span class="muted">{{ s.via }}</span></td><td>{% if s.ok %}OK{% else %}<span class="badge badge--danger">{{ s.status }}</span>{% endif %}</td><td>{{ s.fetched }}</td><td>{{ s.created }}</td><td>{{ s.message }}</td>{% endrow %}{% endfor %}
+  {% enddata_table %}</div>{% else %}<p class="small muted">No syncs yet.</p>{% endif %}
+</div>

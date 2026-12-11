@@ -236,6 +236,16 @@ jobs:
           # Not the herokuapp.com hostname: that host serves only Studio sites (SITES_HOST).
           HEALTH_URL: https://dev.attnd.app/health/
         run: bash scripts/ci/heroku_deploy.sh
+      - name: Tell Attnd the deploy failed (staff alert)
+        # The deploy_failed staff alert (docs/web/emails.md → Staff alerts): a signed notice to the server, which still
+        # runs its previous release. No-op without the DEPLOY_ALERT_SECRET environment secret.
+        if: failure()
+        continue-on-error: true
+        env:
+          DEPLOY_ALERT_SECRET: ${{ secrets.DEPLOY_ALERT_SECRET }}
+          ALERT_URL: https://dev.attnd.app/console/platform/hooks/deploy/
+          HEROKU_APP: ${{ vars.HEROKU_APP }}
+        run: python3 scripts/ci/deploy_alert.py
 
   journey-gate:
     name: Release gate (customer journey)
@@ -279,6 +289,16 @@ jobs:
           HEROKU_APP: ${{ vars.HEROKU_APP }}
           HEALTH_URL: https://attnd.app/health/
         run: bash scripts/ci/heroku_deploy.sh
+      - name: Tell Attnd the deploy failed (staff alert)
+        # The deploy_failed staff alert (docs/web/emails.md → Staff alerts): a signed notice to the server, which still
+        # runs its previous release. No-op without the DEPLOY_ALERT_SECRET environment secret.
+        if: failure()
+        continue-on-error: true
+        env:
+          DEPLOY_ALERT_SECRET: ${{ secrets.DEPLOY_ALERT_SECRET }}
+          ALERT_URL: https://attnd.app/console/platform/hooks/deploy/
+          HEROKU_APP: ${{ vars.HEROKU_APP }}
+        run: python3 scripts/ci/deploy_alert.py
 
   integration-dev:
     name: Integration · dev

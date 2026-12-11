@@ -1,0 +1,3 @@
+{% load console_tags %}{# platform_event: a composite of one event's Platform page (overrides, billing) for the chat. #}<div class="stack component component--platform_event">
+{% for p in d.parts %}{% component p.component data=p %}
+{% endfor %}</div>

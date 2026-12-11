@@ -1,0 +1,4 @@
+{% load console_tags %}{# job_row: one background job (superusers): kind, who it ran for, status, duration, AI cost. #}<div class="cluster component component--job_row" data-id="{{ d.id }}">
+  <span class="grow"><a class="strong" href="{{ d.url }}">{{ d.kind }}</a> {% with r=d %}{% include 'platform_admin/_job_status.html' %}{% endwith %}<br>
+    <span class="small muted">{% if d.user %}{{ d.user }}{% endif %}{% if d.event %}{% if d.user %} · {% endif %}{{ d.event|truncatechars:48 }}{% endif %}{% if d.system %}{{ d.system }}{% endif %} · <time datetime="{{ d.started_iso }}">{{ d.started }}</time> · {{ d.duration }}{% if d.ai_calls %} · ${{ d.ai_cost }} AI{% endif %}{% if d.detail %} · {{ d.detail|truncatechars:80 }}{% endif %}</span></span>
+</div>

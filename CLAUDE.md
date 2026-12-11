@@ -1,6 +1,6 @@
 # Attnd Web: backend, API and organizer console
 
-Django 6.1 on Postgres 18 (Heroku). The single backend for **attnd-ios** and **attnd-android** (REST API v2), plus the
+Django 6.1 on Postgres (Heroku; 18 in CI and locally, production 17.10 until upgraded). The single backend for **attnd-ios** and **attnd-android** (REST API v2), plus the
 organizer console with the Ask Attnd agent, Attnd Studio websites, the public site, diagnostics and the MCP server.
 **This is the coordinating repo**: the API contract, the cross-repo tracker and the rules both apps share live here
 only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how the three repos fit together.
@@ -46,7 +46,7 @@ only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how th
 - **Every view declares its permission** (`@event_view`, `@requires(...)`, `@signed_in`, `public(...)`); querysets go
   through `for_user`: [`docs/web/security.md`](docs/web/security.md) → Declaring permissions.
 - **Every console URL is an Ask Attnd action** (read and/or write) or in `agent/registry.py` EXCLUDED with a reason;
-  always-ask actions are `confirm=True`: [`docs/web/ask-attnd.md`](docs/web/ask-attnd.md).
+  always-ask actions are `ask='always'`: [`docs/web/ask-attnd.md`](docs/web/ask-attnd.md).
 - **Logging** through `diagnostics.log` with events from `diagnostics/log_catalogue.json` (edit the catalogue, then
   `python3 scripts/logging/gen.py`); no silent `except`: [`docs/shared/logging.md`](docs/shared/logging.md).
 - **Emails** only through `console.mail.send` with a kind; **AI calls** only through the shared helpers inside a
@@ -86,6 +86,7 @@ Read before working on:
 - `docs/ops/llc-migration.md`: adding an account, key, certificate, service, domain, store listing or legal text
 - `docs/ops/privacy-policy-draft.md`: changing what data is collected or shared
 - `docs/plans/event-ops.md`: planning event ops features
+- `docs/plans/multi-brand.md`: planning a second product or brand on the platform
 - `docs/shared/assistant.md`: changing the in-app assistant in either app
 - `docs/shared/foldables.md`: changing layouts, panes, the map arrangement, tabletop or anything posture-related in either app
 - `docs/shared/glance.md`: changing glanceables, distances, the compass, walking, map pins, the updates badge or hearts in either app
@@ -106,12 +107,18 @@ Read before working on:
 - `docs/system/release-and-ci.md`: changing deployment, the release phase or Heroku setup
 - `docs/web/ai-credit.md`: adding an AI call or entry point, or changing AI limits
 - `docs/web/ask-attnd-chat.md`: changing the chat panel, the composer, working cards (editable components in the chat) or how the chat looks and scrolls
+- `docs/web/ask-attnd-model.md`: changing the chat's tool list, the model, the provider's request, the system prompt or the quality harness
 - `docs/web/ask-attnd.md`: changing Ask Attnd, its tools, the chat panel, the full-screen canvas or agent.js
 - `docs/web/background-work.md`: adding background or scheduled work, or changing push sending
+- `docs/web/bookkeeping.md`: changing the books, the Stripe sync, expense categories, bank statement imports or the Schedule C report
+- `docs/web/capabilities-console.md`: you need one console or event capability's permission, ask, MCP / chat tier or the cards that offer it (what a capability is: docs/web/capabilities.md)
+- `docs/web/capabilities-platform.md`: you need one Platform, billing, jobs or books capability's permission, ask, tier or cards (what a capability is: docs/web/capabilities.md)
+- `docs/web/capabilities-staff.md`: you need one Diagnostics, Prospects, Studio or AI credit capability's permission, ask, tier or cards (what a capability is: docs/web/capabilities.md)
 - `docs/web/capabilities.md`: adding an action, component or MCP tool, or changing who may run it, whether it asks, or where it is offered
 - `docs/web/console.md`: changing console pages, components, forms, undo/history, drafts, the theme or the console JavaScript
 - `docs/web/content-pipeline.md`: changing the AI import, the crawler, website watching, change sets or how content reaches the apps
-- `docs/web/data-model.md`: you need a table's exact fields (the notes on what they mean are in docs/web/event-content.md and each area's doc)
+- `docs/web/data-model-platform.md`: you need the exact fields of a platform, billing, books, prospects, Studio or home table
+- `docs/web/data-model.md`: you need a table's exact fields (the notes on what they mean are in docs/web/event-content.md and each area's doc; the platform apps are in docs/web/data-model-platform.md)
 - `docs/web/design-system.md`: writing CSS, templates or new page layouts
 - `docs/web/diagnostics.md`: changing diagnostics uploads, storage, retention, symbols or the staff diagnostics pages
 - `docs/web/emails.md`: sending a new email or changing email templates, or adding a staff alert

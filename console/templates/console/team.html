@@ -18,9 +18,9 @@
 {% if perms.events.assign_event_owner %}
 <div class="panel stack stack--tight">
   <h2 class="title-4">Site admin: {% if event.user %}reassign the owner{% else %}assign an owner{% endif %}</h2>
-  {% action_form class="cluster cluster--nowrap inline-form" hidden_action="assign_owner" %}
+  {% action_form capability="assign_event_owner" class="cluster cluster--nowrap inline-form" %}
     <input name="email" type="email" class="grow" placeholder="New owner's email" aria-label="New owner's email" required>
-    {% submit_button "Make owner" variant="outline" %}{% endaction_form %}
+    {% submit_button "Make owner" variant="outline" confirm="Make this person the owner? The current owner stays on the team as an admin." %}{% endaction_form %}
   <p class="small muted">The current owner, if any, stays on the team as an admin.</p>
 </div>
 {% endif %}
