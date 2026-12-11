@@ -129,7 +129,11 @@ The agent, its tools, confirms, the full-screen canvas and components in the cha
   in its list, since its save answers no id). Collapse without saving: "✎ Editing X · Continue". The state lives on
   the `.agent__card`, so refreshes keep it. Typing in a card's field never lets the keyboard's resize yank the log to
   its bottom. On the canvas overlay the frame's header and summary are hidden (the overlay has its title); pages
-  never get the frame. Read-only cards keep their look. Tests: `agent/tests_working_cards.py`. **The gap** (owner's
+  never get the frame. Read-only cards keep their look. **The frame's CSS is shared**: the working
+  card and card stack rules live in the console bundle (`console/console.css` → Cards in a chat; keyframes in
+  `design/motion.css`), so the chat and the MCP App cards in Claude (which inline that bundle) draw the same card;
+  `agent.css` keeps only the chat's own bits (the canvas overlay without the frame, the composer hint, the log's
+  bottom edge). Tests: `agent/tests_working_cards.py`, `mcp_server/tests_cards.py`. **The gap** (owner's
   report, Dec 2, 2026: on an iPhone the Save buttons sat a screen below the fields, right above the chips): the form's
   fields were a one-column CSS multicol (`.form-fields { column-width: 30rem }`, Nov 26) in the narrow chat; it is now
   plain block flow below two columns (`@container (min-width: 62rem)`, design-system.md), and the keyboard no longer
@@ -145,8 +149,14 @@ The agent, its tools, confirms, the full-screen canvas and components in the cha
   registry says the component offers, `offered_by` = its `actions` and `renders`; `ask='always'` always waits).
   **Links in cards**: the same binding turns a click on a link the server marked (`a[data-card-open]`:
   a console page a component draws, `console.components.mark_links` on every chat rendering) into an `open` request;
-  in the chat that component's cards (the components endpoint, as the person) take the card's place under **← Back**
-  (`attndCardActions.stack`, shared with the MCP App), on the canvas it opens in its tab or the overlay as before, and a
+  in the chat that component's cards (the components endpoint, as the person) take the card's place in a **card
+  stack** (`attndCardActions.stack`, shared with the MCP App): a frame with a bar with **← Back**, and the opened card
+  as a nested panel under it. The item's name shows once: a form is its working card, whose header names it ("Editing
+  X" with the Editing pill), so the bar holds only ← Back and the frame is labelled by that header; any other opened
+  card gets the name in the bar (the iOS way would name the parent on Back, but a row's parent is the same item, so
+  Back stays "Back"). A card opened from it is one more level in
+  the same frame, Back goes up one level and then puts the card back (focus returns to the link tapped); the panel
+  slides in and back (~220 ms, none with reduced motion; `[data-card-motion]` in motion.css). On the canvas it opens in its tab or the overlay as before, and a
   row's title link still shows its detail (`pick`). A new tab (⌘/Ctrl/Shift-click) still opens the page; a failed
   open goes to the page. Tests: `mcp_server/tests_cards.py` (every component's forms and buttons map to a registered write with
   valid arguments).

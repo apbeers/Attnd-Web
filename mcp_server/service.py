@@ -511,7 +511,9 @@ def _show(principal, parts, tool, title=''):
     found = found[:60]
     first = parts[0][0]
     if not title:
-        title = (found[0][1].get('name') if len(found) == 1 else '') or C.get(first).title
+        # the item's name, as the chat labels a card (a form names it in `title`): the card stack's bar shows it
+        one = found[0][1] if len(found) == 1 else {}
+        title = one.get('name') or one.get('title') or C.get(first).title
     html = ''.join(h for _, _, h in found)
     text = '\n'.join(C.model_json(data) for _, data, _ in found)
     _finish(run, AgentRun.DONE, summary=f'{title}: {len(found)} shown')
@@ -528,14 +530,19 @@ def overview_app_html():
     template output) when the host sends it. Links open through the host. Where the host can call the server's tools
     (hostCapabilities.serverTools), the cards' buttons and forms work through card_action, bound by the same script
     as the chat's working cards (agent/static/agent/card-actions.js, inlined), and a link to a page a component draws
-    opens that card in place (show_component); elsewhere they are hidden and links open the website."""
+    opens that card inside this one (show_component; the chat's card stack, its frame in the console bundle); elsewhere they are hidden, and such a link says it can't open in the
+    card, with an "Open in console" link (never a jump of its own). A form's map (the location form's pin) is the
+    console's OpenStreetMap map (console/static/console/pin-map.js, inlined: tiles from a host the CSP lists, no key)."""
     from django.contrib.staticfiles import finders
 
     from design.bundles import text
     css = text('console')
     with open(finders.find('agent/card-actions.js'), encoding='utf-8') as f:
         script = f.read()
+    with open(finders.find('console/pin-map.js'), encoding='utf-8') as f:
+        pin_map = f.read()
     return render_to_string('mcp_server/event_overview_app.html', {'css': css, 'card_actions_js': script,
+                                                                   'pin_map_js': pin_map,
                                                                    'card_tool': CARD_TOOL,
                                                                    'component_tool': COMPONENT_TOOL})
 

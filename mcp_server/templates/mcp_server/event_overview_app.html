@@ -12,7 +12,7 @@
   html:not([data-interactive]) :is(form, button, [data-confirm], .action-bar) { display: none !important; }
   html[data-interactive] :is(form:not([data-component-form]), .ai-offer, [data-add-with-ai], [data-working-toggle],
     [data-working-summary], button:not([data-component-act]):not([data-card-back]):not([disabled]):not(form[data-component-form] button),
-    form[data-component-form] button[type="button"]) { display: none !important; }
+    form[data-component-form] button[type="button"]:not(.pin-map button)) { display: none !important; }
   #attnd-app[aria-busy="true"]::before { content: "Loading…"; color: var(--color-muted, #666); }
   .attnd-card + .attnd-card { margin-top: 12px; }
   .attnd-card.is-busy { opacity: .6; pointer-events: none; }
@@ -24,6 +24,7 @@
 <body>
 <main id="attnd-app" class="stack" aria-busy="true" aria-live="polite"></main>
 <script nonce="{{ csp_nonce }}">{{ card_actions_js|safe }}</script>
+<script nonce="{{ csp_nonce }}">{{ pin_map_js|safe }}</script>
 <script nonce="{{ csp_nonce }}">
 (function () {
   'use strict';
@@ -34,18 +35,31 @@
   var nextId = 1, pending = {};
   var interactive = false;
   function send(msg) { window.parent.postMessage(Object.assign({ jsonrpc: '2.0' }, msg), '*'); }
+  // A request to the host: its result, or null when the host answers an error or not at all (TIMEOUT).
+  var TIMEOUT = 60000;
   function request(method, params) {
     var id = nextId++;
     send({ id: id, method: method, params: params || {} });
-    return new Promise(function (resolve) { pending[id] = resolve; });
+    return new Promise(function (resolve) {
+      pending[id] = resolve;
+      setTimeout(function () { if (pending[id]) { delete pending[id]; resolve(null); } }, TIMEOUT);
+    });
   }
   function notify(method, params) { send({ method: method, params: params || {} }); }
-  function resize() { notify('ui/notifications/size-changed', { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight }); }
+  // The content's own height (the body's box), not the document's: that is never less than the frame the host gave us,
+  // so a card that got shorter (Back from an opened form) would keep its tall frame.
+  function resize() { notify('ui/notifications/size-changed', { width: document.documentElement.scrollWidth, height: Math.ceil(document.body.getBoundingClientRect().height) }); }
   function theme(ctx) {
     var t = ctx && (ctx.theme || (ctx.hostContext && ctx.hostContext.theme));
     if (t === 'dark' || t === 'light') document.documentElement.setAttribute('data-theme', t);
   }
   function openLink(url) { return request('ui/open-link', { url: url }); }
+  // A form's map (the location form's pin): the console's OpenStreetMap map (pin-map.js), drawn once the form is in
+  // the page, so it has its size (it redraws on resize). Only where forms show (interactive): elsewhere they're hidden.
+  function maps(scope) {
+    if (!interactive || !scope) return;
+    Array.prototype.forEach.call(scope.querySelectorAll('form[data-component-form]'), function (f) { window.attndPinMap(f); });
+  }
   function draw(result) {
     var data = result && (result.structuredContent || (result.result && result.result.structuredContent));
     if (!data || typeof data.html !== 'string') return;
@@ -58,6 +72,7 @@
       p.appendChild(a); root.appendChild(p);
     }
     root.setAttribute('aria-busy', 'false');
+    maps(root);
     resize();
   }
 
@@ -88,20 +103,36 @@
     setTimeout(function () { delete guard.dataset.armed; guard.innerHTML = label; }, 5000);
     return false;
   }
-  // A link to a page a component draws (data-card-open): that component's card, in place of this one, with Back. It is
+  // A link to a page a component draws (data-card-open): that component's card, inside this one, with Back. It is
   // a read (show_component, as the person: only what they may see); the opened card's buttons and forms work like any.
+  // Never a jump to the website by itself: where it can't open here, the card stays and says so, with an explicit
+  // "Open in console" link (the person's own tap opens it through the host).
+  function cantOpen(card, url, text) {
+    note(card, text, { error: true, link: { url: url, label: 'Open in console' } });
+  }
   function open(r) {
     var card = r.card;
+    if (!interactive) {
+      cantOpen(card, r.url, 'This chat app can’t run Attnd’s tools from the card, so it can’t open here.');
+      return;
+    }
     card.classList.add('is-busy');
     card.setAttribute('aria-busy', 'true');
     request('tools/call', { name: '{{ component_tool }}', arguments: { component: r.component, items: [r.ids] } }).then(function (result) {
       card.classList.remove('is-busy');
       card.removeAttribute('aria-busy');
       var data = (result && result.structuredContent) || {};
-      if (!result || result.isError || typeof data.html !== 'string' || !data.html) { openLink(r.url); return; }
+      if (!result || result.isError || typeof data.html !== 'string' || !data.html) {
+        var why = (result && result.content && result.content[0] && result.content[0].text) || '';
+        cantOpen(card, r.url, (result && result.isError && why) ? why : 'That didn’t open here.');
+        return;
+      }
       var box = document.createElement('div');
       box.innerHTML = data.html;
-      window.attndCardActions.stack(card, Array.prototype.slice.call(box.children));
+      // The same push / back stack as the website chat: the opened card as a nested panel in this card's frame, under
+      // a bar with ← Back; the item's name once, in the working card's header or else the bar (card-actions.js stack).
+      var view = window.attndCardActions.stack(card, Array.prototype.slice.call(box.children), { title: data.title, from: r.link });
+      maps(view);
       window.scrollTo(0, 0);
       resize();
       if (data.title) request('ui/update-model-context', { content: [{ type: 'text', text: 'In the Attnd card, the person opened: ' + data.title }] });
@@ -109,6 +140,7 @@
   }
   function run(r) {
     if (r.kind === 'open') { open(r); return; }
+    if (!interactive) return;  // (buttons and forms are hidden until the host can call tools)
     if (!confirmedTap(r.submitter)) return;
     var card = r.card;
     var args = { card: card.dataset.card };
@@ -133,7 +165,7 @@
         var box = document.createElement('div');
         box.innerHTML = data.html;
         var fresh = box.firstElementChild;
-        if (fresh) { card.replaceWith(fresh); target = fresh; }
+        if (fresh) { card.replaceWith(fresh); target = fresh; maps(fresh); }
       }
       if (data.status === 'waiting_for_confirmation' && data.confirm_url) {
         note(target, 'Waiting for your confirmation: ' + (data.summary || ''), { link: { url: data.confirm_url, label: 'Confirm in Attnd' } });
@@ -149,13 +181,16 @@
       if (text && !result.isError) request('ui/update-model-context', { content: [{ type: 'text', text: 'In the Attnd card, the person: ' + text }] });
     });
   }
-  window.attndCardActions.bind(root, { card: function (el) { return interactive ? el.closest('.attnd-card[data-card]') : null; },
+  // Every click on a card's control is ours (prevented), interactive or not: `run` says when it can't work here.
+  window.attndCardActions.bind(root, { card: function (el) { return el.closest('.attnd-card[data-card]'); },
                                        run: run, back: function () { resize(); } });
 
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a || e.defaultPrevented) return;
     e.preventDefault();
+    var card = a.hasAttribute('data-card-open') && a.closest('.attnd-card');
+    if (card) { cantOpen(card, a.href, 'That didn’t open here.'); return; }  // (a malformed marked link: never a jump)
     openLink(a.href);
   });
   window.addEventListener('message', function (e) {
@@ -170,12 +205,14 @@
     if (msg.method.indexOf('tool-result') !== -1) draw(msg.params);
     else if (msg.method.indexOf('host-context-changed') !== -1) theme(msg.params);
   });
-  request('ui/initialize', { clientInfo: { name: 'Attnd', version: '3' }, appCapabilities: {},
+  // ui/initialize names the app with `appInfo` (spec 2026-01-26, McpUiInitializeRequest). Hosts validate it: one that
+  // checks like ext-apps' AppBridge answers a handshake without it with an error, which left every card read only.
+  request('ui/initialize', { appInfo: { name: 'Attnd', version: '4' }, appCapabilities: {},
                              protocolVersion: '2026-01-26' }).then(function (result) {
     theme(result);
     // Buttons and forms only where the host can call this server's tools for the card.
     interactive = !!(result && result.hostCapabilities && result.hostCapabilities.serverTools);
-    if (interactive) document.documentElement.setAttribute('data-interactive', '');
+    if (interactive) { document.documentElement.setAttribute('data-interactive', ''); maps(root); }
     notify('ui/notifications/initialized');
     resize();
   });

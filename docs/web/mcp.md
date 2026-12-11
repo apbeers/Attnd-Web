@@ -159,18 +159,40 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   (`ui/update-model-context`). A page's own "are you sure" (`data-confirm`, undoable deletes) is a second tap. The
   call is recorded under the action's name as a write (waiting until confirmed). **No token fallback**: every host
   that renders these cards (Claude on the web, Desktop and mobile) proxies tool calls; one that can't gets the
-  read-only card with "Open in the Attnd console", so no credential ever goes into the HTML. Tests:
-  `mcp_server/tests_cards.py`.
+  read-only card with "Open in the Attnd console", so no credential ever goes into the HTML. **The location form's
+  map** is the console's OpenStreetMap map (`console/static/console/pin-map.js`, inlined beside `card-actions.js`):
+  the app draws it (`attndPinMap`) once a form is in the page (first draw, an opened card, a card drawn again after a
+  save), so it has its size; a tap sets the latitude / longitude fields the form saves, and its zoom and other-pin
+  buttons stay visible among the page-only buttons the app hides. No CSP change: the tile host was already in
+  `resourceDomains`, and Google's map (`maps.js`, a script host and a browser key) never runs in the iframe. Where
+  tiles still can't load, the map says so with a short note (never an empty box). Before Dec 11, 2026 the app
+  inlined no map script, so the form's map was an empty grey box. Tests: `mcp_server/tests_cards.py`.
 - **Links in cards** (`console.components` → Links in cards, `card-actions.js`): a link in a card to
-  a console page a component draws opens that component's card in the card's place, with **← Back**, instead of the
-  website: a location or schedule item opens its edit form (`location_form`, `schedule_item_form`), Review and an AI
+  a console page a component draws opens that component's card **inside the card it came from**, with **← Back**,
+  instead of the website: a location or schedule item opens its edit form (`location_form`, `schedule_item_form`), Review and an AI
   change the review with Apply / Discard (`changeset_review`), Usage `event_metrics`, "1 without a pin" the locations
   (`location_row`), the colours' Edit `event_theme_editor`. Nothing per link: the components' own `page` (and
   `opens`, below) give the table, and the chat rendering marks those links (`data-card-open`, `data-card-ids`). The
   app opens one by calling **`show_component`** through the host (a read: loaded as the person, so only what they may
   see; the new card is wrapped with its own reference like any card), and its buttons and forms then go through
   `card_action` as above (the same 409 for writes it doesn't offer, the same always-ask gate: Publish still asks;
-  saves are drafts until Publish; History and Undo as before). If the call fails, the link opens the website.
+  saves are drafts until Publish; History and Undo as before). A marked link never sends the person to the website by
+  itself: if the call fails, or the host can't call tools (no `serverTools`), the card stays and says so with an
+  explicit **Open in console** link (their tap opens it through `ui/open-link`). The handshake names the app with
+  `appInfo` (spec 2026-01-26); until Dec 11, 2026 it said `clientInfo`, a host that validates `ui/initialize` (as
+  ext-apps' AppBridge does) answered with an error, and every card stayed read only.
+  **How it looks**: like the website chat's working cards, plainly still the same card. The
+  website chat's own card stack (`attndCardActions.stack`, one push / back stack for both surfaces): a frame with a
+  bar with **← Back**, and the opened card as a nested panel under it. The item's name shows **once**: a form opened
+  that way is the chat's **working card** (icon, "Editing Food Truck Alley", the Editing pill, the Save row as its
+  footer; the collapse toggle and summary line are the chat's and stay hidden here), whose header names it, so the
+  bar holds only ← Back and the frame is labelled by that header (`aria-labelledby`); any other opened card gets the
+  name in the bar (`show_component`'s `title`: the item's `name`, or a form's `title`). A card opened from an opened card is one more level in the same frame; Back goes up one level,
+  then puts the card back. The panel slides in (~220 ms) and back on Back, none with `prefers-reduced-motion`. The
+  styles are the console bundle's (`console.css` → Cards in a chat, `motion.css`), which the app already inlines:
+  the template adds no card styles of its own. The app reports the body's height to the host (`size-changed`), so the
+  frame shrinks again after Back. Screenshots with a stub host: a cross-origin iframe whose parent answers
+  `ui/initialize` with `serverTools` and `tools/call` `show_component` with a dumped result.
   **Website-only** stay links: links that say `target` / `download` (the Poster, the QR download), file addresses
   (CSV, PDF, PNG), `PAGE_ONLY` pages (the Studio editor, the poster), join links and anything no component draws.
   **Reconnecting**: not needed. No tool or resource changed shape (`show_component` was already listed; the app is
