@@ -1,6 +1,6 @@
 # Attnd Web: backend, API and organizer console
 
-Django 6.1 on Postgres 18 (Heroku). The single backend for **attnd-ios** and **attnd-android** (REST API v2), plus the
+Django 6.1 on Postgres (Heroku; 18 in CI and locally, production 17.10 until upgraded). The single backend for **attnd-ios** and **attnd-android** (REST API v2), plus the
 organizer console with the Ask Attnd agent, Attnd Studio websites, the public site, diagnostics and the MCP server.
 **This is the coordinating repo**: the API contract, the cross-repo tracker and the rules both apps share live here
 only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how the three repos fit together.

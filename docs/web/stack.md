@@ -49,7 +49,7 @@ Upgrade Python packages with `uv run python scripts/upgrade_deps.py` (also runs 
   in `journey.yml`) and the screenshot stories (`npm install playwright@…` in `web.yml` / `story.yml`); CI installs
   the newest `uv`, and `scripts/dev_db.sh` runs `postgres:18` (the newest 18.x when pulled)
 - **Django 6.1** (no DRF)
-- **PostgreSQL 18 everywhere**: Heroku Postgres (essential-0), CI (`postgres:18` service) and local dev/tests (`scripts/dev_db.sh`, Docker). No SQLite: without `DATABASE_URL` the settings point at the local `postgres://attnd:attnd@localhost:5432/attnd`
+- **PostgreSQL 18** in CI and locally, Heroku Postgres (essential-0) in production (still **17.10** on Dec 11, 2026, until the upgrade in `SETUP.md` → Keeping Heroku current): CI (`postgres:18` service) and local dev/tests (`scripts/dev_db.sh`, Docker). No SQLite: without `DATABASE_URL` the settings point at the local `postgres://attnd:attnd@localhost:5432/attnd`
 - **Cloudinary** for media storage in production (falls back to local filesystem)
 - **Whitenoise** for static files
 - **Gunicorn** with its own **ASGI worker** (no extra dependency): `attnd/asgi.py` = Django's WSGI app on a

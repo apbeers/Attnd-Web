@@ -8,9 +8,9 @@ Do these steps once, in order. Each step says which values go where. For any sin
 |---|---|
 | 0. GitHub | ✅ Done. Default branch is `main` in all three repos (verified). The environments and secrets get verified by the first deploy run; a missing one fails with a message naming it. |
 | 1. Rotate API key | ✅ Done. Run the check under step 1 to confirm. |
-| 2. Heroku | ⏳ ✅ Both apps are configured: secrets, OpenAI and Places keys, APNs key and Google key, `CONTACT_EMAIL`, Scheduler jobs and GitHub deploy settings. ✅ Stack heroku-26 and Python 3.15. **Still to do:** check Postgres and upgrade to 18 (commands under "Keeping Heroku current"). ✅ Cloudinary on both apps (step 5). |
+| 2. Heroku | ⏳ ✅ Both apps are configured: secrets, OpenAI and Places keys, APNs key and Google key, `CONTACT_EMAIL`, Scheduler jobs and GitHub deploy settings. ✅ Stack heroku-26 and Python 3.15. ✅ `ENVIRONMENT` set on both apps (attnd-web=`production`, release v168; attnd-dev=`dev`, release v350). **Still to do:** production runs Postgres **17.10** (checked Dec 11, 2026); upgrade to 18 (commands under "Keeping Heroku current"). ✅ Cloudinary on both apps (step 5). |
 | 3. Apple | ⏳ ✅ App ID capabilities and App Attest fixed. ✅ 3a: APNs key `7Q3H2446BU` (Sandbox & Production) is set on both Heroku apps. ✅ 3c: TestFlight group. ✅ 3b: `ASC_ISSUER_ID` re-set; CI signs, uploads and reaches TestFlight (iOS run 100). ✅ **3e: CI signing certificate** stored as `IOS_DEV_CERT_P12_BASE64` / `IOS_DEV_CERT_PASSWORD` (re-set Nov 15, 2026 after the first copy was saved empty; CI signs as "Apple Development: Andrew Beers"; renew before Nov 14, 2027). |
-| 4. Google / Android | ⬜ 4e: exclude tablets in Play Console. ✅ 4a Firebase and server key, 4b Play publisher, 4c fingerprints (both Heroku apps serve them in `assetlinks.json`), Maps and Places keys restricted, keystore backed up. ✅ The first Play internal-testing upload succeeded (Android run 14). 4d (production lock-down) waits for the first release. |
+| 4. Google / Android | ⬜ 4e: exclude tablets in Play Console. ✅ 4a Firebase and server key, 4b Play publisher, 4c fingerprints (both Heroku apps serve them in `assetlinks.json`), Maps and Places keys restricted, keystore backed up. ✅ The first Play internal-testing upload succeeded (Android run 14). ✅ 4d: production lock-down, `STATIC_API_KEY_ENABLED=0` on attnd-web. |
 | 5. Local dev keys | ⬜ |
 | 6. Check it all works | ⏳ ✅ **Web dev** deploys from `develop`. ✅ **Android** publishes to Play internal testing. ✅ **iOS** builds reach TestFlight, and on Nov 14 a real iPhone passed App Attest against dev and joined an event (lookup, join, bundle, 304s). Waiting on: the first release to `main`. |
 | 11. Email | ⏳ ✅ Mailgun Starter (free) add-ons on attnd-web (`mailgun-spherical-62131`) and attnd-dev (`mailgun-silhouetted-37822`; separate account, Mailgun can't be shared between apps; dev stays on its sandbox, which only mails authorized recipients). ✅ `mg.attnd.app` added (tracking off), Namecheap SPF/DKIM/DMARC added, **verified** by Mailgun. ✅ SMTP credentials (`postmaster@…`) set on both apps as `EMAIL_HOST_USER`/`EMAIL_HOST_PASSWORD` + `DEFAULT_FROM_EMAIL`; dev `SITE_URL` set. ✅ Code: TLS, from address, per-site links, allow-list, password reset. ✅ `ADMIN_EMAILS` (both apps) and dev `EMAIL_ALLOWED_RECIPIENTS` = the owner's address; owner authorized on dev's sandbox; Nov 14 dev test emails (plain + `--admins`) **delivered** to iCloud. ✅ MX records for `mg` added; production-domain test from `noreply@mg.attnd.app` **delivered** to iCloud (Nov 14). ⬜ The production app itself sends once develop is released to main. |
@@ -34,7 +34,9 @@ Do these steps once, in order. Each step says which values go where. For any sin
 - [ ] Stripe events for the staff alerts (Dec 11, 2026; [`docs/web/emails.md`](docs/web/emails.md) → Staff alerts):
       on the live attnd.app event destination (Workbench → Webhooks → the destination → edit events) and on dev's
       sandbox destination, add **`v1.charge.dispute.created`**, **`v1.checkout.session.expired`**,
-      **`v1.checkout.session.async_payment_failed`** and **`v1.payment_intent.payment_failed`**. The restricted key
+      **`v1.checkout.session.async_payment_failed`**, **`v1.checkout.session.async_payment_succeeded`** (pays an
+      invoice whose delayed payment arrives later; handled since Dec 11, 2026), **`v1.charge.refunded`** and
+      **`v1.payment_intent.payment_failed`**. The restricted key
       needs **Disputes: Read** (the books task below asks for it too) and **Checkout Sessions: Read** (it has it) so the
       dispute and failed-payment alerts name the invoice; without them the alert still goes, with Stripe's ids.
 - [ ] Deploy failure alerts (Dec 11, 2026): make a random secret once and set it in both places, per environment:
@@ -43,6 +45,37 @@ Do these steps once, in order. Each step says which values go where. For any sin
       (`read -s K && heroku config:set -a attnd-dev DEPLOY_ALERT_SECRET="$K" > /dev/null; unset K`). Then the same
       with a new value for **production** and attnd-web (production config: your go-ahead). Until then a failed
       deploy is only GitHub's own failure email.
+- [ ] Launch audit, owner items (Dec 11, 2026; evidence in the audit notes, Claude fixed the code-only findings):
+  - [ ] **Old staff accounts:** production has 8 staff accounts besides yours with a password, no second factor and
+        MCP access (5 at an outside domain). Decide who stays; deactivate the rest (`is_active=False`, a go-ahead to
+        Claude is enough).
+  - [ ] **Android upload key:** the reset is requested; on or after Dec 12, 8:39 PM Central switch the four GitHub
+        secrets to the new keystore (Key reference → `ANDROID_KEYSTORE_BASE64`), then delete `Untitled.jks`.
+  - [ ] **Legal:** Terms of Service / organizer agreement, publish the privacy rewrite (task below), set
+        `LEGAL_ADDRESS` on attnd-web (invoices, email footers), and create the `support@attnd.app` alias (the
+        `LEGAL_EMAIL` default on every footer and invoice; test from an outside address).
+  - [ ] **Operations:** a database plan with point-in-time recovery and more than 20 connections, then a timed restore
+        test into a scratch app; a `tasks` / worker dyno on production (`TASKS_BACKEND=database`, as on dev); an
+        external uptime monitor on `https://attnd.app/health/`; a log drain with 7–30 days' retention.
+  - [ ] **Email:** a paid Mailgun plan (in the LLC's name); a DMARC record on attnd.site
+        (`_dmarc` TXT `v=DMARC1; p=reject`); delete the stale sandbox `MAILGUN_DOMAIN` on attnd-web.
+  - [ ] **Store privacy answers:** both apps upload crash, hang and exit reports, performance and usage counts, error
+        logs and reported Ask Attnd answers (API-033), and nearby search sends precise coordinates. App Store: add
+        Diagnostics (crash, performance, other) and Usage data (product interaction), not linked, no tracking. Play
+        Data safety: Crash logs, Diagnostics, App interactions, Device IDs, Location (ephemeral). Step 3d's lists are
+        out of date until then.
+  - [ ] **Refunds: Write** on the live Stripe key (the "Stripe refunds from Attnd" task below).
+  - [ ] **iOS Duo fix:** build 214 (in App Review) freezes on iPhone Duo; the fix `23147c3` is in no TestFlight build
+        yet. Run a TestFlight build from Attnd-iOS `develop`, test folded and unfolded on a Duo, and submit that one.
+  - [ ] **Separate dev and production keys:** attnd-dev and attnd-web share `OPENAI_API_KEY`,
+        `GOOGLE_SERVICE_ACCOUNT_JSON`, `APNS_AUTH_KEY`, the Google Places / Maps browser keys,
+        `GITHUB_SYMBOLICATE_TOKEN` and `APPLE_MUSIC_PRIVATE_KEY`. Make dev its own, OpenAI and the service account
+        first.
+  - [ ] **Secret scanning:** still off on all three public repos (Claude's proxy can't change repo settings). Run for
+        each of Attnd-Web, Attnd-iOS, Attnd-Android:
+        `gh api -X PATCH repos/apbeers/<repo> -f 'security_and_analysis[secret_scanning][status]=enabled' -f 'security_and_analysis[secret_scanning_push_protection][status]=enabled'`
+        (or Settings → Code security → Secret Protection and Push protection).
+  - [ ] **Stripe event destinations:** add the new event types (the "Stripe events for the staff alerts" task above).
 - [ ] Let the books read Stripe (Platform → Books, Dec 10, 2026; [`docs/web/bookkeeping.md`](docs/web/bookkeeping.md)):
       in the Stripe Dashboard (live mode) → Developers → API keys, edit the restricted key **"Attnd production"** and
       set **Balance: Read** (required: the sync lists `/v1/balance_transactions`), plus **Payouts: Read**,
@@ -354,7 +387,7 @@ Requests with the old key now get `401`. Once this release is on `main`, the ser
 ### Keeping Heroku current
 - ✅ **Stack:** both apps are on `heroku-26` (Ubuntu 26.04, supported until April 2031). Production was already set. Claude moved dev on Nov 14, and the switch takes effect on each app's next deploy. `app.json` pins `heroku-26`.
 - ✅ **Python:** `.python-version` says `3.15`, and Heroku reads that file. Patch releases install automatically on the next deploy.
-- ⏳ **Postgres 18:** the current Heroku default. CI tests against 18. Essential-tier databases upgrade in place in a few minutes, and the app is unavailable while that runs. Check versions first:
+- ⏳ **Postgres 18:** the current Heroku default. CI tests against 18. Production was still on **17.10** on Dec 11, 2026. Essential-tier databases upgrade in place in a few minutes, and the app is unavailable while that runs. Check versions first:
   ```bash
   heroku pg:info -a attnd-dev | grep -i version
   heroku pg:info -a attnd-web | grep -i version
@@ -461,6 +494,7 @@ The new release also changes behaviour reviewers and users will notice:
   ```bash
   heroku config:set -a attnd-web CONTACT_EMAIL=apbeers@icloud.com
   ```
+- ⚠️ The answers below are out of date (launch audit, Dec 11, 2026): both apps upload diagnostics and usage counts. See the open owner task "Store privacy answers".
 - **Update the App Store privacy answers.** In App Store Connect → Attnd → **App Privacy → Edit**:
   - **Identifiers → Device ID:** collected for *App Functionality*, **not** linked to the user's identity, **not** used for tracking. This covers the random app ID and the push token.
   - **Location:** answer **not collected**. It's sent only for a nearby-events search and isn't stored, which is how Apple defines data that isn't collected.
@@ -648,6 +682,8 @@ The Android app supports phones and foldables, not tablets, so turn tablets off 
 Existing installs on excluded tablets keep working but stop getting updates. If you want screenshots to match, remove tablet screenshots from **Store presence → Main store listing**.
 
 ## 4d. Lock the production API to genuine apps (after the first release)
+
+✅ Done: `STATIC_API_KEY_ENABLED=0` is set on attnd-web (checked Dec 11, 2026).
 
 The server now only issues API access to:
 - **iPhone:** the official Attnd app (App Store or TestFlight), verified by Apple App Attest on a genuine iPhone.

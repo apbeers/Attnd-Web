@@ -10,7 +10,7 @@ owns:
 
 ## Local Development
 
-PostgreSQL 18 runs in Docker, the same major version as Heroku and CI:
+PostgreSQL 18 runs in Docker, the same major version as CI (production is on 17.10 until its upgrade):
 
 ```bash
 uv sync
