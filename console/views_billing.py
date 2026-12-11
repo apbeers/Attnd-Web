@@ -138,7 +138,8 @@ def stripe_webhook(request):
         billing.handle_webhook(request.body, request.headers.get('Stripe-Signature', ''))
     except billing.WebhookRejected as exc:  # BadSignature (a wrong secret, or not Stripe) or MalformedPayload
         log.caught(exc, 'ext', where='stripe_webhook', level='warning', detail=exc.detail)
-        _webhook_alert(type(exc).__name__, exc.detail, 400)
+        if exc.detail != 'no_header':  # Stripe always signs: an unsigned POST is a probe or a scanner, not Stripe
+            _webhook_alert(type(exc).__name__, exc.detail, 400)
         return HttpResponse(status=400)
     except Exception as exc:  # unexpected (Stripe unreachable, a bug): logged with its type; 500, Stripe retries
         log.caught(exc, 'ext', where='stripe_webhook', detail='unexpected')

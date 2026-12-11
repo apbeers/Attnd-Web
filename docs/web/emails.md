@@ -94,7 +94,7 @@ link to the record.
 | `payment_failed` | PFL | webhook: Checkout expired / delayed payment failed / PaymentIntent declined, open invoices only | Stripe object + type | Platform → event | `Payment failed: River Fest (ATT-2026-0007)` |
 | `refund` | RFD | `billing._record_refund` (Attnd, or the Stripe dashboard via `charge.refunded`) | refund | Platform → event | `Refund: $299.00 on ATT-2026-0007 (River Fest)` |
 | `dispute` | DSP | webhook `charge.dispute.created` | dispute | Platform → event | `Dispute opened: $299.00 on ATT-2026-0007 (River Fest)` |
-| `stripe_webhook` | WHK | `console:stripe_webhook` answering 400 / 500 | hour | Diagnostics → Logs | `Stripe webhook failing: BadSignature` |
+| `stripe_webhook` | WHK | `console:stripe_webhook` answering 400 / 500 (not 400 `no_header`: an unsigned POST isn't Stripe) | hour | Diagnostics → Logs | `Stripe webhook failing: BadSignature` |
 | **Sales** | | | | | |
 | `pitch` | PCH | pitch page view, test event join / QR / App Clip | prospect + day | Prospects → prospect | `Harvest Fair opened their pitch page` |
 | **Visitors** | | | | | |

@@ -337,6 +337,24 @@ class MoneyAlertTests(AlertCase):
             reverse('console:stripe_webhook'), data='{}', content_type='application/json',
             HTTP_STRIPE_SIGNATURE='t=1,v1=bad', secure=True))
 
+    def test_stripe_webhook_without_a_signature_header_does_not_alert(self):
+        # Stripe always signs its deliveries: an unsigned POST (a release smoke test, a scanner) is answered 400 and
+        # logged as a warning, but it isn't Stripe failing, so no alert and no email.
+        for headers in ({}, {'HTTP_STRIPE_SIGNATURE': ''}, {'HTTP_STRIPE_SIGNATURE': '  '}):
+            with mock.patch('diagnostics.log.caught') as caught, self.captureOnCommitCallbacks(execute=True):
+                response = self.client.post(reverse('console:stripe_webhook'), data='{}',
+                                            content_type='application/json', secure=True, **headers)
+            self.assertEqual(response.status_code, 400)
+            self.assertIsInstance(caught.call_args.args[0], billing.BadSignature)
+            self.assertEqual(caught.call_args.kwargs['level'], 'warning')
+            self.assertEqual(caught.call_args.kwargs['detail'], 'no_header')
+        self.assertFalse(StaffAlert.objects.filter(kind='stripe_webhook').exists())
+        self.assertEqual(mail.outbox, [])
+        # A header that fails verification still alerts.
+        self.client.post(reverse('console:stripe_webhook'), data='{}', content_type='application/json',
+                         HTTP_STRIPE_SIGNATURE='t=1,v1=bad', secure=True)
+        self.sent('stripe_webhook')
+
 
 # --- Sales ------------------------------------------------------------------------------------------------------
 

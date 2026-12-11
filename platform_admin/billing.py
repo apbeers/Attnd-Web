@@ -486,6 +486,9 @@ def handle_webhook(payload, signature):
     unexpected and propagates (the view logs it and answers 500, so Stripe retries)."""
     import stripe
     secret = settings.STRIPE_WEBHOOK_SECRET
+    if not (signature or '').strip():
+        # Stripe always signs its deliveries: no header at all is a probe or a scanner, never Stripe failing.
+        raise BadSignature('no signature header', 'no_header')
     try:
         stripe.WebhookSignature.verify_header(payload, signature, secret)
     except stripe.SignatureVerificationError as exc:

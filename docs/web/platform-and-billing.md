@@ -149,7 +149,8 @@ owns:
   `checkout.session.expired`, `checkout.session.async_payment_failed` and `payment_intent.payment_failed` (or `v1.`
   thin; a PaymentIntent's session is looked up) → `payment_failed` for this server's open invoice;
   `charge.dispute.created` / `v1.charge.dispute.created` (the dispute retrieved) → `dispute`. A refused or failed
-  delivery (400 / 500) also sends `stripe_webhook`, at most once an hour. **Production uses a Workbench event
+  delivery (400 / 500) also sends `stripe_webhook`, at most once an hour, except a POST with no `Stripe-Signature`
+  header at all (Stripe always signs, so that is a probe or a scanner: still 400 and logged, never an alert). **Production uses a Workbench event
   destination with payload "thin"** (`v1.checkout.session.completed`,
   `v1.checkout.session.async_payment_succeeded`, `v1.charge.refunded`, and for the alerts the four types above:
   SETUP.md). Answers: a signature failure is 400 and `error.caught` `BadSignature`
