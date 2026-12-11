@@ -34,10 +34,15 @@
   var nextId = 1, pending = {};
   var interactive = false;
   function send(msg) { window.parent.postMessage(Object.assign({ jsonrpc: '2.0' }, msg), '*'); }
+  // A request to the host: its result, or null when the host answers an error or not at all (TIMEOUT).
+  var TIMEOUT = 60000;
   function request(method, params) {
     var id = nextId++;
     send({ id: id, method: method, params: params || {} });
-    return new Promise(function (resolve) { pending[id] = resolve; });
+    return new Promise(function (resolve) {
+      pending[id] = resolve;
+      setTimeout(function () { if (pending[id]) { delete pending[id]; resolve(null); } }, TIMEOUT);
+    });
   }
   function notify(method, params) { send({ method: method, params: params || {} }); }
   function resize() { notify('ui/notifications/size-changed', { width: document.documentElement.scrollWidth, height: document.documentElement.scrollHeight }); }
@@ -90,15 +95,28 @@
   }
   // A link to a page a component draws (data-card-open): that component's card, in place of this one, with Back. It is
   // a read (show_component, as the person: only what they may see); the opened card's buttons and forms work like any.
+  // Never a jump to the website by itself: where it can't open here, the card stays and says so, with an explicit
+  // "Open in console" link (the person's own tap opens it through the host).
+  function cantOpen(card, url, text) {
+    note(card, text, { error: true, link: { url: url, label: 'Open in console' } });
+  }
   function open(r) {
     var card = r.card;
+    if (!interactive) {
+      cantOpen(card, r.url, 'This chat app can’t run Attnd’s tools from the card, so it can’t open here.');
+      return;
+    }
     card.classList.add('is-busy');
     card.setAttribute('aria-busy', 'true');
     request('tools/call', { name: '{{ component_tool }}', arguments: { component: r.component, items: [r.ids] } }).then(function (result) {
       card.classList.remove('is-busy');
       card.removeAttribute('aria-busy');
       var data = (result && result.structuredContent) || {};
-      if (!result || result.isError || typeof data.html !== 'string' || !data.html) { openLink(r.url); return; }
+      if (!result || result.isError || typeof data.html !== 'string' || !data.html) {
+        var why = (result && result.content && result.content[0] && result.content[0].text) || '';
+        cantOpen(card, r.url, (result && result.isError && why) ? why : 'That didn’t open here.');
+        return;
+      }
       var box = document.createElement('div');
       box.innerHTML = data.html;
       window.attndCardActions.stack(card, Array.prototype.slice.call(box.children));
@@ -109,6 +127,7 @@
   }
   function run(r) {
     if (r.kind === 'open') { open(r); return; }
+    if (!interactive) return;  // (buttons and forms are hidden until the host can call tools)
     if (!confirmedTap(r.submitter)) return;
     var card = r.card;
     var args = { card: card.dataset.card };
@@ -149,13 +168,16 @@
       if (text && !result.isError) request('ui/update-model-context', { content: [{ type: 'text', text: 'In the Attnd card, the person: ' + text }] });
     });
   }
-  window.attndCardActions.bind(root, { card: function (el) { return interactive ? el.closest('.attnd-card[data-card]') : null; },
+  // Every click on a card's control is ours (prevented), interactive or not: `run` says when it can't work here.
+  window.attndCardActions.bind(root, { card: function (el) { return el.closest('.attnd-card[data-card]'); },
                                        run: run, back: function () { resize(); } });
 
   document.addEventListener('click', function (e) {
     var a = e.target.closest && e.target.closest('a[href]');
     if (!a || e.defaultPrevented) return;
     e.preventDefault();
+    var card = a.hasAttribute('data-card-open') && a.closest('.attnd-card');
+    if (card) { cantOpen(card, a.href, 'That didn’t open here.'); return; }  // (a malformed marked link: never a jump)
     openLink(a.href);
   });
   window.addEventListener('message', function (e) {
@@ -170,7 +192,9 @@
     if (msg.method.indexOf('tool-result') !== -1) draw(msg.params);
     else if (msg.method.indexOf('host-context-changed') !== -1) theme(msg.params);
   });
-  request('ui/initialize', { clientInfo: { name: 'Attnd', version: '3' }, appCapabilities: {},
+  // ui/initialize names the app with `appInfo` (spec 2026-01-26, McpUiInitializeRequest). Hosts validate it: one that
+  // checks like ext-apps' AppBridge answers a handshake without it with an error, which left every card read only.
+  request('ui/initialize', { appInfo: { name: 'Attnd', version: '4' }, appCapabilities: {},
                              protocolVersion: '2026-01-26' }).then(function (result) {
     theme(result);
     // Buttons and forms only where the host can call this server's tools for the card.

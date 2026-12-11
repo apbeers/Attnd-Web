@@ -190,7 +190,8 @@ class CardActionToolTests(McpTestCase):
         self.assertIn('window.attndCardActions = { bind, fieldsOf, stack }', app)  # the chat's own script, inlined
         self.assertIn("'tools/call', { name: 'card_action'", app)
         self.assertIn('hostCapabilities.serverTools', app)
-        self.assertIn('clientInfo', app)
+        self.assertIn("request('ui/initialize', { appInfo: {", app)  # the spec's name (hosts validate it)
+        self.assertNotIn('clientInfo', app)
         tool = next(t for t in service.tools(self.staff) if t['name'] == 'card_action')
         self.assertEqual(tool['_meta']['ui']['visibility'], ['app'])  # never offered to the model
 
@@ -484,6 +485,31 @@ class InCardLinkTests(McpTestCase):
             chat = f.read()
         self.assertIn("r.kind === 'open' ? openInCard(r)", chat)
         self.assertIn('window.attndCardActions.stack(r.card, items.map(makeCard))', chat)
+
+    def test_the_handshake_names_the_app_as_the_spec_says(self):
+        # Dec 11, 2026: the app said `clientInfo`, a host that validates ui/initialize (ext-apps' AppBridge requires
+        # `appInfo`) answered with an error, the card stayed read only and Edit opened the console instead.
+        import re
+        app = service.overview_app_html()
+        call = re.search(r"request\('ui/initialize', \{(.*?)\}\)\.then", app, re.S).group(1)
+        for key in ('appInfo: { name:', 'appCapabilities:', "protocolVersion: '2026-01-26'"):
+            self.assertIn(key, call)
+        self.assertNotIn('clientInfo', call)
+
+    def test_a_marked_link_never_jumps_to_the_website_by_itself(self):
+        app = service.overview_app_html()
+        # Every click on a card's control is the app's, interactive or not (the binding prevents the default).
+        self.assertIn("card: function (el) { return el.closest('.attnd-card[data-card]'); }", app)
+        self.assertNotIn('interactive ? el.closest', app)
+        # A failed or impossible open keeps the card and says so, with an explicit link; it never calls ui/open-link.
+        self.assertNotIn('openLink(r.url)', app)
+        self.assertIn("link: { url: url, label: 'Open in console' }", app)
+        self.assertIn('can’t run Attnd’s tools from the card', app)
+        self.assertIn("cantOpen(card, r.url, (result && result.isError && why) ? why : 'That didn’t open here.')", app)
+        # A marked link the binding left alone (malformed) is still not followed.
+        self.assertIn("if (card) { cantOpen(card, a.href, 'That didn’t open here.'); return; }", app)
+        # A host that never answers doesn't leave the card busy for good.
+        self.assertIn('setTimeout(function () { if (pending[id]) { delete pending[id]; resolve(null); } }, TIMEOUT)', app)
 
     def test_the_console_page_keeps_plain_links(self):
         client = TwoFactorClient()

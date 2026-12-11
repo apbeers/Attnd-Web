@@ -528,7 +528,8 @@ def overview_app_html():
     template output) when the host sends it. Links open through the host. Where the host can call the server's tools
     (hostCapabilities.serverTools), the cards' buttons and forms work through card_action, bound by the same script
     as the chat's working cards (agent/static/agent/card-actions.js, inlined), and a link to a page a component draws
-    opens that card in place (show_component); elsewhere they are hidden and links open the website."""
+    opens that card in place (show_component); elsewhere they are hidden, and such a link says it can't open in the
+    card, with an "Open in console" link (never a jump of its own)."""
     from django.contrib.staticfiles import finders
 
     from design.bundles import text
