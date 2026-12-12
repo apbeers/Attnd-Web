@@ -4,7 +4,7 @@
     {% if surface != 'chat' %}{% if d.prev_url %}<a class="button button--outline button--small" href="{{ d.prev_url }}">← Newer</a>{% endif %}{% if d.next_url %}<a class="button button--outline button--small" href="{{ d.next_url }}">Older →</a>{% endif %}{% endif %}</div>
   <div class="panel panel--flush">{% data_table "Last seen" "Got to" "Stopped on" "Source" "Device · place" "Account" compact=True class="small" empty="No sessions match." %}
   {% for r in d.rows %}{% row %}
-    <td title="Started {{ r.started }}"><a href="{{ r.url }}"><time datetime="{{ r.last_iso }}">{{ r.last_seen }}</time></a><div class="muted">{{ r.steps }} step{{ r.steps|pluralize }} · {{ r.duration }}</div></td>
+    <td title="Started {{ r.started }}"><a href="{{ r.url }}"><time datetime="{{ r.last_iso }}">{{ r.last_seen }}</time></a><div class="muted">{{ r.steps }} step{{ r.steps|pluralize }} · {{ r.duration }}</div><div title="{% for x in r.bot_reasons %}{{ x.why }} ({{ x.points|stringformat:'+d' }}){% if not forloop.last %}; {% endif %}{% endfor %}">{% if r.likely_bot %}<span class="badge badge--warning">Bot {{ r.bot_score }}</span>{% else %}<span class="muted">Bot score {{ r.bot_score }}</span>{% endif %}</div></td>
     <td><span class="badge{% if r.reached_key == 'paid' or r.reached_key == 'published' %} badge--success{% elif r.reached_key == 'visit' %} badge--neutral{% else %} badge--info{% endif %}">{{ r.reached }}</span></td>
     <td>{{ r.last_step }}<div class="muted mono">{{ r.last_path }}</div></td>
     <td>{{ r.source }}{% if r.campaign %} <span class="muted">{{ r.campaign }}</span>{% endif %}<div class="muted mono">{{ r.landing }}</div></td>

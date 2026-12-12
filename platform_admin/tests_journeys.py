@@ -29,10 +29,15 @@ AUSTIN = '8.8.8.8'
 class JourneyCase(TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
-        path = os.path.join(self.dir.name, 'city.mmdb')
+        path, asn = os.path.join(self.dir.name, 'city.mmdb'), os.path.join(self.dir.name, 'asn.mmdb')
         write_mmdb(path, [('8.8.8.0/24', {'city': {'names': {'en': 'Austin'}},
-                                          'subdivisions': [{'names': {'en': 'Texas'}}], 'country': {'iso_code': 'US'}})])
-        geoip.reset(path)
+                                          'subdivisions': [{'names': {'en': 'Texas'}}], 'country': {'iso_code': 'US'}}),
+                          ('3.5.0.0/16', {'city': {'names': {'en': 'Ashburn'}}, 'country': {'iso_code': 'US'}})])
+        write_mmdb(asn, [('8.8.8.0/24', {'autonomous_system_number': 7922,
+                                         'autonomous_system_organization': 'Comcast Cable Communications, LLC'}),
+                         ('3.5.0.0/16', {'autonomous_system_number': 16509,
+                                         'autonomous_system_organization': 'Amazon.com, Inc.'})])
+        geoip.reset(path, asn)
         self.su = User.objects.create_user('su', 'boss@attnd.app', 'pw', is_superuser=True, is_staff=True)
 
     def tearDown(self):
@@ -40,9 +45,9 @@ class JourneyCase(TestCase):
         self.dir.cleanup()
 
     def visit(self, client, path='/', method='get', **headers):
-        return getattr(client, method)(path, HTTP_HOST='dev.attnd.app', HTTP_USER_AGENT=UA,
-                                       HTTP_ACCEPT_LANGUAGE='en-US', HTTP_X_FORWARDED_FOR=AUSTIN, secure=True,
-                                       **headers)
+        return getattr(client, method)(path, secure=True, **{
+            'HTTP_HOST': 'dev.attnd.app', 'HTTP_USER_AGENT': UA, 'HTTP_ACCEPT_LANGUAGE': 'en-US',
+            'HTTP_X_FORWARDED_FOR': AUSTIN, 'HTTP_SEC_FETCH_MODE': 'navigate', **headers})
 
     def steps(self, journey=None):
         journey = journey or Journey.objects.get()

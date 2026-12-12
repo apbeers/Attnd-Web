@@ -24,8 +24,12 @@ platform_admin/journey_stats.py.
   none.
 - **The account**: a journey is tied to the account the first time that account (signed in, in its first 30 days)
   makes a recorded request from the browser; a browser already tied to another account is left alone.
-- **Place**: city, region and country from the local DB-IP Lite file (attnd/geoip.py) at the first step; never the
-  IP address.
+- **Place**: city, region and country from the local DB-IP Lite file (attnd/geoip.py) at the first step, and the
+  network's owner (ASN and name, DB-IP ASN Lite) for the bot score; never the IP address.
+- **Bot score** (platform_admin/bot_score.py): each page folds its request's flags into `signals` (headless, no fetch
+  metadata, an old browser, a dropped cookie, a crawler claim, checked by DNS after the response); `note_suspect`
+  counts a visitor's HEAD and scanner-path requests (VisitMiddleware, for requests that aren't pages); every `add`
+  rescores from the journey's own fields in the UPDATE it already makes.
 - **Cost**: a counted page costs a journey read, a step insert and one UPDATE (`reached` = the furthest funnel stage
   so far, kept with GREATEST so the funnel is one aggregate). At most MAX_STEPS steps per journey; a reload of the
   same page within RELOAD_SECONDS isn't a step. Kept VISIT_DAYS (90) days (Journey.purge, the staff alerts' daily step).
@@ -178,6 +182,18 @@ def _place(request):
         return dict(geoip.EMPTY)
 
 
+def _network(request):
+    from attnd import geoip
+    from attnd.ratelimit import client_ip
+    try:
+        found = geoip.network(client_ip(request))
+    except Exception as exc:  # a lookup never breaks a page
+        from diagnostics import log
+        log.caught(exc, 'server', where='platform_admin.journeys.network', level='warning')
+        found = dict(geoip.NO_NETWORK)
+    return {'asn': found['asn'], 'network': found['org']}
+
+
 def _new_journey(request, visitor):
     from attnd.user_agents import client_kind
     from platform_admin import visits
@@ -188,7 +204,7 @@ def _new_journey(request, visitor):
     journey, _ = Journey.objects.get_or_create(visitor=visitor, defaults={
         'landing': request.path[:200], 'referrer': referrer, 'source': source[:60],
         'medium': _utm(request, 'utm_medium').lower(), 'campaign': _utm(request, 'utm_campaign'),
-        'client': client_kind(request.headers.get('User-Agent')), **where})
+        'client': client_kind(request.headers.get('User-Agent')), **where, **_network(request)})
     return journey
 
 
@@ -223,8 +239,9 @@ def _journey(request, response, visitor, user, create):
     return journey
 
 
-def track(request, response, visitor):
-    """VisitMiddleware, after the response: record this request's page and marks on its journey."""
+def track(request, response, visitor, cookieless=False):
+    """VisitMiddleware, after the response: record this request's page and marks on its journey. `cookieless`: the
+    request carried no attnd_v cookie (its visitor is the day's hash)."""
     if private(request) or request.headers.get('X-Attnd-Agent'):
         return
     user = request.user if getattr(getattr(request, 'user', None), 'is_authenticated', False) else None
@@ -239,15 +256,39 @@ def track(request, response, visitor):
     if journey is None:
         return
     if step is not None:
+        from platform_admin import bot_score
+        claim = bot_score.observe(journey, request, cookieless=cookieless)
         add(journey, step, request.path)
+        if claim:
+            from attnd.ratelimit import client_ip
+            bot_score.check_crawler_later(journey.pk, client_ip(request), claim)
     for key, detail in marks:
-        if key == 'beacon':
+        beacon = key == 'beacon'
+        if beacon:
             key, detail = detail
             if not ((key == 'section' and detail in SECTIONS) or (key == 'cta' and detail in CTAS)):
                 continue
             if key == 'section' and detail == 'cost':
                 key = 'pricing'
-        add(journey, key, _referer_path(request) if key in ('section', 'cta', 'pricing') else request.path, detail)
+        add(journey, key, _referer_path(request) if key in ('section', 'cta', 'pricing') else request.path, detail,
+            beacon=beacon)
+
+
+def note_suspect(request, kind):
+    """VisitMiddleware, for a request that isn't a page: a HEAD request or a path scanners try (bot_score.suspect)
+    counts on the visitor's journey (by its cookie, else the day's hash), if it has one, and rescores it."""
+    from platform_admin import bot_score, visits
+    from platform_admin.models import Journey
+    if private(request):
+        return None
+    visitor = (request.COOKIES.get(visits.COOKIE, '') or visits.day_hash(request))[:32]
+    if visitor.startswith('x'):
+        return None
+    journey = Journey.objects.filter(visitor=visitor).first()
+    if journey is None or not bot_score.count(journey, kind, request.path):
+        return None
+    Journey.objects.filter(pk=journey.pk).update(signals=journey.signals, **bot_score.apply(journey))
+    return journey
 
 
 def _referer_path(request):
@@ -256,24 +297,39 @@ def _referer_path(request):
     return parts.path[:200] if parts.hostname == request.get_host().split(':')[0] else ''
 
 
-def add(journey, step, path='', detail='', now=None):
-    """One step on a journey (and its counters). Returns the JourneyStep or None (unknown, capped, a reload)."""
+def add(journey, step, path='', detail='', now=None, beacon=False):
+    """One step on a journey (and its counters and bot score). Returns the JourneyStep or None (unknown, capped, a
+    reload). `beacon`: the step came from journey.js."""
+    from platform_admin import bot_score
     from platform_admin.models import Journey, JourneyStep
     if step not in STEPS or journey.steps >= MAX_STEPS:
         return None
     now, path, detail = now or timezone.now(), (path or '')[:200], str(detail or '')[:80]
-    if (step in PAGE_STEPS.values() or step in PAGE_KINDS) and journey.last_step == step \
+    page = step in PAGE_STEPS.values() or step in PAGE_KINDS
+    if page and journey.last_step == step \
             and journey.last_path == path and (now - journey.last_at).total_seconds() < RELOAD_SECONDS:
         return None
     stage = STAGE_INDEX[STEPS[step][1]]
     if step in ('home', 'page', 'join_page') and journey.steps >= 1:
         stage = max(stage, STAGE_INDEX['explore'])  # a second page: looked around
     row = JourneyStep.objects.create(journey=journey, at=now, step=step, path=path, detail=detail)
-    Journey.objects.filter(pk=journey.pk).update(steps=F('steps') + 1, last_at=now, last_step=step, last_path=path,
-                                                 reached=Greatest(F('reached'), Value(stage)))
     journey.steps += 1
+    journey.pages += int(page and not beacon)
+    journey.beacons += int(beacon)
     journey.last_at, journey.last_step, journey.last_path = now, step, path
     journey.reached = max(journey.reached, stage)
+    extra = {}
+    if page and not beacon and step in bot_score.JS_STEPS:
+        journey.signals = journey.signals if isinstance(journey.signals, dict) else {}
+        journey.signals['js_pages'] = (journey.signals.get('js_pages') or 0) + 1
+        journey.signals_changed = True
+    if getattr(journey, 'signals_changed', False):  # only when this request changed them (a beacon never does)
+        extra['signals'] = journey.signals
+        journey.signals_changed = False
+    Journey.objects.filter(pk=journey.pk).update(
+        steps=F('steps') + 1, pages=F('pages') + int(page and not beacon), beacons=F('beacons') + int(beacon),
+        last_at=now, last_step=step, last_path=path, reached=Greatest(F('reached'), Value(stage)),
+        **extra, **bot_score.apply(journey))
     return row
 
 

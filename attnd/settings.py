@@ -490,9 +490,11 @@ STAFF_ALERT_TIME_ZONE = os.getenv('STAFF_ALERT_TIME_ZONE', 'America/Los_Angeles'
 STAFF_ALERT_VISITORS_PER_DAY = int(os.getenv('STAFF_ALERT_VISITORS_PER_DAY', '20'))
 STAFF_ALERT_DAYS = int(os.getenv('STAFF_ALERT_DAYS', '90'))
 VISIT_DAYS = int(os.getenv('VISIT_DAYS', '90'))  # visitor sessions, journeys and geo-block counts (platform_admin)
-# Rough location (attnd/geoip.py): the DB-IP Lite city file the build puts in the slug (bin/post_compile), and where a
-# server downloads the new month's file when the slug's is older (default the system temp dir).
+# Rough location and network owner (attnd/geoip.py): the DB-IP Lite city and ASN files the build puts in the slug
+# (bin/post_compile), and where a server downloads the new month's files when the slug's are older (default the system
+# temp dir).
 GEOIP_PATH = os.getenv('GEOIP_PATH', str(BASE_DIR / 'var' / 'geoip' / 'dbip-city-lite.mmdb'))
+GEOIP_ASN_PATH = os.getenv('GEOIP_ASN_PATH', str(BASE_DIR / 'var' / 'geoip' / 'dbip-asn-lite.mmdb'))
 GEOIP_REFRESH_DIR = os.getenv('GEOIP_REFRESH_DIR', '')
 # Geo-blocking outside the US (platform_admin/geo_block.py): off / monitor (count what would be blocked, block
 # nothing). Unset: monitor on dev, off elsewhere. `enforce` isn't built and counts like monitor.

@@ -1,22 +1,28 @@
 #!/usr/bin/env bash
-# Heroku's Python buildpack runs this after installing the app: the DB-IP Lite city database goes into the slug
-# (attnd/geoip.py; IP to City Lite, CC BY 4.0, credited on the privacy page). This month's file, else last month's
-# (DB-IP publishes early in the month). A failed download never fails the build: the lookups are then empty, and the
+# Heroku's Python buildpack runs this after installing the app: the DB-IP Lite databases go into the slug
+# (attnd/geoip.py; IP to City Lite for the rough place and IP to ASN Lite for the network owner the visitor journeys'
+# bot score reads; both CC BY 4.0, credited on the privacy page). This month's file, else last month's (DB-IP
+# publishes early in the month). A failed download never fails the build: those lookups are then empty, and the
 # server downloads the file itself (attnd/geoip.py → Monthly refresh).
 set -uo pipefail
 dest="var/geoip"
 mkdir -p "$dest"
 this=$(date -u +%Y-%m)
 last=$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m)
-for month in "$this" "$last"; do
-  url="https://download.db-ip.com/free/dbip-city-lite-${month}.mmdb.gz"
-  if curl -fsSL --retry 2 --max-time 300 "$url" | gunzip > "$dest/dbip-city-lite.mmdb.part" \
-      && [ -s "$dest/dbip-city-lite.mmdb.part" ]; then
-    mv "$dest/dbip-city-lite.mmdb.part" "$dest/dbip-city-lite.mmdb"
-    echo "-----> DB-IP Lite city database ${month}: $(du -h "$dest/dbip-city-lite.mmdb" | cut -f1)"
-    exit 0
-  fi
-  rm -f "$dest/dbip-city-lite.mmdb.part"
-done
-echo "-----> DB-IP Lite city database: download failed; rough location stays off until the server fetches it"
+fetch() {  # $1 = DB-IP's file name (dbip-city-lite, dbip-asn-lite), $2 = what it is
+  local name="$1" what="$2"
+  for month in "$this" "$last"; do
+    url="https://download.db-ip.com/free/${name}-${month}.mmdb.gz"
+    if curl -fsSL --retry 2 --max-time 300 "$url" | gunzip > "$dest/${name}.mmdb.part" \
+        && [ -s "$dest/${name}.mmdb.part" ]; then
+      mv "$dest/${name}.mmdb.part" "$dest/${name}.mmdb"
+      echo "-----> DB-IP Lite ${what} database ${month}: $(du -h "$dest/${name}.mmdb" | cut -f1)"
+      return 0
+    fi
+    rm -f "$dest/${name}.mmdb.part"
+  done
+  echo "-----> DB-IP Lite ${what} database: download failed; it stays off until the server fetches it"
+}
+fetch dbip-city-lite city
+fetch dbip-asn-lite ASN
 exit 0

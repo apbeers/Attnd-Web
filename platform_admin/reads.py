@@ -303,6 +303,8 @@ def visitors(user, a):
 # Visitor journeys (platform_admin/journeys.py, journey_stats.py): from attnd.app into the console, for improving
 # the platform and onboarding. Every read takes the same filters.
 JOURNEY_FILTERS = {
+    'who': {'type': 'string', 'enum': ['humans', 'bots', 'all'],
+            'description': 'humans (default: bot score under 50), bots (likely bots only) or all'},
     'days': {'type': 'integer', 'description': 'Journeys started in the last N days (default 30, at most 90)'},
     'start': {'type': 'string', 'description': "YYYY-MM-DD, the owner's time zone (with end: a range)"},
     'end': {'type': 'string', 'description': 'YYYY-MM-DD, inclusive'},
@@ -310,8 +312,10 @@ JOURNEY_FILTERS = {
     'device': {'type': 'string', 'description': 'ios, android or desktop'},
     'country': {'type': 'string', 'description': 'ISO country code from the rough place, e.g. US'},
 }
-JOURNEY_HELP = ('Real attnd.app visitors only (not bots, staff, our CI or browsers sending DNT / GPC), joined to '
-                'their account at sign-up. Rough place from DB-IP; never IP addresses or form contents. ')
+JOURNEY_HELP = ('attnd.app visitors (never self-declared bots, staff, our CI or browsers sending DNT / GPC), joined '
+                'to their account at sign-up. Each journey has a bot score (0-100) with its reasons; likely humans '
+                '(under 50) only unless who says bots or all. Rough place and network owner from DB-IP; never IP '
+                'addresses or form contents. ')
 
 
 def _journey_filters(a):
@@ -354,7 +358,8 @@ def journey_dropoffs(user, a):
                                                              'paid)'},
                   'limit': {'type': 'integer', 'description': 'At most 100 (default 25)'},
                   'offset': {'type': 'integer'}}),
-            help=JOURNEY_HELP + 'Each row has an id for journey_session.', area=PLATFORM,
+            help=JOURNEY_HELP + 'Each row has an id for journey_session, its bot_score, likely_bot and bot_reasons.',
+            area=PLATFORM,
             example={'days': 7, 'stage': 'start'})
 def journey_sessions(user, a):
     from platform_admin import journey_stats
@@ -365,7 +370,8 @@ def journey_sessions(user, a):
 @capability('journey_session', "One visitor's journey step by step: pages and key moments with times, time spent, "
                                'where they stopped.', ADMIN,
             _obj({'journey_id': {'type': 'integer'}}, required=('journey_id',)),
-            help=JOURNEY_HELP + 'Split into visits at a 30-minute pause; with the account once they signed up.',
+            help=JOURNEY_HELP + 'Split into visits at a 30-minute pause; with the account once they signed up, and the '
+                 'bot score, its reasons and the network owner.',
             area=PLATFORM, example={'journey_id': 1})
 def journey_session(user, a):
     from platform_admin import journey_stats

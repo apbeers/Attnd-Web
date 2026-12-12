@@ -2,8 +2,9 @@
 docs/web/security.md → Rough location and geo-block monitoring).
 
 - **Journeys** (`platform:journeys`): the funnel, the drop-off points and the sessions of the journeys that started in
-  a window; `?days=7|30|90` or `?start=&end=` (YYYY-MM-DD, the owner's days), `?source=` (a utm_source or referring
-  host, `direct`), `?device=`, `?country=`, `?stage=` (sessions that stopped there), `?page=`.
+  a window; `?who=humans|bots|all` (likely humans by default: the bot score), `?days=7|30|90` or `?start=&end=`
+  (YYYY-MM-DD, the owner's days), `?source=` (a utm_source or referring host, `direct`), `?device=`, `?country=`,
+  `?stage=` (sessions that stopped there), `?page=`.
 - **A session** (`platform:journey`): one journey's timeline.
 - **Geo block** (`platform:geo_block`): what geo-blocking would have refused (`?days=`, `?country=`).
 All three draw components (platform_admin/journey_components.py), which the chat and the MCP cards draw too.
@@ -13,14 +14,15 @@ from django.shortcuts import render
 
 from agent.registry import agent_action
 from attnd.permissions import requires
-from platform_admin import journey_stats
+from platform_admin import bot_score, journey_stats
 
 ADMIN = 'platform_admin.change_platformsettings'
 
 
 @agent_action('platform_journeys', 'Visitor journeys (platform admins): the funnel from attnd.app into the console, '
               'where visitors drop off, and their sessions.',
-              help='?days=7|30|90 or ?start=&end= (YYYY-MM-DD), ?source= (utm_source or referring host, or direct), '
+              help='?who=humans|bots|all (likely humans by default, by the bot score), '
+                   '?days=7|30|90 or ?start=&end= (YYYY-MM-DD), ?source= (utm_source or referring host, or direct), '
                    '?device=desktop|ios|android, ?country= (ISO code), ?stage= (sessions that stopped at that stage), '
                    '?page=. Each session opens its timeline (platform_journey). The journey_* reads return the same '
                    'as data.',
@@ -30,7 +32,7 @@ def journeys_page(request):
     f = journey_stats.filters_of(request.GET)
     return render(request, 'platform_admin/journeys.html', {
         'filters': f, 'page': request.GET.get('page') or 1, 'options': journey_stats.options(f),
-        'window': journey_stats.window(f['days'], f['start'], f['end']),
+        'window': journey_stats.window(f['days'], f['start'], f['end']), 'threshold': bot_score.THRESHOLD,
         'day_choices': [('7', 'Last 7 days'), ('30', 'Last 30 days'), ('90', 'Last 90 days')]})
 
 
