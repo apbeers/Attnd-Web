@@ -18,7 +18,7 @@ PUBLIC = {
     'oauth_server_metadata', 'oauth_resource_metadata', 'oauth_resource_metadata_path', 'token', 'revoke-token',
     # onboarding (Nov 21, 2026): the composer, the page's anonymous counts, the approximate "near you" cards; Claim it asks for a sign-in itself
     # (login_required)
-    'start', 'metric', 'near', 'claim',
+    'start', 'metric', 'journey_beacon', 'near', 'claim',
     # See it work (Dec 2, 2026): the page, the remote-control demo (a signed cookie, no account), the visitor's own
     # import (story_build answers only its signed-in owner), the embed widget organizers put on their sites
     'see_it_work', 'sandbox_start', 'sandbox_action', 'sandbox_state', 'sandbox_qr', 'story_build', 'embed',

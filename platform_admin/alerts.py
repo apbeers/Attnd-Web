@@ -138,8 +138,8 @@ def scheduled(now=None):
             done['weekly'] = weekly_summary(local.date() - timedelta(days=7))
     done['unpaid_started'] = unpaid_started(now)
     done['ai_spend'] = ai_spend(now)
-    from platform_admin.models import StaffAlert, VisitSession
-    done['purged'] = StaffAlert.purge() + VisitSession.purge()
+    from platform_admin.models import GeoBlockDay, Journey, StaffAlert, VisitSession
+    done['purged'] = StaffAlert.purge() + VisitSession.purge() + Journey.purge() + GeoBlockDay.purge()
     return {k: v for k, v in done.items() if v}
 
 

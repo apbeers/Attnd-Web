@@ -248,6 +248,7 @@ message = "{name} outside the allowed client modules"
 "scrape/service.py" = "the AI import crawler"
 "scrape/watch.py" = "website watching"
 "attnd/fetch.py" = "the SSRF-guarded fetcher"
+"attnd/geoip.py" = "the monthly DB-IP Lite file download"
 "platform_admin/graph_recorder.py" = "never connects: the graph builder refuses (and records) every outgoing connection while it traces"
 
 [[rule]]
@@ -533,6 +534,8 @@ once_per_file = true
 "home/static/home/pitch.js" = "a pitch page: the phone frames and the Open in Attnd link of the visitor's own phone"
 "home/views_pitch.py" = "a pitch page: bots don't count as views (join.views.client_kind)"
 "platform_admin/visits.py" = "visit counts: only real browsers (Mozilla/, not a bot) are visitors; the cookieless visitor id hashes the user agent"
+"platform_admin/journeys.py" = "a journey's device family (attnd.user_agents.client_kind), like the visit counts"
+"platform_admin/geo_block.py" = "the geo-block monitor never counts search crawlers (by user agent)"
 "console/static/console/passkeys.js" = "which passkey manager to name on Apple devices"
 "console/passkeys.py" = "passkey names"
 "console/webauthn.py" = "passkey names"

@@ -15,6 +15,11 @@ Platform → Visitors. Privacy (docs/ops/privacy-policy-draft.md): no IP address
   the nearest listed event's city to Google's approximate position rounded to 0.1°), else blank.
 - **First visit** (attnd.app without the cookie, or an App Clip device's first open): the `visitor` staff alert,
   once per visitor per day and at most STAFF_ALERT_VISITORS_PER_DAY a day (the digest has everyone).
+- **Not counted**: our CI (`attnd-ci` in the user agent) and Ask Attnd's own requests (`X-Attnd-Agent`). A browser
+  sending Do Not Track or Global Privacy Control gets no cookie (counted under the day's hash) and no journey.
+- **Journeys** (owner, Dec 12, 2026; platform_admin/journeys.py): after counting, each attnd.app request (and the
+  console's, for a young customer account) goes to `journeys.track` with the same cookie id, which ties the
+  visitor's journey to their account at sign-up.
 """
 import hashlib
 import secrets
@@ -59,7 +64,8 @@ def day_hash(request, today=None):
 
 def _browser(request):
     ua = request.headers.get('User-Agent') or ''
-    return ua.startswith('Mozilla/') and bool(request.headers.get('Accept-Language')) and client_kind(ua) != 'bot'
+    return (ua.startswith('Mozilla/') and bool(request.headers.get('Accept-Language')) and client_kind(ua) != 'bot'
+            and 'attnd-ci' not in ua and not request.headers.get('X-Attnd-Agent'))  # our CI, Ask Attnd's own requests
 
 
 def _staff(request):
@@ -101,37 +107,43 @@ class VisitMiddleware:
                 VisitSession.objects.filter(visitor=visitor, day=day(), site=VisitSession.ATTND, city='').update(
                     city=str(city)[:80])
             return
-        if request.method != 'GET' or response.status_code != 200:
-            return
-        if not response.get('Content-Type', '').startswith('text/html') or not _counted_path(request):
-            return
+        html = (request.method == 'GET' and response.status_code == 200
+                and response.get('Content-Type', '').startswith('text/html'))
+        if not html and not getattr(request, 'journey_marks', None):
+            return  # the API, static files, redirects, JSON: nothing to count (and the session isn't loaded)
+        page = html and _counted_path(request)
         sites = bool(getattr(request, 'is_sites_host', False))
         if not sites and request.get_host().split(':')[0].lower() != _attnd_host():
             return
         if _staff(request):
-            if not sites and not request.COOKIES.get(COOKIE, '').startswith('x'):
+            if page and not sites and not request.COOKIES.get(COOKIE, '').startswith('x'):
                 response.set_cookie(COOKIE, 'x' + secrets.token_hex(8), max_age=COOKIE_AGE, secure=request.is_secure(),
                                     httponly=True, samesite='Lax')
             return
         if not _browser(request):
             return
         if sites:
-            if '/_preview/' in request.path:
-                return  # the organizer's own preview
-            slug = request.path.strip('/').split('/', 1)[0][:60]
-            record(day_hash(request), 'studio', f'{(settings.SITES_HOST or "").split(":")[0]}/{slug}', request.path,
-                   _referrer(request), client_kind(request.headers.get('User-Agent')), slug=slug)
+            if page and '/_preview/' not in request.path:  # not the organizer's own preview
+                slug = request.path.strip('/').split('/', 1)[0][:60]
+                record(day_hash(request), 'studio', f'{(settings.SITES_HOST or "").split(":")[0]}/{slug}',
+                       request.path, _referrer(request), client_kind(request.headers.get('User-Agent')), slug=slug)
             return
-        visitor = request.COOKIES.get(COOKIE, '')
+        from platform_admin import journeys
+        private = journeys.private(request)  # Do Not Track / Global Privacy Control: no cookie, no journey
+        visitor = '' if private else request.COOKIES.get(COOKIE, '')
         if visitor.startswith('x'):
             return  # a staff member's browser, signed out
-        new = not visitor
-        if new:
-            visitor = day_hash(request)
-            response.set_cookie(COOKIE, visitor, max_age=COOKIE_AGE, secure=request.is_secure(), httponly=True,
-                                samesite='Lax')
-        record(visitor[:32], 'attnd', _attnd_host(), request.path, _referrer(request),
-               client_kind(request.headers.get('User-Agent')), new=new)
+        if page:
+            new = not visitor
+            if new:
+                visitor = day_hash(request)
+                if not private:
+                    response.set_cookie(COOKIE, visitor, max_age=COOKIE_AGE, secure=request.is_secure(), httponly=True,
+                                        samesite='Lax')
+            record(visitor[:32], 'attnd', _attnd_host(), request.path, _referrer(request),
+                   client_kind(request.headers.get('User-Agent')), new=new)
+        if not private:
+            journeys.track(request, response, visitor[:32])
 
 
 def record(visitor, site, label, path, referrer='', client='', *, new=False, event_id=None, slug=''):
@@ -194,6 +206,8 @@ def on_app_open(sender, event, request=None, device=None, **kwargs):
         site = VisitSession.APP_CLIP if device.app_clip else VisitSession.APP
         record(visitor, site, event.name[:120], f'/join/{event.event_code}/', client=device.platform or '',
                new=bool(device.app_clip), event_id=event.pk)
+        from platform_admin import journeys
+        journeys.on_app_open(event, device)
     except Exception as exc:
         from diagnostics import log
         log.caught(exc, 'server', where='platform_admin.visits.app_open', level='warning')

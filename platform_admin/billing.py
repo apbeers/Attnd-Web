@@ -179,6 +179,8 @@ def _pay(invoice, method, user, note):
         if invoice.plan == 'studio':
             event.plan = Event.PLAN_STUDIO
         event.save(update_fields=['paid', 'plan'])
+    from platform_admin import journeys
+    journeys.user_step(event.user_id, 'paid', invoice.plan, once=False)  # the owner's journey (Platform → Journeys)
     return invoice, True
 
 
@@ -423,6 +425,8 @@ def checkout_url(invoice, success_url, cancel_url):
         span['ref'] = str(getattr(session, 'id', '') or '')
     invoice.stripe_session = session.id
     invoice.save(update_fields=['stripe_session'])
+    from platform_admin import journeys
+    journeys.user_step(invoice.event.user_id, 'checkout', invoice.plan)
     return session.url
 
 
