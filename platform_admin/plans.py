@@ -137,6 +137,8 @@ def request_upgrade(event, user, kind, message=''):
     req = UpgradeRequest.objects.create(event=event, requested_by=user, kind=kind, price_usd=prices(event)[kind],
                                         message=(message or '')[:2000])
     alert(req)
+    from platform_admin import journeys
+    journeys.user_step(user.pk if user else None, 'upgrade_request', kind)
     return req, True
 
 

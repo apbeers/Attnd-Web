@@ -117,15 +117,16 @@ id = "attnd"
 label = "attnd (project)"
 layer = "apps"
 tags = ["infra"]
-description = "Settings, root URLs, ASGI, middleware, permissions, Claude / Google / image helpers, rate limits, IndexNow."
+description = "Settings, root URLs, ASGI, middleware, permissions, Claude / Google / image helpers, rate limits, IndexNow, the DB-IP reader."
 code = ["attnd/"]
 env = ["LEGAL_NAME", "LEGAL_ADDRESS", "LEGAL_EMAIL", "SECRET_KEY", "SECRET_KEY_FALLBACKS", "DEBUG", "CI", "ALLOWED_HOSTS_EXTRA", "PERMISSIONS_POLICY", "SITE_URL", "ENVIRONMENT",
        "CSP_MODE", "ADMIN_URL_PATH", "RATE_LIMIT_TRUST_X_FORWARDED_FOR", "SECURE_HSTS_SECONDS", "DB_POOL", "DB_POOL_MAX", "DB_POOL_MAX_COMMAND", "DB_POOL_TIMEOUT",
        "DB_STATEMENT_TIMEOUT_MS", "DB_JOB_STATEMENT_TIMEOUT_MS", "DB_MIGRATE_LOCK_TIMEOUT_MS", "DB_IDLE_IN_TRANSACTION_TIMEOUT_MS",
        "CACHE_BACKEND", "AI_MODEL", "AI_SMART_MODEL", "ADMIN_EMAILS", "STAFF_ALERT_EMAILS", "STAFF_ALERTS_OFF", "STAFF_ALERT_TIME_ZONE", "STAFF_ALERT_VISITORS_PER_DAY",
-       "STAFF_ALERT_DAYS", "VISIT_DAYS", "DEPLOY_ALERT_SECRET", "CONTACT_EMAIL", "SOCIAL_PROFILES",
+       "STAFF_ALERT_DAYS", "VISIT_DAYS", "GEOIP_PATH", "GEOIP_REFRESH_DIR", "GEO_BLOCK_MODE", "DEPLOY_ALERT_SECRET", "CONTACT_EMAIL", "SOCIAL_PROFILES",
        "IMAGE_LOCAL_VARIANTS", "IMAGE_SELF_HOST_ON_SAVE", "IOS_APP_STORE_URL", "ANDROID_PACKAGE_NAME"]
-edges = [{ to = "postgres", label = "ORM", protocol = "psycopg 3 pool", auth = "DATABASE_URL" }]
+edges = [{ to = "postgres", label = "ORM", protocol = "psycopg 3 pool", auth = "DATABASE_URL" },
+         { to = "dbip", label = "monthly IP-to-city file", protocol = "HTTPS download", auth = "none" }]
 
 [[node]]
 id = "events"
@@ -303,7 +304,7 @@ id = "platform_admin"
 label = "platform_admin"
 layer = "apps"
 tags = ["pay"]
-description = "Plans, prices, overrides, upgrade requests, billing (invoices, Stripe), the Platform page's sub-tabs."
+description = "Plans, prices, overrides, upgrade requests, billing (invoices, Stripe), visitor journeys, the geo-block monitor, the Platform page's sub-tabs."
 code = ["platform_admin/"]
 env = ["STRIPE_SECRET_KEY", "STRIPE_WEBHOOK_SECRET", "STRIPE_TAX_CODE"]
 edges = [{ to = "stripe", label = "Checkout, Portal, webhook", protocol = "SDK / HTTPS", auth = "secret key + signature" }]
@@ -505,6 +506,16 @@ description = "Pings search engines about changed public pages (production); Sea
 code = ["attnd/indexnow.py"]
 env = ["INDEXNOW_KEY"]
 hosts = ["api.indexnow.org"]
+
+[[node]]
+id = "dbip"
+label = "DB-IP Lite (IP to City)"
+layer = "external"
+tags = ["data"]
+description = "The free IP-to-city database (CC BY 4.0, no account or key), downloaded by the build (bin/post_compile) and refreshed monthly in-process; looked up locally for a visitor's rough place and the geo-block monitor. No request leaves per visitor."
+docs = "https://db-ip.com/db/download/ip-to-city-lite"
+code = ["attnd/geoip.py", "bin/post_compile", "platform_admin/management/commands/update_geoip.py"]
+hosts = ["download.db-ip.com", "db-ip.com"]
 
 # Push types the server sends (data `type`), events/push.py.
 [push_types]

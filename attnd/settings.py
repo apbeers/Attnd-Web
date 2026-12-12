@@ -87,6 +87,9 @@ MIDDLEWARE = [
     # background thread (events/request_counts.py; the Platform usage page's deprecation check).
     'events.request_counts.ApiCountMiddleware',
     'platform_admin.visits.VisitMiddleware',  # real visitors for the staff alerts (no IP kept; platform_admin/visits.py)
+    # Requests from outside the US that geo-blocking would refuse, counted per day / country / route; blocks nothing
+    # (GEO_BLOCK_MODE; platform_admin/geo_block.py).
+    'platform_admin.geo_block.GeoBlockMiddleware',
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     # gzip for the API's JSON and the HTML pages (after WhiteNoise, which serves static files pre-compressed).
@@ -486,7 +489,14 @@ STAFF_ALERT_TIME_ZONE = os.getenv('STAFF_ALERT_TIME_ZONE', 'America/Los_Angeles'
 # At most this many first-visit emails a day (the digest has everyone); the log of sent alerts keeps STAFF_ALERT_DAYS.
 STAFF_ALERT_VISITORS_PER_DAY = int(os.getenv('STAFF_ALERT_VISITORS_PER_DAY', '20'))
 STAFF_ALERT_DAYS = int(os.getenv('STAFF_ALERT_DAYS', '90'))
-VISIT_DAYS = int(os.getenv('VISIT_DAYS', '90'))  # visitor sessions (platform_admin.VisitSession)
+VISIT_DAYS = int(os.getenv('VISIT_DAYS', '90'))  # visitor sessions, journeys and geo-block counts (platform_admin)
+# Rough location (attnd/geoip.py): the DB-IP Lite city file the build puts in the slug (bin/post_compile), and where a
+# server downloads the new month's file when the slug's is older (default the system temp dir).
+GEOIP_PATH = os.getenv('GEOIP_PATH', str(BASE_DIR / 'var' / 'geoip' / 'dbip-city-lite.mmdb'))
+GEOIP_REFRESH_DIR = os.getenv('GEOIP_REFRESH_DIR', '')
+# Geo-blocking outside the US (platform_admin/geo_block.py): off / monitor (count what would be blocked, block
+# nothing). Unset: monitor on dev, off elsewhere. `enforce` isn't built and counts like monitor.
+GEO_BLOCK_MODE = os.getenv('GEO_BLOCK_MODE', '')
 # A failed deploy (.github/workflows/web.yml) POSTs a notice signed with this secret (HMAC-SHA256) to
 # /console/platform/hooks/deploy/; without it the endpoint is a 404.
 DEPLOY_ALERT_SECRET = os.getenv('DEPLOY_ALERT_SECRET', '')

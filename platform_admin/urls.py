@@ -1,7 +1,7 @@
 from django.urls import path
 
 from platform_admin import (views, views_alerts, views_arch, views_email, views_gallery, views_graph, views_jobs,
-                            views_mcp, views_styles)
+                            views_journeys, views_mcp, views_styles)
 
 app_name = 'platform'
 urlpatterns = [
@@ -38,6 +38,9 @@ urlpatterns = [
     path('alerts/', views_alerts.staff_alerts_page, name='staff_alerts'),
     path('alerts/save/', views_alerts.save_staff_alerts, name='staff_alerts_save'),
     path('visitors/', views_alerts.visitors, name='visitors'),
+    path('journeys/', views_journeys.journeys_page, name='journeys'),
+    path('journeys/<int:journey_id>/', views_journeys.journey_page, name='journey'),
+    path('geo-block/', views_journeys.geo_block_page, name='geo_block'),
     path('hooks/deploy/', views_alerts.deploy_hook, name='deploy_hook'),
     path('connected-apps/', views_mcp.connected_apps, name='connected_apps'),
     path('connected-apps/revoke/', views_mcp.revoke_connected_app, name='connected_app_revoke'),

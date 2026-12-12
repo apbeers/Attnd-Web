@@ -292,3 +292,6 @@ def customer_detail(user, customer_id=None, customer=None):
             'payments': [{'date': f'{p.paid_at:%b %-d, %Y}', 'event': p.event.name, 'plan': p.get_plan_display(),
                           'amount': f'{p.amount_usd:,.0f}'}
                          for p in PaymentRecord.objects.filter(event__user=person).select_related('event')]}
+
+
+from platform_admin import journey_components  # noqa: E402,F401  (Journeys and Geo block, registered there)

@@ -1,11 +1,12 @@
 ---
 kind: reference
-summary: Accounts and sign-ups, declaring permissions for views, sign-in methods, passkeys, CSP, sessions, rate limits, search engines.
+summary: Accounts and sign-ups, declaring permissions for views, sign-in methods, passkeys, CSP, sessions, rate limits, search engines, rough location and the geo-block monitor.
 read-when: adding a view, changing sign-in, sessions, permissions or security headers
 owns:
   - "attnd/permissions.py"
   - "attnd/public.py"
   - "attnd/ratelimit.py"
+  - "attnd/geoip.py"
   - "console/twofactor.py"
   - "console/webauthn.py"
   - "console/passkeys.py"
@@ -158,3 +159,28 @@ rest of the policy unchanged; only published, listed, non-test events; `noindex`
   per host (`api.indexnow.org`); the key file `/<key>.txt` on attnd.app (`indexnow_key`) and the sites host
   (`studio.middleware`); counters on Diagnostics → Endpoints. Tests: `attnd/tests_indexnow.py`.
 - **Admin** lives at `ADMIN_URL_PATH` (default `manage-attnd/`); `/admin/` is a 404. Link to it with `{% url 'admin:index' %}`.
+
+## Rough location and the geo-block monitor
+
+- **Rough location** (`attnd/geoip.py`): the free DB-IP Lite "IP to City" file (CC BY 4.0, no account; credit "IP
+  geolocation by DB-IP" with a link to db-ip.com on the privacy page and Platform → Geo block), read locally by a
+  standard-library MaxMind DB reader; no request leaves per visitor. `place(ip)` = city, region, country (ISO);
+  nothing for private, reserved or unknown addresses; an in-process LRU cache of 20,000 addresses. Only that place is
+  stored (on a visitor journey), never the IP. **The file**: `bin/post_compile` (the Python buildpack's hook) downloads
+  this month's `dbip-city-lite-YYYY-MM.mmdb.gz` (else last month's) from `download.db-ip.com` into
+  `var/geoip/dbip-city-lite.mmdb` in the slug on every deploy and never fails the build (no file = no place). A process on a Heroku
+  dyno (`DYNO` set) whose file is from an earlier month downloads the new one in a thread (to `GEOIP_REFRESH_DIR`, default the
+  temp directory) and swaps it in, so a month without a deploy still refreshes; `manage.py update_geoip [--month
+  YYYY-MM] [--to PATH]` does it by hand (locally: then set `GEOIP_PATH`). The sandbox proxy of Claude Code cloud
+  sessions refuses `download.db-ip.com`; Heroku reaches it.
+- **Geo-block monitor** (`platform_admin/geo_block.py`, `GeoBlockMiddleware` after `VisitMiddleware`):
+  `GEO_BLOCK_MODE` `off` / `monitor` (unset: `monitor` on dev, `off` elsewhere; `enforce` isn't built and counts like
+  `monitor`). In monitor mode a request whose country is known and not the US is **counted, never refused**: per UTC
+  day, country and route (the URL pattern, `diagnostics.middleware.path_template`), with first and last seen
+  (`GeoBlockDay`, 90 days), in memory and written by a daemon thread every 60 s as one upsert (at most 2,000 keys
+  pending), so the hot path is a cached lookup and a dict update. Never counted: the Stripe webhook, Mailgun callbacks,
+  `/mcp`, `/oauth/`, `/.well-known/` (App Clip and app links), the health check, attestation, the deploy hook,
+  static files, CSP reports, and search crawlers by user agent (Googlebot, Bingbot, Applebot, DuckDuckBot, …; by user
+  agent only: enforcing would need a reverse-DNS check, since a user agent is easy to fake). Platform → Geo block and
+  the `geo_block` read show it. Pending ([decisions.md](../decisions.md)): about a week of data, then in-app
+  enforcing or Cloudflare. Tests: `attnd/tests_geoip.py`, `platform_admin/tests_geo_block.py`.

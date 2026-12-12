@@ -10,6 +10,7 @@ owns:
   - "uv.lock"
   - "app.json"
   - "Procfile"
+  - "bin/post_compile"
   - ".python-version"
   - "scripts/upgrade_deps.py"
   - "scripts/longpoll_load.py"
@@ -68,6 +69,10 @@ Upgrade Python packages with `uv run python scripts/upgrade_deps.py` (also runs 
   `AttndBot/1.0 (+https://attnd.app/bot)` user agent, browser `Accept` / `Accept-Language` / gzip headers and 20 s
   timeouts; an HTTP error keeps its status (`FetchError.status`) for the crawl's log. Website watching
   (`scrape/watch.py`, httpx) sends the same headers.
+- **IP geolocation** (`attnd/geoip.py`): a standard-library reader of the MaxMind DB format over the free DB-IP Lite
+  city file (no `maxminddb` dependency); the Python buildpack's `bin/post_compile` hook downloads the month's file
+  into the slug (`var/geoip/`, ~120 MB unpacked, never fails the build), the web process refreshes it in a thread when
+  a new month starts, `manage.py update_geoip` fetches it locally. Tests write tiny files with `attnd.testing.write_mmdb`
 - **Heroku** (Cedar generation, `heroku-26` stack, Basic dynos) deployment via `Procfile`
 
 ## Project Structure

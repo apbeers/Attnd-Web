@@ -121,13 +121,17 @@ link to the record.
 **Visitors** (`platform_admin/visits.py`, `VisitSession`): `VisitMiddleware` counts GET 200 HTML pages on attnd.app
 and the Studio sites host (not the console, API, admin, previews); `events.hooks.event_opened` with a device counts
 App Clip and app opens (the Android instant app has no flag of its own and counts as App). Real visitors only: a
-browser user agent with `Accept-Language`, not a bot (`attnd.user_agents.client_kind`), not signed-in staff (whose
-browser gets a marked cookie, so it stays out when signed out). No IP is stored: the visitor id is a first-party
+browser user agent with `Accept-Language`, not a bot (`attnd.user_agents.client_kind`), not our CI (`attnd-ci` in
+the user agent) or Ask Attnd's own requests (`X-Attnd-Agent`), not signed-in staff (whose browser gets a marked
+cookie, so it stays out when signed out). A browser sending DNT or GPC gets no cookie (counted under the daily hash,
+no journey). No IP is stored: the visitor id is a first-party
 cookie (`attnd_v`, 400 days, HttpOnly) or, where no cookie is set (Studio sites set none, a browser refusing
 cookies), a daily hash of SECRET_KEY, the day, the IP and the user agent; app opens hash the device id. Kept: pages
 (paths, ≤ 30), views, the referring host, a coarse city (only the home page's "Happening near" answer), the device
 family and the event. `VISIT_DAYS` (90) days. Platform → Visitors (`platform_visitors`, the `visitors` read) shows a
-day: the `visitors` component (today in a chat / MCP card).
+day: the `visitors` component (today in a chat / MCP card). The same cookie keys the visitor's journey
+([platform-and-billing.md](platform-and-billing.md) → Visitor journeys): `VisitMiddleware` hands each request to
+`platform_admin/journeys.track` after counting it.
 
 **Deploy failures**: the `deploy-dev` / `deploy-prod` jobs end with an `if: failure()` step
 (`scripts/ci/deploy_alert.py`) that POSTs the run's facts, HMAC-signed with the `DEPLOY_ALERT_SECRET` environment

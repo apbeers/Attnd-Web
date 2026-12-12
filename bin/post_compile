@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Heroku's Python buildpack runs this after installing the app: the DB-IP Lite city database goes into the slug
+# (attnd/geoip.py; IP to City Lite, CC BY 4.0, credited on the privacy page). This month's file, else last month's
+# (DB-IP publishes early in the month). A failed download never fails the build: the lookups are then empty, and the
+# server downloads the file itself (attnd/geoip.py → Monthly refresh).
+set -uo pipefail
+dest="var/geoip"
+mkdir -p "$dest"
+this=$(date -u +%Y-%m)
+last=$(date -u -d "$(date -u +%Y-%m-01) -1 day" +%Y-%m)
+for month in "$this" "$last"; do
+  url="https://download.db-ip.com/free/dbip-city-lite-${month}.mmdb.gz"
+  if curl -fsSL --retry 2 --max-time 300 "$url" | gunzip > "$dest/dbip-city-lite.mmdb.part" \
+      && [ -s "$dest/dbip-city-lite.mmdb.part" ]; then
+    mv "$dest/dbip-city-lite.mmdb.part" "$dest/dbip-city-lite.mmdb"
+    echo "-----> DB-IP Lite city database ${month}: $(du -h "$dest/dbip-city-lite.mmdb" | cut -f1)"
+    exit 0
+  fi
+  rm -f "$dest/dbip-city-lite.mmdb.part"
+done
+echo "-----> DB-IP Lite city database: download failed; rough location stays off until the server fetches it"
+exit 0

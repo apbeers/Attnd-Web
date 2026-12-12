@@ -20,3 +20,6 @@ arch-report.json
 # The platform connection graph (manage.py build_graph; CI builds it and ships it with the deploy)
 platform-graph.json
 platform-screens/
+
+# The DB-IP Lite city file (bin/post_compile, manage.py update_geoip; attnd/geoip.py)
+var/geoip/

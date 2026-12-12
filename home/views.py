@@ -95,6 +95,8 @@ def start(request):
         return redirect(back)
     limit.hit(client_ip(request))
     HomeMetric.add('submit', 'story' if story else '')
+    # The visitor's journey (platform_admin/journeys.py records it after the response): what they gave, never the text.
+    request.journey_marks = [('composer', 'file' if request.FILES.get('upload') else 'text')]
     if story:
         request.session[onboarding.NEXT_KEY] = onboarding.NEXT_STORY  # after consume: back to See it work
     if request.user.is_authenticated:
@@ -118,6 +120,25 @@ def metric(request):
             data = {}
         if isinstance(data, dict):
             HomeMetric.add(str(data.get('name', ''))[:32], str(data.get('detail', ''))[:64])
+    return HttpResponse(status=204)
+
+
+@csrf_exempt
+@require_POST
+def journey_beacon(request):
+    """journey.js: a section of a public page scrolled into view, or a tap on a counted button, for the visitor's
+    journey (platform_admin/journeys.py records it on an existing journey only, never for DNT / GPC browsers). Only
+    a step name and a short id from a fixed list are read; always 204."""
+    from attnd.ratelimit import RateLimit, client_ip
+    limit, ip = RateLimit('home_metric_ip'), client_ip(request)
+    if not limit.exceeded(ip):
+        limit.hit(ip)
+        try:
+            data = json.loads(request.body or b'{}')
+        except (ValueError, UnicodeDecodeError):  # Not logged: a malformed beacon is ignored
+            data = {}
+        if isinstance(data, dict) and data.get('step') in ('section', 'cta'):
+            request.journey_marks = [('beacon', (data['step'], str(data.get('detail') or '')[:40]))]
     return HttpResponse(status=204)
 
 

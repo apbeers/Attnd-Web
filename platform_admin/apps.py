@@ -24,3 +24,13 @@ class PlatformAdminConfig(AppConfig):
         staff_alerts.logged.provide(alerts.logged)
         post_save.connect(alerts.on_event_saved, sender=Event, dispatch_uid='staff_alerts_new_event')
         hooks.event_opened.connect(visits.on_app_open, dispatch_uid='staff_alerts_app_open')
+        # Visitor journeys (platform_admin/journeys.py): the key moments that happen without a page of their own.
+        from console.models import ConsolePreference, SignInSecurity
+        from platform_admin import journeys
+        from scrape.models import IngestJob
+        from studio.models import Site
+        post_save.connect(journeys.on_event_saved, sender=Event, dispatch_uid='journeys_event')
+        post_save.connect(journeys.on_ingest_saved, sender=IngestJob, dispatch_uid='journeys_import')
+        post_save.connect(journeys.on_security_saved, sender=SignInSecurity, dispatch_uid='journeys_email')
+        post_save.connect(journeys.on_preference_saved, sender=ConsolePreference, dispatch_uid='journeys_walkthrough')
+        post_save.connect(journeys.on_site_saved, sender=Site, dispatch_uid='journeys_studio')

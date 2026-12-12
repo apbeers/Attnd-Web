@@ -328,6 +328,92 @@ class VisitSession(models.Model):
         return cls.objects.filter(day__lt=(timezone.now() - timedelta(days=days)).date()).delete()[0]
 
 
+class Journey(models.Model):
+    """One visitor's way through attnd.app and, once they sign up, the console (platform_admin/journeys.py;
+    docs/web/platform-and-billing.md → Journeys): keyed by the same first-party `attnd_v` cookie as VisitSession.
+    Never an IP address (the place is what DB-IP answered for it: city, region, country), never what anyone typed,
+    no query string but the three utm_ tags of the landing page. `reached` is the furthest funnel stage (an index of
+    journeys.STAGES), kept on every step so the funnel is one aggregate. Not bots, staff, our CI or browsers asking
+    not to be tracked (DNT / GPC). Kept VISIT_DAYS (90) days after its last step."""
+    visitor = models.CharField(max_length=32, unique=True)
+    user = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='journeys')
+    started_at = models.DateTimeField(default=timezone.now)
+    last_at = models.DateTimeField(default=timezone.now)
+    landing = models.CharField(max_length=200, blank=True)  # the first page's path
+    referrer = models.CharField(max_length=120, blank=True)  # the referring host
+    source = models.CharField(max_length=60, blank=True)  # utm_source, else the referring host, else '' (direct)
+    medium = models.CharField(max_length=60, blank=True)  # utm_medium
+    campaign = models.CharField(max_length=60, blank=True)  # utm_campaign
+    client = models.CharField(max_length=12, blank=True)  # ios / android / desktop
+    city = models.CharField(max_length=80, blank=True)
+    region = models.CharField(max_length=80, blank=True)
+    country = models.CharField(max_length=2, blank=True)  # ISO code
+    steps = models.PositiveIntegerField(default=0)
+    reached = models.PositiveSmallIntegerField(default=0)
+    last_step = models.CharField(max_length=24, blank=True)
+    last_path = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        ordering = ['-last_at', '-id']
+        indexes = [models.Index(fields=['started_at'], name='journey_started'),
+                   models.Index(fields=['-last_at'], name='journey_recent')]
+
+    def __str__(self):
+        return f'{self.visitor[:8]} {self.started_at:%Y-%m-%d} ({self.steps})'
+
+    @classmethod
+    def purge(cls, days=None):
+        from datetime import timedelta
+        days = days or int(getattr(settings, 'VISIT_DAYS', 90))
+        cutoff = timezone.now() - timedelta(days=days)
+        old_steps = JourneyStep.objects.filter(at__lt=cutoff).delete()[0]
+        return cls.objects.filter(last_at__lt=cutoff).delete()[0] + old_steps
+
+
+class JourneyStep(models.Model):
+    """One step of a Journey: a page (its path, no query string) or a key moment (journeys.STEPS: signed up, first
+    event, AI import finished, published, paid…), with a short detail from a fixed vocabulary (a section id, a plan,
+    an event id), never free text."""
+    journey = models.ForeignKey(Journey, on_delete=CASCADE, related_name='journey_steps', db_index=False)
+    at = models.DateTimeField(default=timezone.now)
+    step = models.CharField(max_length=24)
+    path = models.CharField(max_length=200, blank=True)
+    detail = models.CharField(max_length=80, blank=True)
+
+    class Meta:
+        ordering = ['at', 'id']
+        indexes = [models.Index(fields=['journey', 'at'], name='journey_step_order'),
+                   models.Index(fields=['at'], name='journey_step_at')]
+
+    def __str__(self):
+        return f'{self.at:%Y-%m-%d %H:%M} {self.step} {self.path}'
+
+
+class GeoBlockDay(models.Model):
+    """Requests from outside the allowed countries that geo-blocking *would* have refused (platform_admin/geo_block.py,
+    GEO_BLOCK_MODE=monitor: nothing is blocked), counted per UTC day, country and route (the URL pattern, ids as
+    {id}). Never an IP address. Kept VISIT_DAYS (90) days."""
+    day = models.DateField()
+    country = models.CharField(max_length=2)
+    path = models.CharField(max_length=160)
+    count = models.PositiveIntegerField(default=0)
+    first_seen = models.DateTimeField(default=timezone.now)
+    last_seen = models.DateTimeField(default=timezone.now)
+
+    class Meta:
+        ordering = ['-day', '-count']
+        constraints = [models.UniqueConstraint(fields=['day', 'country', 'path'], name='geo_block_day_unique')]
+
+    def __str__(self):
+        return f'{self.day} {self.country} {self.path} ×{self.count}'
+
+    @classmethod
+    def purge(cls, days=None):
+        from datetime import timedelta
+        days = days or int(getattr(settings, 'VISIT_DAYS', 90))
+        return cls.objects.filter(day__lt=(timezone.now() - timedelta(days=days)).date()).delete()[0]
+
+
 class GraphSnapshot(models.Model):
     """Each deploy's platform graph, the last KEEP per server (docs/system/platform-graph.md → Releases)."""
     # Stored by the release phase (`manage.py store_graph`), one row per web + app commits on this server. `data` is

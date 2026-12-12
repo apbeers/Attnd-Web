@@ -86,6 +86,9 @@ Accounts and services:
   authenticator app; `journey-ci-staff@…` on `example.com`, no mailbox); optional GitHub secrets of the same names on
   Attnd-Web; repository variable `JOURNEY_GATE` (the release gate, off). Recreate on a new dev app with
   `manage.py journey_staff_account`.
+- DB-IP Lite "IP to City" (Dec 12, 2026; `attnd/geoip.py`, `bin/post_compile`): free download from
+  `download.db-ip.com`, no account or key; licence CC BY 4.0, so the credit "IP geolocation by DB-IP" (link to
+  db-ip.com) stays on the privacy page and Platform → Geo block. Nothing to move.
 - Heroku: `attnd-web` (prod), `attnd-dev` (dev); Postgres essential-0 ×2, Scheduler ×2, Mailgun ×2, Cloudinary
   starter ×2 (`cloudinary-metric-01769`, `cloudinary-fluffy-65757`); ACM certificates.
 - Google Cloud `attnd-df28e`: Firebase (FCM), Maps SDK key (Android, `af7cec96-…`), browser Maps key, Places key,

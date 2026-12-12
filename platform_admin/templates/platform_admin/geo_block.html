@@ -1,0 +1,16 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags %}
+{% block title %}Geo block{% endblock %}
+{% block content %}
+<div class="stack stack--loose">
+  {% platform_nav "geo_block" %}
+  {% action_form method="get" class="panel" %}
+    <div class="grid grid--4">
+      <label class="field field--small"><span class="field__label">Days</span><input type="number" name="days" min="1" max="90" value="{{ days }}"></label>
+      <label class="field field--small"><span class="field__label">Country (ISO code)</span><input name="country" value="{{ country }}" maxlength="2" placeholder="DE" autocomplete="off"></label>
+    </div>
+    <div class="cluster"><button class="button button--primary">Show</button><a class="button button--ghost" href="{% url 'platform:geo_block' %}">Clear</a></div>
+  {% endaction_form %}
+  {% component "geo_block_report" days=days country=country %}
+</div>
+{% endblock %}
