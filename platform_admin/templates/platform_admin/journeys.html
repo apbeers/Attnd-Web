@@ -7,6 +7,8 @@
   {% action_form method="get" class="panel" %}
     <h2 class="title-4">Which visitors</h2>
     <div class="grid grid--4">
+      <label class="field field--small"><span class="field__label">Who</span><select name="who">
+        {% for w in options.who %}<option value="{{ w.key }}"{% if filters.who == w.key %} selected{% endif %}>{{ w.label }}</option>{% endfor %}</select></label>
       <label class="field field--small"><span class="field__label">Started in</span><select name="days">
         {% for n, text in day_choices %}<option value="{{ n }}"{% if filters.days|stringformat:"s" == n %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
       <label class="field field--small"><span class="field__label">From (or a range)</span><input type="date" name="start" value="{{ filters.start }}"></label>
@@ -21,7 +23,7 @@
         <option value="">Any stage</option>{% for s in options.stages %}<option value="{{ s.key }}"{% if filters.stage == s.key %} selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></label>
     </div>
     <div class="cluster"><button class="button button--primary">Show</button><a class="button button--ghost" href="{% url 'platform:journeys' %}">Clear</a>
-      <span class="small muted grow">{{ window.2 }} · the owner’s time zone. Real visitors only: not bots, staff, our CI, or browsers that ask not to be tracked.</span></div>
+      <span class="small muted grow">{{ window.2 }} · the owner’s time zone. Never self-declared bots, staff, our CI, or browsers that ask not to be tracked; likely bots (bot score ≥ {{ threshold }}) only when Who says so.</span></div>
   {% endaction_form %}
   {% component "journey_funnel" filters=filters %}
   {% component "journey_dropoffs" filters=filters %}

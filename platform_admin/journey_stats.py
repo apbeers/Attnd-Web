@@ -8,6 +8,9 @@ country; their progress counts whenever it happened (someone who landed on the 1
 1st's cohort as paid). A stage counts journeys that reached it or a later one (`Journey.reached`), so a skipped
 stage (no email confirmation, a payment without publishing) never makes the funnel go up. A journey with no step in
 the last ACTIVE_MINUTES (30) has stopped; its last page and step are where it dropped off.
+
+**Who** (`who`): `humans` (the default: journeys under the bot score's threshold, platform_admin/bot_score.py),
+`bots` (likely bots only) or `all`. Every view, component and read says which it counted.
 """
 from collections import Counter
 from datetime import date, datetime, time, timedelta
@@ -17,13 +20,14 @@ from django.db.models import Count
 from django.urls import reverse
 from django.utils import timezone
 
-from platform_admin import journeys
+from platform_admin import bot_score, journeys
 
 DEFAULT_DAYS = 30
 MAX_DAYS = 90
 ACTIVE_MINUTES = 30
 VISIT_GAP = timedelta(minutes=30)  # a pause this long starts a new visit on the timeline
 DEVICES = ('desktop', 'ios', 'android')
+WHO = {'humans': 'likely humans', 'bots': 'likely bots', 'all': 'humans and bots'}
 PAGE_SIZE = 50
 
 
@@ -60,7 +64,9 @@ def filters_of(data):
     """The filters a page's GET, a component's kwargs or a read's args give (all optional)."""
     data = data or {}
     device = str(data.get('device') or '').lower()
+    who = str(data.get('who') or '').lower()
     return {'days': data.get('days') or '', 'start': data.get('start') or '', 'end': data.get('end') or '',
+            'who': who if who in WHO else 'humans',
             'source': str(data.get('source') or '').strip().lower()[:60],
             'device': device if device in DEVICES else '',
             'country': str(data.get('country') or '').strip().upper()[:2],
@@ -81,12 +87,15 @@ def cohort(f):
         rows = rows.filter(client=f['device'])
     if f.get('country'):
         rows = rows.filter(country=f['country'])
+    who = f.get('who') or 'humans'
+    if who != 'all':
+        rows = rows.filter(likely_bot=who == 'bots')
     return rows
 
 
 def describe(f):
     _, _, label = window(f.get('days'), f.get('start'), f.get('end'))
-    bits = [label]
+    bits = [label, WHO.get(f.get('who') or 'humans', WHO['humans'])]
     if f.get('source'):
         bits.append(f'from {f["source"]}')
     if f.get('device'):
@@ -116,7 +125,8 @@ def funnel(f):
                        'from_previous': _pct(reached[i], before) if i else 100,
                        'lost': before - reached[i] if i else 0,
                        'stopped_here': exact.get(i, 0)})
-    return {'visitors': total, 'stages': stages, 'filters': describe(f)}
+    return {'visitors': total, 'stages': stages, 'filters': describe(f), 'who': f.get('who') or 'humans',
+            'split': split(f)}
 
 
 def _stopped(f):
@@ -141,7 +151,7 @@ def dropoffs(f, limit=10):
             by_stage.append({'stage': key, 'label': label, 'count': sum(n for _, n in found),
                              'pages': [{'path': p or '—', 'count': n} for p, n in found[:5]]})
     total = stopped.count()
-    return {'stopped': total, 'filters': describe(f),
+    return {'stopped': total, 'filters': describe(f), 'who': f.get('who') or 'humans',
             'pages': [{'path': p or '—', 'count': n, 'share': _pct(n, total)} for p, n in pages],
             'steps': [{'step': s, 'label': journeys.label(s), 'count': n, 'share': _pct(n, total)} for s, n in steps],
             'by_stage': by_stage}
@@ -174,6 +184,8 @@ def row(j, tz=None):
             'reached_key': journeys.STAGES[min(j.reached, len(journeys.STAGES) - 1)][0],
             'last_step': journeys.label(j.last_step), 'last_path': j.last_path,
             'account': j.user.email if j.user_id and j.user else '', 'account_id': j.user_id,
+            'bot_score': j.bot_score, 'likely_bot': j.likely_bot, 'bot_reasons': list(j.bot_reasons or []),
+            'network': j.network, 'asn': j.asn, 'pages': j.pages, 'beacons': j.beacons,
             'url': reverse('platform:journey', args=[j.pk])}
 
 
@@ -184,7 +196,7 @@ def sessions(f, limit=PAGE_SIZE, offset=0):
         rows = rows.filter(reached=journeys.STAGE_INDEX[f['stage']])
     total = rows.count()
     tz = _zone()
-    return {'total': total, 'filters': describe(f) + (f' · stopped at “{dict(journeys.STAGES)[f["stage"]]}”'
+    return {'total': total, 'who': f.get('who') or 'humans', 'filters': describe(f) + (f' · stopped at “{dict(journeys.STAGES)[f["stage"]]}”'
                                                      if f.get('stage') else ''),
             'rows': [row(j, tz) for j in rows.order_by('-last_at', '-id')[offset:offset + limit]]}
 
@@ -221,7 +233,8 @@ def timeline(journey):
         v['count'] = len(v['steps'])
     user = journey.user if journey.user_id else None
     stopped = journey.last_at < timezone.now() - timedelta(minutes=ACTIVE_MINUTES)
-    return {**row(journey, tz), 'visits': visits, 'stopped': stopped,
+    return {**row(journey, tz), 'visits': visits, 'stopped': stopped, 'bot_threshold': bot_score.THRESHOLD,
+            'bot_verdict': 'Likely a bot' if journey.likely_bot else 'Likely a person',
             'medium_campaign': ' · '.join(x for x in (journey.medium, journey.campaign) if x),
             'referrer': journey.referrer,
             'account_url': reverse('platform:customer', args=[user.pk]) if user else '',
@@ -232,12 +245,30 @@ def timeline(journey):
 
 def options(f):
     """The filter choices that have journeys in the window (sources, devices, countries)."""
-    base = cohort({k: v for k, v in f.items() if k in ('days', 'start', 'end')})
+    base = cohort({**{k: v for k, v in f.items() if k in ('days', 'start', 'end')}, 'who': 'all'})
+    split = dict(base.values_list('likely_bot').annotate(n=Count('id')))
+    counts = {'humans': split.get(False, 0), 'bots': split.get(True, 0), 'all': sum(split.values())}
     sources = [s or 'direct' for s, _ in base.values_list('source').annotate(n=Count('id')).order_by('-n')[:30]]
     countries = [c for c, _ in base.exclude(country='').values_list('country').annotate(n=Count('id'))
                  .order_by('-n')[:40]]
     return {'sources': sources, 'devices': list(DEVICES), 'countries': countries,
-            'stages': [{'key': k, 'label': lbl} for k, lbl in journeys.STAGES]}
+            'stages': [{'key': k, 'label': lbl} for k, lbl in journeys.STAGES],
+            'who': [{'key': k, 'label': f'{lbl[0].upper()}{lbl[1:]} ({counts[k]})', 'count': counts[k]}
+                    for k, lbl in WHO.items()]}
+
+
+def split(f):
+    """How many of the window's journeys (with the other filters) are likely humans and likely bots."""
+    found = dict(cohort({**f, 'who': 'all'}).values_list('likely_bot').annotate(n=Count('id')))
+    return {'humans': found.get(False, 0), 'bots': found.get(True, 0), 'threshold': bot_score.THRESHOLD}
+
+
+def _left_out(fun):
+    sp = fun['split']
+    if fun['who'] == 'humans' and sp['bots']:
+        return (f' {sp["bots"]} likely bot{"s" if sp["bots"] != 1 else ""} (bot score ≥ {sp["threshold"]}) left out: '
+                'who=bots shows them.')
+    return ''
 
 
 def insights(f):
@@ -247,15 +278,15 @@ def insights(f):
     total = fun['visitors']
     out = []
     if not total:
-        return {'filters': fun['filters'], 'visitors': 0,
-                'insights': ['No journeys in this window yet (real visitors only: not bots, staff, our CI or browsers '
-                             'that ask not to be tracked).'], 'numbers': {}}
+        return {'filters': fun['filters'], 'visitors': 0, 'who': fun['who'], 'split': fun['split'],
+                'insights': [f'No journeys of {WHO[fun["who"]]} in this window yet (never self-declared bots, staff, '
+                             'our CI or browsers that ask not to be tracked).' + _left_out(fun)], 'numbers': {}}
     stages = fun['stages']
     worst = max(stages[1:], key=lambda s: (s['lost'] / max(1, s['lost'] + s['count']), s['lost']))
     before = stages[stages.index(worst) - 1]
     out.append(f'{total} visitors started a journey ({fun["filters"]}); {stages[3]["count"]} made an account '
                f'({stages[3]["of_all"]}%), {stages[5]["count"]} made an event, {stages[6]["count"]} published, '
-               f'{stages[7]["count"]} paid.')
+               f'{stages[7]["count"]} paid.' + _left_out(fun))
     if worst['lost']:
         out.append(f'Biggest drop: “{before["label"]}” → “{worst["label"]}”: {worst["lost"]} of {before["count"]} '
                    f'({100 - worst["from_previous"]}%) went no further.')
@@ -304,6 +335,6 @@ def insights(f):
         out.append(f'{len(stuck)} made an account but no event and haven’t been back for a day: '
                    + ', '.join(f'#{j.pk}' + (f' ({j.user.email})' if j.user_id and j.user else '') for j in stuck)
                    + ' (journey ids: read journey_session).')
-    return {'filters': fun['filters'], 'visitors': total, 'insights': out,
+    return {'filters': fun['filters'], 'visitors': total, 'insights': out, 'who': fun['who'], 'split': fun['split'],
             'numbers': {s['key']: s['count'] for s in stages},
             'top_exit_pages': drops['pages'][:5]}

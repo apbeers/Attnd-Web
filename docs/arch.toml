@@ -536,6 +536,7 @@ once_per_file = true
 "platform_admin/visits.py" = "visit counts: only real browsers (Mozilla/, not a bot) are visitors; the cookieless visitor id hashes the user agent"
 "platform_admin/journeys.py" = "a journey's device family (attnd.user_agents.client_kind), like the visit counts"
 "platform_admin/geo_block.py" = "the geo-block monitor never counts search crawlers (by user agent)"
+"platform_admin/bot_score.py" = "the visitor journeys' bot score: headless, crawler-claim and browser-version hints"
 "console/static/console/passkeys.js" = "which passkey manager to name on Apple devices"
 "console/passkeys.py" = "passkey names"
 "console/webauthn.py" = "passkey names"

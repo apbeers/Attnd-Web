@@ -21,8 +21,9 @@ def _needs(user):
 
 
 def _query(f, **extra):
-    keep = {k: v for k, v in {**f, **extra}.items() if v and k in ('days', 'start', 'end', 'source', 'device',
-                                                                    'country', 'stage', 'page')}
+    f = {**f, 'who': '' if f.get('who') == 'humans' else f.get('who')}  # likely humans is the default
+    keep = {k: v for k, v in {**f, **extra}.items() if v and k in ('days', 'start', 'end', 'who', 'source',
+                                                                    'device', 'country', 'stage', 'page')}
     return ('?' + urlencode(keep)) if keep else ''
 
 
@@ -30,7 +31,8 @@ def _query(f, **extra):
            'an event, publishing and paying.',
            help='Stages count journeys that started in the window and reached that stage or a later one, with the share '
                 'of all, from the stage before and how many stopped there, plus a few sentences on where they drop '
-                'off. The page filters by dates, source, device and country (the chat: the last 30 days).',
+                'off. Likely humans only by default (the bot score); the page filters by who (humans, bots, all), '
+                'dates, source, device and country (the chat: likely humans, the last 30 days).',
            ids=(), audience='superuser', permission=ADMIN, opens=('platform:journeys',),
            page=lambda ids: reverse('platform:journeys'))
 def journey_funnel(user, filters=None):
@@ -41,7 +43,8 @@ def journey_funnel(user, filters=None):
     for s in data['stages']:
         s['sessions_url'] = url + _query(f, stage=s['key']) + '#sessions'
     insights = S.insights(f)['insights'] if data['visitors'] else []
-    return {'name': 'Visitor funnel', **data, 'insights': insights, 'url': url + _query(f)}
+    bots_url = url + _query(f, who='bots') if data['who'] == 'humans' and data['split']['bots'] else ''
+    return {'name': 'Visitor funnel', **data, 'insights': insights, 'url': url + _query(f), 'bots_url': bots_url}
 
 
 @component('journey_dropoffs', 'Drop-off points', 'Platform admins: where visitors stop: their last page and step, '
@@ -60,8 +63,9 @@ def journey_dropoffs(user, filters=None):
 
 @component('journey_sessions', 'Visitor sessions', "Platform admins: visitors' journeys, latest first: source, "
            'device, place, how far they got, their account.',
-           help='Each opens its timeline. The page pages through the window and filters by stage (where they '
-                'stopped), source, device and country; the chat shows the latest 12.',
+           help='Each opens its timeline and shows its bot score. The page pages through the window and filters by '
+                'who (likely humans by default, bots, all), stage (where they stopped), source, device and country; '
+                'the chat shows the latest 12 likely humans.',
            ids=(), audience='superuser', permission=ADMIN, detail='journey_timeline',
            page=lambda ids: reverse('platform:journeys'))
 def journey_sessions(user, filters=None, page=1, surface_rows=None):
@@ -85,7 +89,8 @@ def journey_sessions(user, filters=None, page=1, surface_rows=None):
            'stopped and their account.',
            help='Pages and key moments with times and time spent, split into visits (a pause of 30 minutes starts a '
                 'new one). Source, device, rough place (city, '
-                'region, country from DB-IP; never the IP address) and the funnel stages it reached.',
+                'region, country from DB-IP; never the IP address), the network owner, the funnel stages it '
+                'reached, and its bot score with the reasons.',
            ids=('journey_id',), audience='superuser', permission=ADMIN,
            page=lambda ids: reverse('platform:journey', args=[ids['journey_id']]))
 def journey_timeline(user, journey_id=None, journey=None):

@@ -7,9 +7,16 @@
       <div><dt class="muted">Last seen</dt><dd><time datetime="{{ d.last_iso }}">{{ d.last_seen }}</time> · {{ d.duration }} in all</dd></div>
       <div><dt class="muted">Stopped</dt><dd>{{ d.last_step }} <span class="mono muted">{{ d.last_path }}</span></dd></div>
       <div><dt class="muted">Came from</dt><dd>{{ d.source }}{% if d.medium_campaign %} · {{ d.medium_campaign }}{% endif %}{% if d.referrer %} <span class="muted">({{ d.referrer }})</span>{% endif %}<div class="mono muted">{{ d.landing }}</div></dd></div>
-      <div><dt class="muted">Device · rough place</dt><dd>{{ d.device|default:"—" }} · {{ d.place|default:"unknown" }}</dd></div>
+      <div><dt class="muted">Device · rough place</dt><dd>{{ d.device|default:"—" }} · {{ d.place|default:"unknown" }}{% if d.network %}<div class="muted">{{ d.network }}{% if d.asn %} (AS{{ d.asn }}){% endif %}</div>{% endif %}</dd></div>
       <div><dt class="muted">Account</dt><dd>{% if d.account_url %}<a href="{{ d.account_url }}">{{ d.account }}</a>{% else %}none yet{% endif %}</dd></div>
     </dl>
+  </section>
+  <section class="panel stack stack--tight">
+    <div class="cluster"><h{% if surface == 'chat' %}4{% else %}2{% endif %} class="eyebrow grow">Bot score</h{% if surface == 'chat' %}4{% else %}2{% endif %}>
+      <span class="badge{% if d.likely_bot %} badge--warning{% else %} badge--success{% endif %}">{{ d.bot_verdict }} · {{ d.bot_score }} / 100</span></div>
+    {% if d.bot_reasons %}<ul class="stack stack--tight small">{% for x in d.bot_reasons %}<li><span class="mono">{{ x.points|stringformat:"+d" }}</span> {{ x.why }}</li>{% endfor %}</ul>
+    {% else %}<p class="small muted">Nothing points either way.</p>{% endif %}
+    <p class="small muted">{{ d.bot_threshold }} or more is a likely bot, left out of the funnel, drop-offs and sessions by default.</p>
   </section>
   {% for v in d.visits %}<section class="stack stack--tight">
     <h{% if surface == 'chat' %}4{% else %}2{% endif %} class="eyebrow">Visit {{ forloop.counter }} · {{ v.started }}</h{% if surface == 'chat' %}4{% else %}2{% endif %}>
@@ -19,5 +26,5 @@
         <div class="small muted"><time datetime="{{ s.at_iso }}">{{ s.at }}</time>{% if s.path %} · <span class="mono">{{ s.path }}</span>{% endif %}{% if s.spent %} · {{ s.spent }} here{% elif s.left %} · <span class="badge badge--warning">left here</span>{% endif %}</div></div>
     </li>{% endfor %}</ol>
   </section>{% empty %}<p class="small muted">No steps recorded.</p>{% endfor %}
-  <p class="small muted">Times in {{ d.zone }}. A pause of 30 minutes starts a new visit. Rough place from DB-IP (city, region, country; never the IP address).</p>
+  <p class="small muted">Times in {{ d.zone }}. A pause of 30 minutes starts a new visit. Rough place and network owner from DB-IP (never the IP address).</p>
 </div>

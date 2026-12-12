@@ -19,7 +19,9 @@ Platform → Visitors. Privacy (docs/ops/privacy-policy-draft.md): no IP address
   sending Do Not Track or Global Privacy Control gets no cookie (counted under the day's hash) and no journey.
 - **Journeys** (owner, Dec 12, 2026; platform_admin/journeys.py): after counting, each attnd.app request (and the
   console's, for a young customer account) goes to `journeys.track` with the same cookie id, which ties the
-  visitor's journey to their account at sign-up.
+  visitor's journey to their account at sign-up. A request that isn't a page but is a HEAD or a scanner's path
+  (platform_admin/bot_score.suspect: a regex on the path) goes to `journeys.note_suspect` for the bot score; only
+  then is the visitor's journey read.
 """
 import hashlib
 import secrets
@@ -110,6 +112,11 @@ class VisitMiddleware:
         html = (request.method == 'GET' and response.status_code == 200
                 and response.get('Content-Type', '').startswith('text/html'))
         if not html and not getattr(request, 'journey_marks', None):
+            from platform_admin import bot_score
+            kind = bot_score.suspect(request)  # a HEAD or a scanner's path: counts on that visitor's journey, if any
+            if kind and request.get_host().split(':')[0].lower() == _attnd_host() and _browser(request):
+                from platform_admin import journeys
+                journeys.note_suspect(request, kind)
             return  # the API, static files, redirects, JSON: nothing to count (and the session isn't loaded)
         page = html and _counted_path(request)
         sites = bool(getattr(request, 'is_sites_host', False))
@@ -143,7 +150,7 @@ class VisitMiddleware:
             record(visitor[:32], 'attnd', _attnd_host(), request.path, _referrer(request),
                    client_kind(request.headers.get('User-Agent')), new=new)
         if not private:
-            journeys.track(request, response, visitor[:32])
+            journeys.track(request, response, visitor[:32], cookieless=not request.COOKIES.get(COOKIE))
 
 
 def record(visitor, site, label, path, referrer='', client='', *, new=False, event_id=None, slug=''):

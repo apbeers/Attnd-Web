@@ -263,22 +263,47 @@ Platform / diagnostics / agent pages. A reload within 5 s is one step; at most 5
 (but the UTM tags), no form contents. `Journey.purge` (daily, `alerts.scheduled`) drops steps and journeys after
 `VISIT_DAYS` (90). Indexes: `journey_started`, `journey_recent`, `journey_step_order` (journey, at), `journey_step_at`.
 
+**Bot score** (`platform_admin/bot_score.py`): self-declared bots never get a journey; the rest
+get `bot_score` 0–100, `bot_reasons` (`[{signal, points, why}]`, largest first) and `likely_bot` = score ≥
+`THRESHOLD` (50). Points (`WEIGHTS`): Google / Bing crawler claim (user agents without "bot" in the name, e.g.
+GoogleOther, Google-InspectionTool) verified by reverse + forward DNS 80, failed 90, unchecked 60; headless hints
+(`Sec-CH-UA` or the user agent: HeadlessChrome, Puppeteer, Playwright, Selenium, Lighthouse…) 60; scanner paths
+(`PROBE`: /wp-admin, /xmlrpc.php, .env, .git, `*.php`…) 50; a data-center network owner 40 (DB-IP ASN Lite →
+`Journey.asn` + `network`; `HOSTING_ASNS`, else words in the owner's name; never iCloud Private Relay's Akamai /
+Cloudflare / Fastly or Apple); 5+ pages under 2 s each 35, 10+ under 1 s 50; the page script (journey.js) never
+reporting back over pages that load it 30 (40 over 3+; a JS browser reports the top section within a moment, a quick
+bounce or JS off doesn't, so it never decides alone); a navigation without `Sec-Fetch-Mode` from Chrome 80+ /
+Firefox 90+ / Safari 16.4+ 30; a later page without the cookie the first one set 20; Chrome or Firefox below 100 20;
+HEAD requests 15; a beacon −20; a confirmed email −40. **Cost**: `journeys.add` rescores from the journey's own
+fields (`pages`, `beacons`, `asn` / `network`, the flags and counts in `signals`) inside the UPDATE it already makes;
+a page folds its headers into `signals` (`bot_score.observe`); a request that isn't a page is only looked at when it
+is a HEAD or a scanner path (a regex on the path in `VisitMiddleware`), then `journeys.note_suspect` reads the
+visitor's journey (cookie, else the day's hash) and counts it (at most 50 each). A crawler claim is checked once per
+journey in a thread after the response (`check_crawler_later`, 2 s timeout, results cached per process for 6 h by a
+hash of the address). The IP is never stored. Migration 0015 backfilled pages, beacons and the score from the steps
+(the network and headers weren't kept before); `manage.py rescore_journeys` recomputes all after a weights change.
+
 **Reading** (`journey_stats.py`): a cohort is the journeys started in a window (7 / 30 / 90 days or a date range in
 the owner's time zone, at most 90), filtered by source (`direct` = none), device and country. `funnel` (reached-or-
 later per stage, of all, from the stage before, lost, stopped here), `dropoffs` (journeys quiet for 30 minutes and
 not paid: last page, last step, per stage), `sessions` (latest first, `stage` = stopped there), `timeline` (visits
-split at a 30-minute pause, time on each step, key moments, the account) and `insights` (sentences: biggest loss,
-exit pages, source / device conversion, home sections reached, imports, time to sign up, stuck accounts).
+split at a 30-minute pause, time on each step, key moments, the account, the bot score with its reasons and the
+network owner) and `insights` (sentences: biggest loss, exit pages, source / device conversion, home sections
+reached, imports, time to sign up, stuck accounts, how many likely bots were left out). **Who**: `who` = `humans`
+(the default: `likely_bot` false), `bots` or `all`; every result says which (`who`, and `split` with both counts on
+the funnel and insights); session rows carry `bot_score`, `likely_bot`, `bot_reasons`, `network`, `asn`.
 **Platform → Journeys** (`platform:journeys`, `platform:journey`; `views_journeys.py`, `ADMIN`) draws the components
-in `journey_components.py` (`journey_funnel`, `journey_dropoffs`, `journey_sessions` → detail `journey_timeline`; a
-chat or MCP card shows the last 30 days and a session's link opens its timeline in the card). Reads (`reads.py`,
-area platform): `journey_insights` (start here), `journey_funnel`, `journey_dropoffs`, `journey_sessions`,
-`journey_session`, all taking `days`, `start`, `end`, `source`, `device`, `country`.
+in `journey_components.py` (`journey_funnel` with a "N likely bots left out" link, `journey_dropoffs`,
+`journey_sessions` with each row's bot score → detail `journey_timeline` with a Bot score panel listing the reasons;
+a Who filter on the page; a chat or MCP card shows likely humans of the last 30 days and a session's link opens its
+timeline in the card). Reads (`reads.py`, area platform): `journey_insights` (start here), `journey_funnel`,
+`journey_dropoffs`, `journey_sessions`, `journey_session`, all taking `who`, `days`, `start`, `end`, `source`,
+`device`, `country`.
 
 **Platform → Geo block** (`platform:geo_block`, component `geo_block_report`, read `geo_block`): the non-US
 monitor's counts per day, country and route with first and last seen, the mode and the DB-IP file in use
 ([security.md](security.md) → Geo-block monitor). Tests: `platform_admin/tests_journeys.py`,
-`platform_admin/tests_geo_block.py`, `attnd/tests_geoip.py`.
+`platform_admin/tests_bot_score.py`, `platform_admin/tests_geo_block.py`, `attnd/tests_geoip.py`.
 
 ## App usage: app versions and the deprecation check (`console:admin_usage`, `events/versions.py`)
 

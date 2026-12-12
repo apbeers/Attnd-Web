@@ -1,6 +1,6 @@
 {% load console_tags %}{# journey_funnel: how far attnd.app visitors get (platform admins; Platform → Journeys). #}<div class="stack component component--journey_funnel">
   {% if surface == 'chat' %}<h3 class="title-3"><a href="{{ d.url }}">{{ d.name }}</a></h3>{% else %}<h2 class="title-3">{{ d.name }}</h2>{% endif %}
-  <p class="small muted">{{ d.visitors }} visitor{{ d.visitors|pluralize }} · {{ d.filters }}. A stage counts everyone who reached it or a later one; pick a stage’s number to see the sessions that stopped there.</p>
+  <p class="small muted">{{ d.visitors }} visitor{{ d.visitors|pluralize }} · {{ d.filters }}. A stage counts everyone who reached it or a later one; pick a stage’s number to see the sessions that stopped there.{% if d.bots_url %} <a href="{{ d.bots_url }}">{{ d.split.bots }} likely bot{{ d.split.bots|pluralize }} left out</a> (bot score {{ d.split.threshold }} or more).{% endif %}</p>
   <div class="panel panel--flush">{% data_table "Stage" "Reached" "Of all" "From the step before" "Lost" "Stopped here" compact=True class="small" empty="No visitors in this window." %}
   {% for s in d.stages %}{% row %}
     <th scope="row">{{ s.label }}</th>

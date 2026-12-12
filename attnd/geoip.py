@@ -1,21 +1,26 @@
-"""Rough visitor location from an IP address, read from a local DB-IP Lite database (docs/web/security.md → Rough
-location and geo-block monitoring). No outside call per request and no new dependency: a standard-library reader of
-the MaxMind DB format (`.mmdb`) the DB-IP "IP to City Lite" file comes in.
+"""Rough visitor location and network owner from an IP address, read from local DB-IP Lite databases (docs/web/security.md
+→ Rough location and geo-block monitoring). No outside call per request and no new dependency: a standard-library
+reader of the MaxMind DB format (`.mmdb`) both DB-IP files come in.
 
     place(ip)    {'city', 'region', 'country'} ('' each when unknown: no database, a private address, no match)
     country(ip)  the ISO country code, or ''
-    status()     {'loaded', 'path', 'built', 'month', 'refreshing', 'error'} for the Platform pages
+    network(ip)  {'asn', 'org'}: the autonomous system (network owner) from the "IP to ASN Lite" file (None / '' when
+                 unknown), for the visitor journeys' bot score (platform_admin/bot_score.py)
+    status()     {'loaded', 'path', 'built', 'month', 'refreshing', 'error', 'asn': {…the same for the ASN file}}
 
-- **The file** (`GEOIP_PATH`, default `var/geoip/dbip-city-lite.mmdb`): the build puts the current month's file into
-  the slug (`bin/post_compile`; a failed download never fails a build, the lookups are then empty). Locally:
-  `manage.py update_geoip`. Licence: CC BY 4.0, credited "IP geolocation by DB-IP" on the privacy page.
-- **Monthly refresh**: the first lookup in a process opens the file; when it was built in an earlier month than now
+- **The files** (KINDS): `GEOIP_PATH` (default `var/geoip/dbip-city-lite.mmdb`, "IP to City Lite") and
+  `GEOIP_ASN_PATH` (default `var/geoip/dbip-asn-lite.mmdb`, "IP to ASN Lite"): the build puts the current month's
+  files into the slug (`bin/post_compile`; a failed download never fails a build, the lookups are then empty).
+  Locally: `manage.py update_geoip`. Licence: CC BY 4.0 for both, credited "IP geolocation and network owners by
+  DB-IP" on the privacy page.
+- **Monthly refresh**: the first lookup in a process opens a file; when it was built in an earlier month than now
   (UTC) and this is a server (`attnd.environment`: dev or production, never tests), one background thread downloads
   the current month's file to `GEOIP_REFRESH_DIR` (default the system temp dir) and swaps it in, so a server without
   a deploy for a month still moves on. The next deploy's build carries it anyway.
-- **Never kept**: the IP address. Only what a lookup answers (city, region, country) is stored by the callers
-  (platform_admin/journeys.py on a journey, platform_admin/geo_block.py as daily counts per country).
-- Lookups are cached per process (`CACHE_SIZE` addresses, LRU).
+- **Never kept**: the IP address. Only what a lookup answers (city, region, country; the ASN and its owner's name) is
+  stored by the callers (platform_admin/journeys.py on a journey, platform_admin/geo_block.py as daily counts per
+  country).
+- Lookups are cached per process (`CACHE_SIZE` addresses per file, LRU).
 """
 import gzip
 import ipaddress
@@ -28,15 +33,18 @@ import threading
 from datetime import datetime, timezone as dt_timezone
 from functools import lru_cache
 
-DOWNLOAD_URL = 'https://download.db-ip.com/free/dbip-city-lite-{month}.mmdb.gz'
-CREDIT = 'IP geolocation by DB-IP'
+DOWNLOAD_URL = 'https://download.db-ip.com/free/{name}-{month}.mmdb.gz'
+# kind → (the setting naming its path, DB-IP's file name)
+KINDS = {'city': ('GEOIP_PATH', 'dbip-city-lite'), 'asn': ('GEOIP_ASN_PATH', 'dbip-asn-lite')}
+CREDIT = 'IP geolocation and network owners by DB-IP'
 CREDIT_URL = 'https://db-ip.com'
 CACHE_SIZE = 20000
 EMPTY = {'city': '', 'region': '', 'country': ''}
+NO_NETWORK = {'asn': None, 'org': ''}
 METADATA_MARKER = b'\xab\xcd\xefMaxMind.com'
 
 _lock = threading.Lock()
-_state = {'reader': None, 'tried': False, 'refreshing': False, 'error': ''}
+_states = {kind: {'reader': None, 'tried': False, 'refreshing': False, 'error': ''} for kind in KINDS}
 
 
 class FormatError(ValueError):
@@ -186,42 +194,48 @@ class _Decoder:
 # The lookups
 # ---------------------------------------------------------------------------
 
-def path():
+def path(kind='city'):
     from django.conf import settings
-    return getattr(settings, 'GEOIP_PATH', '') or ''
+    return getattr(settings, KINDS[kind][0], '') or ''
 
 
-def _reader():
-    if _state['reader'] is not None or _state['tried']:
-        return _state['reader']
+def _reader(kind='city'):
+    state = _states[kind]
+    if state['reader'] is not None or state['tried']:
+        return state['reader']
     with _lock:
-        if not _state['tried']:
-            _state['tried'] = True
-            _state['reader'] = _open(path())
-            _maybe_refresh(_state['reader'])
-    return _state['reader']
+        if not state['tried']:
+            state['tried'] = True
+            state['reader'] = _open(path(kind), kind)
+            _maybe_refresh(state['reader'], kind)
+    return state['reader']
 
 
-def _open(file_path):
+def _open(file_path, kind='city'):
     if not file_path or not os.path.exists(file_path):
         return None
     try:
         return Reader(file_path)
     except (OSError, ValueError) as exc:
-        _state['error'] = str(exc)[:200]
+        _states[kind]['error'] = str(exc)[:200]
         from diagnostics import log
-        log.caught(exc, 'server', where='attnd.geoip.open', level='warning')
+        log.caught(exc, 'server', where=f'attnd.geoip.open.{kind}', level='warning')
         return None
 
 
-def reset(file_path=None):
-    """Drop the open reader (tests, after a refresh): the next lookup opens `file_path` or GEOIP_PATH again."""
+def reset(file_path=None, asn_path=None):
+    """Drop the open readers (tests, after a download): the next lookup opens `file_path` / `asn_path`, or the
+    settings' paths when not given."""
+    olds = []
     with _lock:
-        old = _state['reader']
-        _state.update(reader=_open(file_path) if file_path else None, tried=bool(file_path), error='')
+        for kind, given in (('city', file_path), ('asn', asn_path)):
+            olds.append(_states[kind]['reader'])
+            _states[kind].update(reader=_open(given, kind) if given else None, tried=bool(given), error='')
     _lookup.cache_clear()
-    if old is not None:
-        old.close()
+    _lookup_network.cache_clear()
+    for old in olds:
+        if old is not None:
+            old.close()
 
 
 def _clean(record):
@@ -238,18 +252,38 @@ def _clean(record):
             'country': str(country.get('iso_code') or '')[:2].upper()}
 
 
-@lru_cache(maxsize=CACHE_SIZE)
-def _lookup(ip):
-    reader = _reader()
+def _clean_network(record):
+    """DB-IP's ASN Lite record (the GeoLite2-ASN layout): autonomous_system_number / _organization."""
+    if not isinstance(record, dict):
+        return dict(NO_NETWORK)
+    number = record.get('autonomous_system_number')
+    return {'asn': number if isinstance(number, int) and number > 0 else None,
+            'org': str(record.get('autonomous_system_organization') or '')[:120]}
+
+
+def _get(kind, ip):
+    reader = _reader(kind)
     if reader is None:
         return None
     try:
         addr = ipaddress.ip_address(ip)
         if not addr.is_global:
             return None
-        return _clean(reader.get(addr))
+        return reader.get(addr)
     except ValueError:  # Not logged: not an IP address (a test client, a proxy's placeholder)
         return None
+
+
+@lru_cache(maxsize=CACHE_SIZE)
+def _lookup(ip):
+    record = _get('city', ip)
+    return None if record is None else _clean(record)
+
+
+@lru_cache(maxsize=CACHE_SIZE)
+def _lookup_network(ip):
+    record = _get('asn', ip)
+    return None if record is None else _clean_network(record)
 
 
 def place(ip):
@@ -262,13 +296,22 @@ def country(ip):
     return place(ip)['country']
 
 
-def status():
-    reader = _reader()
+def network(ip):
+    """{'asn', 'org'} for an address: the autonomous system number and its owner's name; None / '' when unknown."""
+    found = _lookup_network(str(ip or '').strip()) if ip else None
+    return dict(found) if found else dict(NO_NETWORK)
+
+
+def _status(kind):
+    reader = _reader(kind)
     built = reader.built if reader is not None else None
-    return {'loaded': reader is not None, 'path': reader.path if reader is not None else path(),
+    return {'loaded': reader is not None, 'path': reader.path if reader is not None else path(kind),
             'built': built.isoformat() if built else '', 'month': f'{built:%Y-%m}' if built else '',
-            'refreshing': _state['refreshing'], 'error': _state['error'],
-            'credit': CREDIT, 'credit_url': CREDIT_URL}
+            'refreshing': _states[kind]['refreshing'], 'error': _states[kind]['error']}
+
+
+def status():
+    return {**_status('city'), 'asn': _status('asn'), 'credit': CREDIT, 'credit_url': CREDIT_URL}
 
 
 # ---------------------------------------------------------------------------
@@ -279,11 +322,11 @@ def month_now():
     return datetime.now(dt_timezone.utc).strftime('%Y-%m')
 
 
-def download(dest, month=None, timeout=300):
-    """Download one month's DB-IP City Lite file (gunzipped) to `dest`, atomically. Returns `dest`; raises on a
-    failure (the caller decides: the command reports it, the refresh logs it)."""
+def download(dest, month=None, timeout=300, kind='city'):
+    """Download one month's DB-IP Lite file of `kind` (city / asn), gunzipped, to `dest`, atomically. Returns `dest`;
+    raises on a failure (the caller decides: the command reports it, the refresh logs it)."""
     import urllib.request
-    url = DOWNLOAD_URL.format(month=month or month_now())
+    url = DOWNLOAD_URL.format(name=KINDS[kind][1], month=month or month_now())
     os.makedirs(os.path.dirname(os.path.abspath(dest)), exist_ok=True)
     tmp = f'{dest}.part'
     request = urllib.request.Request(url, headers={'User-Agent': 'Attnd geoip refresh'})
@@ -299,7 +342,7 @@ def download(dest, month=None, timeout=300):
     return dest
 
 
-def _maybe_refresh(reader):
+def _maybe_refresh(reader, kind='city'):
     from attnd import environment
     from django.conf import settings
     if getattr(settings, 'TESTING', False) or not os.environ.get('DYNO') \
@@ -308,29 +351,30 @@ def _maybe_refresh(reader):
     built = reader.built if reader is not None else None
     if built is not None and f'{built:%Y-%m}' >= month_now():
         return
-    _state['refreshing'] = True
-    threading.Thread(target=_refresh, name='geoip-refresh', daemon=True).start()
+    _states[kind]['refreshing'] = True
+    threading.Thread(target=_refresh, args=(kind,), name=f'geoip-refresh-{kind}', daemon=True).start()
 
 
-def _refresh():
+def _refresh(kind='city'):
     from django.conf import settings
     from diagnostics import log
+    state = _states[kind]
     dest = os.path.join(getattr(settings, 'GEOIP_REFRESH_DIR', '') or tempfile.gettempdir(),
-                        f'dbip-city-lite-{month_now()}.mmdb')
+                        f'{KINDS[kind][1]}-{month_now()}.mmdb')
     try:
         if not os.path.exists(dest):
-            download(dest)
+            download(dest, kind=kind)
         fresh = Reader(dest)
         with _lock:
-            old, _state['reader'] = _state['reader'], fresh
-        _lookup.cache_clear()
-        _state['error'] = ''
+            old, state['reader'] = state['reader'], fresh
+        (_lookup if kind == 'city' else _lookup_network).cache_clear()
+        state['error'] = ''
         if old is not None:
             old.close()
     except Exception as exc:
-        _state['error'] = str(exc)[:200]
-        log.caught(exc, 'server', where='attnd.geoip.refresh', level='warning')
+        state['error'] = str(exc)[:200]
+        log.caught(exc, 'server', where=f'attnd.geoip.refresh.{kind}', level='warning')
     finally:
-        _state['refreshing'] = False
+        state['refreshing'] = False
         from django.db import connection
         connection.close()  # a failure's log line may have opened one: give it back to the pool

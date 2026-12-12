@@ -333,8 +333,11 @@ class Journey(models.Model):
     docs/web/platform-and-billing.md → Journeys): keyed by the same first-party `attnd_v` cookie as VisitSession.
     Never an IP address (the place is what DB-IP answered for it: city, region, country), never what anyone typed,
     no query string but the three utm_ tags of the landing page. `reached` is the furthest funnel stage (an index of
-    journeys.STAGES), kept on every step so the funnel is one aggregate. Not bots, staff, our CI or browsers asking
-    not to be tracked (DNT / GPC). Kept VISIT_DAYS (90) days after its last step."""
+    journeys.STAGES), kept on every step so the funnel is one aggregate. Not self-declared bots, staff, our CI or
+    browsers asking not to be tracked (DNT / GPC). `bot_score` (0–100) and its `bot_reasons` say how likely the rest is
+    a bot (platform_admin/bot_score.py), recomputed on every step from `pages`, `beacons`, the network (`asn`,
+    `network`: the owner DB-IP names, never the IP) and the request flags in `signals`; `likely_bot` = the score at
+    or over bot_score.THRESHOLD. Kept VISIT_DAYS (90) days after its last step."""
     visitor = models.CharField(max_length=32, unique=True)
     user = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='journeys')
     started_at = models.DateTimeField(default=timezone.now)
@@ -352,11 +355,20 @@ class Journey(models.Model):
     reached = models.PositiveSmallIntegerField(default=0)
     last_step = models.CharField(max_length=24, blank=True)
     last_path = models.CharField(max_length=200, blank=True)
+    asn = models.PositiveIntegerField(null=True, blank=True)  # the network's autonomous system (DB-IP ASN Lite)
+    network = models.CharField(max_length=120, blank=True)  # its owner's name, e.g. "Amazon.com, Inc."
+    pages = models.PositiveIntegerField(default=0)  # page views (steps that are pages, not beacons or key moments)
+    beacons = models.PositiveIntegerField(default=0)  # sections and taps journey.js reported
+    signals = models.JSONField(default=dict, blank=True)  # bot_score flags and counts (headless, probes, js_pages…)
+    bot_score = models.PositiveSmallIntegerField(default=0)
+    bot_reasons = models.JSONField(default=list, blank=True)  # [{'signal', 'points', 'why'}], largest first
+    likely_bot = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['-last_at', '-id']
         indexes = [models.Index(fields=['started_at'], name='journey_started'),
                    models.Index(fields=['-last_at'], name='journey_recent')]
+        constraints = [json_is('signals', 'object'), json_is('bot_reasons', 'array')]
 
     def __str__(self):
         return f'{self.visitor[:8]} {self.started_at:%Y-%m-%d} ({self.steps})'
