@@ -26,5 +26,5 @@
         <div class="small muted"><time datetime="{{ s.at_iso }}">{{ s.at }}</time>{% if s.path %} · <span class="mono">{{ s.path }}</span>{% endif %}{% if s.spent %} · {{ s.spent }} here{% elif s.left %} · <span class="badge badge--warning">left here</span>{% endif %}</div></div>
     </li>{% endfor %}</ol>
   </section>{% empty %}<p class="small muted">No steps recorded.</p>{% endfor %}
-  <p class="small muted">Times in {{ d.zone }}. A pause of 30 minutes starts a new visit. Rough place from DB-IP (city, region, country; never the IP address).</p>
+  <p class="small muted">Times in {{ d.zone }}. A pause of 30 minutes starts a new visit. Rough place and network owner from DB-IP (never the IP address).</p>
 </div>
