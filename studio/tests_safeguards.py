@@ -7,10 +7,11 @@ import json
 from unittest import mock
 
 from django.contrib.admin.models import LogEntry
-from django.contrib.auth.models import User
+from django.contrib.auth.models import Group, User
 from django.core import mail
 from django.urls import reverse
 
+from attnd.permissions import STAFF_GROUP
 from events.models import Event, ScheduledItem
 from studio import agent, analytics, hosting, publishing, quality, safety, seo
 from studio.models import Site, SiteHit, SiteReport, SiteVersion
@@ -351,12 +352,16 @@ class PublishSafeguardTests(StudioTestCase):
 
     def test_two_reports_email_staff_once(self):
         self.publish()
-        User.objects.create_user('staff2', 'staff2@example.com', 'pw', is_staff=True)
+        User.objects.create_user('staff2', 'staff2@example.com', 'pw', is_staff=True)  # no role: not emailed
+        reviewer = User.objects.create_user('staff3', 'staff3@example.com', 'pw', is_staff=True)
+        reviewer.groups.add(Group.objects.get(name=STAFF_GROUP))  # the role with studio.review_site
         mail.outbox.clear()
         for _ in range(3):
             SiteReport.objects.create(site=self.site, reason='scam')
             safety.report_filed(self.site)
-        self.assertEqual(len([m for m in mail.outbox if 'reports about' in m.subject]), 1)
+        sent = [m for m in mail.outbox if 'reports about' in m.subject]
+        self.assertEqual(len(sent), 1)
+        self.assertEqual(sent[0].to, ['staff3@example.com'])
 
 
 class AssetMetadataTests(StudioTestCase):

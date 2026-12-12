@@ -69,8 +69,11 @@ link to the record.
   `staff_alert` (`console/components/catalog_staff.py`, also chat / MCP cards; the card's Save runs `save_staff_alerts`,
   which never asks: History shows the change); the log table and its pager stay page parts. The switches are `PlatformSettings.staff_alerts_off`; `STAFF_ALERTS_OFF`
   (comma-separated kinds, or `all`) overrides them on a server.
-- **Recipients** (`recipients(kind)`): everyone with the kind's permission (`attnd.recipients.with_perm`; `ADMIN_EMAILS`
-  when nobody has it) plus `STAFF_ALERT_EMAILS` (both apps: `andrew@attnd.app`), each address once (case-insensitive).
+- **Recipients** (`recipients(kind)`): everyone given the kind's permission (`attnd.recipients.with_perm`: through a
+  role or directly; a superuser only when given it too, never for being a superuser; `ADMIN_EMAILS` when nobody has
+  it) plus `STAFF_ALERT_EMAILS`, each address once (case-insensitive). Both apps: `ADMIN_EMAILS` and
+  `STAFF_ALERT_EMAILS` are `andrew@attnd.app` and nobody holds the roles, so every staff alert goes to that mailbox
+  only. Studio's "reports about a site" email goes to the `publish_review` kind's recipients.
   On dev, `EMAIL_ALLOWED_RECIPIENTS` and the Mailgun sandbox's authorized recipients still apply. Kinds without a
   permission of their own use `platform_admin.receive_staff_alerts` (the Platform admins role).
 - **Not customers**: customer kinds skip test and CI accounts (`is_customer`: example.com / .org / .net and their

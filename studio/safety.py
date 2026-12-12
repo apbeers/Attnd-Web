@@ -168,10 +168,10 @@ def report_filed(site):
 
 
 def _mail_staff(subject, body):
-    from django.contrib.auth.models import User
-    to = sorted({e for _, e in getattr(settings, 'ADMINS', [])} |
-                set(User.objects.filter(is_staff=True, is_active=True).exclude(email='')
-                    .values_list('email', flat=True)[:20]))
+    """To the Studio reviewers, like a held site (staff alert kind publish_review's recipients), never every staff
+    account."""
+    from attnd import staff_alerts
+    to = staff_alerts.recipients('publish_review')
     if to:
         mail.send('platform_alert', to, subject, paragraphs=body.split('\n\n'))
 

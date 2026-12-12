@@ -280,7 +280,7 @@ version with Undo.
   ribbon says it's a demo).
 - **Snapshots**: every AI run starts from the draft, which is always a stored version, and ends in a new version, so
   Undo / Restore always reach the site before the edit.
-- **Reports**: 2+ open reports on one site email staff once (`Site.reports_alerted_at`, cleared by Resolve).
+- **Reports**: 2+ open reports on one site email the Studio reviewers once (the `publish_review` staff alert's recipients) (`Site.reports_alerted_at`, cleared by Resolve).
 - **Caps**: ≤ 40 files, 300 KB each, 2 MB of code per version; the asset library ≤ 200 files / 300 MB, per-kind size
   limits; uploaded JPEG / PNG / WebP lose EXIF / GPS / XMP (`safety.strip_metadata`, orientation applied first).
 - **Rights**: before the first publish of a site with an imported version, Publish reads **Confirm rights and publish**

@@ -34,6 +34,23 @@ class StaffAlertTests(TestCase):
                 self.assertEqual(staff_alerts.send('error', 'ATTND-ERR-DEV-1', 'S', 'x', '/console/'), 0)
         self.assertEqual(mail.outbox, [])
 
+    def test_a_superuser_without_the_role_gets_no_alerts(self):
+        """Owner, Dec 12, 2026: alerts go to the role and STAFF_ALERT_EMAILS only, never to a superuser's personal
+        address just because a superuser has every permission."""
+        User.objects.create_user('su', 'personal@example.org', is_superuser=True, is_staff=True)
+        User.objects.create_user('st', 'staffer@example.org', is_staff=True)
+        with override_settings(STAFF_ALERT_EMAILS=['andrew@attnd.app'], ADMINS=[('A', 'andrew@attnd.app')]):
+            for kind in staff_alerts.KINDS:
+                self.assertEqual(staff_alerts.recipients(kind), ['andrew@attnd.app'], kind)
+            from studio import safety
+            safety._mail_staff('Reports', 'x')  # Studio's report alert: the reviewers, not every staff account
+            self.assertEqual(staff_alerts.send('signup', 'ATTND-SGN-DEV-1', 'S', 'x', '/console/'), 1)
+        self.assertEqual([m.to for m in mail.outbox], [['andrew@attnd.app'], ['andrew@attnd.app']])
+        su = User.objects.get(username='su')
+        su.groups.add(Group.objects.get(name='Platform admins'))  # given the role: then it does get them
+        with override_settings(STAFF_ALERT_EMAILS=['andrew@attnd.app']):
+            self.assertEqual(staff_alerts.recipients('error'), ['personal@example.org', 'andrew@attnd.app'])
+
     def test_the_email(self):
         sent = staff_alerts.send('error', 'ATTND-ERR-DEV-1-2', 'Something', ['First.', 'Second.'], '/console/x/?ref=1',
                                  context=[('Request', 'req-1'), ('Task', '')], link_label='Open')

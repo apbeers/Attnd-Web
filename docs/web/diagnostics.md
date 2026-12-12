@@ -140,7 +140,7 @@ Runs inside `run_scheduled_tasks` (Heroku Scheduler, every 10 minutes), and by h
   `where` = the first own frame, frames innermost first with `own`). `fingerprint` and `assign` follow the shared rule;
   `set_status` marks a group (`fixed` keeps the release it was fixed in).
 - Alerts are staff alerts of kind `error` ([emails](emails.md) → Staff alerts: `staff_alerts.send`), so they go to
-  everyone with `diagnostics.receive_alerts` (`ADMIN_EMAILS` when nobody has it) plus every address in
+  everyone given `diagnostics.receive_alerts` (not superusers for being one; `ADMIN_EMAILS` when nobody has it) plus every address in
   `STAFF_ALERT_EMAILS` (both apps: `andrew@attnd.app`, so Duet can read them), each address once, unless
   `STAFF_ALERTS_OFF` names `error`; one per group per 6 h (`alerted_at`).
 - **The alert's reference**: `ATTND-ERR-<ENV>-<group id>-<log record id>` (`errors.reference`; e.g.
