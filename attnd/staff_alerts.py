@@ -14,7 +14,8 @@ can find it at once.
   anything is sent, so one happening is one email however often its code runs (a retried webhook, two dynos, a
   scheduler run that overlaps). A throttle is a key with its time bucket in it (`…:2026121114` = once that hour).
   `key=None` sends without claiming (error alerts throttle themselves) but still logs the alert.
-- **Recipients**: everyone with the kind's permission (attnd.recipients.with_perm; ADMIN_EMAILS when nobody has it)
+- **Recipients**: everyone given the kind's permission (attnd.recipients.with_perm: not superusers for being one;
+  ADMIN_EMAILS when nobody has it)
   plus every address in `STAFF_ALERT_EMAILS` (the owner's business mailbox, read by Duet), each address once.
 - **The email**: one internal `mail.send` per recipient (a refused address never blocks the others) of the kind's mail
   kind (console.mail.KINDS has one per kind; the Emails log shows it), the reference at the end of the subject and

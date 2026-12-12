@@ -207,8 +207,8 @@ Everything lands in the server's `diagnostics` app: `LogRecord` (every source), 
 ## 6. Alerts
 
 A new error group, a fixed one reopening, or a spike (≥ 10× the group's hourly average and ≥ 20 in an hour) emails
-everyone with the permission **`diagnostics.receive_alerts`** (the *Platform admins* role; `ADMIN_EMAILS` only when
-nobody has it) and the addresses in `STAFF_ALERT_EMAILS` (attnd-web's staff alerts). At most one email per group per 6 hours. Each alert names
+everyone given the permission **`diagnostics.receive_alerts`** (the *Platform admins* role; superusers only when given
+it too; `ADMIN_EMAILS` only when nobody has it) and the addresses in `STAFF_ALERT_EMAILS` (attnd-web's staff alerts). At most one email per group per 6 hours. Each alert names
 the occurrence that set it off as **`ATTND-ERR-<ENV>-<group id>-<log record id>`** (e.g. `ATTND-ERR-DEV-42-918273`)
 in its subject and body, and links to it on Platform → Logs; `logs ref <reference>` and the MCP tool
 `get_error_group` (`ref`) read it back. No scheduled AI review.
