@@ -84,7 +84,7 @@ class GeoBlockTests(TestCase):
         admin = TwoFactorClient()
         admin.force_login(self.su)
         page = admin.get(reverse('platform:geo_block'))
-        self.assertContains(page, 'IP geolocation by DB-IP')
+        self.assertContains(page, 'IP geolocation and network owners by DB-IP')
         self.assertContains(page, '/privacy/')
         owner = User.objects.create_user('maria', 'maria@riverfest.org', 'pw')
         self.assertIn('error', registry.call_function(owner, 'geo_block', {}))

@@ -163,15 +163,18 @@ rest of the policy unchanged; only published, listed, non-test events; `noindex`
 ## Rough location and the geo-block monitor
 
 - **Rough location** (`attnd/geoip.py`): the free DB-IP Lite "IP to City" file (CC BY 4.0, no account; credit "IP
-  geolocation by DB-IP" with a link to db-ip.com on the privacy page and Platform → Geo block), read locally by a
+  geolocation and network owners by DB-IP" with a link to db-ip.com on the privacy page and Platform → Geo block), read locally by a
   standard-library MaxMind DB reader; no request leaves per visitor. `place(ip)` = city, region, country (ISO);
   nothing for private, reserved or unknown addresses; an in-process LRU cache of 20,000 addresses. Only that place is
-  stored (on a visitor journey), never the IP. **The file**: `bin/post_compile` (the Python buildpack's hook) downloads
-  this month's `dbip-city-lite-YYYY-MM.mmdb.gz` (else last month's) from `download.db-ip.com` into
-  `var/geoip/dbip-city-lite.mmdb` in the slug on every deploy and never fails the build (no file = no place). A process on a Heroku
+  stored (on a visitor journey), never the IP. **Network owner**: the DB-IP "IP to ASN Lite" file (same licence and
+  credit) gives `network(ip)` = the autonomous system number and its owner's name (`GEOIP_ASN_PATH`, default
+  `var/geoip/dbip-asn-lite.mmdb`), stored on a visitor journey for its bot score ([platform-and-billing.md](platform-and-billing.md)
+  → Bot score). **The files**: `bin/post_compile` (the Python buildpack's hook) downloads this month's
+  `dbip-city-lite-YYYY-MM.mmdb.gz` and `dbip-asn-lite-YYYY-MM.mmdb.gz` (else last month's) from `download.db-ip.com`
+  into `var/geoip/` in the slug on every deploy and never fails the build (no file = no answer). A process on a Heroku
   dyno (`DYNO` set) whose file is from an earlier month downloads the new one in a thread (to `GEOIP_REFRESH_DIR`, default the
   temp directory) and swaps it in, so a month without a deploy still refreshes; `manage.py update_geoip [--month
-  YYYY-MM] [--to PATH]` does it by hand (locally: then set `GEOIP_PATH`). The sandbox proxy of Claude Code cloud
+  YYYY-MM] [--only city|asn [--to PATH]]` does it by hand (locally: then set `GEOIP_PATH` / `GEOIP_ASN_PATH`). The sandbox proxy of Claude Code cloud
   sessions refuses `download.db-ip.com`; Heroku reaches it.
 - **Geo-block monitor** (`platform_admin/geo_block.py`, `GeoBlockMiddleware` after `VisitMiddleware`):
   `GEO_BLOCK_MODE` `off` / `monitor` (unset: `monitor` on dev, `off` elsewhere; `enforce` isn't built and counts like

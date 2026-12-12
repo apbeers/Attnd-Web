@@ -29,7 +29,8 @@ owns:
   open_app, claim, gallery_filter; `POST /home/m/` by sendBeacon, no identifier). The visitor's journey
   ([platform-and-billing.md](platform-and-billing.md) → Visitor journeys) gets the same taps and the sections scrolled
   into view from `home/static/home/journey.js` (home, see it work, pitch and prototype pages; `POST /home/j/`,
-  `home.views.journey_beacon`, `home_metric_ip`, always 204; nothing when the browser sends DNT / GPC); the composer
+  `home.views.journey_beacon`, `home_metric_ip`, always 204; nothing when the browser sends DNT / GPC; the top section
+  reports within a moment of loading, and a journey whose pages never report counts toward its bot score); the composer
   marks `request.journey_marks` in `home.views.start`. Works without JS. Light and dark mode follow
   the system (the shared tokens).
 - **The composer** (`POST /start/`, `home.onboarding.save_pending`, `pending_import_ip` 10/h): the text and file wait in

@@ -34,7 +34,8 @@ read it before the LLC launch (docs/ops/llc-migration.md).
    host, device type and the "Happening near you" city, 90 days, no IP kept. Dec 12, 2026 (owner-approved, dev
    first): the same cookie now keys a **visitor journey** (`platform_admin/journeys.py`: pages, `utm_` tags, home
    sections and buttons, a rough city / region / country from DB-IP Lite looked up on our server, then the account's
-   getting-started steps once they sign up), 90 days, no IP, no form contents, nothing for DNT / GPC browsers. The
+   getting-started steps once they sign up), 90 days, no IP, no form contents, nothing for DNT / GPC browsers. Its
+   bot score (`platform_admin/bot_score.py`) also keeps the network owner (ASN and name, DB-IP ASN Lite). The
    live page and the draft say so (the live page's old "no tracking cookies" is gone, with the credit "IP
    geolocation by DB-IP"). No consent banner: first-party only, no advertising or third party, US-focused and
    DNT / GPC honoured; in the EU/UK a counting cookie may need consent (revisit before marketing there).
@@ -43,6 +44,8 @@ read it before the LLC launch (docs/ops/llc-migration.md).
 
 - (Dec 11, 2026, API-033) Report this answer: a reported assistant answer, its question, reason, note and the app ID
   reach us (180 days).
+- (Dec 12, 2026, also on the live page) Bot score on visitor journeys: the network owner's name and number (DB-IP
+  ASN Lite, looked up on our server; no IP kept) to tell people from automated visitors.
 - (Dec 12, 2026, also on the live page) Visitor journeys on the `attnd_v` cookie: `utm_` tags, home sections and
   buttons, a rough place from DB-IP (no IP), linked to the account at sign-up; DNT / GPC honoured; 90 days.
 - (Dec 11, 2026) First-party visit counts on attnd.app (a cookie) and Studio sites (no cookie, a daily hash), 90 days.
@@ -121,8 +124,9 @@ If you are an organizer previewing your own event on your phone, that phone is l
   their way, we record visits with our own cookie (`attnd_v`, a random-looking ID, no third party): the pages you open
   (without what follows "?", except a link's `utm_` campaign tags), the name of the site that sent you, your device
   type, which parts of the home page you scrolled to and which of its buttons you tapped, the "Happening near you"
-  city, and a rough place (city, region, country) looked up on our own server from your IP address (IP geolocation
-  by [DB-IP](https://db-ip.com)). Not your IP address, and nothing you type into forms. If you sign up, the visit is
+  city, a rough place (city, region, country) and the name of your network's owner (your internet provider or a cloud
+  company, to tell people from automated visitors), looked up on our own server from your IP address (IP geolocation
+  and network owners by [DB-IP](https://db-ip.com)). Not your IP address, and nothing you type into forms. If you sign up, the visit is
   linked to your new account and what you do while getting started (event made, AI import, published, paid). If your
   browser sends Do Not Track or Global Privacy Control, no cookie and no visit record. Kept 90 days.
 - **If you start an event from the home page** (the composer), the text and file you give us wait on our server for up

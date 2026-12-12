@@ -41,7 +41,8 @@ class GeoipTests(SimpleTestCase):
         found = geoip.status()
         self.assertTrue(found['loaded'])
         self.assertEqual(found['month'], '2026-11')
-        self.assertEqual((found['credit'], found['credit_url']), ('IP geolocation by DB-IP', 'https://db-ip.com'))
+        self.assertEqual((found['credit'], found['credit_url']),
+                         ('IP geolocation and network owners by DB-IP', 'https://db-ip.com'))
 
     def test_no_file_no_place(self):
         with override_settings(GEOIP_PATH=os.path.join(self.dir.name, 'missing.mmdb')):

@@ -43,6 +43,7 @@ owns:
 | `STAFF_ALERT_DAYS` | No | Days the staff alert log is kept (default 90) |
 | `VISIT_DAYS` | No | Days real visitor sessions are kept (default 90; [emails.md](emails.md) → Visitors) |
 | `GEOIP_PATH` | No | The DB-IP Lite IP-to-city file (MaxMind DB format) for a visitor's rough place and the geo-block monitor; default `var/geoip/dbip-city-lite.mmdb`, which the build downloads (`bin/post_compile`); missing = no place ([security.md](security.md) → Rough location) |
+| `GEOIP_ASN_PATH` | No | The DB-IP Lite IP-to-ASN file (MaxMind DB format) for the network owner a visitor journey's bot score reads; default `var/geoip/dbip-asn-lite.mmdb`, which the build downloads (`bin/post_compile`); missing = no network owner ([security.md](security.md) → Rough location) |
 | `GEOIP_REFRESH_DIR` | No | Where the monthly in-process refresh writes a newer file (default the temp directory; the slug's copy stays until the next deploy) |
 | `GEO_BLOCK_MODE` | No | `off`, `monitor` (count non-US requests, block nothing); unset = `monitor` on dev, `off` elsewhere. `enforce` isn't built and acts as `monitor` ([security.md](security.md) → Geo-block monitor) |
 | `DEPLOY_ALERT_SECRET` | No | Shared with the GitHub environment secret of the same name: signs the deploy workflow's failure notice (`deploy_failed` staff alert); unset = the endpoint is off (404) |

@@ -11,8 +11,8 @@ reader of the MaxMind DB format (`.mmdb`) both DB-IP files come in.
 - **The files** (KINDS): `GEOIP_PATH` (default `var/geoip/dbip-city-lite.mmdb`, "IP to City Lite") and
   `GEOIP_ASN_PATH` (default `var/geoip/dbip-asn-lite.mmdb`, "IP to ASN Lite"): the build puts the current month's
   files into the slug (`bin/post_compile`; a failed download never fails a build, the lookups are then empty).
-  Locally: `manage.py update_geoip`. Licence: CC BY 4.0 for both, credited "IP geolocation by DB-IP" on the privacy
-  page.
+  Locally: `manage.py update_geoip`. Licence: CC BY 4.0 for both, credited "IP geolocation and network owners by
+  DB-IP" on the privacy page.
 - **Monthly refresh**: the first lookup in a process opens a file; when it was built in an earlier month than now
   (UTC) and this is a server (`attnd.environment`: dev or production, never tests), one background thread downloads
   the current month's file to `GEOIP_REFRESH_DIR` (default the system temp dir) and swaps it in, so a server without
@@ -36,7 +36,7 @@ from functools import lru_cache
 DOWNLOAD_URL = 'https://download.db-ip.com/free/{name}-{month}.mmdb.gz'
 # kind → (the setting naming its path, DB-IP's file name)
 KINDS = {'city': ('GEOIP_PATH', 'dbip-city-lite'), 'asn': ('GEOIP_ASN_PATH', 'dbip-asn-lite')}
-CREDIT = 'IP geolocation by DB-IP'
+CREDIT = 'IP geolocation and network owners by DB-IP'
 CREDIT_URL = 'https://db-ip.com'
 CACHE_SIZE = 20000
 EMPTY = {'city': '', 'region': '', 'country': ''}
