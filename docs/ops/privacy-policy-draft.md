@@ -8,8 +8,8 @@ owns:
 ---
 # Privacy policy draft (batch 7, Nov 22, 2026) — NOT published
 
-Status: draft for the owner. The live page (`/privacy/`, `home/templates/home/privacy.html`, effective Nov 21, 2026)
-is unchanged. The ready page is `home/templates/home/privacy_draft.html` (same text as below); to publish it, change
+Status: draft for the owner. The live page (`/privacy/`, `home/templates/home/privacy.html`, effective Dec 12, 2026)
+has only the visit cookie and journeys added (decision 6). The ready page is `home/templates/home/privacy_draft.html` (same text as below); to publish it, change
 `home.views.privacy` to render `home/privacy_draft.html`, set the effective date, and delete the old template
 (`home/tests_privacy_draft.py` then needs its "not published" check removed).
 
@@ -31,14 +31,20 @@ read it before the LLC launch (docs/ops/llc-migration.md).
 6. **Visit counts** (decided Dec 11, 2026: the owner approved the `attnd_v` cookie going live; the staff alerts'
    visitor digest, `platform_admin/visits.py`): attnd.app now sets
    a first-party cookie (`attnd_v`) and Studio sites are counted under a daily one-way hash, with pages, referring
-   host, device type and the "Happening near you" city, 90 days, no IP kept. The draft says so; the live page's "no
-   tracking cookies" on attnd.app needs this text (or the counting off: `STAFF_ALERTS_OFF` doesn't stop the
-   counting, removing `VisitMiddleware` does). In the EU/UK a counting cookie may need consent.
+   host, device type and the "Happening near you" city, 90 days, no IP kept. Dec 12, 2026 (owner-approved, dev
+   first): the same cookie now keys a **visitor journey** (`platform_admin/journeys.py`: pages, `utm_` tags, home
+   sections and buttons, a rough city / region / country from DB-IP Lite looked up on our server, then the account's
+   getting-started steps once they sign up), 90 days, no IP, no form contents, nothing for DNT / GPC browsers. The
+   live page and the draft say so (the live page's old "no tracking cookies" is gone, with the credit "IP
+   geolocation by DB-IP"). No consent banner: first-party only, no advertising or third party, US-focused and
+   DNT / GPC honoured; in the EU/UK a counting cookie may need consent (revisit before marketing there).
 
 ## What changed against the live policy
 
 - (Dec 11, 2026, API-033) Report this answer: a reported assistant answer, its question, reason, note and the app ID
   reach us (180 days).
+- (Dec 12, 2026, also on the live page) Visitor journeys on the `attnd_v` cookie: `utm_` tags, home sections and
+  buttons, a rough place from DB-IP (no IP), linked to the account at sign-up; DNT / GPC honoured; 90 days.
 - (Dec 11, 2026) First-party visit counts on attnd.app (a cookie) and Studio sites (no cookie, a daily hash), 90 days.
 - (Nov 29, 2026, logging v2, already on the live page too) Apps send crash, error and performance reports
   automatically and anonymously (a random code that changes monthly); console activity is recorded with the account;
@@ -108,13 +114,17 @@ If you are an organizer previewing your own event on your phone, that phone is l
 
 ### If you visit our websites
 
-- **attnd.app** (the home page, join and shared-plan pages): no tracking cookies. To show "Happening near you", your
-  browser asks Google's Geolocation service for an approximate position based on your IP address, at most once a day,
-  without asking for your precise location, and sends us that position rounded to about 10 km; we don't store or log
-  it. We count taps on the home page per day, without any identifier. To see how people find us, we count visits
-  with our own cookie (`attnd_v`, a random-looking ID, no third party): the pages you open (without what follows
-  "?"), the name of the site that sent you, your device type and, if the page showed "Happening near you", that city.
-  Not your IP address. Kept 90 days.
+- **attnd.app** (the home page, join and shared-plan pages): To show "Happening near you", your browser asks Google's
+  Geolocation service for an approximate position based on your IP address, at most once a day, without asking for
+  your precise location, and sends us that position rounded to about 10 km; we don't store or log it. We count taps
+  on the home page per day, without any identifier. To see how people find us and where getting started gets in
+  their way, we record visits with our own cookie (`attnd_v`, a random-looking ID, no third party): the pages you open
+  (without what follows "?", except a link's `utm_` campaign tags), the name of the site that sent you, your device
+  type, which parts of the home page you scrolled to and which of its buttons you tapped, the "Happening near you"
+  city, and a rough place (city, region, country) looked up on our own server from your IP address (IP geolocation
+  by [DB-IP](https://db-ip.com)). Not your IP address, and nothing you type into forms. If you sign up, the visit is
+  linked to your new account and what you do while getting started (event made, AI import, published, paid). If your
+  browser sends Do Not Track or Global Privacy Control, no cookie and no visit record. Kept 90 days.
 - **If you start an event from the home page** (the composer), the text and file you give us wait on our server for up
   to a day until you sign up, then go to our AI import.
 - **Event websites built with Attnd Studio** (on attnd.site): no cookies and no third-party analytics. We count visits
@@ -175,7 +185,7 @@ that. If you ask to claim an event listed on our site, we keep your request and 
 | Crash and performance reports | 30 days |
 | Debug logs | 14 days (7 days from our test builds) |
 | Assistant answers you reported | 180 days |
-| Visit counts on attnd.app and Studio sites (pages, referring site, device type, city) | 90 days |
+| Visits to attnd.app (with the getting-started steps of a new account) and Studio sites: pages, referring site, device type, rough place | 90 days |
 | Home page composer drafts | 1 day |
 | Undo history | 24 hours (the event's change history stays with the event) |
 | Sign-in sessions | until they end (at most 14 days; staff 1 day) |

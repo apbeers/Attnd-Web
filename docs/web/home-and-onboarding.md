@@ -26,7 +26,11 @@ owns:
   map view), cards with cover or theme colours, dates, swatches and a join QR top right beside the name on every screen size; phones also get Open in Attnd), feature
   sections, a second composer, SEO (`schema.org` JSON-LD with the nonce, Open Graph + Twitter card, `og.png` from
   `scripts/make_og_image.py`) and anonymous counts of its own taps (`home.HomeMetric` per day: chip, submit, qr_view,
-  open_app, claim, gallery_filter; `POST /home/m/` by sendBeacon, no identifier). Works without JS. Light and dark mode follow
+  open_app, claim, gallery_filter; `POST /home/m/` by sendBeacon, no identifier). The visitor's journey
+  ([platform-and-billing.md](platform-and-billing.md) → Visitor journeys) gets the same taps and the sections scrolled
+  into view from `home/static/home/journey.js` (home, see it work, pitch and prototype pages; `POST /home/j/`,
+  `home.views.journey_beacon`, `home_metric_ip`, always 204; nothing when the browser sends DNT / GPC); the composer
+  marks `request.journey_marks` in `home.views.start`. Works without JS. Light and dark mode follow
   the system (the shared tokens).
 - **The composer** (`POST /start/`, `home.onboarding.save_pending`, `pending_import_ip` 10/h): the text and file wait in
   a `home.PendingImport` (its id in the session; purged after a day by `run_scheduled_tasks`); signed out → sign-up

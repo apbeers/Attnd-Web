@@ -89,6 +89,12 @@ Built on `develop` in this order; ticked as it ships.
 
 ## Future
 
+### Visitor journeys and geo-blocking (built on dev Dec 12, 2026)
+- Geo-block decision: after about a week of `monitor` counts on dev (Platform → Geo block), decide between in-app
+  enforcing (needs reverse-DNS for crawlers and the exempt list reviewed) and Cloudflare; production stays `off`
+  until then (`GEO_BLOCK_MODE`).
+- Use `journey_insights` / `journey_dropoffs` regularly to pick the next home page and onboarding fixes.
+
 ### Event assistant (in progress; spec agreed Nov 15, 2026)
 Spec: `docs/shared/assistant.md` (the "Attnd event assistant spec", read with `docs/shared/glance.md` and `docs/shared/search.md`).
 The planner grows into one assistant screen in both apps (search, ask, like, plan, plan edits with undo, follow,

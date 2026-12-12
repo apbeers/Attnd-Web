@@ -7,6 +7,7 @@ paths:
   - "uv.lock"
   - "app.json"
   - "Procfile"
+  - "bin/post_compile"
   - ".python-version"
   - "scripts/upgrade_deps.py"
   - "scripts/longpoll_load.py"

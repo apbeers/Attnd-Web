@@ -42,6 +42,9 @@ owns:
 | `STAFF_ALERT_VISITORS_PER_DAY` | No | At most this many new-visitor alerts in 24 hours (default 20; the daily digest has everyone) |
 | `STAFF_ALERT_DAYS` | No | Days the staff alert log is kept (default 90) |
 | `VISIT_DAYS` | No | Days real visitor sessions are kept (default 90; [emails.md](emails.md) → Visitors) |
+| `GEOIP_PATH` | No | The DB-IP Lite IP-to-city file (MaxMind DB format) for a visitor's rough place and the geo-block monitor; default `var/geoip/dbip-city-lite.mmdb`, which the build downloads (`bin/post_compile`); missing = no place ([security.md](security.md) → Rough location) |
+| `GEOIP_REFRESH_DIR` | No | Where the monthly in-process refresh writes a newer file (default the temp directory; the slug's copy stays until the next deploy) |
+| `GEO_BLOCK_MODE` | No | `off`, `monitor` (count non-US requests, block nothing); unset = `monitor` on dev, `off` elsewhere. `enforce` isn't built and acts as `monitor` ([security.md](security.md) → Geo-block monitor) |
 | `DEPLOY_ALERT_SECRET` | No | Shared with the GitHub environment secret of the same name: signs the deploy workflow's failure notice (`deploy_failed` staff alert); unset = the endpoint is off (404) |
 | `EMAIL_ALLOWED_RECIPIENTS` | No | Comma-separated addresses/@domains; when set, nobody else is emailed (for dev) |
 | `MAILGUN_*` | — | Set by the Mailgun add-on (SMTP server/port, API key, sandbox domain) |

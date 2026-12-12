@@ -18,11 +18,11 @@
 <div class="text-page">
 <article class="prose">
   <h1>Privacy Policy</h1>
-  <p class="muted">Effective date: November 29, 2026</p>
+  <p class="muted">Effective date: December 12, 2026</p>
 
   <p>Attnd is provided by <strong>{{ LEGAL_NAME }}</strong>{% if LEGAL_ADDRESS %} ({{ LEGAL_ADDRESS }}){% endif %} (“Attnd”, “we”, “us”). {{ LEGAL_NAME }} is responsible for the information described here; contact us at <a href="mailto:{{ LEGAL_EMAIL }}">{{ LEGAL_EMAIL }}</a>.</p>
 
-  <p>Attnd helps people follow live events (maps, schedules and updates) and helps organizers run them. We collect as little as we can. Attendees never create an account, and we don't use advertising, tracking or third-party analytics services. We don't sell or share personal information.</p>
+  <p>Attnd helps people follow live events (maps, schedules and updates) and helps organizers run them. We collect as little as we can. Attendees never create an account, and we don't use advertising or third-party analytics services (our own first-party visit counts on attnd.app are described below). We don't sell or share personal information.</p>
 
   <h2 id="if-you-use-the-attnd-app-attendees">If you use the Attnd app (attendees)</h2>
   <ul>
@@ -40,13 +40,14 @@
   <ul>
     <li><strong>Approximate location for nearby events.</strong> To show "Happening near you" on the home page, your browser asks Google's Geolocation service for an approximate position based on your IP address, at most once a day (your browser keeps the rounded result for a day), without asking for your precise location. Your browser sends us that position rounded to about 10 km to pick the events to show; we don't store or log it.</li>
     <li><strong>Anonymous counts</strong> of taps on the home page (for example "a QR code was shown"), per day and without any identifier.</li>
+    <li><strong>Our own visit cookie.</strong> To see how people find attnd.app and where our sign-up gets in their way, we set one first-party cookie, <code>attnd_v</code> (a random-looking ID; no third party and no other site sees it). With it we record your visit: the pages you open (without what follows "?", except the campaign tags <code>utm_source</code>, <code>utm_medium</code> and <code>utm_campaign</code> of the link that brought you), the name of the site that sent you, your device type (phone or computer), which parts of the home page you scrolled to and which of its buttons you tapped, and a rough place (city, region and country) looked up on our own server from your IP address. We never store your IP address and never record what you type into forms. If you then sign up, the visit is linked to your new account, so we can see which steps of getting started work. Kept 90 days. If your browser sends Do Not Track or Global Privacy Control, we set no cookie and record no visit. IP geolocation by <a href="https://db-ip.com">DB-IP</a>.</li>
   </ul>
 
   <h2 id="if-you-organize-an-event-website">If you organize an event (website)</h2>
   <ul>
     <li><strong>Account details:</strong> your email address and password. We store only a secure hash of the password, never the password itself.</li>
     <li><strong>Event content:</strong> the details, locations, schedules, images, flyers and notifications you add, plus the websites, files and text you give our AI import tool.</li>
-    <li><strong>Cookies:</strong> organizers who sign in get a session cookie and a security (CSRF) cookie. We don't use tracking cookies.</li>
+    <li><strong>Cookies:</strong> organizers who sign in get a session cookie and a security (CSRF) cookie, plus the visit cookie above. No advertising or third-party cookies.</li>
     <li><strong>Activity in the console:</strong> when you're signed in, we record what you do in the organizer console together with your account: the pages you open, the changes you make, the requests your browser sends, their timings, and any errors. We use this for support, security (for example spotting unusual sign-ins) and to improve Attnd, and keep these records for up to 90 days. The change history of your event (who changed what) is kept for as long as the event exists.</li>
     <li><strong>Attendee statistics:</strong> organizers see counts only, such as how many people joined, when the app was busiest and which features and locations were used. Never individual identities.</li>
   </ul>
@@ -64,6 +65,7 @@
   <ul>
     <li><strong>App records:</strong> the app ID and its push token are deleted after 12 months without use. Push tokens are also removed as soon as Apple or Google reports them invalid.</li>
     <li><strong>Debug logs</strong> are deleted after 14 days (7 days from our own test builds); <strong>crash, error and performance reports</strong> from the apps and <strong>console activity records</strong> after 90 days at most (routine records sooner).</li>
+    <li><strong>Visits to attnd.app</strong> (the visit cookie's records) are deleted after 90 days.</li>
     <li><strong>Trial events</strong> created on our homepage and never claimed are deleted after 7 days.</li>
     <li><strong>Organizer accounts and their events</strong> are kept until you delete the event or ask us to delete your account.</li>
   </ul>

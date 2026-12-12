@@ -240,6 +240,46 @@ owns:
   `save_platform_pricing`, `approve_upgrade_request`, `decline_upgrade_request`, `save_event_overrides`, `ask='always'`,
   namespace audience `superuser`) and is a History `LogEntry`. Tests: `platform_admin/tests.py`.
 
+## Visitor journeys and the geo-block monitor (`platform_admin/journeys.py`, `journey_stats.py`, `geo_block.py`)
+
+How far attnd.app visitors get and where they drop off, for the owner and for Claude to improve the home page and
+onboarding. **Recording** (`journeys.py`, models `Journey` + `JourneyStep`): one
+`Journey` per `attnd_v` cookie (the Visitors cookie, [emails.md](emails.md) → Visitors), first-party and
+server-side; `VisitMiddleware` calls `journeys.track` after a request it counted (same exclusions: bots, staff, our
+CI, `X-Attnd-Agent`), and nothing at all for DNT / `Sec-GPC` browsers. The landing page keeps the referring host,
+`utm_source` / `utm_medium` / `utm_campaign` (cleaned, 60 chars), the device family and a rough place (city, region,
+country from DB-IP, `attnd/geoip.py`; [security.md](security.md) → Rough location). Steps (`STEPS`, each in one of
+the funnel `STAGES` visit → explore → start → account → verified → event → published → paid): page views by URL name
+(`PAGE_STEPS`: home, see it work, prototype, pitch, claim, sign-up, sign-in, confirm email, console pages; a second
+public page is "explore"), the composer (`request.journey_marks` in `home.views.start`), the beacon
+(`home/static/home/journey.js` → `POST /home/j/`, `home.views.journey_beacon`: a whitelisted section id scrolled into
+view or a `data-metric` button; attaches only to an existing journey; the pitch page's `cost` section counts as
+Prices), and account moments without a request through `journeys.user_step` (signals wired in `apps.py`: event made,
+published, AI import started / finished, email confirmed, walkthrough done, Studio site published, the first phone;
+`billing.checkout_url` → checkout, `billing._pay` → paid, `plans.request_upgrade` → asked to upgrade). Sign-up ties
+the journey to the account the first time a signed-in request carries its cookie (`signup_complete` within 15 minutes
+of `date_joined`, else `sign_in`); console pages count only for customer accounts younger than 30 days, never the
+Platform / diagnostics / agent pages. A reload within 5 s is one step; at most 500 steps. No IP, no query strings
+(but the UTM tags), no form contents. `Journey.purge` (daily, `alerts.scheduled`) drops steps and journeys after
+`VISIT_DAYS` (90). Indexes: `journey_started`, `journey_recent`, `journey_step_order` (journey, at), `journey_step_at`.
+
+**Reading** (`journey_stats.py`): a cohort is the journeys started in a window (7 / 30 / 90 days or a date range in
+the owner's time zone, at most 90), filtered by source (`direct` = none), device and country. `funnel` (reached-or-
+later per stage, of all, from the stage before, lost, stopped here), `dropoffs` (journeys quiet for 30 minutes and
+not paid: last page, last step, per stage), `sessions` (latest first, `stage` = stopped there), `timeline` (visits
+split at a 30-minute pause, time on each step, key moments, the account) and `insights` (sentences: biggest loss,
+exit pages, source / device conversion, home sections reached, imports, time to sign up, stuck accounts).
+**Platform → Journeys** (`platform:journeys`, `platform:journey`; `views_journeys.py`, `ADMIN`) draws the components
+in `journey_components.py` (`journey_funnel`, `journey_dropoffs`, `journey_sessions` → detail `journey_timeline`; a
+chat or MCP card shows the last 30 days and a session's link opens its timeline in the card). Reads (`reads.py`,
+area platform): `journey_insights` (start here), `journey_funnel`, `journey_dropoffs`, `journey_sessions`,
+`journey_session`, all taking `days`, `start`, `end`, `source`, `device`, `country`.
+
+**Platform → Geo block** (`platform:geo_block`, component `geo_block_report`, read `geo_block`): the non-US
+monitor's counts per day, country and route with first and last seen, the mode and the DB-IP file in use
+([security.md](security.md) → Geo-block monitor). Tests: `platform_admin/tests_journeys.py`,
+`platform_admin/tests_geo_block.py`, `attnd/tests_geoip.py`.
+
 ## App usage: app versions and the deprecation check (`console:admin_usage`, `events/versions.py`)
 
 Platform → **App usage** (`events.view_all_usage`, site admins; Ask Attnd read `app_usage_page`, which takes the
