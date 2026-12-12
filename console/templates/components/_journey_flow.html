@@ -1,0 +1,21 @@
+{# The flow chart of one visitor journey (platform_admin/journey_flow.py build): boxes and arrows in HTML/CSS (console.css → Journey flow), one renderer for the page, the Ask Attnd chat and the MCP card. An ordered list, so a screen reader reads it as steps; the arrows' gap times have words for it. Included by journey_timeline.html. #}{% with f=d.flow %}{% if f.items %}<section class="journey-flow stack stack--tight" aria-labelledby="journey-flow-{{ d.id }}">
+  <div class="cluster"><h{% if surface == 'chat' %}4{% else %}2{% endif %} class="eyebrow grow" id="journey-flow-{{ d.id }}">Flow · {{ f.nodes }} step{{ f.nodes|pluralize }}{% if f.visits > 1 %} in {{ f.visits }} visits{% endif %}</h{% if surface == 'chat' %}4{% else %}2{% endif %}>
+    <span class="badge{% if f.end == 'converted' %} badge--success{% elif f.end == 'left' %} badge--warning{% else %} badge--info{% endif %}">{{ f.end_label }}</span></div>
+  <ol class="journey-flow__list">{% for n in f.items %}{% if n.pause %}
+    <li class="journey-flow__pause"><span class="small"><strong>Visit {{ n.visit }}</strong> · {{ n.started }} <span class="muted">· back after {{ n.away }} away</span></span></li>{% elif n.more %}
+    <li class="journey-flow__more"><span class="journey-flow__box journey-flow__box--more small">+{{ n.hidden }} more step{{ n.hidden|pluralize }} <span class="muted">({{ n.steps }} page view{{ n.steps|pluralize }})</span></span></li>{% else %}
+    <li class="journey-flow__item{% if n.end %} journey-flow__item--{{ n.end }}{% endif %}">
+      <div class="journey-flow__box{% if n.stage %} journey-flow__box--milestone{% endif %}{% if n.end %} journey-flow__box--{{ n.end }}{% endif %}">
+        <div class="journey-flow__head"><strong>{{ n.label }}</strong>{% if n.count > 1 %} <span class="badge badge--neutral" title="Seen {{ n.count }} times in a row">×{{ n.count }}</span>{% endif %}</div>
+        {% if n.path %}<div class="journey-flow__path mono small" title="{{ n.path }}">{{ n.path }}</div>{% endif %}
+        <div class="small muted"><time datetime="{{ n.at_iso }}">{{ n.at }}</time>{% if n.spent %} · {{ n.spent }} here{% endif %}</div>
+        {% if n.stage %}<div><span class="badge badge--success">★ {{ n.stage_label }}</span></div>{% endif %}
+        {% if n.moments or n.marks %}<details class="journey-flow__details small"><summary>{{ n.things }} thing{{ n.things|pluralize }} here</summary>
+          <ul class="journey-flow__events">{% for m in n.moments %}<li><strong>{{ m }}</strong></li>{% endfor %}{% for m in n.marks %}<li>{{ m }}</li>{% endfor %}</ul></details>{% endif %}
+        {% if n.end %}<div><span class="badge{% if n.end == 'converted' %} badge--success{% elif n.end == 'left' %} badge--warning{% else %} badge--info{% endif %}">{{ f.end_label }}</span></div>{% endif %}
+      </div>{% if n.edge %}
+      <span class="journey-flow__edge small muted"><span class="visually-hidden">then, </span>{{ n.gap_text|default:"0s" }}<span class="visually-hidden"> later</span></span>{% endif %}
+    </li>{% endif %}{% endfor %}
+  </ol>
+  {% if f.hidden %}<p class="small muted">The first and last steps of {{ f.steps }}; the timeline below has them all.</p>{% endif %}
+</section>{% endif %}{% endwith %}

@@ -371,7 +371,10 @@ def journey_sessions(user, a):
                                'where they stopped.', ADMIN,
             _obj({'journey_id': {'type': 'integer'}}, required=('journey_id',)),
             help=JOURNEY_HELP + 'Split into visits at a 30-minute pause; with the account once they signed up, and the '
-                 'bot score, its reasons and the network owner.',
+                 'bot score, its reasons and the network owner. `flow` is the same journey as a flow chart: nodes '
+                 '{step, path, seconds, count, stage, visit} in order (a page repeated right after itself is one node, '
+                 'count ×N; stage marks the account / event / published / paid milestone first reached there; marks '
+                 'and moments are what happened on it), then end (left / converted / active) and left_at.',
             area=PLATFORM, example={'journey_id': 1})
 def journey_session(user, a):
     from platform_admin import journey_stats
@@ -379,7 +382,28 @@ def journey_session(user, a):
     journey = Journey.objects.select_related('user').filter(pk=a.get('journey_id')).first()
     if journey is None:
         return {'error': 'No journey with that id (kept 90 days).'}
-    return journey_stats.timeline(journey)
+    from platform_admin import journey_flow
+    line = journey_stats.timeline(journey)
+    return {**line, 'flow': journey_flow.compact(line['flow'])}
+
+
+@capability('journey_flows', 'The most common paths visitors take through their first pages (repeats collapsed), '
+                             'with counts and where they ended.', ADMIN,
+            _obj({**JOURNEY_FILTERS, 'top': {'type': 'integer', 'description': 'How many paths (default 10, at most 30)'},
+                  'pages': {'type': 'integer', 'description': 'How many first pages make a path (default 6, 2-10)'}}),
+            help=JOURNEY_HELP + 'Each path: its pages in order, how many journeys took it and their share, how many '
+                 'paid, the furthest funnel stage, stages reached and the top last pages they left from. Reads the '
+                 'latest 3,000 journeys of the window. For one journey as a flow: journey_session (its flow).',
+            area=PLATFORM, example={'days': 30})
+def journey_flows(user, a):
+    from platform_admin import journey_flow
+
+    def number(key, default, low, high):
+        try:
+            return max(low, min(int(a.get(key) or default), high))
+        except (TypeError, ValueError):  # Not logged: a bad number is the default
+            return default
+    return journey_flow.common(_journey_filters(a), top=number('top', 10, 1, 30), pages=number('pages', 6, 2, 10))
 
 
 @capability('geo_block', 'Geo-block monitor: requests from outside the US that blocking would refuse, by country '

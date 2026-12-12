@@ -20,7 +20,7 @@ from django.db.models import Count
 from django.urls import reverse
 from django.utils import timezone
 
-from platform_admin import bot_score, journeys
+from platform_admin import bot_score, journey_flow, journeys
 
 DEFAULT_DAYS = 30
 MAX_DAYS = 90
@@ -240,7 +240,7 @@ def timeline(journey):
             'account_url': reverse('platform:customer', args=[user.pk]) if user else '',
             'stages': [{'key': k, 'label': lbl, 'done': i <= journey.reached}
                        for i, (k, lbl) in enumerate(journeys.STAGES)],
-            'zone': tz.key}
+            'flow': journey_flow.build(journey, steps, tz), 'zone': tz.key}
 
 
 def options(f):
