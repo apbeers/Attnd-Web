@@ -324,9 +324,10 @@
    containers (a phone, the chat) run it top to bottom. */
 .journey-flow__list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; row-gap: var(--space-3); }
 .journey-flow__item, .journey-flow__more { display: flex; align-items: center; min-width: 0; }
-.journey-flow__box { display: grid; align-content: start; gap: .2rem; inline-size: 12.5rem; min-width: 0; padding: var(--space-2) var(--space-3);
+.journey-flow__more { margin-inline: var(--space-3); }
+.journey-flow__box { display: grid; align-content: start; gap: .2rem; inline-size: 13.5rem; min-width: 0; padding: var(--space-2) var(--space-3);
   background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); }
-.journey-flow__box--milestone { border-color: var(--color-success-line); box-shadow: inset 3px 0 0 var(--color-success); }
+.journey-flow__box--milestone { background: var(--color-success-soft); border-color: var(--color-success-line); }
 .journey-flow__box--left { border-color: var(--color-warning); box-shadow: 0 0 0 1px var(--color-warning); }
 .journey-flow__box--converted { border-color: var(--color-success); box-shadow: 0 0 0 1px var(--color-success); }
 .journey-flow__box--more { inline-size: auto; color: var(--color-muted); border-style: dashed; }
@@ -341,6 +342,7 @@
   .journey-flow__list { flex-direction: column; flex-wrap: nowrap; }
   .journey-flow__item, .journey-flow__more { flex-direction: column; align-items: stretch; }
   .journey-flow__box { inline-size: auto; }
+  .journey-flow__more { margin: var(--space-2) 0; }
   .journey-flow__edge { grid-auto-flow: column; justify-content: start; align-items: center; gap: var(--space-2); padding: var(--space-1) 0 var(--space-1) var(--space-4); }
   .journey-flow__edge::after { content: "↓"; content: "↓" / ""; order: -1; }
 }
