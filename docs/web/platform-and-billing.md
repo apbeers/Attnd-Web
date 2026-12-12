@@ -297,12 +297,28 @@ in `journey_components.py` (`journey_funnel` with a "N likely bots left out" lin
 `journey_sessions` with each row's bot score → detail `journey_timeline` with a Bot score panel listing the reasons;
 a Who filter on the page; a chat or MCP card shows likely humans of the last 30 days and a session's link opens its
 timeline in the card). Reads (`reads.py`, area platform): `journey_insights` (start here), `journey_funnel`,
-`journey_dropoffs`, `journey_sessions`, `journey_session`, all taking `who`, `days`, `start`, `end`, `source`,
-`device`, `country`.
+`journey_dropoffs`, `journey_sessions`, `journey_session`, `journey_flows`, all taking `who`, `days`, `start`,
+`end`, `source`, `device`, `country`.
+
+**Flow** (`platform_admin/journey_flow.py`, drawn by `components/_journey_flow.html` inside `journey_timeline`, so the
+page, the chat and the MCP card show the same chart): one box per page in order (a page is a step in `PAGE_NAMES`
+with no detail; beacons carry one), a page repeated right after itself collapsed into one box with ×N; sections,
+taps and key moments join the page they happened on ("N things here", a `<details>`), and the first time a
+milestone stage (account, event, published, paid) is reached marks that box; a key moment with no page before it in
+its visit (Stripe's webhook, an import finishing) is a box of its own. A box shows the step, the path, the time and
+the time spent (to the next box); the arrow between boxes the gap since the box's last step. A 30-minute pause is a
+full-width "Visit N · back after …" row. The last box says **Left here** (quiet 30 minutes), **Converted** (paid) or
+Still here. At most 36 + 12 boxes: the first 36, "+N more", the last 12. HTML / CSS boxes and arrows (console.css →
+Journey flow; no script), rows that wrap on wide containers, top to bottom under 34rem (the chat, a phone); an
+ordered list with hidden "then, … later" words for screen readers. Claude: `journey_session` returns `flow` compact
+(`nodes` `{step, path, seconds, count, stage, visit}` plus `marks` / `moments` when any, `end` left / converted /
+active, `left_at`, `hidden`); `journey_flows` gives the most common paths through the first `pages` (6) pages, repeats
+collapsed (`page` steps keyed by path, named steps by name), top `top` (10) with count, share, how many paid, stages
+reached and the top last pages they left from, over the latest 3,000 journeys of the window and the `who` filter.
 
 **Platform → Geo block** (`platform:geo_block`, component `geo_block_report`, read `geo_block`): the non-US
 monitor's counts per day, country and route with first and last seen, the mode and the DB-IP file in use
-([security.md](security.md) → Geo-block monitor). Tests: `platform_admin/tests_journeys.py`,
+([security.md](security.md) → Geo-block monitor). Tests: `platform_admin/tests_journeys.py` (the flow: `FlowTests`),
 `platform_admin/tests_bot_score.py`, `platform_admin/tests_geo_block.py`, `attnd/tests_geoip.py`.
 
 ## App usage: app versions and the deprecation check (`console:admin_usage`, `events/versions.py`)
