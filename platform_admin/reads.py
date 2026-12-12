@@ -298,3 +298,91 @@ def staff_alerts(user, a):
 def visitors(user, a):
     from platform_admin import alerts
     return alerts.visitors_tool(a)
+
+
+# Visitor journeys (platform_admin/journeys.py, journey_stats.py): from attnd.app into the console, for improving
+# the platform and onboarding. Every read takes the same filters.
+JOURNEY_FILTERS = {
+    'days': {'type': 'integer', 'description': 'Journeys started in the last N days (default 30, at most 90)'},
+    'start': {'type': 'string', 'description': "YYYY-MM-DD, the owner's time zone (with end: a range)"},
+    'end': {'type': 'string', 'description': 'YYYY-MM-DD, inclusive'},
+    'source': {'type': 'string', 'description': "utm_source or referring host; 'direct' for none"},
+    'device': {'type': 'string', 'description': 'ios, android or desktop'},
+    'country': {'type': 'string', 'description': 'ISO country code from the rough place, e.g. US'},
+}
+JOURNEY_HELP = ('Real attnd.app visitors only (not bots, staff, our CI or browsers sending DNT / GPC), joined to '
+                'their account at sign-up. Rough place from DB-IP; never IP addresses or form contents. ')
+
+
+def _journey_filters(a):
+    from platform_admin import journey_stats
+    return journey_stats.filters_of(a)
+
+
+@capability('journey_insights', 'Where attnd.app visitors drop off, in a few sentences: the biggest loss, exit pages, '
+                                'what converts. Start here.', ADMIN, _obj(JOURNEY_FILTERS),
+            help=JOURNEY_HELP + 'Use it to decide what to improve on the home page and in onboarding; follow up with '
+                 'journey_dropoffs and journey_sessions.', area=PLATFORM, example={'days': 30})
+def journey_insights(user, a):
+    from platform_admin import journey_stats
+    return journey_stats.insights(_journey_filters(a))
+
+
+@capability('journey_funnel', 'The visitor funnel: visit, explore, sign-up start, account, verified, event, '
+                              'published, paid, with conversion.', ADMIN, _obj(JOURNEY_FILTERS),
+            help=JOURNEY_HELP + 'Each stage counts journeys that reached it or later, the share of all, from the stage '
+                 'before, how many were lost and how many stopped there.', area=PLATFORM, example={'days': 30})
+def journey_funnel(user, a):
+    from platform_admin import journey_stats
+    return journey_stats.funnel(_journey_filters(a))
+
+
+@capability('journey_dropoffs', 'Where visitors stop: top last pages and steps overall and per funnel stage.', ADMIN,
+            _obj(JOURNEY_FILTERS),
+            help=JOURNEY_HELP + "Journeys that stopped before paying and haven't been seen for 30 minutes.",
+            area=PLATFORM, example={'days': 30})
+def journey_dropoffs(user, a):
+    from platform_admin import journey_stats
+    return journey_stats.dropoffs(_journey_filters(a))
+
+
+@capability('journey_sessions', 'Visitor sessions, latest first: source, device, place, how far they got, where they '
+                                'stopped, account.', ADMIN,
+            _obj({**JOURNEY_FILTERS,
+                  'stage': {'type': 'string', 'description': 'Only journeys that stopped at this stage (visit, '
+                                                             'explore, start, account, verified, event, published, '
+                                                             'paid)'},
+                  'limit': {'type': 'integer', 'description': 'At most 100 (default 25)'},
+                  'offset': {'type': 'integer'}}),
+            help=JOURNEY_HELP + 'Each row has an id for journey_session.', area=PLATFORM,
+            example={'days': 7, 'stage': 'start'})
+def journey_sessions(user, a):
+    from platform_admin import journey_stats
+    limit = max(1, min(int(a.get('limit') or 25), 100))
+    return journey_stats.sessions(_journey_filters(a), limit=limit, offset=max(0, int(a.get('offset') or 0)))
+
+
+@capability('journey_session', "One visitor's journey step by step: pages and key moments with times, time spent, "
+                               'where they stopped.', ADMIN,
+            _obj({'journey_id': {'type': 'integer'}}, required=('journey_id',)),
+            help=JOURNEY_HELP + 'Split into visits at a 30-minute pause; with the account once they signed up.',
+            area=PLATFORM, example={'journey_id': 1})
+def journey_session(user, a):
+    from platform_admin import journey_stats
+    from platform_admin.models import Journey
+    journey = Journey.objects.select_related('user').filter(pk=a.get('journey_id')).first()
+    if journey is None:
+        return {'error': 'No journey with that id (kept 90 days).'}
+    return journey_stats.timeline(journey)
+
+
+@capability('geo_block', 'Geo-block monitor: requests from outside the US that blocking would refuse, by country '
+                         'and route. Nothing is blocked.', ADMIN,
+            _obj({'days': {'type': 'integer', 'description': '1–90 (default 7)'},
+                  'country': {'type': 'string', 'description': 'ISO code, e.g. DE'}}),
+            help='Counts per day, country and route with first and last seen; the mode (GEO_BLOCK_MODE) and the DB-IP '
+                 'database in use. Never IP addresses. Webhooks, MCP / OAuth, /.well-known/, health checks and '
+                 'search crawlers are never counted.', area=PLATFORM, example={'days': 7})
+def geo_block(user, a):
+    from platform_admin import geo_block as gb
+    return gb.report(a.get('days') or 7, a.get('country') or '')

@@ -1,0 +1,25 @@
+{% load console_tags %}{# geo_block_report: requests from outside the US that blocking would refuse; nothing is blocked (platform admins). #}<div class="stack component component--geo_block_report">
+  {% if surface == 'chat' %}<h3 class="title-3"><a href="{{ d.url }}">{{ d.name }}</a></h3>{% else %}<h2 class="title-3">{{ d.name }}</h2>{% endif %}
+  <p class="small"><span class="badge{% if d.mode == 'off' %} badge--neutral{% else %} badge--info{% endif %}">Mode: {{ d.mode }}</span> {% if d.mode == 'off' %}Nothing is counted.{% else %}Counted only: nothing is blocked.{% endif %} {{ d.total }} request{{ d.total|pluralize }} in the last {{ d.days }} day{{ d.days|pluralize }}{% if d.country %} from {{ d.country }}{% endif %}.</p>
+  <div class="grid grid--2">
+    <section class="panel stack stack--tight">
+      <h{% if surface == 'chat' %}4{% else %}3{% endif %} class="eyebrow">By country</h{% if surface == 'chat' %}4{% else %}3{% endif %}>
+      {% data_table "Country" "Requests" compact=True class="small" empty="Nothing from outside the US." %}{% for c in d.countries %}{% row %}
+        <th scope="row">{{ c.country }}</th><td><span class="meter" role="img" aria-label="{{ c.count }} requests"><span style="--value: {{ c.bar }}%"></span></span> {{ c.count }}</td>
+      {% endrow %}{% endfor %}{% enddata_table %}
+    </section>
+    <section class="panel stack stack--tight">
+      <h{% if surface == 'chat' %}4{% else %}3{% endif %} class="eyebrow">Per day</h{% if surface == 'chat' %}4{% else %}3{% endif %}>
+      {% data_table "Day" "Requests" compact=True class="small" empty="No days counted." %}{% for p in d.per_day %}{% row %}
+        <td>{{ p.day }}</td><td>{{ p.count }}</td>
+      {% endrow %}{% endfor %}{% enddata_table %}
+    </section>
+  </div>
+  <div class="panel panel--flush">{% data_table "Country" "Route" "Requests" "First seen" "Last seen" compact=True class="small" empty="Nothing counted." %}
+  {% for r in d.rows %}{% row %}
+    <td>{{ r.country }}</td><td class="mono">{{ r.path }}</td><td>{{ r.count }}</td><td>{{ r.first }}</td><td>{{ r.last }}</td>
+  {% endrow %}{% endfor %}
+  {% enddata_table %}</div>
+  <p class="small muted">Times in {{ d.zone }}. Never counted: {{ d.exempt|join:", " }}, and search crawlers by user agent. No IP addresses are stored.
+    Database: {% if d.geoip.loaded %}DB-IP Lite {{ d.geoip.month }}{% else %}not loaded{% if d.geoip.error %} ({{ d.geoip.error }}){% endif %}{% endif %}. <a href="{{ d.geoip.credit_url }}">{{ d.geoip.credit }}</a>.</p>
+</div>

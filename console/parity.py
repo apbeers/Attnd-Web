@@ -154,6 +154,8 @@ def sample_ids(event):
     out['expense_id'] = list(Expense.objects.order_by('pk').values_list('pk', flat=True)[:1])
     out['owner_entry_id'] = list(OwnerEntry.objects.order_by('pk').values_list('pk', flat=True)[:1])
     out['statement_line_id'] = list(StatementLine.objects.order_by('pk').values_list('pk', flat=True)[:1])
+    from platform_admin.models import Journey
+    out['journey_id'] = list(Journey.objects.order_by('pk').values_list('pk', flat=True)[:1])
     out['grant_id'] = list(hooks.mcp_grants().filter(revoked_at=None).order_by('pk').values_list('pk', flat=True)[:1])
     return {k: v for k, v in out.items() if v}
 
@@ -217,7 +219,7 @@ KWARG_SAMPLES = {'event_id': 'event_id', 'location_id': 'location_id', 'item_id'
                  'changeset_id': 'changeset_id', 'notification_id': 'notification_id', 'user_id': 'customer_id',
                  'job_id': 'job_id',
                  'group_id': 'error_group_id', 'expense_id': 'expense_id', 'entry_id': 'owner_entry_id',
-                 'line_id': 'statement_line_id'}
+                 'line_id': 'statement_line_id', 'journey_id': 'journey_id'}
 COMPONENT_CLASS = re.compile(r'\bcomponent--([a-z_]+)\b')
 
 

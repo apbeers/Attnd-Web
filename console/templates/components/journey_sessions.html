@@ -1,0 +1,15 @@
+{% load console_tags %}{# journey_sessions: visitors' journeys, latest first; each opens its timeline (platform admins). #}<div class="stack component component--journey_sessions">
+  {% if surface == 'chat' %}<h3 class="title-3"><a href="{{ d.url }}">{{ d.name }}</a></h3>{% else %}<h2 class="title-3">{{ d.name }}</h2>{% endif %}
+  <div class="cluster"><span class="small muted grow">{{ d.total }} session{{ d.total|pluralize }} · {{ d.filters }}{% if d.pages > 1 %} · page {{ d.page }} of {{ d.pages }}{% endif %}</span>
+    {% if surface != 'chat' %}{% if d.prev_url %}<a class="button button--outline button--small" href="{{ d.prev_url }}">← Newer</a>{% endif %}{% if d.next_url %}<a class="button button--outline button--small" href="{{ d.next_url }}">Older →</a>{% endif %}{% endif %}</div>
+  <div class="panel panel--flush">{% data_table "Last seen" "Got to" "Stopped on" "Source" "Device · place" "Account" compact=True class="small" empty="No sessions match." %}
+  {% for r in d.rows %}{% row %}
+    <td title="Started {{ r.started }}"><a href="{{ r.url }}"><time datetime="{{ r.last_iso }}">{{ r.last_seen }}</time></a><div class="muted">{{ r.steps }} step{{ r.steps|pluralize }} · {{ r.duration }}</div></td>
+    <td><span class="badge{% if r.reached_key == 'paid' or r.reached_key == 'published' %} badge--success{% elif r.reached_key == 'visit' %} badge--neutral{% else %} badge--info{% endif %}">{{ r.reached }}</span></td>
+    <td>{{ r.last_step }}<div class="muted mono">{{ r.last_path }}</div></td>
+    <td>{{ r.source }}{% if r.campaign %} <span class="muted">{{ r.campaign }}</span>{% endif %}<div class="muted mono">{{ r.landing }}</div></td>
+    <td>{{ r.device|default:"—" }}<div class="muted">{{ r.place|default:"—" }}</div></td>
+    <td>{{ r.account|default:"—" }}</td>
+  {% endrow %}{% endfor %}
+  {% enddata_table %}</div>
+</div>

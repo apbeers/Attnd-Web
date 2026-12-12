@@ -26,6 +26,8 @@ AREAS = [
     ('emails', 'Emails', 'platform:emails', '', 'platform_admin.view_emaillog'),
     ('staff_alerts', 'Staff alerts', 'platform:staff_alerts', '', 'platform_admin.change_platformsettings'),
     ('visitors', 'Visitors', 'platform:visitors', '', 'platform_admin.change_platformsettings'),
+    ('journeys', 'Journeys', 'platform:journeys', '', 'platform_admin.change_platformsettings'),
+    ('geo_block', 'Geo block', 'platform:geo_block', '', 'platform_admin.change_platformsettings'),
     ('connected_apps', 'Connected apps', 'platform:connected_apps', '', 'mcp_server.use_mcp'),
     ('site_styles', 'Site styles', 'platform:site_styles', '', 'platform_admin.view_platformsettings'),
     ('components', 'Components', 'platform:components', '', 'platform_admin.view_platformsettings'),

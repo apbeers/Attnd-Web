@@ -1,0 +1,18 @@
+{% load console_tags %}{# journey_funnel: how far attnd.app visitors get (platform admins; Platform → Journeys). #}<div class="stack component component--journey_funnel">
+  {% if surface == 'chat' %}<h3 class="title-3"><a href="{{ d.url }}">{{ d.name }}</a></h3>{% else %}<h2 class="title-3">{{ d.name }}</h2>{% endif %}
+  <p class="small muted">{{ d.visitors }} visitor{{ d.visitors|pluralize }} · {{ d.filters }}. A stage counts everyone who reached it or a later one; pick a stage’s number to see the sessions that stopped there.</p>
+  <div class="panel panel--flush">{% data_table "Stage" "Reached" "Of all" "From the step before" "Lost" "Stopped here" compact=True class="small" empty="No visitors in this window." %}
+  {% for s in d.stages %}{% row %}
+    <th scope="row">{{ s.label }}</th>
+    <td><span class="meter" role="img" aria-label="{{ s.of_all }}% of all visitors"><span style="--value: {{ s.of_all }}%"></span></span> {{ s.count }}</td>
+    <td>{{ s.of_all }}%</td>
+    <td>{% if forloop.first %}–{% else %}{{ s.from_previous }}%{% endif %}</td>
+    <td>{% if forloop.first %}–{% elif s.lost %}<span class="badge badge--warning">−{{ s.lost }}</span>{% else %}0{% endif %}</td>
+    <td>{% if s.stopped_here %}<a href="{{ s.sessions_url }}">{{ s.stopped_here }} session{{ s.stopped_here|pluralize }}</a>{% else %}0{% endif %}</td>
+  {% endrow %}{% endfor %}
+  {% enddata_table %}</div>
+  {% if d.insights %}<section class="panel stack stack--tight">
+    <h{% if surface == 'chat' %}4{% else %}3{% endif %} class="eyebrow">What stands out</h{% if surface == 'chat' %}4{% else %}3{% endif %}>
+    <ul class="stack stack--tight small">{% for line in d.insights %}<li>{{ line }}</li>{% endfor %}</ul>
+  </section>{% endif %}
+</div>

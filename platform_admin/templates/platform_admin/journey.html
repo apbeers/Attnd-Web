@@ -1,0 +1,9 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags %}
+{% block title %}Visitor #{{ journey.pk }}{% endblock %}
+{% block content %}
+<div class="stack stack--loose">
+  {% platform_nav "journeys" %}
+  {% component "journey_timeline" journey=journey journey_id=journey.pk %}
+</div>
+{% endblock %}

@@ -1,0 +1,23 @@
+{% load console_tags %}{# journey_timeline: one visitor's journey step by step (platform admins; Platform → Journeys → a session). #}<div class="stack component component--journey_timeline">
+  {% if surface == 'chat' %}<h3 class="title-3"><a href="{{ d.url }}">{{ d.name }}</a></h3>{% else %}<p class="small"><a href="{{ d.back_url }}">← Journeys</a></p><h1 class="title-2">{{ d.name }}</h1>{% endif %}
+  <section class="panel stack stack--tight">
+    <div class="cluster">{% for s in d.stages %}<span class="badge{% if s.done %} badge--success{% else %} badge--neutral{% endif %}">{% if s.done %}✓ {% endif %}{{ s.label }}</span>{% endfor %}</div>
+    <dl class="grid grid--3 small">
+      <div><dt class="muted">First seen</dt><dd><time datetime="{{ d.started_iso }}">{{ d.started }}</time></dd></div>
+      <div><dt class="muted">Last seen</dt><dd><time datetime="{{ d.last_iso }}">{{ d.last_seen }}</time> · {{ d.duration }} in all</dd></div>
+      <div><dt class="muted">Stopped</dt><dd>{{ d.last_step }} <span class="mono muted">{{ d.last_path }}</span></dd></div>
+      <div><dt class="muted">Came from</dt><dd>{{ d.source }}{% if d.medium_campaign %} · {{ d.medium_campaign }}{% endif %}{% if d.referrer %} <span class="muted">({{ d.referrer }})</span>{% endif %}<div class="mono muted">{{ d.landing }}</div></dd></div>
+      <div><dt class="muted">Device · rough place</dt><dd>{{ d.device|default:"—" }} · {{ d.place|default:"unknown" }}</dd></div>
+      <div><dt class="muted">Account</dt><dd>{% if d.account_url %}<a href="{{ d.account_url }}">{{ d.account }}</a>{% else %}none yet{% endif %}</dd></div>
+    </dl>
+  </section>
+  {% for v in d.visits %}<section class="stack stack--tight">
+    <h{% if surface == 'chat' %}4{% else %}2{% endif %} class="eyebrow">Visit {{ forloop.counter }} · {{ v.started }}</h{% if surface == 'chat' %}4{% else %}2{% endif %}>
+    <ol class="timeline panel">{% for s in v.steps %}<li class="timeline__row">
+      <span class="status-mark status-mark--{% if s.key_moment %}success{% elif s.step == 'section' or s.step == 'cta' %}info{% else %}added{% endif %}" aria-hidden="true">{% if s.key_moment %}★{% else %}•{% endif %}</span>
+      <div class="grow"><div>{% if s.key_moment %}<strong>{{ s.label }}</strong>{% else %}{{ s.label }}{% endif %}{% if s.detail %} <span class="muted">· {{ s.detail }}</span>{% endif %}</div>
+        <div class="small muted"><time datetime="{{ s.at_iso }}">{{ s.at }}</time>{% if s.path %} · <span class="mono">{{ s.path }}</span>{% endif %}{% if s.spent %} · {{ s.spent }} here{% elif s.left %} · <span class="badge badge--warning">left here</span>{% endif %}</div></div>
+    </li>{% endfor %}</ol>
+  </section>{% empty %}<p class="small muted">No steps recorded.</p>{% endfor %}
+  <p class="small muted">Times in {{ d.zone }}. A pause of 30 minutes starts a new visit. Rough place from DB-IP (city, region, country; never the IP address).</p>
+</div>

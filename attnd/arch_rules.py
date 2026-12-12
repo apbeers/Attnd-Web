@@ -273,6 +273,9 @@ def console_parity(rule, ctx):
         if not ErrorGroup.objects.exists():  # one error group, so its page draws the error_group component
             ErrorGroup.objects.create(fingerprint='p' * 40, source='server', event='server.exception',
                                       title='KeyError: x', first_seen=fixed, last_seen=fixed, count=1)
+        from platform_admin.models import Journey
+        if not Journey.objects.exists():  # one visitor journey, so a session's page draws journey_timeline
+            Journey.objects.create(visitor='varchparity', started_at=fixed, last_at=fixed, landing='/')
         client = TwoFactorClient()
         client.force_login(user)
         try:

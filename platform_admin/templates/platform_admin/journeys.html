@@ -1,0 +1,30 @@
+{% extends 'console/base.html' %}
+{% load console_tags platform_tags %}
+{% block title %}Journeys{% endblock %}
+{% block content %}
+<div class="stack stack--loose">
+  {% platform_nav "journeys" %}
+  {% action_form method="get" class="panel" %}
+    <h2 class="title-4">Which visitors</h2>
+    <div class="grid grid--4">
+      <label class="field field--small"><span class="field__label">Started in</span><select name="days">
+        {% for n, text in day_choices %}<option value="{{ n }}"{% if filters.days|stringformat:"s" == n %} selected{% endif %}>{{ text }}</option>{% endfor %}</select></label>
+      <label class="field field--small"><span class="field__label">From (or a range)</span><input type="date" name="start" value="{{ filters.start }}"></label>
+      <label class="field field--small"><span class="field__label">To</span><input type="date" name="end" value="{{ filters.end }}"></label>
+      <label class="field field--small"><span class="field__label">Source</span><select name="source">
+        <option value="">Any</option>{% for s in options.sources %}<option value="{{ s }}"{% if filters.source == s %} selected{% endif %}>{{ s }}</option>{% endfor %}</select></label>
+      <label class="field field--small"><span class="field__label">Device</span><select name="device">
+        <option value="">Any</option>{% for d in options.devices %}<option value="{{ d }}"{% if filters.device == d %} selected{% endif %}>{{ d }}</option>{% endfor %}</select></label>
+      <label class="field field--small"><span class="field__label">Country</span><select name="country">
+        <option value="">Any</option>{% for c in options.countries %}<option value="{{ c }}"{% if filters.country == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+      <label class="field field--small"><span class="field__label">Sessions that stopped at</span><select name="stage">
+        <option value="">Any stage</option>{% for s in options.stages %}<option value="{{ s.key }}"{% if filters.stage == s.key %} selected{% endif %}>{{ s.label }}</option>{% endfor %}</select></label>
+    </div>
+    <div class="cluster"><button class="button button--primary">Show</button><a class="button button--ghost" href="{% url 'platform:journeys' %}">Clear</a>
+      <span class="small muted grow">{{ window.2 }} · the owner’s time zone. Real visitors only: not bots, staff, our CI, or browsers that ask not to be tracked.</span></div>
+  {% endaction_form %}
+  {% component "journey_funnel" filters=filters %}
+  {% component "journey_dropoffs" filters=filters %}
+  <div id="sessions">{% component "journey_sessions" filters=filters page=page %}</div>
+</div>
+{% endblock %}

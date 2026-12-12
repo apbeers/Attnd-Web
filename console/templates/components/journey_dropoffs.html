@@ -1,0 +1,25 @@
+{% load console_tags %}{# journey_dropoffs: where visitors stop (platform admins; Platform → Journeys). #}<div class="stack component component--journey_dropoffs">
+  {% if surface == 'chat' %}<h3 class="title-3"><a href="{{ d.url }}">{{ d.name }}</a></h3>{% else %}<h2 class="title-3">{{ d.name }}</h2>{% endif %}
+  <p class="small muted">{{ d.stopped }} journey{{ d.stopped|pluralize }} stopped before paying and quiet for 30 minutes · {{ d.filters }}.</p>
+  <div class="grid grid--2">
+    <section class="panel stack stack--tight">
+      <h{% if surface == 'chat' %}4{% else %}3{% endif %} class="eyebrow">Last page</h{% if surface == 'chat' %}4{% else %}3{% endif %}>
+      {% data_table "Page" "Journeys" compact=True class="small" empty="Nobody stopped yet." %}{% for p in d.pages %}{% row %}
+        <td class="mono">{{ p.path }}</td><td><span class="meter" role="img" aria-label="{{ p.share }}% of stopped journeys"><span style="--value: {{ p.share }}%"></span></span> {{ p.count }} <span class="muted">({{ p.share }}%)</span></td>
+      {% endrow %}{% endfor %}{% enddata_table %}
+    </section>
+    <section class="panel stack stack--tight">
+      <h{% if surface == 'chat' %}4{% else %}3{% endif %} class="eyebrow">Last step</h{% if surface == 'chat' %}4{% else %}3{% endif %}>
+      {% data_table "Step" "Journeys" compact=True class="small" empty="Nobody stopped yet." %}{% for s in d.steps %}{% row %}
+        <td>{{ s.label }}</td><td><span class="meter" role="img" aria-label="{{ s.share }}% of stopped journeys"><span style="--value: {{ s.share }}%"></span></span> {{ s.count }} <span class="muted">({{ s.share }}%)</span></td>
+      {% endrow %}{% endfor %}{% enddata_table %}
+    </section>
+  </div>
+  {% if d.by_stage %}<section class="panel stack stack--tight">
+    <h{% if surface == 'chat' %}4{% else %}3{% endif %} class="eyebrow">By the stage they stopped at</h{% if surface == 'chat' %}4{% else %}3{% endif %}>
+    {% data_table "Stopped at" "Journeys" "Their last pages" compact=True class="small" %}{% for s in d.by_stage %}{% row %}
+      <th scope="row">{{ s.label }}</th><td><a href="{{ s.sessions_url }}">{{ s.count }}</a></td>
+      <td class="mono">{% for p in s.pages %}{{ p.path }} <span class="muted">{{ p.count }}</span>{% if not forloop.last %} · {% endif %}{% endfor %}</td>
+    {% endrow %}{% endfor %}{% enddata_table %}
+  </section>{% endif %}
+</div>
