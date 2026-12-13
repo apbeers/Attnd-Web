@@ -315,6 +315,13 @@ ordered list with hidden "then, … later" words for screen readers. Claude: `jo
 active, `left_at`, `hidden`); `journey_flows` gives the most common paths through the first `pages` (6) pages, repeats
 collapsed (`page` steps keyed by path, named steps by name), top `top` (10) with count, share, how many paid, stages
 reached and the top last pages they left from, over the latest 3,000 journeys of the window and the `who` filter.
+**Visitor flow** (`journey_flow_all`, between the funnel and drop-offs; `journey_flow.aggregate` + `chart`): every
+journey's first 6 pages (`common`'s keys and collapsing, shared `_walk`, 2 queries, the same 3,000 cap) as Sankey-like
+columns: the top 5 pages per step, the rest "Other"; links sized by who went on; per node its count, **left here** (no
+page after it) and % of those who reached it, "on" past the last step, ★ milestones as on one session. Inline SVG at its
+natural size in a labelled sideways-scrolling area, a hidden table for screen readers; under 48rem a list. A node, link
+or drop-off opens the sessions behind it: `?flow=` (`2:pricing`, `2:home>pricing`, `2:pricing|`; `*` = Other;
+`journey_flow.members`), also on `journey_sessions`. Read `journey_flow_all` (`steps`, `top`): compact steps and links.
 
 **Platform → Geo block** (`platform:geo_block`, component `geo_block_report`, read `geo_block`): the non-US
 monitor's counts per day, country and route with first and last seen, the mode and the DB-IP file in use

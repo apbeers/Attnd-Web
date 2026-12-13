@@ -356,6 +356,9 @@ def journey_dropoffs(user, a):
                   'stage': {'type': 'string', 'description': 'Only journeys that stopped at this stage (visit, '
                                                              'explore, start, account, verified, event, published, '
                                                              'paid)'},
+                  'flow': {'type': 'string', 'description': 'Only journeys behind a page, link or drop-off of '
+                                                            'journey_flow_all (its `flow` token, e.g. 2:pricing, '
+                                                            '2:home>pricing, 2:pricing| for those who left there)'},
                   'limit': {'type': 'integer', 'description': 'At most 100 (default 25)'},
                   'offset': {'type': 'integer'}}),
             help=JOURNEY_HELP + 'Each row has an id for journey_session, its bot_score, likely_bot and bot_reasons.',
@@ -393,7 +396,8 @@ def journey_session(user, a):
                   'pages': {'type': 'integer', 'description': 'How many first pages make a path (default 6, 2-10)'}}),
             help=JOURNEY_HELP + 'Each path: its pages in order, how many journeys took it and their share, how many '
                  'paid, the furthest funnel stage, stages reached and the top last pages they left from. Reads the '
-                 'latest 3,000 journeys of the window. For one journey as a flow: journey_session (its flow).',
+                 'latest 3,000 journeys of the window. For one journey as a flow: journey_session (its flow); every '
+                 'journey as one flow by step: journey_flow_all.',
             area=PLATFORM, example={'days': 30})
 def journey_flows(user, a):
     from platform_admin import journey_flow
@@ -404,6 +408,29 @@ def journey_flows(user, a):
         except (TypeError, ValueError):  # Not logged: a bad number is the default
             return default
     return journey_flow.common(_journey_filters(a), top=number('top', 10, 1, 30), pages=number('pages', 6, 2, 10))
+
+
+@capability('journey_flow_all', 'Every visitor as one flow: the top pages at step 1, 2, 3…, how many went from each to '
+                                'the next and how many left at each.', ADMIN,
+            _obj({**JOURNEY_FILTERS, 'steps': {'type': 'integer', 'description': 'How many steps (default 6, 2-8)'},
+                  'top': {'type': 'integer', 'description': 'Pages shown per step, the rest Other (default 5, 2-10)'}}),
+            help=JOURNEY_HELP + 'The Visitor flow card on Platform → Journeys. Steps are the first pages of each '
+                 'journey (a page repeated right after itself once; plain pages by path, named steps by name). Per '
+                 'step: visitors, left and left_pct; its nodes with count, left (no page after it), left_pct of '
+                 'those who reached it, went_on (past the last step) and the milestones first reached there; links '
+                 '{step, from, to, count} into the next step. A node\'s `flow` filters journey_sessions to its '
+                 'visitors. Reads the latest 3,000 journeys of the window.',
+            area=PLATFORM, example={'days': 30})
+def journey_flow_all(user, a):
+    from platform_admin import journey_flow
+
+    def number(key, default, low, high):
+        try:
+            return max(low, min(int(a.get(key) or default), high))
+        except (TypeError, ValueError):  # Not logged: a bad number is the default
+            return default
+    flow = journey_flow.aggregate(_journey_filters(a), steps=number('steps', 6, 2, 8), top=number('top', 5, 2, 10))
+    return journey_flow.compact_all(flow)
 
 
 @capability('geo_block', 'Geo-block monitor: requests from outside the US that blocking would refuse, by country '

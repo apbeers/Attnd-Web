@@ -347,6 +347,41 @@
   .journey-flow__edge::after { content: "↓"; content: "↓" / ""; order: -1; }
 }
 
+/* Visitor flow (Platform → Journeys; components/journey_flow_all.html, platform_admin/journey_flow.py aggregate +
+   chart): every journey's first pages as columns, Sankey-like, in inline SVG drawn at its natural size in a labelled area that
+   scrolls sideways; bars brand (milestones success, Other muted) with the part that left here in warning; links brand
+   at low opacity, stronger on hover / focus; labels with a surface halo over the links. Here for the chat and the MCP
+   card too. Under 48rem (a phone, the chat) the chart gives way to the same steps as a list. */
+.journey-flow-all__scroll { overflow-x: auto; overscroll-behavior-x: contain; }
+.journey-flow-all__scroll:focus-visible { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.journey-flow-all__svg { display: block; max-inline-size: none; overflow: visible; }
+.journey-flow-all__svg a:focus-visible { outline: 2px solid var(--color-focus); }
+.journey-flow-all__link { fill: none; stroke: var(--color-brand); stroke-opacity: .2; transition: stroke-opacity .15s; }
+.journey-flow-all__svg a:is(:hover, :focus-visible) > .journey-flow-all__link { stroke-opacity: .5; }
+.journey-flow-all__bar { fill: var(--color-brand); }
+.journey-flow-all__bar--milestone { fill: var(--color-success); }
+.journey-flow-all__bar--other { fill: var(--color-muted); }
+.journey-flow-all__left { fill: var(--color-warning); }
+.journey-flow-all__svg text { paint-order: stroke; stroke: var(--color-surface); stroke-width: 3px; stroke-linejoin: round; }
+.journey-flow-all__label { fill: var(--color-text); font-size: 13px; font-weight: 650; }
+.journey-flow-all__label--milestone { fill: var(--color-success-text); }
+.journey-flow-all__svg a:is(:hover, :focus-visible) .journey-flow-all__label { text-decoration: underline; }
+.journey-flow-all__num { fill: var(--color-muted); font-size: 12px; }
+.journey-flow-all__head { fill: var(--color-muted); font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.journey-flow-all__key { display: inline-block; inline-size: .7em; block-size: .7em; border-radius: 2px; vertical-align: baseline; }
+.journey-flow-all__key--left { background: var(--color-warning); }
+.journey-flow-all__steps { display: none; list-style: none; margin-inline: 0; padding: 0; gap: var(--space-4); }
+.journey-flow-all__nodes { list-style: none; margin: 0; padding: 0; overflow: hidden; background: var(--color-surface);
+  border: 1px solid var(--color-border); border-radius: var(--radius); }
+.journey-flow-all__node { display: grid; gap: .1rem; min-width: 0; padding: var(--space-2) var(--space-3); }
+.journey-flow-all__node + .journey-flow-all__node { border-top: 1px solid var(--color-border); }
+.journey-flow-all__node--milestone { background: var(--color-success-soft); border-color: var(--color-success-line); }
+.journey-flow-all__name { min-width: 0; overflow-wrap: anywhere; }
+@container component (max-width: 48rem) {
+  .journey-flow-all__chart { display: none; }
+  .journey-flow-all__steps { display: grid; }
+}
+
 /* API-018: "Details for the assistant" on the event, location and schedule item forms */
 .assistant-context { margin: var(--space-4) 0; }
 .assistant-context > summary { padding: var(--space-1) 0; }

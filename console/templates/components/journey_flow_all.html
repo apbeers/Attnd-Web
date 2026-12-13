@@ -1,0 +1,34 @@
+{% load console_tags %}{# journey_flow_all: every visitor's first pages as one Sankey-like flow (platform_admin/journey_flow.py aggregate + chart; console.css → Visitor flow). Wide containers: inline SVG (no script) in a labelled sideways-scrolling area, with a visually hidden table for screen readers; under 48rem (a phone, the chat) the same steps as a list. Every page, link and drop-off opens the sessions behind it. #}<div class="stack component component--journey_flow_all">
+  {% if surface == 'chat' %}<h3 class="title-3"><a href="{{ d.url }}">{{ d.name }}</a></h3>{% else %}<h2 class="title-3">{{ d.name }}</h2>{% endif %}
+  <p class="small muted">{{ d.journeys }} visitor{{ d.journeys|pluralize }} · {{ d.filters }}. Each column is a step (a page repeated right after itself counts once); the most common pages at it, the rest as Other. Pick a page, a link or “left” to see those sessions.{% if d.read >= d.limit %} The latest {{ d.limit }} journeys of the window.{% endif %}</p>
+  {% if not d.columns %}<p class="small muted">No visitors in this window.</p>{% else %}{% with c=d.chart %}
+  <div class="journey-flow-all__chart panel stack stack--tight">
+    <div class="journey-flow-all__scroll" role="region" aria-label="Visitor flow chart, scrolls sideways" tabindex="0">
+      <svg class="journey-flow-all__svg" width="{{ c.width }}" height="{{ c.height }}" viewBox="0 0 {{ c.width }} {{ c.height }}" aria-label="Visitor flow: {{ d.steps }} steps, {{ d.journeys }} visitors">
+        {% for h in c.heads %}<text class="journey-flow-all__head" x="{{ h.x }}" y="14" aria-hidden="true">Step {{ h.step }}</text><text class="journey-flow-all__num" x="{{ h.x }}" y="29" aria-hidden="true">{{ h.count }} visitor{{ h.count|pluralize }}</text>{% endfor %}
+        {% for k in c.links %}<a href="{{ k.url }}" aria-label="Step {{ k.step }} to {{ k.step|add:1 }}: {{ k.from_label }} to {{ k.to_label }}, {{ k.count }} visitor{{ k.count|pluralize }}. Show their sessions"><path class="journey-flow-all__link" d="{{ k.d }}" stroke-width="{{ k.w }}"><title>{{ k.from_label }} → {{ k.to_label }}: {{ k.count }}</title></path></a>{% endfor %}
+        {% for n in c.nodes %}<a href="{{ n.url }}" aria-label="Step {{ n.step }}: {{ n.label }}, {{ n.count }} visitor{{ n.count|pluralize }}, {{ n.left }} left here ({{ n.left_pct }}%){% if n.on %}, {{ n.on }} went on{% endif %}{% if n.stage %}, {{ n.stage_label }} here{% endif %}. Show their sessions">
+          <rect class="journey-flow-all__bar{% if n.stage %} journey-flow-all__bar--milestone{% endif %}{% if n.other %} journey-flow-all__bar--other{% endif %}" x="{{ n.x }}" y="{{ n.y }}" width="12" height="{{ n.h }}" rx="2"><title>{{ n.label }}: {{ n.count }}{% for m, count in n.milestones.items %} · {{ m }} {{ count }}{% endfor %}</title></rect>
+          <text class="journey-flow-all__label{% if n.stage %} journey-flow-all__label--milestone{% endif %}" x="{{ n.tx }}" y="{{ n.ty }}" aria-hidden="true">{% if n.stage %}★ {% endif %}{{ n.label|truncatechars:24 }}</text>
+          <text class="journey-flow-all__num" x="{{ n.tx }}" y="{{ n.ty2 }}" aria-hidden="true">{{ n.count }} · {{ n.left }} left ({{ n.left_pct }}%){% if n.on %} · {{ n.on }} on{% endif %}</text></a>
+        {% if n.left_url %}<a href="{{ n.left_url }}" aria-label="{{ n.left }} left at {{ n.label }}. Show their sessions"><rect class="journey-flow-all__left" x="{{ n.x }}" y="{{ n.left_y }}" width="12" height="{{ n.left_h }}" rx="2"><title>Left here: {{ n.left }} ({{ n.left_pct }}%)</title></rect></a>{% endif %}{% endfor %}
+      </svg>
+    </div>
+    <p class="small muted">Bar height: visitors at that step · <span class="journey-flow-all__key journey-flow-all__key--left"></span> left here (no page after it) · ★ a milestone first reached there (account, event, published, paid) · a link’s width: how many went from one page to the next.</p>
+    <table class="visually-hidden"><caption>Visitor flow, step by step</caption>
+      <thead><tr><th scope="col">Step</th><th scope="col">Page</th><th scope="col">Visitors</th><th scope="col">Left here</th><th scope="col">Then</th></tr></thead>
+      <tbody>{% for col in d.columns %}{% for n in col.nodes %}<tr><td>{{ col.step }}</td><th scope="row">{{ n.label }}{% if n.stage %} (milestone: {{ n.stage_label }}){% endif %}</th><td>{{ n.count }} ({{ n.share }}%)</td><td>{{ n.left }} ({{ n.left_pct }}%)</td><td>{% for k in n.next %}{{ k.label }}: {{ k.count }}{% if not forloop.last %}; {% endif %}{% empty %}{% if n.on %}{{ n.on }} went on{% endif %}{% endfor %}</td></tr>{% endfor %}{% endfor %}</tbody>
+    </table>
+  </div>{% endwith %}
+  <ol class="journey-flow-all__steps">{% for col in d.columns %}
+    <li class="stack stack--tight"><h{% if surface == 'chat' %}4{% else %}3{% endif %} class="eyebrow">Step {{ col.step }} · {{ col.count }} visitor{{ col.count|pluralize }}{% if col.left %} · {{ col.left }} left ({{ col.left_pct }}%){% endif %}</h{% if surface == 'chat' %}4{% else %}3{% endif %}>
+      <ul class="journey-flow-all__nodes">{% for n in col.nodes %}
+        <li class="journey-flow-all__node{% if n.stage %} journey-flow-all__node--milestone{% endif %}">
+          <div class="cluster"><a class="grow journey-flow-all__name" href="{{ n.url }}"><strong>{{ n.label }}</strong></a><span class="nowrap">{{ n.count }} <span class="muted">({{ n.share }}%)</span></span></div>
+          <span class="meter" role="img" aria-label="{{ n.share }}% of visitors"><span style="--value: {{ n.share }}%"></span></span>
+          <div class="small">{% if n.left %}<a href="{{ n.left_url }}">{{ n.left }} left here ({{ n.left_pct }}%)</a>{% else %}<span class="muted">None left here</span>{% endif %}{% if n.on %} · {{ n.on }} went on{% endif %}{% if n.stage %} <span class="badge badge--success">★ {{ n.stage_label }}</span>{% endif %}</div>
+          {% if n.next %}<div class="small muted">Then: {% for k in n.next %}<a href="{{ k.url }}">{{ k.label }}</a> {{ k.count }}{% if not forloop.last %} · {% endif %}{% endfor %}</div>{% endif %}
+        </li>{% endfor %}
+      </ul></li>{% endfor %}
+  </ol>{% endif %}
+</div>
