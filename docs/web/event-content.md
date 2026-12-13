@@ -133,7 +133,7 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
   (no Home `map`, `nearby`, `walk_map`, `directions`, no onboarding `location` card: it needs `pins` now), and
   `live_activity.for_bundle` drops the `map` button. The event's own `latitude` / `longitude` stay (nearby search in
   `events/apis.py`, the Studio venue pin). Sample: `LSPS2026` (`seed_test_data`: a one-day conference in one hotel,
-  six rooms without pins, the map off, three updates; started 3 hours before the seed and re-seeded by the scheduler
+  seven rooms without pins (an all-day sponsor expo keeps something on), the map off, three updates; started 3 hours before the seed and re-seeded by the scheduler
   when it ends within 2 hours, `keep_schedule_only_current`, rows updated by name so ids stay). Tests:
   `events/tests_layout.py` `ScheduleOnlyTests`, `events/tests_demo_facts.py`. Console: the readiness check, the
   Overview's map card and the location form say "Schedule-only event: no map in the apps" instead of asking for pins

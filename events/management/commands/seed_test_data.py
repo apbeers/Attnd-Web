@@ -254,12 +254,15 @@ SCHEDULE_ONLY_ROOMS = [
     ('Cumberland B', 'Room', 'Research track (Atrium level)'),
     ('Reunion C', 'Room', 'Growth track (Ballroom level)'),
     ('Room 204', 'Room', 'Hands-on workshops (Level 2, bring a laptop)'),
+    ('Exhibit Hall', 'Room', 'Sponsors, demos and coffee all day (Lobby level)'),
     ('Registration', 'Info', 'Badges, lost and found, help (Lobby)'),
 ]
 _TRACKS = {'Cumberland A': 'strategy', 'Cumberland B': 'research', 'Reunion C': 'growth'}
 # (start minutes after the event's start, length in minutes, room, name, tags, description, speaker)
 SCHEDULE_ONLY_SESSIONS = [
     (0, 30, 'Registration', 'Registration and coffee', ['registration'], 'Pick up your badge in the lobby.', ''),
+    # All day, so something is always on between the sessions (the gaps are the breaks).
+    (30, 465, 'Exhibit Hall', 'Sponsor expo', ['expo'], 'Product demos, sponsor booths and coffee all day.', ''),
     (30, 45, 'Landmark Ballroom', 'Opening keynote: Products people keep', ['keynote'],
      'Why retention beats launch day, and what the best teams measure.', 'Dana Whitfield'),
     (90, 45, 'Cumberland A', 'Roadmaps without dates', ['talk'], 'Outcome roadmaps that leadership still trusts.',

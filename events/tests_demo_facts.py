@@ -5,7 +5,7 @@ servers. This test checks that load_demo_event still produces exactly them, so t
 shared spec can't drift apart: change both (and the app suites) together.
 """
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from io import StringIO
 
 from django.core.management import call_command
@@ -193,6 +193,10 @@ class SeedTestDataTests(TestCase):
         self.assertEqual(event.display_config, {'map': False})
         self.assertIsNotNone(event.latitude, 'the event pin stays for nearby search')
         self.assertTrue(event.scheduleditem_set.filter(start_time__lte=now, end_time__gt=now).exists())
+        # Something is on at every minute until the re-seed (it re-seeds 2 hours before the end).
+        for minute in range(0, int((event.end_time - event.start_time).total_seconds() // 60) - 120, 5):
+            at = event.start_time + timedelta(minutes=minute)
+            self.assertTrue(event.scheduleditem_set.filter(start_time__lte=at, end_time__gt=at).exists(), minute)
         self.assertTrue(event.scheduleditem_set.filter(start_time__gt=now).exists())
         self.assertEqual(event.notification_set.filter(sent=True).count(), 3)
         ids = set(event.scheduleditem_set.values_list('id', flat=True))
