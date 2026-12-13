@@ -111,9 +111,15 @@ _LOCATION = {
                  "description": "2-6 short lower-case tags from tag_vocabulary: what it offers / its genre / "
                                 "audience, e.g. food, bbq, drinks, live music, kid-friendly, free, accessible"},
         "context": _LOCATION_CONTEXT,
+        # Round 6 (Dec 13, 2026): who a place hosts at the edition shown is not what the place is (scrape.edition).
+        "edition_lineup": _rows(_object({
+            "name": {"type": "string", "description": "As the sources name it, e.g. Enchanted Cottage"},
+            "role": {"type": "string", "description": "One or two lower-case words: artist, band, exhibit, chef…"},
+        }), "Who or what this place has only at the edition shown (the artist it hosts, a band, an exhibit, a "
+            "guest vendor), max 10; empty for what the place always is or offers"),
     },
     "required": ["existing_id", "name", "snippet", "description", "category", "website",
-                 "image_url", "address", "latitude", "longitude", "tags", "context"],
+                 "image_url", "address", "latitude", "longitude", "tags", "context", "edition_lineup"],
     "additionalProperties": False,
 }
 
@@ -164,6 +170,18 @@ _EDITION = _object({
     "next_status": {"type": "string", "enum": ["announced", "paused", "cancelled", "unknown"],
                     "description": "What the sources say about the next edition"},
     "evidence": {"type": "string", "description": "Short quote from the sources for the next edition (max 200)"},
+    # Round 6 (Dec 13, 2026): a recurring event's rhythm, for its next likely date (scrape.edition).
+    "recurrence": _object({
+        "frequency": {"type": "string", "enum": ["none", "weekly", "biweekly", "monthly", "every_other_month",
+                                                 "quarterly", "annual"],
+                      "description": "How often the event happens, as the sources state it (its name counts: "
+                                     "\"Third Thursday\", \"First Friday\"); none when they don't say"},
+        "weekday": {"type": "string", "enum": ["", "monday", "tuesday", "wednesday", "thursday", "friday",
+                                               "saturday", "sunday"], "description": "The weekday it falls on"},
+        "ordinal": {"type": "string", "enum": ["", "first", "second", "third", "fourth", "last"],
+                    "description": "Which of that weekday in the month (\"the third Thursday\"); empty if not stated"},
+        "evidence": {"type": "string", "description": "Short quote from the sources (max 200); empty if none"},
+    }),
 })
 
 EVENT_SCHEMA = {
@@ -227,6 +245,10 @@ SYSTEM_PROMPT = textwrap.dedent("""
     - Edition: set edition.year_shown to the year of the edition the dates, schedule and lineup describe.
       When the sources announce the NEXT edition's dates, put them in next_start_date / next_end_date with
       next_status "announced" and a short quote; "paused" or "cancelled" when they say so.
+    - Recurrence: when the sources (or the event's name) state how often it happens ("every other month",
+      "the third Thursday", "every Friday", "annual"), give it in edition.recurrence with a short quote.
+    - A place's snippet and description say what the place is and where, not who it hosts at the edition
+      shown: the artists, bands, exhibits or guest vendors of that edition go in its edition_lineup only.
     - A schedule item with a day but no time (a race on Sunday, a pre-party on Friday) is still an item:
       start_time null, day set. Keep a past edition's schedule as the sources show it (its own dates),
       even when the event's dates are the next edition's: list every set, game and session it gives.
@@ -1325,6 +1347,13 @@ def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "
                      f"unpinned: {'its address is' if len(skipped) == 1 else 'their addresses are'} only the city "
                      "and the name isn't a place to search. Pin "
                      f"{'it' if len(skipped) == 1 else 'them'} on the map if the stop is known.")
+    spread = [loc.get("name", "") for loc in todo if loc.pop("_multi_spot", False) and loc.get("latitude") is None]
+    if spread:
+        # Round 6 (Third Thursday's "Free parking throughout South Main Village"): said, not left silent.
+        notes.append(f"Left {', '.join(n[:60] for n in spread[:5])}{' and others' if len(spread) > 5 else ''} "
+                     f"unpinned: {'it is' if len(spread) == 1 else 'they are'} spread over several spots or the "
+                     "whole area, not one place (the apps show "
+                     f"{'it' if len(spread) == 1 else 'them'} at the event's pin).")
     for loc in todo:
         loc.pop("_far_address", None)
     _say_refused(data, todo, sum(google.refused().values()) - refused_before, notes)
@@ -1482,6 +1511,7 @@ def _nearby_pin(loc: dict, data: dict, area: str, event_lat, event_lng, town, fo
     multi = MULTI_SPOT.search(f"{name} {loc.get('description') or ''}")
     if multi and not landmark_of(own):
         logger.info("  %r: several spots (%s): no single pin", name[:60], multi.group(0))
+        loc["_multi_spot"] = True
         return None
     near = event_lat is not None
     radius = int(max(footprint, FOOTPRINT_MIN_KM) * 1000) if near and not weak else 50_000

@@ -563,6 +563,7 @@ content_updated = "silent: refetch bundle/ (jitter_ms, preview phones 0)"
 "www.parkercountypeachfestival.org" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
 "www.visitgranbury.com" = "a saved-page fixture of the offline import scorecard (round 3), never fetched"
 "www.granburyharvestmoon.com" = "a saved-page fixture of the offline import scorecard (round 5), never fetched"
+"thirdthursdayftw.org" = "a saved-page fixture of the offline import scorecard (round 6, prospects/fixtures/third_thursday/), never fetched"
 
 # Flows: drawn step by step on the diagram (Reduce Motion: a numbered list).
 [[flow]]

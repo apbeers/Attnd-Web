@@ -72,8 +72,10 @@ organizer contacts their own pages publish, and make testing-only copies of them
   "Couldn’t read <host>: <reason>; built from …" first, and starting another import for the prospect repeats the last
   one's (`testing.unread_before`). A prospect **without dates** takes the website's when they are current (with an
   activity), and a past lineup under an event already on the next edition is moved onto it and marked. The activity
-  line is clipped to its 512 characters (a long note failed it: "Could not link test event"). **Without prospect
-  dates nothing is invented**: the dates the source states are kept even when past, and a past edition is said in the result
+  line is clipped to its 512 characters (a long note failed it: "Could not link test event"). **A stated rhythm**
+  (round 6, Third Thursday: "every other month", "the third Thursday"; `testing.infer_dates`, `scrape/edition.py`)
+  gives a prospect without dates the next occurrence after the past edition shown, set as its dates with an activity
+  line and marked estimated. **Otherwise, without prospect dates nothing is invented**: the dates the source states are kept even when past, and a past edition is said in the result
   (`result.dates_note`, the task card's summary, the activity: "The source dates are from 2023 (a past edition): set
   the prospect's next date … and run align_test_event_dates"); a source with no date at all leaves the event
   `dates_unknown` (`docs/web/content-pipeline.md`: off the home page and nearby search) with a note saying so, and
@@ -81,12 +83,15 @@ organizer contacts their own pages publish, and make testing-only copies of them
   aligning, a start still at 00:00 opens with that day's earliest timed item (`testing.open_with_first_item`).
   **Estimated dates**: the prospect's dates are told to the import as Attnd's estimate (`instructions`, `facts`:
   "Dates (next edition, estimated)"); when the event ends on them and no page announced them, `testing.mark_estimated`
-  keeps them but says "2027 dates aren't announced yet; usually late October." in attendee text instead of the dates,
-  and the job, the staff job page and the overview say "Dates not announced yet (estimated)" ([content-pipeline](content-pipeline.md) → Since round 5).
+  keeps them but says "2027 dates aren't announced yet; usually late October." in attendee text instead of the dates
+  (a recurring event: "…; it runs every other month, on the third Thursday."), and the job, the staff job page and
+  the overview say "Dates not announced yet (estimated)" ([content-pipeline](content-pipeline.md) → Since round 5,
+  round 6). An event moved off its source's edition keeps that edition's lineup only in its places' context, labelled
+  with the edition (`testing.label_lineup`).
   **Scorecard**: `manage.py import_eval` (`prospects/import_eval.py`, fixtures `prospects/eval_fixtures.py`) runs
   test-event imports on saved pages with a recorded AI answer and a gazetteer, offline in a throwaway database, and
   scores dates, address, places and schedule ([content-pipeline](content-pipeline.md) → Scorecard; tests
-  `prospects/tests_import_round1.py` to `prospects/tests_import_round5.py`).
+  `prospects/tests_import_round1.py` to `prospects/tests_import_round6.py`).
   **Again**: `create_test_event` with `replace` imports a prospect that has a test event again (not once handed over /
   Claimed / Won); when done the new event takes the old join code (links, QR codes, pitch drafts keep working) and
   the old one gets a new code and is archived. `restart_import` restarts a stuck or failed import, with new sources

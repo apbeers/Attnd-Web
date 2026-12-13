@@ -21,7 +21,14 @@ uses them and no page it read announced them, the event keeps them (a close gues
 as fact: attendee text says "2027 dates aren't announced yet; usually late October." (scrape.dates.unannounce; the
 "usually" comes from the past edition's month, never from the guessed days), and the job's result
 (`dates_estimated`), its notes, the staff job page and the event's overview status line say "Dates not announced yet
-(estimated)". The API has no such field: the apps show the dates, and the description says they are not announced."""
+(estimated)". The API has no such field: the apps show the dates, and the description says they are not announced.
+
+Recurring events (Dec 13, 2026, Third Thursday): a source that states a rhythm ("every other month", "the third
+Thursday", scrape.edition) gives a prospect without dates an estimated next date after the last edition shown
+(`infer_dates`), marked like any guess; the line says the rhythm ("it runs every other month, on the third
+Thursday"), "usually <month>" only for an annual event; and an edition's lineup (the artists each venue hosted)
+leaves the places' descriptions when the event is moved off that edition, kept labelled with its date
+(`label_lineup`)."""
 
 from datetime import datetime, timedelta
 
@@ -511,7 +518,8 @@ def align_job_dates(job, event, data=None):
     website's own announced next-edition dates when they differ from the prospect's (Food + Wine: site Apr 1-4,
     prospect Apr 8-11), else the prospect's. A past edition's schedule moved onto them is marked as carried over;
     a website saying the next edition is paused or cancelled is said. Without any dates nothing is moved or
-    invented; a past or unknown date is said instead. Returns the note ('' = nothing to say)."""
+    invented, unless the sources state a rhythm that places the next edition (`infer_dates`: Third Thursday, round
+    6); else a past or unknown date is said instead. Returns the note ('' = nothing to say)."""
     from attnd.zones import tz_or_utc
     prospect = Prospect.objects.filter(ingest_job=job).first()
     if prospect is None:
@@ -527,6 +535,9 @@ def align_job_dates(job, event, data=None):
     if status == 'announced' and (site_start != prospect.start_date or
                                   (site_end and site_end != (prospect.end_date or prospect.start_date))):
         notes.append(_use_site_dates(prospect, job, site_start, site_end))
+    rule = recurrence(data, prospect)
+    if not prospect.start_date and status != 'announced':
+        notes.append(infer_dates(prospect, job, event, rule))
     if not prospect.start_date:
         notes.append(_carry_note(event))
         set_note = _dates_from_event(prospect, job, event)
@@ -542,10 +553,13 @@ def align_job_dates(job, event, data=None):
     days = align_dates(event, prospect.start_date, prospect.end_date)
     if days or unknown:
         notes.append(moved_text(0 if unknown else days, prospect.start_date))
+    if days and not unknown:
+        # Before the dates are unannounced: a sentence naming the old edition's artist with its date goes whole.
+        notes.append(label_lineup(event, data, old_first, max(old_last, old_first)))
     if status != 'announced' and (days or unknown or from_facts):
         # The prospect's guess, and no page read announced it: kept, but never said as fact (round 5).
         notes.append(mark_estimated(event, prospect, None if unknown or from_facts and not days else
-                                    (old_first, max(old_last, old_first))))
+                                    (old_first, max(old_last, old_first)), rule=rule))
     if days and not unknown:
         if rewrite_text(event, old_first, max(old_last, old_first), week_shift(days), before_year,
                         prospect.start_date.year):
@@ -569,6 +583,87 @@ def align_job_dates(job, event, data=None):
     return ' '.join(filter(None, notes))
 
 
+def _today():
+    from django.utils import timezone
+    return timezone.localdate()
+
+
+def recurrence(data, prospect):
+    """The event's rhythm (scrape.edition.Rule): the extraction's `edition.recurrence`, completed from its name and
+    description and the prospect's name and summary."""
+    from scrape import edition
+    return edition.of(data, prospect.name, prospect.summary)
+
+
+def infer_dates(prospect, job, event, rule, today=None):
+    """A prospect without dates whose sources state a rhythm (Third Thursday: "every-other-month", its name) and show
+    a past edition (or none, for a weekly or monthly rhythm): the next likely date after the last edition becomes the
+    prospect's (said in its activity), so align_job_dates moves the event onto it and marks it estimated. Returns the
+    note ('' when the rhythm can't place one)."""
+    from attnd.zones import tz_or_utc
+    from scrape import edition
+    today = today or _today()
+    last = None
+    if not event.dates_unknown and event.start_time:
+        last = event.start_time.astimezone(tz_or_utc(event.timezone)).date()
+        if last >= today:
+            return ''  # the source's own edition is still to come: those are the dates
+    found = edition.next_after(rule, last, today)
+    if found is None:
+        return ''
+    prospect.start_date, prospect.end_date = found, found
+    prospect.save(update_fields=['start_date', 'end_date', 'updated_at'])
+    after = f' after the last edition ({_day(last)})' if last else ''
+    ProspectActivity.objects.create(prospect=prospect, user=job.created_by,
+                                    text=f'Dates estimated from the website\'s rhythm ({rule.describe()}){after}: '
+                                         f'{_day(found)} (no date is announced)')
+    return (f'No next date is announced: estimated {_day(found)} from the website\'s rhythm ({rule.describe()})'
+            f'{after}, and set it as the prospect\'s dates.')
+
+
+def label_lineup(event, data, first, last):
+    """The event was moved off the edition its sources showed (`first`..`last`): each place's lineup at that edition
+    (the extraction's `edition_lineup`, matched by name) leaves its snippet, description and context, and is kept in
+    its context labelled with the edition ("Hosted at the November 19, 2026 edition: artist Enchanted Cottage.").
+    Returns the job's note ('' when no place had a lineup)."""
+    from events.content import batch_changes
+    from scrape import edition
+    from scrape.diff import norm
+    lineups = {norm(loc.get('name')): loc.get('edition_lineup') for loc in (data or {}).get('locations') or []
+               if isinstance(loc, dict) and loc.get('edition_lineup')}
+    if not lineups:
+        return ''
+    when = edition.edition_when(first, last)
+    changed = 0
+    with transaction.atomic(), batch_changes(event):
+        for loc in event.location_set.all():
+            lineup = lineups.get(norm(loc.name))
+            if not lineup:
+                continue
+            fields = []
+            for f in ('snippet', 'description'):
+                new = edition.strip_lineup(getattr(loc, f), lineup, loc.name)
+                if new != getattr(loc, f):
+                    setattr(loc, f, new)
+                    fields.append(f)
+            ctx = dict(loc.context or {})
+            about = edition.strip_lineup(ctx.get('about') or '', lineup, loc.name)
+            line = edition.lineup_line(lineup, when, loc.name)
+            if line and line not in about:
+                about = f'{about} {line}'.strip()
+            if about != (ctx.get('about') or ''):
+                ctx['about'] = about[:2000]
+                loc.context = ctx
+                fields.append('context')
+            if fields:
+                loc.save(update_fields=fields)
+                changed += 1
+    if not changed:
+        return ''
+    return (f'{changed} place{"s" if changed != 1 else ""} named who {"they" if changed != 1 else "it"} hosted at the '
+            f'{when} edition: moved into {"their" if changed != 1 else "its"} details, labelled with that edition.')
+
+
 ESTIMATED = 'Dates not announced yet (estimated)'
 
 
@@ -578,21 +673,25 @@ def estimated_label(estimate):
     from datetime import date
     start, end = date.fromisoformat(estimate['start']), date.fromisoformat(estimate.get('end') or estimate['start'])
     span = _day(start) + (f' to {_day(end)}' if end != start else '')
+    if estimate.get('recurrence'):
+        return f'{ESTIMATED}: {span}; {estimate["recurrence"]}.'
     return f'{ESTIMATED}: {span}' + (f'; usually {estimate["usually"]}.' if estimate.get('usually') else '.')
 
 
-def mark_estimated(event, prospect, past=None):
+def mark_estimated(event, prospect, past=None, rule=None):
     """The event is on the prospect's guessed dates and no page announced them: its attendee text never says them as
     fact (a present-tense sentence giving the past edition's dates, `past` = (first, last), or the guessed ones
     becomes "2027 dates aren't announced yet; usually late October.", and the description ends with that line), and
     `event.dates_estimated` is what scrape.jobs keeps in the job's result. The "usually" is the past edition's part of
-    its month, never the guessed days'. Returns the job's note."""
+    its month, never the guessed days', and only for an annual event: a recurring one (`rule`, scrape.edition) says
+    its rhythm ("it runs every other month, on the third Thursday"). Returns the job's note."""
     from events.content import batch_changes
     from scrape.dates import GUESS_WINDOW, WINDOW, not_announced, unannounce, usually
     start, end = prospect.start_date, prospect.end_date if prospect.end_date and \
         prospect.end_date >= prospect.start_date else prospect.start_date
-    usual = usually(past[0]) if past and past[0] < start else ''
-    line = not_announced(start.year, usual)
+    runs = rule.describe() if rule and not rule.annual and rule.weekday is not None else ''
+    usual = usually(past[0]) if past and past[0] < start and not runs else ''
+    line = not_announced(start.year, usual, runs)
     windows = [(start, end, GUESS_WINDOW)] + ([(past[0], past[1], WINDOW)] if past else [])
     with transaction.atomic(), batch_changes(event):
         fields = []
@@ -614,7 +713,8 @@ def mark_estimated(event, prospect, past=None):
                     changed.append(f)
             if changed:
                 loc.save(update_fields=changed)
-    event.dates_estimated = {'start': start.isoformat(), 'end': end.isoformat(), 'usually': usual, 'line': line}
+    event.dates_estimated = {'start': start.isoformat(), 'end': end.isoformat(), 'usually': usual, 'line': line,
+                             **({'recurrence': runs} if runs else {})}
     label = estimated_label(event.dates_estimated)
     event.dates_estimated['label'] = label
     return (f'{label} These are the prospect\'s dates: no page the import read announces the {start.year} edition, so '

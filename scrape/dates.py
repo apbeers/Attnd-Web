@@ -16,6 +16,9 @@ Round 5 (Dec 5, 2026): when the next edition's dates are only the prospect's gue
 `unannounce` doesn't move them into the text: a present-tense sentence giving the old edition's dates or the guessed
 ones becomes "2027 dates aren't announced yet; usually late October." (`not_announced`, `usually`), so attendees
 never read a guess as fact. Pure: no database.
+
+Round 6 (Dec 13, 2026): a recurring event says its rhythm instead ("2027 dates aren't announced yet; it runs every
+other month, on the third Thursday."): Third Thursday's November edition made it "usually mid-November".
 """
 
 import re
@@ -169,8 +172,11 @@ def usually(first):
     return f'{part}{MONTHS[first.month - 1].capitalize()}'
 
 
-def not_announced(year, usual=''):
-    """What attendees read instead of a guessed date."""
+def not_announced(year, usual='', runs=''):
+    """What attendees read instead of a guessed date: with a recurring event's rhythm (`runs`, scrape.edition:
+    "it runs every other month, on the third Thursday"), else an annual one's usual part of the year (`usual`)."""
+    if runs:
+        return f"{year} dates aren't announced yet; {runs}."
     return f"{year} dates aren't announced yet" + (f'; usually {usual}.' if usual else '.')
 
 

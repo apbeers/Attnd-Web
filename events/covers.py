@@ -211,8 +211,17 @@ def _forget_gallery():
     caches['local'].delete('home:gallery')
 
 
+def short_lived():
+    """A process that ends when its command does: a one-off dyno (`run.N`: a `manage.py shell` that created a
+    prospect's test event, Third Thursday on Dec 13, 2026) or the scheduler's (`scheduler.N`)."""
+    import os
+    return os.environ.get('DYNO', '').startswith(('run.', 'scheduler.'))
+
+
 def schedule(event_id, delay=0):
-    """In the background after commit (the import's job thread must not wait for image models)."""
+    """In the background after commit (the import's job thread must not wait for image models). In a short-lived
+    process the thread isn't a daemon, so the process waits for the cover before it exits: Third Thursday's import
+    ran in a one-off dyno that exited during the 2-minute wait, and the card kept a gradient (round 6)."""
     if getattr(settings, 'TESTING', False) and not getattr(settings, 'EVENT_COVERS_IN_TESTS', False):
         return
 
@@ -233,7 +242,7 @@ def schedule(event_id, delay=0):
         finally:
             connection.close()  # back to the pool: a thread that ends holding it never returns it
 
-    threading.Thread(target=run, daemon=True, name=f'cover-{event_id}').start()
+    threading.Thread(target=run, daemon=not short_lived(), name=f'cover-{event_id}').start()
 
 
 def due(limit=10):
