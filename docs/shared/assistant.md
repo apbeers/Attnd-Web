@@ -187,9 +187,10 @@ first match wins:
 11. Why isn't <item> (in my plan) → `why_not` (§12). 12. What's next (in my plan) → "Next in your plan: **X**, in
     1 h." + card + countdown. 13. My plan (no plan: My schedule), walking ("0.8 mi walking today" + summary + route
     map), recap. 14. The My Schedule list. 15. show / open / go to the map / flyer / schedule / locations / updates /
-    options / settings / tour → `open` ("Opening the map.").
+    options / settings / tour → `open` ("Opening the map."; the map without a Map tab: "This event has no map.").
 16. Updates, organizer changes, when the event ends → facts. 17. near me / nearby / closest → places by walk (no
-    position: "Turn on location to see what's closest." + places). 18. A plan request (`PlanRequest.looksLikePlan`)
+    position: "Turn on location to see what's closest." + places; no place with a coordinate: "This event has no
+    map.", see No map below). 18. A plan request (`PlanRequest.looksLikePlan`)
     → `plan_make` ("Making your plan."). 19. Only time words ("what's on tonight", "sunday schedule", "in an hour")
     → `timeline` of what isn't over, titled "Happening now" / "Up next" / the words capitalised ("Nothing's on
     then."); small talk.
@@ -209,6 +210,17 @@ top → found, several → "Which one do you mean?" with ≤ 5 pick chips (same 
 entity's chips. Entity chips: "Add to my schedule" / "Remove from my schedule", "Show on map" (with coordinates),
 "Directions" (places with coordinates); updates "All updates". **Suggestion chips** (≤ 5): "Happening now", "Up next"
 (when something is), "My Schedule" (when anything is in it), then the categories, each a search.
+
+**No map** (API-034, schedule-only events: no place has a coordinate, and the Map tab is left out). The exact words,
+the same on both apps:
+- **"What's on"** (the timeline): the "Show the map" chip only when the Map tab is shown.
+- **"How far is X"**, X without a coordinate: "X has no map location." (not "Turn on location…", no directions).
+- **"Show X on the map"** needs a coordinate (X's own, or its item's place); without one: "X has no place on the
+  map." (X as named: the item's name for an item), no action.
+- **"Near me"** when no place has a coordinate: "This event has no map." (no position prompt, no map block, no
+  "Show on map"). When the words name places ("food near me"), they follow unsorted (card / carousel / list titled
+  "Places", then the lead place's chips); otherwise the suggestion chips.
+- **"Show the map"** without a Map tab: "This event has no map.", no action.
 
 ## 7. Conversation memory
 
@@ -431,6 +443,13 @@ Same cases and expected JSON on both apps (iOS class name first, Android second)
   lunch break; "done by 9" → `done_by` 21:00; "why isn't neon armadillo in my plan" → "Neon Armadillo clashes with The
   Prairie Lights (in your schedule)."; "turn on reminders" → confirm; "xqzv blorp" → no match + suggestion chips;
   "add my plan to calendar" → the calendar text; plus entity resolution cases.
+- No map (§6, API-034): iOS `AssistantRouterTests.testScheduleOnlyEvent` / Android `AssistantNoMapTest`, on the
+  fixture with every coordinate removed (and a fixture with the Map tab hidden): "what's on tonight" has no "Show the
+  map" chip (with the map it has); "how far is taco row" → "Taco Row has no map location." (with the map and no
+  position: "Turn on location to see how far Taco Row is."); "show taco row on the map" → "Taco Row has no place on
+  the map." and no action (with the map: "Showing Taco Row on the map."); "near me" / "food near me" → intent near
+  me, "This event has no map.", no map block, no "Show on map", "food near me" a carousel; "show the map" → "This
+  event has no map." and no action (with the map: "Opening the map.").
 - `AssistantBlocksTests` / `AssistantBlocksTest` (registry, dispatcher, block JSON, validator caps),
   `ConversationContextTests` / `ConversationContextTest`, `ComponentTests` / `ComponentTest`, `PlanEditingTests` /
   `PlanEditingTest` (the plan after each op), `PlanProposalTests` / `PlanProposalTest` (previews, pills, replies, swap,

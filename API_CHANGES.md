@@ -79,7 +79,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started · — not needed. "dev"
 | API-030 | Artist links: `schedule[].context.performers[].apple_music_url` (optional, `https://music.apple.com/…`; confident matches from the Apple Music catalog, or set by the organizer); console "Find music links" | additive (new optional key) | 🚧 built · ⬜ prod (needs `APPLE_MUSIC_*` on attnd-web) | ✅ dev (TestFlight 2.0.180: "Listen on Apple Music", https://music.apple.com links only) · ⬜ prod | ✅ dev (a4e3429: "Listen on Apple Music", `ACTION_VIEW`) |
 | API-025 | Free limit: an unpaid event takes 20 different devices on `join/`; a new device beyond it gets `409 {error: "event_full_free", message, limit}` (rejoin always works; paid, DEMO, App Review sample and showcase events exempt) | additive (new error answer on an existing endpoint, for unpaid events only) | 🚧 built · ⬜ prod | ✅ dev (TestFlight 227, eda2fd0) | ✅ dev (036e359; the server's message on `409 event_full_free`, `JoinErrors`) |
 | API-033 | Report an Ask Attnd answer: `POST events/<id>/assistant/reports/` (answer, question, reason, note, device id; staff Diagnostics → Answer reports and an alert) | additive (new endpoint) | ✅ dev · ⬜ prod | ✅ dev (TestFlight 227, eda2fd0) | ✅ dev (285ac5e) · ⬜ prod |
-| API-034 | Schedule-only events (no map): organizer `display_config` `map` (default on); bundle `display.map` (the effective value: the switch and a pinned place); with the map off every place coordinate is `null`, `mappable_count` / `pins` / `coordinate` count 0, no `map` tab, no onboarding `location` card, no `map` Live Activity button; the event's own coordinate stays | additive (new key; nulls where coordinates were already nullable) | ✅ dev · ⬜ prod | ⬜ | ✅ dev (5bcc07f, a99a8af; Play internal 73000) |
+| API-034 | Schedule-only events (no map): organizer `display_config` `map` (default on); bundle `display.map` (the effective value: the switch and a pinned place); with the map off every place coordinate is `null`, `mappable_count` / `pins` / `coordinate` count 0, no `map` tab, no onboarding `location` card, no `map` Live Activity button; the event's own coordinate stays | additive (new key; nulls where coordinates were already nullable) | ✅ dev · ⬜ prod | ✅ dev (4452692; TestFlight pending) | ✅ dev (5bcc07f, a99a8af; Play internal 73000) |
 | API-003 | Update check: `/api/app-status/`, update screen, 410 for retired versions | additive | ✅ dev · ✅ prod (Nov 15, 2026) | ✅ dev · ⬜ prod | ✅ dev · ⬜ prod |
 
 API-012 is reserved (Android FCM → Firebase Installation ID registration, `ROADMAP.md`).
@@ -93,7 +93,7 @@ Newest first. Each entry says what changed and what each app must do.
 Owner, Dec 13, 2026: conferences and shows in one building have rooms, not places worth a map; the apps showed an
 empty or one-pin map, asked for the location and offered walking routes to "Salon A". Organizers now say so with
 one switch; installed apps drop the map with no update. Specs: `docs/shared/screens.md` (§7), `docs/shared/glance.md`,
-`docs/shared/live-follow.md`, `docs/shared/planner.md`; contract: `API_V2.md` → Display.
+`docs/shared/live-follow.md`, `docs/shared/planner.md`, `docs/shared/assistant.md` (§6 No map); contract: `API_V2.md` → Display.
 - **Server**: `display_config` key `map` (bool, default `true`; console App layout → "This event has no map (schedule
   only)", Ask Attnd / MCP `update_app_layout` `no_map`). Bundle `display.map` = the switch is on **and**
   `stats.mappable_count > 0`. With the switch off: `locations[].latitude` / `longitude` are `null`, `mappable_count`
