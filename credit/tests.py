@@ -47,6 +47,18 @@ class LedgerTests(CreditTestCase):
         row = AiSpend.objects.get()
         self.assertEqual((row.user, row.background, row.counted), (self.user, True, True))
 
+    def test_spend_for_an_event_deleted_while_its_work_ran_is_kept_without_the_event(self):
+        # A customer-journey cleanup deletes a run's event while a background AI call for it is still running.
+        gone = Event.objects.create(name='Gone', event_code='GONE', user=self.user, start_time=self.event.start_time,
+                                    end_time=self.event.end_time, timezone='America/Chicago')
+        Event.objects.filter(pk=gone.pk).delete()
+        with ledger.spend_context(user=self.user, event=gone, feature='place_images', background=True), \
+                self.assertLogs('credit.ledger', 'WARNING'):
+            row = ledger.record(cost=0.25, model='m')
+        self.assertIsNotNone(row)
+        row.refresh_from_db()
+        self.assertEqual((row.event_id, row.user, row.cost_usd), (None, self.user, Decimal('0.25000')))
+
     def test_exemptions(self):
         with ledger.spend_context(user=self.staff, feature='prospects'):
             ledger.record(cost=1)

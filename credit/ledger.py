@@ -18,6 +18,7 @@ from datetime import datetime, timezone as dt_timezone
 from decimal import Decimal
 
 from django.conf import settings
+from django.db import IntegrityError, transaction
 from django.db.models import Sum
 from django.utils import timezone
 
@@ -95,11 +96,24 @@ def record(*, cost, model='', provider='anthropic', input_tokens=0, output_token
             visitor = visitor()
         from background import runs  # the job this call is made in (Platform → Jobs: its AI cost and tokens)
         runs.note_ai(cost, input_tokens, output_tokens)
-        row = AiSpend.objects.create(
-            user=user, visitor=visitor or '', event=event, feature=feature[:32],
+        fields = dict(
+            user=user, visitor=visitor or '', feature=feature[:32],
             provider=(provider or '')[:16], model=(model or '')[:64], input_tokens=int(input_tokens or 0),
             output_tokens=int(output_tokens or 0), cost_usd=Decimal(str(cost or 0)).quantize(Decimal('0.00001')),
             request_id=(request_id or '')[:80], counted=not exempt, background=background, job_run=runs.current_id())
+        # The event can be deleted while its AI work runs (e.g. a customer-journey cleanup): the cost was still
+        # spent, so it is kept, without the event (checked first; the IntegrityError covers a delete in between).
+        if event is not None and not type(event).objects.filter(pk=event.pk).exists():
+            logger.warning('AI spend for deleted event %s recorded without its event', event.pk)
+            event = None
+        try:
+            with transaction.atomic():
+                row = AiSpend.objects.create(event=event, **fields)
+        except IntegrityError:
+            if event is None:
+                raise
+            logger.warning('AI spend for deleted event %s recorded without its event', event.pk)
+            row = AiSpend.objects.create(event=None, **fields)
         if row.counted and user is not None:
             warn(user)
         platform_alert()
