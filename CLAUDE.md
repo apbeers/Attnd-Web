@@ -25,6 +25,9 @@ only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how th
 - **`docs/ops/llc-migration.md`**: whenever a feature adds an account, key, certificate, service, domain, store listing
   or legal text, add it there in the same commit.
 - iPhone Duo is new (late Oct 2026): for anything Duo-related, check Apple's current docs online, not training data.
+- **Errors in AI-generated events** (import, scraper, estimated dates, covers): fix the generation pipeline so the
+  platform gets it right next time, with a regression test from the real case. Hand-edit the event only as a stopgap,
+  and say so ([`docs/web/content-pipeline.md`](docs/web/content-pipeline.md)).
 
 ## Cross-repo rules
 
