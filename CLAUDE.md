@@ -85,6 +85,7 @@ Read before working on:
 - `docs/ops/go-to-market.md`: working on prospecting, pitches, pricing, onboarding of new organizers, or the MCP tools Duet uses
 - `docs/ops/llc-migration.md`: adding an account, key, certificate, service, domain, store listing or legal text
 - `docs/ops/privacy-policy-draft.md`: changing what data is collected or shared
+- `docs/ops/weekly-maintenance.md`: running the weekly maintenance, or changing what it does, its scripts or its flow diagram
 - `docs/plans/event-ops.md`: planning event ops features
 - `docs/plans/multi-brand.md`: planning a second product or brand on the platform
 - `docs/shared/assistant.md`: changing the in-app assistant in either app

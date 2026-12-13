@@ -70,7 +70,7 @@ jobs:
         run: python -m pip install --upgrade uv && uv sync --frozen
       - name: Playwright (Chromium)
         run: |
-          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --silent playwright@1.65.2
+          mkdir -p "$RUNNER_TEMP/pw" && cd "$RUNNER_TEMP/pw" && npm init -y > /dev/null && npm install --silent playwright@1.66.0
           npx --prefix "$RUNNER_TEMP/pw" playwright install --with-deps chromium
       - name: Capture the console pages
         env:
@@ -137,6 +137,10 @@ jobs:
         run: uv run python manage.py check
       - name: Migrations are up to date
         run: uv run python manage.py makemigrations --check --dry-run
+      - name: Static files build (collectstatic, as the release phase runs it)
+        # The tests serve static files through the finders; this builds the hashed, minified manifest like Heroku's
+        # release does, so a CSS url() or a {% static %} name that no longer resolves fails here, not in a deploy.
+        run: uv run python manage.py collectstatic --noinput -v0 && test -f staticfiles/staticfiles.json
       - name: Tests (in parallel, one Postgres test database per CPU)
         run: uv run python manage.py test --parallel auto
       - name: The app repos for the cross-repo rules

@@ -14,10 +14,10 @@ real users, CI runs the bare minimum needed to iterate:
 
 | Repo | What runs automatically | Off (until "full" mode) |
 |---|---|---|
-| attnd-web | push to develop: **Checks & tests** (Linux) → **Deploy → Heroku dev**. Push to main: tests → deploy production | Integration · dev, Integration · prod (live tests); the weekly dependency upgrade (manual only) |
+| attnd-web | push to develop: **Checks & tests** (Linux) → **Deploy → Heroku dev**. Push to main: tests → deploy production | Integration · dev, Integration · prod (live tests) on push; `upgrade-deps.yml` **Weekly maintenance** is manual only (tasks `outdated`, `live-tests` / `smoke` against dev or production, `db-info`, `db-backup`, `db-upgrade` with `confirm` = the app name), started by the weekly maintenance session ([`docs/ops/weekly-maintenance.md`](../ops/weekly-maintenance.md)) |
 | attnd-ios | push to develop: **Archive & upload** only (Dev → TestFlight, ~8 Mac min). Push to main: Test + Archive + Submit for App Review | The Test job on develop pushes (unit tests: run by hand with "Run workflow", or set CI_FULL); Integration · dev / prod |
 | attnd-android | push to develop (since Dec 9, 2026, like iOS → TestFlight): **Unit tests & lint** + **Signed bundle** → **Publish to Play internal testing** (Linux, a few minutes); pull requests: Unit tests & lint (+ `assembleDebug`); `arch.yml` on every push and PR. **main has no push trigger**: a production release is Run workflow on main, with the owner's OK | The integration matrix (needs CI_FULL); automatic production releases on push to main |
-| manual workflows (all repos) | unchanged: store text, store screenshots, symbolicate (iOS), upgrade deps (web) | — |
+| manual workflows (all repos) | store text, store screenshots, symbolicate (iOS), weekly maintenance (web). The weekly maintenance also dispatches on main: android.yml `play_action` (`integration`, `status`, `vitals`, `promote` with `version_code` + `rollout`, `halt`, `resume`, `complete`; the default `release` is the normal pipeline) and ios.yml `tests_only` / app-review.yml `action` (`submit` with `build` + `phased`, `status`, `vitals` with `brake` = the iOS crash brake that pauses the phased release on a spike, `pause`, `resume`, `complete`; a hotfix = `submit` with `phased` off or `complete`, Play `promote` with `rollout` 1 or `complete`). Nothing reaches a store without one of these inputs | — |
 | Customer journey (web, manual) | `journey.yml` by hand only: setup → web (Playwright against dev.attnd.app) and android (attnd-android at `android_ref`: debug build on a headless KVM emulator, plain sdkmanager/avdmanager, no third-party action; `android_ref` `skip` leaves it out) and ios (attnd-ios at `ios_ref`: Debug simulator build on the `xcode-27` Mac runner, simctl-driven, never uploaded; `ios_ref` `skip` leaves it out) → teardown (always); never deploys, and web.yml's dev deploy waits while a journey runs (`scripts/ci/dev_lock.py`); artifacts `journey-web-<run>`, `journey-android-<run>` and `journey-ios-<run>` 14 days ([`journey.md`](journey.md)). Phase 4 (live pushes to the run's own devices on dev, changes during the event, offline, `attended` for the owner's phone) adds no job. Its release gate in web.yml (`journey-gate`) is off until the repository variable `JOURNEY_GATE` is `true` | the gate |
 | "See it work" story (manual) | iOS / Android store-screenshots.yml with input `story` (the story states from attnd-web develop's `home/story/apps.json`, artifacts `story-ios` / `story-android`, never uploaded to a store); then web `story.yml` (console capture with recorded AI, ffmpeg clips, artifact `story-set`, `publish_story` against attnd-dev only): [`web/see-it-work-story.md`](../web/see-it-work-story.md) | — |
 
@@ -46,7 +46,7 @@ Working rules in lean mode (Claude follows these):
    That re-enables: web Integration · dev + prod; iOS Test on every push + both integration suites; Android integration.
 2. Android: develop pushes and pull requests already run (since Dec 9, 2026). For automatic production releases, add
    `main` to `push: branches` in `.github/workflows/android.yml` (only with the owner's OK).
-3. Web: re-add the weekly schedule to `upgrade-deps.yml` (`cron: '17 14 * * 1'`).
+3. Web: the weekly maintenance is started by a Claude Code session, not a cron ([`docs/ops/weekly-maintenance.md`](../ops/weekly-maintenance.md)).
 4. iOS: dSYM retention back to 90 days if symbolication needs older builds.
 
 What the full pipelines do (as built through Nov 15, 2026):
@@ -54,7 +54,7 @@ What the full pipelines do (as built through Nov 15, 2026):
   ([`architecture-checks.md`](architecture-checks.md): always runs, warnings only annotate and fill the step summary,
   only `error` rules fail the job; the `arch-report` artifact holds the JSON), deploy dev (develop) / production (main) via
   `scripts/ci/heroku_deploy.sh` with a health check, live integration suites (`live_tests/`) against dev after its
-  deploy and against production with the DEMO-only CI key (informational), weekly `upgrade_deps.py`.
+  deploy and against production with the DEMO-only CI key (informational); a collectstatic build before the tests (as the release phase runs it).
 - **iOS** (`ios.yml`): Test (Mac, `xcode-27`, Xcode 27.2): build-for-testing once while the simulator boots, then
   Unit tests, Integration · dev, Integration · prod on that build; Archive & upload (Dev on develop, Release on main,
   `get-task-allow` check, dSYM artifact); Submit for App Review on main (`asc.py metadata` + `release`). Compilation

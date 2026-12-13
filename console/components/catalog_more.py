@@ -102,19 +102,21 @@ EMPTY_NOTES = {
     'map': 'Empty: no location has a pin', 'flyer': 'Empty: no flyer uploaded',
     'notifications': 'Empty: no notification sent yet',
 }
+NO_MAP_NOTE = 'Off: this event has no map (schedule only)'
 
 
 @component('app_layout', 'App layout', 'How the event looks in the apps: preset, tabs, default tab, list and '
            'schedule styles, map options, accent colour.',
-           help='Saves as you change it.',
+           help='Or no map at all (a schedule-only event). Saves as you change it.',
            page=lambda ids: reverse('console:display', args=[ids['event_id']]),
            renders=('update_app_layout',))
 def app_layout(user, event_id=None, event=None, form=None):
     from console.forms.event_forms import DisplayForm
-    from events.display import LABELS, TABS, clean_overrides, event_stats, resolve_display
+    from events.display import LABELS, MAP_ONLY_KEYS, TABS, clean_overrides, event_stats, resolve_display
     from events.layout import CATALOGUE_VERSION
     event = editable_event(user, event_id, event)
     overrides = clean_overrides(event.display_config)
+    no_map = overrides.get('map') is False  # API-034: a schedule-only event
     from events.display import empty_tabs
     stats = event_stats(event)
     # The apps leave empty tabs out automatically (batch 7 Q2); they don't count toward five. Updates isn't one here:
@@ -135,18 +137,26 @@ def app_layout(user, event_id=None, event=None, form=None):
                             ('block', 'tab_list', {'tabs': [{'value': t, 'label': LABELS['tabs'].get(t, t),
                                                              'checked': t in chosen and t not in empty,
                                                              'kept': t in chosen and t in empty,
-                                                             'empty': EMPTY_NOTES.get(t) if t in empty else '',
+                                                             'empty': (NO_MAP_NOTE if t == 'map' and no_map else
+                                                                       EMPTY_NOTES.get(t)) if t in empty else '',
                                                              'waiting': EMPTY_NOTES[t] if t == 'notifications' and waiting_updates else ''}
                                                             for t in order],
                                                    'max': MAX_TABS - 1, 'chosen': len(chosen - empty), 'note': TAB_LIMIT_NOTE,
                                                    'home': LABELS['tabs'].get('home', 'Home'),
                                                    'cut': ', '.join(LABELS['tabs'].get(t, t) for t in cut)}),
-                            ('grid', 'default_tab', 'secondary_pane'), ('grid', 'locations_style', 'schedule_style'),
-                            ('grid', 'map_clustering', 'map_fit_all'), ('grid', 'show_location_images', 'enable_search'),
-                            'group_by_category',
+                            'no_map',
+                            # The map's own settings only while there is a map (kept as they are meanwhile).
+                            *([('grid', 'default_tab', 'locations_style'), ('grid', 'schedule_style', 'show_location_images'),
+                               ('grid', 'enable_search', 'group_by_category')] if no_map else
+                              [('grid', 'default_tab', 'secondary_pane'), ('grid', 'locations_style', 'schedule_style'),
+                               ('grid', 'map_clustering', 'map_fit_all'), ('grid', 'show_location_images', 'enable_search'),
+                               'group_by_category']),
                             ('block', 'accent', {'value': event.accent_color or '#431f86', 'default': not event.accent_color})],
                      action=reverse('console:display', args=[event.pk]), submit=[])
     data['hidden'] = {'tab_order': ','.join(order)}
+    if no_map:
+        initial_values = DisplayForm.initial_from(overrides)
+        data['hidden'].update({k: initial_values.get(k, '') for k in MAP_ONLY_KEYS if initial_values.get(k, '') != ''})
     data['autosave'] = True
     return {'event_id': event.pk, 'name': f'App layout · {event.name}', 'form': data,
             'counts': {'locations': stats.get('location_count', 0), 'items': stats.get('item_count', 0),

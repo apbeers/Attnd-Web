@@ -45,15 +45,25 @@ Do these steps once, in order. Each step says which values go where. For any sin
       (`read -s K && heroku config:set -a attnd-dev DEPLOY_ALERT_SECRET="$K" > /dev/null; unset K`). Then the same
       with a new value for **production** and attnd-web (production config: your go-ahead). Until then a failed
       deploy is only GitHub's own failure email.
+- [ ] Weekly maintenance (Dec 13, 2026; [`docs/ops/weekly-maintenance.md`](docs/ops/weekly-maintenance.md) → Owner
+      setup): (1) in all three repos, Settings → Environments → **production**: no required reviewers or wait timer,
+      or the unattended run stalls there; (2) Google Cloud console, the project of the Play service account → APIs →
+      enable **Google Play Developer Reporting API** (Play vitals), and make sure the secret
+      `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` is readable from attnd-android's **dev** environment (a repository secret is
+      enough); (3) optional, recommended: attnd-web repository variable `JOURNEY_GATE` = `true`; (4) decide on the
+      two `check --deploy` findings (oauth2_provider E001 hashed tokens with a refresh grace period, E003 http redirect
+      URIs allowed) so the deploy check can join CI.
 - [ ] Launch audit, owner items (Dec 11, 2026; evidence in the audit notes, Claude fixed the code-only findings):
   - [ ] **Old staff accounts:** production has 8 staff accounts besides yours with a password, no second factor and
         MCP access (5 at an outside domain). Decide who stays; deactivate the rest (`is_active=False`, a go-ahead to
         Claude is enough).
-  - [ ] **Android upload key:** the reset is requested; the new key is valid on **Dec 12, 2026 at 8:39 PM Central**.
-        Play rejects the old key from now until then, so **Android CI uploads fail until then (expected)**. You are
-        setting the four `ANDROID_*` GitHub secrets to the new keystore now (Key reference →
-        `ANDROID_KEYSTORE_BASE64`); after Dec 12, 8:39 PM re-run an Android upload to confirm, then delete
-        `Untitled.jks`.
+  - [x] **Android upload key:** reset done Dec 13, 2026. The new key is valid in Play since Dec 12, 8:39 PM Central;
+        the four `ANDROID_*` secrets hold it, Android run 69 (version code 69000) was signed with it and accepted by
+        Play internal testing, and `Untitled.jks` is deleted.
+  - [ ] **Maps key, new upload-key fingerprint:** in the Maps key's Android-app restrictions (4c, step 3), replace
+        the `com.arcu.attnd` **Upload key** SHA-1 with `F3:FE:97:94:AA:5D:F8:53:42:D0:2D:68:D4:35:95:53:0F:7E:C5:C5`
+        (the old key's row stops matching), or the map stays blank in upload-signed builds such as CI's store
+        screenshots.
   - [ ] **Legal:** Terms of Service / organizer agreement, publish the privacy rewrite (task below), set
         `LEGAL_ADDRESS` on attnd-web (invoices, email footers), and create the `support@attnd.app` alias (the
         `LEGAL_EMAIL` default on every footer and invoice; test from an outside address).
@@ -1170,13 +1180,13 @@ When Claude needs one, it opens a secure form for you; never paste keys into cha
 - **Put:** the Attnd-Android repository secret.
 
 **`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`** (Attnd-Android repo secrets): the upload key.
-- **Where it lives (Dec 10, 2026, after the upload key reset):**
-  - **Keystore file:** `~/Documents/Attnd/android-signing/attnd-upload-2026.jks` on the owner's Mac (PKCS12, RSA 4096, alias `upload`, valid until 2054). The same folder holds `upload_certificate.pem` (public), the Play publisher service-account JSON, and the old `Untitled.jks` until it is deleted.
+- **Where it lives (since the upload key reset, done Dec 13, 2026):**
+  - **Keystore file:** `~/Documents/Attnd/android-signing/attnd-upload-2026.jks` on the owner's Mac (PKCS12, RSA 4096, alias `upload`, valid until 2054; certificate SHA-1 `F3:FE:97:94:AA:5D:F8:53:42:D0:2D:68:D4:35:95:53:0F:7E:C5:C5`). The same folder holds `upload_certificate.pem` (public; also in Attnd-Android) and the Play publisher service-account JSON. The old `Untitled.jks` is deleted.
   - **Password:** macOS Keychain, item **"Attnd Android upload key"**, account `attnd-upload`. The store and key passwords are the same. Read it with `security find-generic-password -a attnd-upload -s "Attnd Android upload key" -w`.
   - **Backup:** the `.jks` and the password also go in the password manager (secure note "Attnd Android upload key").
-  - **Play:** the reset was requested Dec 10. The new key becomes valid Dec 12, 2026 at 8:39 PM (Central). After that, set the four GitHub secrets from the new keystore (alias `upload`, both passwords from the Keychain item), then delete `Untitled.jks`.
+  - **Play:** the reset was requested Dec 10; the new key is valid since Dec 12, 2026 at 8:39 PM (Central).
   - **Why:** the old key's password and alias were published in Attnd-Android `docs/release-setup.md` (a public repo). The keystore file itself never left the Mac and the GitHub secrets. The app signing key is Google's (RSA 4096) and is unaffected.
-- **Status:** ⏳ the owner is setting the four secrets to the new keystore now (Dec 11, 2026). Play rejects the old key since the reset request and accepts the new one only from Dec 12, 2026, 8:39 PM Central, so Android CI uploads to Play fail until then: expected, not a CI fault. After that time, re-run an Android upload to confirm.
+- **Status:** ✅ the four secrets hold the new keystore (alias `upload`), set Dec 13, 2026. Android run 69 (version code 69000) was signed with it and accepted by Play internal testing.
 - **Password manager:** **required.** Attach the `.jks` and save all three values. Losing this key means asking Google support to reset it, which takes days.
 - **If you ever need to re-add it:** `base64 -i upload.jks | pbcopy`, then paste into `ANDROID_KEYSTORE_BASE64`.
 

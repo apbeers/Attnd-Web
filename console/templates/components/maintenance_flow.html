@@ -1,0 +1,39 @@
+{% load console_tags %}{# maintenance_flow: the weekly maintenance run as a flow (platform_admin/maintenance.py, the one source of the runbook docs/ops/weekly-maintenance.md; console.css → Weekly maintenance flow). Phases top to bottom, each a row of step boxes joined by arrows; gates carry their red exit; the database / stack / Python branch sits beside the main line. No script, no SVG: narrow containers (a phone, the chat) stack every box. #}<div class="stack component component--maintenance_flow">
+  {% if surface == 'chat' %}<h3 class="title-3"><a href="{{ d.url }}">{{ d.name }}</a></h3>{% else %}<h2 class="title-3">{{ d.name }}</h2>{% endif %}
+  <p class="mflow__rule"><strong>{{ d.rule }}</strong></p>
+  <div class="mflow__last panel cluster" role="status">
+    <span class="eyebrow">Last run</span>
+    {% if d.last %}<span class="badge {% if d.last.ok %}badge--success{% else %}badge--danger{% endif %}">{% if d.last.ok %}Done{% else %}Failed{% endif %}</span>
+    <span class="small">{{ d.last.when }}</span><span class="small grow">{{ d.last.detail }}</span>
+    {% else %}<span class="small muted grow">No run recorded yet. The weekly session records each run with <code>manage.py maintenance record</code>.</span>{% endif %}
+  </div>
+  <p class="small muted">The steps of <code>{{ d.runbook }}</code>, in order. <span class="mflow__key mflow__key--gate"></span> a gate: pass goes on, fail takes its red exit · <span class="mflow__key mflow__key--release"></span> reaches production or a store · <span class="mflow__key mflow__key--db"></span> the database, stack or Python branch: dev first, then production.</p>
+  <ol class="mflow">{% for p in d.phases %}
+    <li class="mflow__phase stack stack--tight" id="{{ uid }}mflow-{{ p.key }}">
+      <h{% if surface == 'chat' %}4{% else %}3{% endif %} class="mflow__phase-title">{{ forloop.counter }}. {{ p.title }}</h{% if surface == 'chat' %}4{% else %}3{% endif %}>
+      <p class="small muted">{{ p.about }}</p>
+      <div class="mflow__lanes">
+        {% if p.main %}<ol class="mflow__steps" aria-label="{{ p.title }}: main line">{% for s in p.main %}
+          <li class="mflow__item"><div class="mflow__step mflow__step--{{ s.kind }}" id="{{ uid }}mflow-{{ s.id }}">
+            {% if s.kind_label %}<span class="mflow__kind">{{ s.kind_label }}</span>{% endif %}
+            <strong class="mflow__title">{{ s.title }}</strong>
+            <span class="small">{{ s.does }}</span>
+            {% if s.fail %}<span class="small mflow__fail"><span class="mflow__pass">Pass ↓</span> · <a href="#{{ uid }}mflow-{{ s.fail }}">Fail → {{ s.fail_title }}</a></span>{% endif %}
+            <code class="mflow__id">{{ s.id }}</code>
+          </div></li>{% endfor %}
+        </ol>{% endif %}
+        {% if p.db %}<div class="mflow__branch stack stack--tight">
+          <span class="eyebrow">Database / stack / Python branch</span>
+          <ol class="mflow__steps mflow__steps--db" aria-label="{{ p.title }}: database branch">{% for s in p.db %}
+            <li class="mflow__item"><div class="mflow__step mflow__step--{{ s.kind }} mflow__step--db" id="{{ uid }}mflow-{{ s.id }}">
+              {% if s.kind_label %}<span class="mflow__kind">{{ s.kind_label }}</span>{% endif %}
+              <strong class="mflow__title">{{ s.title }}</strong>
+              <span class="small">{{ s.does }}</span>
+              <code class="mflow__id">{{ s.id }}</code>
+            </div></li>{% endfor %}
+          </ol>
+        </div>{% endif %}
+      </div>
+    </li>{% endfor %}
+  </ol>
+</div>

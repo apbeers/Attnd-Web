@@ -1135,7 +1135,38 @@ def specific_address(address: str) -> bool:
     return bool(re.match(r"^\d+[a-z]?\s+\w", first, re.I)) or bool(intersection_query(address))
 
 
-def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "", source: str | None = None) -> dict:
+# Rooms inside the event's venue (API-034, schedule-only events): "Ballroom B", "Salon 3", "Room 204", "Level 2",
+# "Track A", or a bare code ("204", "B", "2B"). Searching Google Places for them finds other buildings' rooms.
+ROOM_WORDS = re.compile(r"\b(rooms?|halls?|ballrooms?|suites?|salons?|floors?|stages?|levels?|tracks?|"
+                        r"breakouts?|boardrooms?)\b", re.I)
+ROOM_CODE = re.compile(r"^[A-Z]{0,2}[-\s]?\d{1,4}[A-Z]?$|^[A-Z]$", re.I)
+
+
+def looks_like_room(loc: dict, event_address: str = "") -> bool:
+    """A place that reads as a room of the event's own venue: a room word in its name or a bare code, and no address
+    of its own (none, or the event's)."""
+    from scrape.diff import norm
+    name = " ".join(str(loc.get("name") or "").split())
+    if not name or not (ROOM_WORDS.search(name) or ROOM_CODE.match(name)):
+        return False
+    address = norm(loc.get("address"))
+    if not address:
+        return True
+    event_address = norm(event_address)
+    if not event_address:
+        return False
+    first = lambda a: a.split(",")[0].strip()  # noqa: E731 ("1717 n akard st" whatever the city line says)
+    return address == event_address or first(address) == first(event_address)
+
+
+def single_venue(data: dict) -> bool:
+    """Every place is a room of the venue (at least two of them): a schedule-only event whose rooms get no pins."""
+    places = [loc for loc in data.get("locations") or [] if not loc.get("existing_id")]
+    return len(places) >= 2 and all(looks_like_room(loc, data.get("address", "")) for loc in places)
+
+
+def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "", source: str | None = None,
+                        rooms: bool = False) -> dict:
     """
     Pins for the event and its places from Google (Geocoding / Places Text Search through attnd/google.py), only for
     those the sources gave none. `area` ('Fort Worth, TX') goes with every query; `venue` (Attnd's records) is tried
@@ -1148,6 +1179,10 @@ def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "
     looked up near the venue and kept only inside that footprint: a landmark ("near Lululemon") is searched as the
     landmark, a distinctive name by name, a generic one ("Restrooms", "Main Stage") never; a place at the venue's
     address that nothing better pins takes the venue's pin; one described as several spots stays unpinned.
+
+    Schedule-only events (API-034): a place that looks like a room of the venue (`looks_like_room`) is never looked
+    up by address or name; `rooms` (the import's "Single venue" option, or every place a room) pins none of the
+    places at all, only the event.
     """
     from collections import Counter
 
@@ -1173,11 +1208,22 @@ def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "
             if not (loc.get("existing_id") and not loc.get("_needs_geocode"))
             and (loc.get("latitude") is None or loc.get("longitude") is None)]
     event_address = norm(data.get("address"))
+    if rooms:  # a single venue: its rooms stay unpinned (the event has no map)
+        if todo:
+            logger.info("  Single venue: %d places left unpinned", len(todo))
+        todo = []
+    room_like = [loc for loc in todo if looks_like_room(loc, data.get("address", ""))]
+    if room_like:
+        logger.info("  %d rooms of the venue are not looked up (%s)", len(room_like),
+                    ", ".join(str(loc.get("name"))[:40] for loc in room_like[:4]))
 
     # ---- Pass 1: addresses that are a place (a house number or a crossing) ----
     candidates = []  # (loc, lat, lng, address, how): how = geocode / corner / places / landmark / named / venue
     later = []
     for loc in todo:
+        if any(loc is r for r in room_like):
+            later.append(loc)  # a room: never geocoded by the venue's address as if it were its own building
+            continue
         found = _address_pin(loc, area, event_lat, event_lng, town) if specific_address(loc.get("address")) else None
         if found and event_lat is not None and precision not in WEAK and \
                 _km(found[0], found[1], event_lat, event_lng) > PLACE_KM:
@@ -1205,7 +1251,8 @@ def _enrich_with_places(data: dict, api_key: str, area: str = "", venue: str = "
     grounds = _grounds(data, venue, area)
     outside = []  # places whose only answers were outside the event's footprint (said with the far pins)
     for loc in later:
-        found = _nearby_pin(loc, data, area, event_lat, event_lng, town, footprint, weak, outside)
+        found = None if any(loc is r for r in room_like) else \
+            _nearby_pin(loc, data, area, event_lat, event_lng, town, footprint, weak, outside)
         if found:
             candidates.append((loc, *found))
         elif event_lat is not None and loc not in outside \
@@ -1604,10 +1651,12 @@ def scrape_event(url: str = "", google_api_key: str = "", *, urls: list | None =
                 data["details_added"] = detail_fill.fill(data, content, progress)
                 update(detail_fill.done_text(data["details_added"]), done=detail_fill.done_text(data["details_added"]))
 
+        # API-034: "Single venue (don't pin rooms)" on the import, or every place reads as a room of the venue
+        data["single_venue"] = bool(hints.get("single_venue")) or single_venue(data)
         if google_api_key and enrich:
             say('Checking addresses on the map…', done='Checked addresses on the map')
             data = _enrich_with_places(data, google_api_key, area=hints.get("city", ""), venue=hints.get("venue", ""),
-                                       source=content)
+                                       source=content, rooms=data["single_venue"])
     except Exception as exc:  # Not logged here: re-raised; the job keeps the crawl's report with its failure
         if not getattr(exc, "fetch", None):
             exc.fetch = report

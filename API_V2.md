@@ -583,9 +583,17 @@ This object holds the organizer's layout choices, already resolved by the server
 | `enable_search` | bool | Show a search field on the Locations and Schedule tabs. |
 | `group_by_category` | bool | Show category filter chips on Locations and the Map. |
 | `secondary_pane` | `locations` \| `schedule` \| `now_next` \| `none` | On an unfolded foldable (iPhone Duo inner display, Android foldable inner display), what sits beside the map. |
+| `map` | bool | API-034: whether the event has a map. `false` = a **schedule-only event** (a conference or a show in one building): no Map tab, no pins, no walking routes or distances to places, no location permission card, no Map button on the Lock Screen. `true` when the organizer hasn't switched the map off **and** a visible location has a real coordinate. Missing (older servers): the event has a map when any location has a valid coordinate (not null, not `0,0`). |
 | `accent_color` | `#RRGGBB` \| null | The app's tint colour for this event. `null` means the default brand colour. |
 | `logo_url` | URL \| null | Shown in the event header. |
 | `preset`, `resolved_preset`, `reason`, `stats`, `schema_version` | — | Informational only. Clients may ignore them. `stats` also has `mappable_count` (visible locations with coordinates) and `sent_count` (sent notifications) since Nov 21, 2026. |
+
+Schedule-only events (API-034, organizer `display_config` `map: false`): every `locations[].latitude` / `longitude`
+is `null`, `stats.mappable_count` is `0`, `display.tabs` never lists `map`, and the `layout` facts `pins` and (for
+places) `coordinate` are absent, so the `map` and `nearby` sections, `walk_map`, `directions` and the onboarding
+`location` card are left out. The event's own `latitude` / `longitude` **stay** (nearby events, the venue on the
+website). An older app sees null coordinates and no Map tab, so it drops the map with no update. The switch is part of
+the App layout, so like the rest of `display` it reaches attendees with the next Publish.
 
 Tab rules (server behaviour, Nov 21, 2026; the contract's types are unchanged):
 - Automatic tabs (no organizer tab list): `home` first and `default_tab: home` for apps that send `X-Attnd-Sections`
@@ -614,6 +622,7 @@ Client defaults when `display` or a key is missing:
 - `enable_search`: `true`
 - `group_by_category`: `false`
 - `secondary_pane`: `locations`
+- `map`: `true` when any location has a valid coordinate, else `false` (API-034)
 
 
 ### Layout (API-024)
@@ -682,7 +691,7 @@ shows `plan_today` + `liked` where 2 has `my_schedule`, and the four new screens
 | `schedule_tab` | `status`, `update_banner`, `my_schedule`, `happening_now`, `up_next`, `featured`, `timeline`, `by_day`, `by_place`. Default: `status`, `update_banner`, then the list for `display.schedule_style` (`timeline` → `timeline`, `by_day` → `by_day`, `by_location` → `by_place`, `now_next` → `happening_now`, `up_next`). List types take `show` parts `time`, `place`, `tags`, `walk`, `progress`, `add` (all when missing) and `limit` |
 | `places_tab` | `status`, `update_banner`, `featured`, `nearby`, `by_category`, `all_places`. Default: `status`, `update_banner`, then `all_places` (`locations_style` `cards`: every part; `list`: without `image`) or `by_category` (`grouped`). List types take `show` parts `image`, `category`, `now_next`, `distance`, `events` |
 | `updates_tab` | `status`, `urgent` (urgent announcements first), `pinned`, `latest`, `earlier`, `faq`, `getting_there`. Default: `status`, `urgent`, `latest`, `earlier` |
-| `onboarding` | the first-join cards: `intro` (the app's "what you can do"), `welcome` (the organizer's card), `location`, `notifications`, `lock_screen`, `plan` (on-device AI only). Default: `intro`, `location`, `notifications`, `plan` |
+| `onboarding` | the first-join cards: `intro` (the app's "what you can do"), `welcome` (the organizer's card), `location` (needs `pins`, API-034: never for an event without a map), `notifications`, `lock_screen`, `plan` (on-device AI only). Default: `intro`, `location`, `notifications`, `plan` (`location` left out without pins) |
 
 New section fields in 2:
 - `ids` (`featured` on `schedule_tab` / `places_tab`, `pinned` on `updates_tab`): schedule item, location or
@@ -702,8 +711,9 @@ banner), the offline notice is fixed, screenshot modes use the built-in layouts.
 Client rules: drop unknown screens, types, parts and conditions; a type appears once per screen (the first); at most
 24 sections per screen; a screen with nothing valid left, or no `layout`, uses the built-in layout; screenshot modes
 always use the built-in layouts. The server builds an **automatic** layout from what the event has (sections nothing
-could fill are left out, food places with menus lead with the menu, tags whose items have performers lead with the
-performers, Home per preset) and replaces whole screens with the organizer's (console App layout → Screens).
+could fill are left out, `place_link` only when some schedule item has a place, food places with menus lead with the
+menu, tags whose items have performers lead with the performers, Home per preset) and replaces whole screens with the
+organizer's (console App layout → Screens).
 
 ### Live Activity (`live_activity`)
 Always in `bundle/` (the defaults when the organizer chose nothing; console App layout → Live Activity):
@@ -714,7 +724,7 @@ Always in `bundle/` (the defaults when the organizer chose nothing; console App 
   rule), `everything` (every item of the day), `location` (only the items at `location_id`; an id the bundle doesn't
   have → `my_schedule`). Unknown → `my_schedule`.
 - `buttons`: which buttons show, in this order, from `add` (add to My schedule / like), `skip`, `map`; `[]` = none.
-  Unknown names are dropped.
+  Unknown names are dropped. Never `map` when `display.map` is `false` (API-034).
 - `urgent`: always `true` (a safety rule: the urgent block always shows).
 - `stale_text`: the text when the activity is stale (≤ 60 characters), `null` = the app's own ("Open Attnd to update").
 

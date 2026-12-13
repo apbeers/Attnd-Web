@@ -10,6 +10,10 @@ Run once after each deployment or call from a Heroku release phase:
     python manage.py seed_test_data
 
 Safe to run multiple times — it upserts by event_code.
+
+LSPS2026 (API-034) is the schedule-only sample: a one-day conference in one hotel, its rooms without pins and the map
+switched off, happening now (started 3 hours before the seed). `run_scheduled_tasks` re-seeds it when it is about to
+end (`keep_schedule_only_current`), so a phone that joins it always finds something on now and next.
 """
 
 from datetime import timedelta
@@ -136,6 +140,8 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         user = self._get_or_create_fixture_user()
         now = timezone.now()
+        event = seed_schedule_only(user, now)
+        self.stdout.write(f'Seeded schedule-only event: {event.name} ({event.event_code})')
 
         for event_data in self.EVENTS:
             start_time = now + timedelta(hours=event_data['hours_from_now'])
@@ -215,16 +221,164 @@ class Command(BaseCommand):
                 )
 
         from events import drafts  # §4: the App Review samples' refresh goes straight to the phones
-        for code in [e['event_code'] for e in self.EVENTS]:
+        for code in [e['event_code'] for e in self.EVENTS] + [SCHEDULE_ONLY_CODE]:
             ev = Event.objects.filter(event_code=code).first()
             if ev is not None and drafts.enabled(ev):
                 drafts.publish(ev)
         self.stdout.write(self.style.SUCCESS('Test data seeded successfully.'))
 
     def _get_or_create_fixture_user(self):
-        user, created = User.objects.get_or_create(username=self.FIXTURE_USERNAME)
-        if created:
-            user.set_unusable_password()
-            user.save()
-            self.stdout.write(f'Created fixture user: {self.FIXTURE_USERNAME}')
-        return user
+        return fixture_user(self.FIXTURE_USERNAME, self.stdout)
+
+
+def fixture_user(username='fixtureuser', stdout=None):
+    user, created = User.objects.get_or_create(username=username)
+    if created:
+        user.set_unusable_password()
+        user.save()
+        if stdout is not None:
+            stdout.write(f'Created fixture user: {username}')
+    return user
+
+
+# ---------------------------------------------------------------------------
+# The schedule-only sample (API-034): one venue, rooms without pins, the map switched off
+# ---------------------------------------------------------------------------
+
+SCHEDULE_ONLY_CODE = 'LSPS2026'
+SCHEDULE_ONLY_VENUE = 'Hyatt Regency Dallas, 300 Reunion Blvd E, Dallas, TX 75207'
+SCHEDULE_ONLY_ROOMS = [
+    # name, category, snippet
+    ('Landmark Ballroom', 'Room', 'Keynotes, lunch and the reception (Lobby level)'),
+    ('Cumberland A', 'Room', 'Strategy track (Atrium level)'),
+    ('Cumberland B', 'Room', 'Research track (Atrium level)'),
+    ('Reunion C', 'Room', 'Growth track (Ballroom level)'),
+    ('Room 204', 'Room', 'Hands-on workshops (Level 2, bring a laptop)'),
+    ('Exhibit Hall', 'Room', 'Sponsors, demos and coffee all day (Lobby level)'),
+    ('Registration', 'Info', 'Badges, lost and found, help (Lobby)'),
+]
+_TRACKS = {'Cumberland A': 'strategy', 'Cumberland B': 'research', 'Reunion C': 'growth'}
+# (start minutes after the event's start, length in minutes, room, name, tags, description, speaker)
+SCHEDULE_ONLY_SESSIONS = [
+    (0, 30, 'Registration', 'Registration and coffee', ['registration'], 'Pick up your badge in the lobby.', ''),
+    # All day, so something is always on between the sessions (the gaps are the breaks).
+    (30, 465, 'Exhibit Hall', 'Sponsor expo', ['expo'], 'Product demos, sponsor booths and coffee all day.', ''),
+    (30, 45, 'Landmark Ballroom', 'Opening keynote: Products people keep', ['keynote'],
+     'Why retention beats launch day, and what the best teams measure.', 'Dana Whitfield'),
+    (90, 45, 'Cumberland A', 'Roadmaps without dates', ['talk'], 'Outcome roadmaps that leadership still trusts.',
+     'Marcus Lee'),
+    (90, 45, 'Cumberland B', 'Five interviews a week', ['talk'], 'A habit of continuous discovery, with templates.',
+     'Priya Raman'),
+    (90, 45, 'Reunion C', 'Pricing experiments that paid off', ['talk'], 'Three pricing tests and what they taught.',
+     'Tom Alvarez'),
+    (90, 90, 'Room 204', 'Workshop: Story mapping', ['workshop'], 'Map a release with sticky notes and real users.',
+     'Jen Okafor'),
+    (150, 45, 'Cumberland A', 'Saying no to the big customer', ['talk'], 'Keeping focus when revenue asks you not to.',
+     'Alicia Moreno'),
+    (150, 45, 'Cumberland B', 'Survey design for skeptics', ['talk'], 'Questions that give you answers you can use.',
+     'Ben Carter'),
+    (150, 45, 'Reunion C', 'Onboarding teardown', ['talk'], 'Live critique of five onboarding flows.', 'Sam Nguyen'),
+    (210, 60, 'Landmark Ballroom', 'Lunch', ['meal'], 'Buffet lunch; vegetarian and gluten-free tables marked.', ''),
+    (270, 45, 'Cumberland A', 'From strategy to sprint', ['talk'], 'Turning bets into a team\'s next two weeks.',
+     'Laura Kim'),
+    (270, 45, 'Cumberland B', 'Usability testing on a budget', ['talk'], 'Hallway tests that still hold up.',
+     'Omar Haddad'),
+    (270, 45, 'Reunion C', 'Activation metrics that matter', ['talk'], 'Find the moment users get it.', 'Chris Patel'),
+    (270, 90, 'Room 204', 'Workshop: Writing a one-page spec', ['workshop'], 'Bring a feature; leave with a spec.',
+     'Grace Liu'),
+    (330, 45, 'Cumberland A', 'Platform or product?', ['talk'], 'When to build for other teams.', 'Ravi Shah'),
+    (330, 45, 'Cumberland B', 'Data you already have', ['talk'], 'Support tickets and sales notes as research.',
+     'Emma Rossi'),
+    (330, 45, 'Reunion C', 'Pricing pages that convert', ['talk'], 'Layouts, anchors and plans, tested.',
+     'Diego Fernandez'),
+    (390, 45, 'Cumberland A', 'Panel: Leading product teams', ['panel'], 'Four leaders on hiring, rituals and focus.',
+     ''),
+    (390, 45, 'Cumberland B', 'Research ops for small teams', ['talk'], 'Recruiting, consent and a shared library.',
+     'Hannah Brooks'),
+    (390, 45, 'Reunion C', 'Growth loops in practice', ['talk'], 'Loops that worked and two that didn\'t.',
+     'Kevin Zhao'),
+    (450, 45, 'Landmark Ballroom', 'Closing keynote: The next ten years', ['keynote'],
+     'What changes for product teams, and what doesn\'t.', 'Maya Johnson'),
+    (495, 105, 'Landmark Ballroom', 'Reception', ['social'], 'Drinks and snacks; meet the speakers.', ''),
+]
+SCHEDULE_ONLY_UPDATES = [
+    # (minutes after the start, title, body)
+    (5, 'Welcome to the summit!', 'Badges are at Registration in the lobby. Coffee is on until the keynote.'),
+    (85, 'Room change', 'Pricing experiments that paid off is in Reunion C (not Cumberland B).'),
+    (170, 'Lunch at 12:30', 'Lunch is served in the Landmark Ballroom after the morning sessions.'),
+]
+
+
+def seed_schedule_only(user=None, now=None):
+    """Upsert LSPS2026: a one-day product conference at one hotel, started 3 hours ago (rounded to the hour), its
+    rooms without coordinates, the map switched off (display_config `map: false`), the event's own pin kept (nearby
+    search). Rows are updated by name, so ids stay put and phones that joined keep their hearts."""
+    from events.models import Event, Location, Notification, ScheduledItem
+    user = user or fixture_user()
+    now = now or timezone.now()
+    start = now.replace(minute=0, second=0, microsecond=0) - timedelta(hours=3)
+    end = start + timedelta(minutes=max(m + length for m, length, *_ in SCHEDULE_ONLY_SESSIONS))
+    event, _ = Event.objects.update_or_create(
+        event_code=SCHEDULE_ONLY_CODE,
+        defaults={
+            'name': 'Lone Star Product Summit',
+            'description': 'A one-day conference for product managers and designers: keynotes, three tracks and '
+                           'hands-on workshops, all under one roof.',
+            'latitude': '32.77450000000000000000', 'longitude': '-96.80850000000000000000',
+            'address': SCHEDULE_ONLY_VENUE, 'start_time': start, 'end_time': end, 'timezone': 'America/Chicago',
+            'paid': False, 'public': True, 'user': user,
+            'display_config': {'map': False},  # API-034: schedule only
+            'context': {
+                'about': 'One day, one hotel: keynotes in the Landmark Ballroom, three tracks in Cumberland A, '
+                         'Cumberland B and Reunion C, and workshops in Room 204.',
+                'getting_there': 'The Hyatt Regency is next to Reunion Tower; the DART Union Station stop is across '
+                                 'the street. Valet and self-parking at the hotel.',
+                'faq': [{'q': 'Where do I get my badge?', 'a': 'At Registration in the lobby, from 30 minutes '
+                                                                'before the opening keynote.'},
+                        {'q': 'Is there Wi-Fi?', 'a': 'Yes: network LSPS, password product2026.'},
+                        {'q': 'Are workshops first come, first served?', 'a': 'Yes, Room 204 seats 40.'}],
+            },
+        },
+    )
+    rooms = {}
+    for i, (name, category, snippet) in enumerate(SCHEDULE_ONLY_ROOMS):
+        rooms[name], _ = Location.objects.update_or_create(
+            event=event, name=name,
+            defaults={'category': category, 'snippet': snippet, 'description': snippet, 'address': '',
+                      'latitude': None, 'longitude': None, 'sort_order': i, 'hidden': False, 'user': user,
+                      'tags': [_TRACKS[name]] if name in _TRACKS else []})
+    event.location_set.exclude(name__in=list(rooms)).delete()
+    names = []
+    for minutes, length, room, name, tags, description, speaker in SCHEDULE_ONLY_SESSIONS:
+        names.append(name)
+        context = {'performers': [{'name': speaker}]} if speaker else {}
+        ScheduledItem.objects.update_or_create(
+            event=event, name=name,
+            defaults={'description': description, 'location': rooms[room], 'user': user, 'hidden': False,
+                      'start_time': start + timedelta(minutes=minutes),
+                      'end_time': start + timedelta(minutes=minutes + length),
+                      'tags': tags + ([_TRACKS[room]] if room in _TRACKS else []), 'context': context})
+    event.scheduleditem_set.exclude(name__in=names).delete()
+    titles = []
+    for minutes, title, body in SCHEDULE_ONLY_UPDATES:
+        titles.append(title)
+        at = min(start + timedelta(minutes=minutes), now)
+        Notification.objects.update_or_create(
+            event=event, title=title,
+            defaults={'body': body, 'send_time': at, 'sent': True, 'sent_at': at, 'user': user})
+    event.notification_set.exclude(title__in=titles).delete()
+    return event
+
+
+def keep_schedule_only_current(now=None):
+    """Re-seed LSPS2026 when it has ended or ends within 2 hours (only where seed_test_data made it). True = done."""
+    from events import drafts
+    from events.models import Event
+    now = now or timezone.now()
+    event = Event.objects.filter(event_code=SCHEDULE_ONLY_CODE).first()
+    if event is None or (event.end_time and event.end_time - now > timedelta(hours=2)):
+        return False
+    event = seed_schedule_only(event.user, now)
+    if drafts.enabled(event):
+        drafts.publish(event)
+    return True

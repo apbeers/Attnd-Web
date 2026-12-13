@@ -20,6 +20,8 @@ Every AI call goes into one ledger and counts toward a monthly credit per person
   `SpendContextMiddleware` (the signed-in person, else a lazy visitor key; the feature by URL name) and by the
   background entry points (`scrape.jobs.run_job`, `place_images.find_for`, `plan_suggestions.generate`, `covers.ensure`,
   `prospects.discover.execute`). A new AI entry point outside a request must open a `spend_context` itself.
+  An event deleted while its AI work runs (e.g. a customer-journey cleanup) doesn't lose the cost: the row is kept
+  without its event, with a warning.
 - **Counting rules**: a person's own requests count to them; background work for an event (photos, plan suggestions,
   website watching) to the event's owner; not counted (`counted=False`): Prospects, covers, showcase / DEMO / App Review
   sample events, CI. Staff are counted but have no monthly limit.

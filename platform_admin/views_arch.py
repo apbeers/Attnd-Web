@@ -29,6 +29,16 @@ def architecture(request):
         'endpoints': arch.api_endpoints(), 'push_types': data.get('push_types', {}), 'namespaces': arch.url_namespaces()})
 
 
+@agent_action('platform_maintenance', 'The weekly maintenance flow (superusers).',
+              help='The weekly maintenance run as a flow chart: health, upgrades, build and test, the dev gate, the '
+                   'release of the proven commits, the app stores, rollback and the report, with every gate\'s red '
+                   'exit and the latest recorded run (docs/ops/weekly-maintenance.md).',
+              kind='read')
+@requires('platform_admin.view_architecture')
+def maintenance(request):
+    return render(request, 'platform_admin/maintenance.html', {'tab': 'maintenance'})
+
+
 def _options():
     from events import display, layout, live_activity, theme
     screens = []

@@ -1,35 +1,58 @@
-# Reusable dependency upgrade routine.
-# Runs every Monday and on demand (Actions → "Upgrade dependencies" → Run workflow).
-# Bumps every Python pin to its latest release, relocks, runs the tests, and opens a PR into develop.
-name: Upgrade dependencies
+# Weekly maintenance (docs/ops/weekly-maintenance.md): the pieces of the weekly run that need GitHub's secrets or a
+# host a Claude cloud session can't reach. Started only by the maintenance session (or by hand), never on a schedule
+# or a push; one task per run:
+#   outdated    → which Python pins, the Python itself and the Heroku stack are behind (reads only)
+#   live-tests  → the launch suite's server half against `target`: live_tests/ with that server's CI key, then the
+#                 smoke checks (GET only, never the Stripe webhook)
+#   smoke       → the smoke checks alone
+#   db-info     → Heroku Postgres version, plan, backups and the stack of `target`'s app (reads only)
+#   db-backup   → a fresh backup of `target`'s database (pg:backups:capture)
+#   db-upgrade  → a backup, then the Postgres major upgrade of `target`'s database (pg:upgrade:run + wait) and a
+#                 health check; only when `confirm` is the app's name (attnd-dev / attnd-web). Dev first: the runbook
+#                 runs production only after dev passed the full suite and the launch suite on the new version.
+# The file keeps its old name so its dispatch id stays (GitHub lists a workflow for dispatch from main's copy; a run
+# with ref=develop runs develop's). Dispatch: gh api -X POST repos/apbeers/Attnd-Web/actions/workflows/upgrade-deps.yml/dispatches
+#   -f ref=develop -f 'inputs[task]=db-info' -f 'inputs[target]=dev'
+name: Weekly maintenance
 
 on:
-  # Weekly schedule (cron '17 14 * * 1') is off in lean CI mode (docs/system/ci-pipelines.md); run it by hand.
   workflow_dispatch:
+    inputs:
+      task:
+        description: 'What to run (docs/ops/weekly-maintenance.md)'
+        type: choice
+        options: [outdated, live-tests, smoke, db-info, db-backup, db-upgrade]
+        default: outdated
+      target:
+        description: 'dev (attnd-dev, dev.attnd.app) or production (attnd-web, attnd.app)'
+        type: choice
+        options: [dev, production]
+        default: dev
+      confirm:
+        description: 'db-upgrade only: the Heroku app name (attnd-dev or attnd-web)'
+        type: string
+        default: ''
+      pg_version:
+        description: 'db-upgrade only: the Postgres major to upgrade to (empty: Heroku''s default, the newest)'
+        type: string
+        default: ''
+
+concurrency:
+  group: maintenance-${{ inputs.target }}-${{ startsWith(inputs.task, 'db-') && 'db' || inputs.task }}
+  cancel-in-progress: false
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
+
+env:
+  HEROKU_CLI_VERSION: '11.15.0'
 
 jobs:
-  upgrade:
+  outdated:
+    name: What is outdated
+    if: inputs.task == 'outdated'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
-      postgres:
-        image: postgres:18
-        env:
-          POSTGRES_USER: attnd
-          POSTGRES_PASSWORD: attnd
-          POSTGRES_DB: attnd
-        ports: ['5432:5432']
-        options: >-
-          --health-cmd "pg_isready -U attnd" --health-interval 5s --health-timeout 5s --health-retries 10
-    env:
-      CI: '1'
-      DEBUG: '1'
-      API_KEY: ci-test-key
-      DATABASE_URL: postgres://attnd:attnd@localhost:5432/attnd
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
         with:
@@ -38,23 +61,93 @@ jobs:
         with:
           python-version-file: .python-version
       - run: python -m pip install --upgrade uv
-      - name: Upgrade, relock and test
-        id: upgrade
+      - name: Python pins (informational)
         run: |
-          set -o pipefail
-          uv run python scripts/upgrade_deps.py | tee /tmp/upgrade.txt
-          if git diff --quiet; then echo "changed=false" >> "$GITHUB_OUTPUT"; else echo "changed=true" >> "$GITHUB_OUTPUT"; fi
-      - name: Open pull request
-        if: steps.upgrade.outputs.changed == 'true'
+          set +e
+          uv run --frozen python scripts/upgrade_deps.py --check | tee -a "$GITHUB_STEP_SUMMARY"
+          exit 0
+      - name: Python and the Heroku stacks
+        run: |
+          {
+            echo "Python here: $(python --version) (.python-version: $(cat .python-version))"
+            echo "Newest CPython uv offers: $(uv python list --only-downloads 2>/dev/null | grep -oE 'cpython-3\.[0-9]+\.[0-9]+-' | sort -Vu | tail -1)"
+            echo "app.json stack: $(python3 -c 'import json;print(json.load(open("app.json")).get("stack",""))')"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  live:
+    name: Live tests + smoke · ${{ inputs.target }}
+    if: inputs.task == 'live-tests' || inputs.task == 'smoke'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      ATTND_IT_SERVER: ${{ inputs.target == 'production' && 'attnd.app' || 'dev.attnd.app' }}
+      # Production accepts its CI key for the DEMO event only (API-008); dev takes its own key.
+      ATTND_IT_KEY: ${{ inputs.target == 'production' && secrets.ATTND_PROD_CI_KEY || secrets.ATTND_DEV_API_KEY }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
+      - name: Live tests against ${{ env.ATTND_IT_SERVER }}
+        if: inputs.task == 'live-tests'
+        run: |
+          if [ -z "$ATTND_IT_KEY" ]; then
+            echo "::error::The CI key for $ATTND_IT_SERVER is not set (SETUP.md, CI keys): the launch suite can't be proven."
+            exit 1
+          fi
+          python live_tests/run.py
+      - name: Smoke checks (GET only)
+        if: ${{ !cancelled() }}
+        run: python3 scripts/maint/smoke.py "https://$ATTND_IT_SERVER" | tee -a "$GITHUB_STEP_SUMMARY"
+
+  database:
+    name: Heroku Postgres · ${{ inputs.task }} · ${{ inputs.target }}
+    if: startsWith(inputs.task, 'db-')
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    environment: ${{ inputs.target }}
+    env:
+      HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+      HEROKU_APP: ${{ vars.HEROKU_APP }}
+      HEALTH_URL: ${{ inputs.target == 'production' && 'https://attnd.app/health/' || 'https://dev.attnd.app/health/' }}
+    steps:
+      - name: Heroku CLI ${{ env.HEROKU_CLI_VERSION }}
+        run: npm install --global --silent "heroku@$HEROKU_CLI_VERSION" && heroku --version
+      - name: The app matches the target
         env:
-          GH_TOKEN: ${{ github.token }}
+          WANT: ${{ inputs.target == 'production' && 'attnd-web' || 'attnd-dev' }}
         run: |
-          branch="deps/upgrade-$(date +%Y-%m-%d)"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$branch"
-          git commit -am "Upgrade Python dependencies" -m "$(grep -- '->' /tmp/upgrade.txt || true)"
-          git push --force origin "$branch"
-          body=$(printf 'Automated dependency upgrade. The full test suite passed in the upgrade run.\n\n```\n%s\n```\n' "$(grep -- '->' /tmp/upgrade.txt || true)")
-          gh pr create --base develop --head "$branch" --title "Upgrade Python dependencies ($(date +%Y-%m-%d))" --body "$body" \
-            || gh pr edit "$branch" --body "$body"
+          : "${HEROKU_API_KEY:?HEROKU_API_KEY is not set for the ${{ inputs.target }} environment}"
+          if [ "$HEROKU_APP" != "$WANT" ]; then echo "::error::The ${{ inputs.target }} environment's HEROKU_APP is '$HEROKU_APP', not $WANT"; exit 1; fi
+      - name: Database and stack (before)
+        run: |
+          heroku pg:info DATABASE_URL -a "$HEROKU_APP" | grep -Ev '^(Connections|Data Size|Tables)' | tee -a "$GITHUB_STEP_SUMMARY"
+          heroku apps:info -a "$HEROKU_APP" --json | python3 -c 'import json,sys; a=json.load(sys.stdin)["app"]; print("Stack:", a["stack"]["name"], "· build stack:", a["build_stack"]["name"])' | tee -a "$GITHUB_STEP_SUMMARY"
+          heroku pg:backups -a "$HEROKU_APP" | head -12
+      - name: Refuse an upgrade without confirmation
+        if: inputs.task == 'db-upgrade' && inputs.confirm != vars.HEROKU_APP
+        run: |
+          echo "::error::db-upgrade needs confirm = $HEROKU_APP"
+          exit 1
+      - name: Backup
+        if: inputs.task == 'db-backup' || inputs.task == 'db-upgrade'
+        run: |
+          heroku pg:backups:capture DATABASE_URL -a "$HEROKU_APP"
+          heroku pg:backups -a "$HEROKU_APP" | head -6 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Upgrade Postgres
+        if: inputs.task == 'db-upgrade'
+        env:
+          PG_VERSION: ${{ inputs.pg_version }}
+        run: |
+          heroku pg:upgrade:run DATABASE_URL -a "$HEROKU_APP" --confirm "$HEROKU_APP" ${PG_VERSION:+--version "$PG_VERSION"}
+          heroku pg:upgrade:wait DATABASE_URL -a "$HEROKU_APP"
+          heroku pg:info DATABASE_URL -a "$HEROKU_APP" | grep -iE 'version|status' | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Health after the upgrade
+        if: inputs.task == 'db-upgrade'
+        run: |
+          for attempt in $(seq 1 30); do
+            if curl -fsS "$HEALTH_URL" | grep -q '"database": "ok"'; then echo "Healthy: $HEALTH_URL"; exit 0; fi
+            echo "Waiting for $HEALTH_URL (attempt $attempt)"; sleep 10
+          done
+          echo "::error::$HEALTH_URL never reported the database ok after the upgrade (runbook: rb.db)"
+          exit 1

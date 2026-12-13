@@ -67,6 +67,13 @@ owns:
    (said in the notes). A place's address answer more than 3 km from the event retries a Places search for its name
    biased to the event's footprint (below); pins more than 3 km from the event stay empty (the apps use the event's pin), and when
    most places agree and the event pin is off, it moves to their median. Notes go to the job (`geo_notes`).
+   **Rooms** (API-034): a place that reads as a room of the venue (`looks_like_room`: room, hall, ballroom, suite,
+   salon, floor, stage, level, track, breakout or a bare code such as "204" / "B", with no address or the event's) is
+   never geocoded or searched on Google (it can still take the venue's pin on the grounds). The import form's
+   **Single venue (don't pin rooms)** (`AIImportForm.single_venue` → `IngestJob.result.hints.single_venue`), or every
+   place being a room (`single_venue(data)`, at least two), pins only the event and the new event is created with
+   the map off (`display_config` `map: false`, said in the notes). A refresh never geocodes new places of an event
+   with the map off (`jobs._geocode_new_locations`). Tests: `scrape/tests.py` `RoomsTests`.
    **One push per import**: the import runs inside `events.content.deferred_bumps()`, so its 35-100 row writes bump
    the content version (and send the silent push) once.
    **Scorecard** (`manage.py import_eval`, `prospects/import_eval.py`, fixtures in `prospects/eval_fixtures.py`): runs a

@@ -171,6 +171,8 @@ class Command(BaseCommand):
 
         # The demo event (store reviewers and sales demos use it) must always be happening now.
         step('demo', lambda: keep_demo_current(self.stdout), guarded=False)
+        from events.management.commands.seed_test_data import keep_schedule_only_current
+        step('schedule_only_sample', keep_schedule_only_current)  # LSPS2026 (API-034) stays happening now
 
         # The home page gallery's covers (events/covers.py) for test / showcase events that never got a look.
         from events import covers

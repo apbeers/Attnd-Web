@@ -16,6 +16,7 @@ from console.components import component
 from console.components.catalog import _tz, editable_event, fmt
 
 PROBLEM, INFO, OK = 'problem', 'info', 'ok'
+NO_MAP_TEXT = 'Schedule-only event: no map in the apps'
 
 
 def _overlaps(items):
@@ -54,11 +55,17 @@ def checks(event, now=None):
     items = list(event.scheduleditem_set.filter(hidden=False).only('id', 'name', 'start_time', 'end_time',
                                                                    'location_id', 'context'))
     if not locations:
-        add('locations', PROBLEM, 'No locations yet', reverse('console:location_new', args=[pk]), 'Add one')
+        # A schedule with no places is a complete event (a talk series, a one-room show): only a note, so Publish
+        # stays offered (API-034).
+        add('locations', INFO if items else PROBLEM, 'No locations yet',
+            reverse('console:location_new', args=[pk]), 'Add one')
     if not items:
         add('schedule', PROBLEM, 'No schedule yet', reverse('console:item_new', args=[pk]), 'Add one')
+    from events.display import map_switch
     no_pin = [loc for loc in locations if not loc.has_coordinates]
-    if no_pin:
+    if not map_switch(event):  # API-034: rooms in one building need no pins
+        add('pins', OK, NO_MAP_TEXT, reverse('console:display', args=[pk]), 'App layout')
+    elif no_pin:
         add('pins', PROBLEM, f'{len(no_pin)} place{"s" if len(no_pin) != 1 else ""} without a map pin'
             + (f' ({", ".join(loc.name for loc in no_pin[:3])}{"…" if len(no_pin) > 3 else ""})'),
             reverse('console:location_edit', args=[pk, no_pin[0].pk]), 'Set the pin')

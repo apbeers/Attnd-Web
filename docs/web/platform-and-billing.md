@@ -66,7 +66,10 @@ owns:
   timings: green / amber / red). A server-drawn layered SVG (Clients → Edge → Django apps → Data → External) with pan /
   zoom, search, layer toggles, a side panel (code links on GitHub develop), Flows (QR → join, AI import, watching,
   urgent, preview phone, Studio publish, AI credit; step by step, Reduce Motion: a list), Data tab, export SVG / PNG /
-  Markdown. More tabs draw the platform connection graph CI ships with the deploy: **Trace** (any node's
+  Markdown. **Maintenance** (`platform:architecture_maintenance`, the same permission) draws the weekly maintenance
+  flow from `platform_admin/maintenance.py` (the `maintenance_flow` component: phases, steps, gates with their fail
+  targets, the database branch, the one-line rule and a Last run strip from the `maintenance:weekly` JobRun); the
+  runbook is [`docs/ops/weekly-maintenance.md`](../ops/weekly-maintenance.md). More tabs draw the platform connection graph CI ships with the deploy: **Trace** (any node's
   upstream and downstream paths, and for an API field or endpoint who still reads it), **iOS**, **Android**,
   **Screens**, **Roots 3D** (`roots.js`, WebGL, no libraries) and **Changes** (between two deploys' stored graphs,
   `GraphSnapshot`) ([`platform-graph.md`](../system/platform-graph.md)). **Adding an integration = add it to docs/system/architecture.toml**: the `architecture-toml-drift` architecture rule reports a

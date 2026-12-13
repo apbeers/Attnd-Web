@@ -84,7 +84,9 @@ geofence.
 
 - **Tap**: the urgent announcement → Updates at it; else Now's (else Next's) item → its detail, a timed place → the
   place's detail.
-- **Map** → the Map tab on Next's (else Now's) place, with its walking route ([glance](glance.md) §3).
+- **Map** → the Map tab on Next's (else Now's) place, with its walking route ([glance](glance.md) §3). Never shown
+  when the event has no map (API-034, [screens](screens.md) §7): the server leaves `map` out of `buttons` then, and
+  the apps drop it too for a bundle that still lists it.
 - **Skip** → Next's item is skipped for the follow (stored per event); **Dismiss** on the urgent block.
 - **No Heart / Add button** on the Lock Screen.
 - Links for another event are ignored. The `…/plan` target opens the assistant.

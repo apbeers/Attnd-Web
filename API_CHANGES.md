@@ -79,6 +79,7 @@ Status: ✅ done · 🚧 in progress · ⬜ not started · — not needed. "dev"
 | API-030 | Artist links: `schedule[].context.performers[].apple_music_url` (optional, `https://music.apple.com/…`; confident matches from the Apple Music catalog, or set by the organizer); console "Find music links" | additive (new optional key) | 🚧 built · ⬜ prod (needs `APPLE_MUSIC_*` on attnd-web) | ✅ dev (TestFlight 2.0.180: "Listen on Apple Music", https://music.apple.com links only) · ⬜ prod | ✅ dev (a4e3429: "Listen on Apple Music", `ACTION_VIEW`) |
 | API-025 | Free limit: an unpaid event takes 20 different devices on `join/`; a new device beyond it gets `409 {error: "event_full_free", message, limit}` (rejoin always works; paid, DEMO, App Review sample and showcase events exempt) | additive (new error answer on an existing endpoint, for unpaid events only) | 🚧 built · ⬜ prod | ✅ dev (TestFlight 227, eda2fd0) | ✅ dev (036e359; the server's message on `409 event_full_free`, `JoinErrors`) |
 | API-033 | Report an Ask Attnd answer: `POST events/<id>/assistant/reports/` (answer, question, reason, note, device id; staff Diagnostics → Answer reports and an alert) | additive (new endpoint) | ✅ dev · ⬜ prod | ✅ dev (TestFlight 227, eda2fd0) | ✅ dev (285ac5e) · ⬜ prod |
+| API-034 | Schedule-only events (no map): organizer `display_config` `map` (default on); bundle `display.map` (the effective value: the switch and a pinned place); with the map off every place coordinate is `null`, `mappable_count` / `pins` / `coordinate` count 0, no `map` tab, no onboarding `location` card, no `map` Live Activity button; the event's own coordinate stays | additive (new key; nulls where coordinates were already nullable) | ✅ dev · ⬜ prod | ✅ dev (4452692; TestFlight 228) | ✅ dev (5bcc07f, a99a8af, 27c67d7; Play internal 74000) |
 | API-003 | Update check: `/api/app-status/`, update screen, 410 for retired versions | additive | ✅ dev · ✅ prod (Nov 15, 2026) | ✅ dev · ⬜ prod | ✅ dev · ⬜ prod |
 
 API-012 is reserved (Android FCM → Firebase Installation ID registration, `ROADMAP.md`).
@@ -86,6 +87,35 @@ API-012 is reserved (Android FCM → Firebase Installation ID registration, `ROA
 ## Log
 
 Newest first. Each entry says what changed and what each app must do.
+
+### API-034: Schedule-only events (no map)
+
+Owner, Dec 13, 2026: conferences and shows in one building have rooms, not places worth a map; the apps showed an
+empty or one-pin map, asked for the location and offered walking routes to "Salon A". Organizers now say so with
+one switch; installed apps drop the map with no update. Specs: `docs/shared/screens.md` (§7), `docs/shared/glance.md`,
+`docs/shared/live-follow.md`, `docs/shared/planner.md`, `docs/shared/assistant.md` (§6 No map); contract: `API_V2.md` → Display.
+- **Server**: `display_config` key `map` (bool, default `true`; console App layout → "This event has no map (schedule
+  only)", Ask Attnd / MCP `update_app_layout` `no_map`). Bundle `display.map` = the switch is on **and**
+  `stats.mappable_count > 0`. With the switch off: `locations[].latitude` / `longitude` are `null`, `mappable_count`
+  is 0, the `pins` / place `coordinate` layout facts are absent (no Home `map`, `nearby`, `walk_map`, `directions`),
+  the automatic onboarding leaves out `location` (it now needs `pins`), `live_activity.buttons` never has `map` (an
+  organizer's choice included), and the fallback tabs for an app that would get none are `schedule`, `notifications`.
+  `place_link` leaves the automatic item detail when no item has a place (any event). The event's own coordinate
+  stays (nearby search, Studio's venue pin). Like the rest of `display` it reaches attendees with the next Publish.
+  Console: readiness says "Schedule-only event: no map in the apps" instead of the pins check and the "No pin"
+  badges; "No locations yet" is a note (not a problem) when there is a schedule, so Publish stays. AI import: rooms of
+  the venue are never searched on Google; "Single venue (don't pin rooms)" (or every place a room) pins none of them
+  and switches the map off. Studio and the join page mention a map only when there is one. Sample: `LSPS2026` on
+  dev (`seed_test_data`, kept happening now by the scheduler).
+- **iOS** (app and App Clip alike): decode `display.map` leniently; missing → has a map when any location has a valid
+  coordinate (not null, not `0,0`). Without a map: no Map tab (even when listed), no map on Home, no map pane beside
+  the list on iPhone Duo (the secondary pane becomes the schedule), no "Show on map", directions or walk map, no
+  distances, compass or walking times, no location permission card or prompt, no `map` button on the Live Activity,
+  no "near you" sorting. Places stay as names (rooms) on items, in Places, in search and in the assistant (its map
+  and walking tools answer without a map). Screenshot mode unchanged.
+- **Android**: the same: no Map tab or navigation destination, no map pane on unfolded foldables or tabletop (the
+  secondary pane takes the schedule), no location permission request or onboarding card, no distances / walking /
+  compass, no `map` action on the Live Update. Lenient decoding as in `data/api/` (missing → from the coordinates).
 
 ### API-033: Report an Ask Attnd answer
 

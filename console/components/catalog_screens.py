@@ -99,6 +99,9 @@ def preview(event, screen, sections, locations, items, match='', website_url=Non
         if event.start_time:
             with timezone.override(tz):
                 subject['when'] = timezone.localtime(event.start_time).strftime('%a %b %-d, %-I:%M %p')
+    from events.display import map_switch
+    if not map_switch(event):  # API-034: a schedule-only event's phones have no coordinate, so no pin or walk
+        facts -= {'coordinate', 'pins', 'now_playing', 'within_walk'}
     shown = L.visible(screen, sections, facts)
     if not subject['description']:
         subject['description'] = subject['context']['about']
@@ -157,6 +160,8 @@ def screens_json(event, locations=None, items=None):
     comp = get('app_screens')
     out = []
     for screen in L.SCREENS:
+        if screen == 'map_overlay' and not display.get('map', True):
+            continue  # API-034: an event without a map has no Map screen in the apps (a stored order stays)
         spec = stored.get(screen) or auto[screen]
         blocks = [{'match': '', 'label': 'Every ' + {'item_detail': 'schedule item', 'place_detail': 'place'}.get(screen, 'time'),
                    'rows': _rows(screen, spec['sections'], _pick_names(event, screen, locations, items)),
@@ -211,10 +216,13 @@ def app_screens(user, event_id=None, event=None):
 def live_activity_settings(user, event_id=None, event=None, form=None):
     from console.views_events import LiveActivityForm
     from events import live_activity as LA
+    from events.display import has_map
     event = editable_event(user, event_id, event)
     current = LA.clean(event.live_activity)
-    form = form or LiveActivityForm(event=event, initial={
-        'follows': current['follows'], 'location_id': current['location_id'], 'buttons': current['buttons'],
+    with_map = has_map(event)  # API-034: no Map button without a map (a stored one is kept, see the view)
+    form = form or LiveActivityForm(event=event, has_map=with_map, initial={
+        'follows': current['follows'], 'location_id': current['location_id'],
+        'buttons': [b for b in current['buttons'] if with_map or b != 'map'],
         'stale_text': current['stale_text'] or ''})
     data = form_json(form, [('choices', 'follows'), ('show_if', 'follows:location', 'la-place', ['location_id']),
                             'buttons', 'stale_text'],

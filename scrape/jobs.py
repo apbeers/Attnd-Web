@@ -626,6 +626,12 @@ def _create_from(job, steps, data, used_fallback, fetched, why_fallback):
         dates_note = hooks.test_import_dates(job, event, data)
         if dates_note:
             notes.append(dates_note)
+    if data.get('single_venue'):
+        # API-034: one building ("Single venue" on the import, or every place a room of it): a schedule-only event,
+        # no map in the apps (App layout turns it back on).
+        Event.objects.filter(pk=event.pk).update(display_config={**(event.display_config or {}), 'map': False})
+        event.refresh_from_db()
+        notes.append('One venue: its rooms have no map pins and the apps show no map (App layout turns it on).')
     from scrape import watch
     watch.sync_pages(event, discovered=data.get('source_pages', []))
     steps('Picking colours for the event…', done='Picked colours for the event')
@@ -822,6 +828,9 @@ def _geocode_new_locations(event, changes):
     """Fill coordinates for newly proposed locations, biased to the event's position."""
     key = getattr(settings, 'GOOGLE_PLACES_API_KEY', '')
     if not key:
+        return
+    from events.display import map_switch
+    if not map_switch(event):  # API-034: a schedule-only event pins nothing
         return
     from scrape.service import _enrich_with_places
 

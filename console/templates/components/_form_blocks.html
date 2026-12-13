@@ -1,6 +1,7 @@
 {% load console_tags attnd_images %}{# Named 'block' rows of the console's forms (the pin map and Fill from this website: console.js attndEnhance wires them, on pages and in the chat). #}{% if r.name == 'datalist' %}<datalist id="{{ uid }}{{ r.id }}">{% for c in r.options %}<option value="{{ c }}">{% endfor %}</datalist>
 {% elif r.name == 'pin_map' %}<div class="pin-map-block" data-pin-block>
-      {% if not r.has_pin %}<p class="form-note" data-pin-empty>{% icon "pin" %} No map pin yet · Set it: search the address above or tap the map.</p>{% endif %}
+      {% if r.no_map %}<p class="form-note">{% icon "pin" %} Schedule-only event: no map in the apps. A pin here is optional (only the console and the website use it).</p>
+      {% elif not r.has_pin %}<p class="form-note" data-pin-empty>{% icon "pin" %} No map pin yet · Set it: search the address above or tap the map.</p>{% endif %}
       <div class="pin-map" data-pin-map data-center="{{ r.center }}" data-zoom="{{ r.zoom }}" data-others="{{ r.others }}" data-places-url="{{ r.places_url }}" data-pin-svg="{% filter force_escape %}{% icon 'pin-fill' %}{% endfilter %}" role="application" aria-label="Map: tap to place this location’s pin"></div>
       <p class="form-note">Tap the map to place the pin{% if r.others != '[]' %}; the event’s other locations are the small pins{% endif %}.</p>
     </div>

@@ -1,5 +1,6 @@
 """API-024 screen layouts: the automatic layout per preset and per data present, the validation of organizer layouts,
 the catalogue version filter (X-Attnd-Sections), the ETag per catalogue version and the Home tab."""
+import json
 from unittest.mock import patch
 
 from datetime import timedelta
@@ -102,7 +103,7 @@ class AutomaticLayoutTests(TestCase):
 
     def test_sections_without_data_are_left_out(self):
         a = self.auto()
-        self.assertEqual(types(a['item_detail']['sections']), ['header', 'place_link'])
+        self.assertEqual(types(a['item_detail']['sections']), ['header'])  # no item has a place: no place_link (API-034)
         self.assertEqual(types(a['place_detail']['sections']), ['header', 'walk_map'])
         self.assertEqual(types(a['event_info']['sections']), ['header'])
         self.assertEqual(types(a['options_event']['sections']), ['header'])
@@ -354,3 +355,110 @@ class BundleLayoutTests(TestCase):
         data = self.get('1').json()
         self.assertEqual(data['layout']['screens']['home']['sections'], [{'type': 'header'}])
         self.assertEqual(data['layout']['source']['home'], 'organizer')
+
+
+@override_settings(API_KEY='layout-key')
+class ScheduleOnlyTests(TestCase):
+    """API-034: an organizer's map switch (display_config `map: false`) makes a schedule-only event: display.map
+    false, no place coordinate in the bundle, no pins, no Map tab, no location card, no Map button on the Lock
+    Screen. The event's own coordinate stays."""
+
+    def setUp(self):
+        caches['local'].clear()
+        user = User.objects.create_user('so', 'so@example.com', 'pw')
+        start = timezone.now() - timedelta(hours=1)
+        self.event = Event.objects.create(name='Summit', event_code='SUMMIT', user=user, start_time=start,
+                                          end_time=start + timedelta(hours=8), timezone='America/Chicago',
+                                          status='published', public=True, latitude=32.7745, longitude=-96.8085)
+        self.room = Location.objects.create(event=self.event, user=user, name='Salon A', latitude=32.7745,
+                                            longitude=-96.8085)
+        ScheduledItem.objects.create(event=self.event, user=user, name='Keynote', location=self.room,
+                                     start_time=start, end_time=start + timedelta(hours=1))
+        self.event.refresh_from_db()
+
+    def off(self):
+        from django.core.cache import cache
+        self.event.display_config = {'map': False}
+        self.event.save()
+        self.event.refresh_from_db()
+        from events import drafts
+        drafts.publish(self.event, push=False)  # attendees get the published copy
+        self.event.refresh_from_db()
+        cache.clear()
+
+    def bundle(self, sections='2'):
+        return Client().get(f'/api/v2/events/{self.event.id}/bundle/', secure=True, HTTP_X_ATTND_SECTIONS=sections,
+                            **AUTH).json()
+
+    def test_display_map_is_the_switch_and_a_pin(self):
+        from events.display import clean_overrides, has_map, map_switch
+        self.assertTrue(resolve_display(self.event)['map'])
+        self.assertTrue(has_map(self.event))
+        self.assertEqual(clean_overrides({'map': 'no'}), {}, 'only a real bool is kept')
+        self.off()
+        self.assertFalse(map_switch(self.event))
+        self.assertFalse(has_map(self.event))
+        cfg = resolve_display(self.event, sections=2)
+        self.assertFalse(cfg['map'])
+        self.assertEqual(cfg['stats']['mappable_count'], 0)
+        self.assertNotIn('map', cfg['tabs'])
+        # The switch on but nothing pinned: no map either.
+        self.event.display_config = {}
+        self.room.latitude = self.room.longitude = None
+        self.room.save()
+        self.assertFalse(resolve_display(self.event)['map'])
+
+    def test_bundle_nulls_place_coordinates_and_keeps_the_events(self):
+        data = self.bundle()
+        self.assertTrue(data['display']['map'])
+        self.assertIsNotNone(data['locations'][0]['latitude'])
+        self.assertIn('map', data['live_activity']['buttons'])
+        self.off()
+        data = self.bundle()
+        self.assertFalse(data['display']['map'])
+        self.assertEqual([(loc['latitude'], loc['longitude']) for loc in data['locations']], [(None, None)])
+        self.assertIsNotNone(data['event']['latitude'], 'the event pin stays (nearby events, Studio)')
+        self.assertEqual(data['display']['stats']['mappable_count'], 0)
+        self.assertNotIn('map', data['display']['tabs'])
+        self.assertEqual(data['live_activity']['buttons'], ['add', 'skip'])
+        screens = data['layout']['screens']
+        self.assertNotIn('location', types(screens['onboarding']['sections']))
+        self.assertNotIn('map', types(screens['home']['sections']))
+        self.assertNotIn('walk_map', types(screens['place_detail']['sections']))
+        self.assertIn('place_link', types(screens['item_detail']['sections']), 'items still name their room')
+        # Older apps: the same coordinates and tabs, no layout.
+        old = self.bundle(sections=None)
+        self.assertIsNone(old['locations'][0]['latitude'])
+        self.assertNotIn('map', old['display']['tabs'])
+
+    def test_organizer_live_activity_map_button_is_dropped(self):
+        self.event.live_activity = {'buttons': ['map']}
+        self.off()
+        self.assertEqual(self.bundle()['live_activity']['buttons'], [])
+
+    def test_fallback_tabs_never_bring_back_the_map(self):
+        self.off()
+        ScheduledItem.objects.all().delete()
+        Location.objects.all().delete()
+        self.assertEqual(resolve_display(self.event, sections=0)['tabs'], ['schedule', 'notifications'])
+        self.event.display_config = {}
+        self.assertEqual(resolve_display(self.event, sections=0)['tabs'], ['map', 'notifications'])
+
+    def test_onboarding_location_card_needs_pins(self):
+        locs, items = list(self.event.location_set.all()), list(self.event.scheduleditem_set.all())
+        self.assertIn('location', types(L.automatic(self.event, locs, items)['onboarding']['sections']))
+        self.off()
+        self.assertEqual(types(L.automatic(self.event, locs, items)['onboarding']['sections']),
+                         ['intro', 'notifications', 'plan'])
+        self.assertEqual(L.CATALOGUE['onboarding']['location']['needs'], ['pins'])
+
+    def test_place_link_only_when_an_item_has_a_place(self):
+        ScheduledItem.objects.update(location=None)
+        locs, items = list(self.event.location_set.all()), list(self.event.scheduleditem_set.all())
+        self.assertNotIn('place_link', types(L.automatic(self.event, locs, items)['item_detail']['sections']))
+
+    def test_nearby_still_finds_it_by_the_event_pin(self):
+        self.off()
+        resp = Client().get('/api/v2/events/nearby/?lat=32.7745&lng=-96.8085', secure=True, **AUTH)
+        self.assertEqual(resp.status_code, 200)
+        self.assertIn('SUMMIT', json.dumps(resp.json()))

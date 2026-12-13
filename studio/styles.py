@@ -151,8 +151,33 @@ def pick(event):
     return BY_KEY['poster']
 
 
-def prompt_text(style):
-    """The style as the designer's instruction (goes into the first design; the system prompt stays the same)."""
+def mapless(event):
+    """API-034: nothing to draw on a map: the event has no map in the apps (switched off, or no place pinned) and no
+    coordinate of its own (with one, <attnd-map> shows the venue's pin)."""
+    from events.display import has_map
+    return event is not None and event.latitude is None and not has_map(event)
+
+
+def without_map(style):
+    """The style without <attnd-map> (a mapless event): a row that lists places keeps them, another map row goes, and
+    so does a map page."""
+    import re
+    rows = []
+    for name, what in style['layout']:
+        if '<attnd-map' in what:
+            if '<attnd-locations>' not in what:
+                continue
+            what = re.sub(r'<attnd-map[^>]*>\s*(?:\+|with)?\s*', '', what)
+        rows.append((name, what))
+    return {**style, 'layout': rows, 'pages': [p for p in style['pages'] if p != 'map.html'],
+            'components': [c for c in style['components'] if c != 'attnd-map']}
+
+
+def prompt_text(style, event=None):
+    """The style as the designer's instruction (goes into the first design; the system prompt stays the same).
+    `event`: a mapless one (API-034) gets the style without the map."""
+    if mapless(event):
+        style = without_map(style)
     layout = '; '.join(f'{i}. {name}: {what}' for i, (name, what) in enumerate(style['layout'], 1))
     t = style['type']
     return (f'SITE STYLE "{style["name"]}" (follow it: it wins over the general design brief). Pages: '

@@ -40,7 +40,8 @@ Set `APPLE_ATTEST_ENVIRONMENT=development` locally to accept sandbox attestation
 `/join/<event_code>/` detects OS via User-Agent and redirects:
 - Android → Play Store with `referrer=event_code%3D<code>`
 - iOS → App Store
-- Desktop → landing page with both store links
+- Desktop → landing page with both store links (its copy mentions the map only when the event has one,
+  `events.display.has_map`, API-034)
 
 `/p/<event_code>/<payload>` (API-015, trailing `/` optional) is a **shared plan link** from the apps: `payload` =
 base64url (no padding) of `{"v":1,"ids":[…],"d":"YYYY-MM-DD"?}`, ≤ 1,500 chars (`join.views.encode_share_payload` /

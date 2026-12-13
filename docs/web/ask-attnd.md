@@ -286,7 +286,9 @@ on Save does; there is no second copy of any business logic.
   (`UndoMiddleware` passes nested internal requests through to the outer recorder), so one Undo reverses them all.
 - **Chat-first additions** (stage I, Nov 21, 2026; each a registered action / component / Ask Attnd endpoint):
   - **What needs attention / Ready to publish?** (`console/components/catalog_chat.py`): one `checks(event)` list
-    (AI updates waiting, no locations / schedule, places without a pin or photo, overlapping sets at a place, items
+    (AI updates waiting, no locations / schedule (no locations is only a note when there is a schedule, so Publish
+    stays; API-034), places without a pin (a schedule-only event says "Schedule-only event: no map in the apps"
+    instead) or photo, overlapping sets at a place, items
     outside the event's dates, empty assistant details, notifications scheduled, a draft starting within 7 days);
     `attention` (the person's current events, shown under the greeting when the chat opens empty) and
     `event_readiness` (a 0–100 score + every check with its fix link, Publish; canvas Overview).

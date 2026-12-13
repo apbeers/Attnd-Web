@@ -80,6 +80,10 @@ class AIImportForm(StyledFormMixin, forms.Form):
     instructions = forms.CharField(
         label='Notes for the AI', required=False,
         widget=forms.Textarea(attrs={'rows': 2, 'placeholder': 'e.g. Ignore the 2025 schedule. Group vendors by aisle.'}))
+    single_venue = forms.BooleanField(
+        label='Single venue (don’t pin rooms)', required=False,
+        help_text='A conference or show in one building: rooms and halls get no map pins and the apps show no map. '
+                  'Found automatically when every place is a room of the venue.')
 
     MAX_UPLOAD = 15 * 1024 * 1024
     ALLOWED_TYPES = ('application/pdf', 'image/png', 'image/jpeg', 'image/webp', 'image/gif', 'image/heic')
@@ -436,6 +440,12 @@ class DisplayForm(forms.Form):
     group_by_category = forms.ChoiceField(label='Category filters', required=False,
                                           choices=[('', 'Automatic'), ('1', 'Yes'), ('0', 'No')])
     customize_tabs = forms.BooleanField(label='Choose tabs myself', required=False)
+    # API-034: a schedule-only event (display_config `map: false`).
+    no_map = forms.BooleanField(
+        label='This event has no map (schedule only)', required=False,
+        help_text='For a conference or a show in one building: the apps show no Map tab, no pins, no walking '
+                  'directions and don’t ask for the attendee’s location. Places stay as names (rooms, stages) on the '
+                  'schedule. The event’s own address still finds it in “Find nearby events”.')
 
     BOOL_KEYS = ['map_clustering', 'map_fit_all', 'show_location_images', 'enable_search', 'group_by_category']
 
@@ -450,7 +460,8 @@ class DisplayForm(forms.Form):
                    'customize_tabs': 'tabs' in overrides,
                    # Home is always on (first and the default; never in the list organizers edit).
                    'tabs': [t for t in overrides.get('tabs', TABS) if t != 'home'],
-                   'tab_order': ','.join(t for t in overrides.get('tabs', TABS) if t != 'home')}
+                   'tab_order': ','.join(t for t in overrides.get('tabs', TABS) if t != 'home'),
+                   'no_map': overrides.get('map') is False}
         for key in cls.CHOICE_KEYS:
             initial[key] = overrides.get(key, '')
         for key in cls.BOOL_KEYS:
@@ -480,6 +491,8 @@ class DisplayForm(forms.Form):
         for key in self.BOOL_KEYS:
             if d.get(key) in ('0', '1'):
                 out[key] = d[key] == '1'
+        if d.get('no_map'):
+            out['map'] = False
         return out
 
 

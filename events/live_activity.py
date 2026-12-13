@@ -35,8 +35,12 @@ def clean(raw, location_ids=None):
     return out
 
 
-def for_bundle(event, locations):
-    return clean(event.live_activity, {loc.id for loc in locations})
+def for_bundle(event, locations, has_map=True):
+    """`has_map` False (API-034: the event has no map): the Map button is left out, whatever was chosen."""
+    data = clean(event.live_activity, {loc.id for loc in locations})
+    if not has_map:
+        data['buttons'] = [b for b in data['buttons'] if b != 'map']
+    return data
 
 
 def stored(raw, location_ids=None):

@@ -347,6 +347,45 @@
   .journey-flow__edge::after { content: "↓"; content: "↓" / ""; order: -1; }
 }
 
+/* Weekly maintenance flow (Platform → Architecture → Maintenance; components/maintenance_flow.html,
+   platform_admin/maintenance.py): phases top to bottom, each a row of step boxes joined by arrows that wraps; gates
+   warning, steps that reach production brand, rollbacks and the stop danger, reports success; the database branch in
+   a dashed lane beside the main line. Here for the chat and the MCP card too. Narrow containers (a phone, the chat)
+   stack every box with down arrows. */
+.mflow__rule { padding: var(--space-2) var(--space-3); border-inline-start: 3px solid var(--color-brand); background: var(--color-brand-soft); border-radius: var(--radius); }
+.mflow__last { align-items: baseline; padding: var(--space-2) var(--space-3); }
+.mflow { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-5); counter-reset: none; }
+.mflow__phase { min-width: 0; padding-top: var(--space-3); border-top: 1px solid var(--color-border); }
+.mflow__phase-title { font-size: var(--text-lg); margin: 0; }
+.mflow__lanes { display: flex; flex-wrap: wrap; gap: var(--space-4); align-items: flex-start; }
+.mflow__steps { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; align-items: stretch; row-gap: var(--space-3); min-width: 0; }
+.mflow__item { display: flex; align-items: center; min-width: 0; }
+.mflow__item + .mflow__item::before { content: "→"; content: "→" / ""; padding-inline: var(--space-2); color: var(--color-muted); font-size: var(--text-lg); }
+.mflow__step { display: grid; align-content: start; gap: .2rem; inline-size: 13.5rem; min-width: 0; block-size: 100%; padding: var(--space-2) var(--space-3);
+  background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius); }
+.mflow__step:target { outline: 2px solid var(--color-focus); outline-offset: 2px; }
+.mflow__step--gate { background: var(--color-warning-soft); border-color: var(--color-warning-line); }
+.mflow__step--release { border-color: var(--color-brand); box-shadow: 0 0 0 1px var(--color-brand); }
+.mflow__step--rollback, .mflow__step--stop { background: var(--color-danger-soft); border-color: var(--color-danger-line); }
+.mflow__step--report { background: var(--color-success-soft); border-color: var(--color-success-line); }
+.mflow__step--db { border-style: dashed; }
+.mflow__branch { padding: var(--space-2) var(--space-3); border: 1px dashed var(--color-border); border-radius: var(--radius); min-width: 0; }
+.mflow__kind { font-size: var(--text-xs); font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--color-muted); }
+.mflow__title { overflow-wrap: anywhere; }
+.mflow__fail a { color: var(--color-danger-text); font-weight: 650; }
+.mflow__pass { color: var(--color-success-text); font-weight: 650; }
+.mflow__id { font-size: var(--text-xs); color: var(--color-muted); overflow-wrap: anywhere; }
+.mflow__key { display: inline-block; inline-size: .7em; block-size: .7em; border-radius: 2px; vertical-align: baseline; border: 1px solid var(--color-border); }
+.mflow__key--gate { background: var(--color-warning-soft); border-color: var(--color-warning-line); }
+.mflow__key--release { border-color: var(--color-brand); background: var(--color-surface); }
+.mflow__key--db { border-style: dashed; }
+@container component (max-width: 34rem) {
+  .mflow__lanes, .mflow__steps { flex-direction: column; flex-wrap: nowrap; align-items: stretch; }
+  .mflow__item { flex-direction: column; align-items: stretch; }
+  .mflow__item + .mflow__item::before { content: "↓"; content: "↓" / ""; padding: var(--space-1) 0 var(--space-1) var(--space-4); }
+  .mflow__step { inline-size: auto; }
+}
+
 /* Visitor flow (Platform → Journeys; components/journey_flow_all.html, platform_admin/journey_flow.py aggregate +
    chart): every journey's first pages as columns, Sankey-like, in inline SVG drawn at its natural size in a labelled area that
    scrolls sideways; bars brand (milestones success, Other muted) with the part that left here in warning; links brand
