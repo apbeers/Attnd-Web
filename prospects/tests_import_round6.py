@@ -176,6 +176,8 @@ class ThirdThursdayTests(TestCase):
         self.assertEqual(taphouse.snippet, 'Venue on Third Thursday.')
         self.assertEqual(taphouse.context['about'], 'Hosted at the November 19, 2026 edition: artist Enchanted '
                                                     'Cottage.')
+        # A description that only named the artist falls back to the snippet, never empty (dev event 307).
+        self.assertEqual(event.location_set.get(name='The Vickery').description, 'Venue on W Vickery Blvd.')
         for loc in event.location_set.filter(category='Venue').exclude(name='Robert Kelly, Artist'):
             self.assertNotIn('hosting', f'{loc.description} {loc.snippet}'.lower(), loc.name)
         self.assertIn('labelled with that edition', self.check(THIRD_THURSDAY)['job'].result['notes'])

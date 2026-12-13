@@ -236,7 +236,8 @@ stopgap, and say so.
    - *An edition's lineup*: each place's artists, acts or exhibits at the edition shown go in `edition_lineup` (the
      prompt keeps them out of snippets and descriptions). When a prospect's event is moved off that edition, they
      leave the place's snippet, description and context (`edition.strip_lineup`: "…, hosting artist Enchanted
-     Cottage" goes; a sentence still naming one goes whole; a name inside the place's own name stays) and are kept
+     Cottage" goes; a sentence still naming one goes whole, a description left empty takes the snippet; a name
+     inside the place's own name stays) and are kept
      in its context labelled with the edition ("Hosted at the November 19, 2026 edition: artist Enchanted Cottage.",
      past tense so `scrape.dates` never moves or unannounces it; `prospects.testing.label_lineup`). A recurring
      event's carried-over schedule names its one-day edition by date ("From the November 19, 2026 edition; the next

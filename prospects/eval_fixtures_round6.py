@@ -58,8 +58,8 @@ _VENUES = [
      'Robert Kelly, Artist, is a Third Thursday venue at 120 St Louis Ave, Suite 112, showing the work of Robert Kelly.',
      'Artist studio of Robert Kelly on St Louis Ave.'),
     ('The Vickery', '700 W Vickery Blvd., Fort Worth, TX', 'SGCG Design Studios', 'artist', [32.7438297, -97.3329656],
-     'The Vickery is a Third Thursday venue on W Vickery Blvd hosting SGCG Design Studios.',
-     'Venue hosting artist group SGCG Design Studios.'),
+     'The Vickery hosts SGCG Design Studios on Third Thursday.',  # dev event 307: only the artist, nothing else
+     'Venue on W Vickery Blvd.'),
 ]
 _PARKING = 'Free parking throughout South Main Village'
 _STATION = 'Trinity Metro T&P Station'

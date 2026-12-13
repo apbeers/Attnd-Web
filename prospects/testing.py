@@ -649,6 +649,8 @@ def label_lineup(event, data, first, last):
             fields = []
             for f in ('snippet', 'description'):
                 new = edition.strip_lineup(getattr(loc, f), lineup, loc.name)
+                if f == 'description' and not new and getattr(loc, f):
+                    new = loc.snippet  # a description that only named the artist: the place's snippet (dev event 307)
                 if new != getattr(loc, f):
                     setattr(loc, f, new)
                     fields.append(f)
