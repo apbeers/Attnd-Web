@@ -241,7 +241,9 @@ stopgap, and say so.
      past tense so `scrape.dates` never moves or unannounces it; `prospects.testing.label_lineup`).
    - *Area-wide places*: a place spread over several spots or the whole area ("Free parking throughout South Main
      Village", `MULTI_SPOT`) stays unpinned as the pin rules intend (the apps show it at the event's pin), and the
-     job's notes now say so ("Left … unpinned: it is spread over several spots or the whole area…").
+     job's notes now say so ("Left … unpinned: it is spread over several spots or the whole area…"). A district
+     named "Near …" ("South Main Village, Near Southside", `NEAR_DISTRICT`) is a name, not "near" a landmark
+     (`landmark_of`): dev's run searched "Southside" and pinned the parking on what it found.
    - *Covers*: the cover's 2-minute wait runs in a thread that is no daemon in a one-off or scheduler dyno
      (`events.covers.short_lived`), so a test event created from a `manage.py shell` one-off gets its cover before
      the process exits (Third Thursday's card kept a gradient); `refresh_due` still catches anything missed, and an

@@ -106,6 +106,30 @@ class AreaPlaceTests(TestCase):
                       "the whole area, not one place (the apps show it at the event's pin).", out['geo_notes'])
         self.assertNotIn('_multi_spot', out['locations'][1])
 
+    def test_near_southside_is_a_district_not_a_landmark(self):
+        # Dev event 305: the parking's address "South Main Village, Near Southside, Fort Worth, TX" was searched as
+        # "near Southside" and pinned on whatever that found.
+        self.assertEqual(service.landmark_of('South Main Village, Near Southside, Fort Worth, TX'), '')
+        self.assertEqual(service.landmark_of("Near Southside's South Main Village"), '')
+        self.assertEqual(service.landmark_of('Booth 4, near Lululemon'), 'Lululemon')
+        self.assertEqual(service.landmark_of('Lot near the North Gate'), 'North Gate')
+        from django.core.cache import cache
+        from django.test import override_settings
+        cache.clear()
+        geo = import_eval.Geo({'geo': [{'q': ['southside'], 'only': 'places', 'pin': [32.7426, -97.3258]},
+                                       {'q': ['south main village'], 'pin': [32.7360, -97.3260],
+                                        'precision': 'street'},
+                                       {'q': ['1001 bryan'], 'only': 'geocode', 'pin': [32.7341, -97.3249]}]})
+        address = 'South Main Village, Near Southside, Fort Worth, TX'
+        data = {'name': 'Third Thursday', 'address': address,
+                'locations': [{'name': 'Our Taphouse', 'address': '1001 Bryan Ave, Fort Worth, TX'},
+                              {'name': 'Free parking throughout South Main Village', 'address': address,
+                               'category': 'Parking'}]}
+        with override_settings(GOOGLE_PLACES_API_KEY='test-key'), mock.patch('httpx.request', geo.request):
+            out = service._enrich_with_places(service._normalize(data), 'test-key', area='Fort Worth, TX')
+        self.assertIsNone(out['locations'][1]['latitude'])
+        self.assertIn('Left Free parking throughout South Main Village unpinned', ' '.join(out['geo_notes']))
+
 
 class ThirdThursdayTests(TestCase):
     def setUp(self):

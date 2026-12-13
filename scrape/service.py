@@ -1068,6 +1068,8 @@ MULTI_SPOT = re.compile(r"\b(stations|tents|booths|restrooms|toilets|porta[- ]?(
                         r"see (the )?map|several|various|multiple)\b", re.I)
 LANDMARK = re.compile(r"^(?:(?P<before>.*?),?\s+)?\b(?:near|next to|across( the street)? from|opposite|behind|beside|"
                       r"by|in front of|adjacent to|outside|beneath|under)\s+(?:the\s+)?(?P<mark>[^,;()]+)", re.I)
+# Districts named "Near …" (Fort Worth's Near Southside, Chicago's Near North Side): a name, not a landmark.
+NEAR_DISTRICT = re.compile(r"\bNear\s+(?:North|South|East|West)\s*(?:side|Side)?\b")
 RELATIVE_STREET = re.compile(r"^(?P<a>[^,]+?)\s+(?:just\s+)?(?:north|south|east|west)\s+of\s+(?P<b>[^,]+)", re.I)
 LEADING_WORDS = re.compile(r"^(?:the\s+)?[\w' ]{0,30}?\b(?:at|on)\s+(?=[^,]*(?:&|\band\b|/))", re.I)
 VENUE_WORDS = re.compile(r"\b(hall|center|centre|park|building|room|tent|stage|booth|arts?|crafts?|food|music|"
@@ -1139,6 +1141,8 @@ def landmark_of(address: str) -> str:
     "near Lululemon" landed on another branch 2.3 km away)."""
     found = LANDMARK.match(" ".join((address or "").split()))
     mark = found.group("mark").strip(" .") if found else ""
+    if mark and NEAR_DISTRICT.search(found.group(0)):
+        return ""  # "South Main Village, Near Southside": a district's name, not "near" a landmark (round 6)
     return mark if len(mark) >= 3 and not re.match(r"^(the )?(map|stage|entrance|gate)s?$", mark, re.I) else ""
 
 
