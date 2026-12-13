@@ -18,6 +18,12 @@ commit being deployed or the develop commit it merges; `scripts/ci/journey_gate.
 the deploy goes ahead as before. Run **Customer journey** on develop before merging to main when it is on
 ([`journey.md`](journey.md) → The release gate).
 
+**Weekly maintenance.** The weekly release goes through [`docs/ops/weekly-maintenance.md`](../ops/weekly-maintenance.md):
+it merges only the develop SHA proven on dev, then checks that the production release's source tree matches it
+(`python3 scripts/maint/heroku_watch.py slug attnd-web <sha>`, since `heroku_deploy.sh` deploys a throwaway commit),
+and rolls back with `heroku_watch.py rollback` when the post-release watch regresses. web.yml builds the static files
+(`collectstatic`) before the tests, as the release phase does.
+
 Heroku `Procfile`:
 ```
 release: python manage.py migrate --noinput && python manage.py createcachetable && python manage.py collectstatic --noinput && python manage.py seed_test_data && python manage.py load_showcase_events --if-enabled && python manage.py publish_snapshots && (python manage.py store_graph || true)

@@ -295,3 +295,4 @@ def customer_detail(user, customer_id=None, customer=None):
 
 
 from platform_admin import journey_components  # noqa: E402,F401  (Journeys and Geo block, registered there)
+from platform_admin import maintenance  # noqa: E402,F401  (the weekly maintenance flow, registered there)

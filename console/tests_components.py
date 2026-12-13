@@ -111,7 +111,8 @@ class RegistryTests(ComponentTestCase):
                                      'staff_alerts', 'staff_alert', 'visitors', 'journey_funnel', 'journey_dropoffs',
                                      'journey_flow_all', 'journey_sessions', 'journey_timeline', 'geo_block_report',
                                      'books_report', 'expense_row', 'expense_form', 'owner_entry_row',
-                                     'owner_entry_form', 'statement_line_row', 'bank_statements', 'books_stripe'})
+                                     'owner_entry_form', 'statement_line_row', 'bank_statements', 'books_stripe',
+                                     'maintenance_flow'})
         self.assertEqual(set(C.registry()) - staff_only - studio - superuser, set(self.ids))
         self.assertEqual(staff_only, {'prospect_row', 'prospect_detail', 'prospect_run_row', 'prospect_settings_form',
                                       'prospect_funnel',

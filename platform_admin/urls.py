@@ -32,6 +32,7 @@ urlpatterns = [
     path('architecture/changes/', views_graph.changes, name='architecture_changes'),
     path('architecture/changes.json', views_graph.changes_json, name='architecture_changes_json'),
     path('architecture/usage.json', views_graph.usage_json, name='architecture_usage_json'),
+    path('architecture/maintenance/', views_arch.maintenance, name='architecture_maintenance'),
     path('app-options/', views_arch.app_options, name='app_options'),
     path('brand/', views_arch.brand, name='brand'),
     path('emails/', views_email.emails, name='emails'),

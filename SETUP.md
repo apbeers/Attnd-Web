@@ -45,6 +45,14 @@ Do these steps once, in order. Each step says which values go where. For any sin
       (`read -s K && heroku config:set -a attnd-dev DEPLOY_ALERT_SECRET="$K" > /dev/null; unset K`). Then the same
       with a new value for **production** and attnd-web (production config: your go-ahead). Until then a failed
       deploy is only GitHub's own failure email.
+- [ ] Weekly maintenance (Dec 13, 2026; [`docs/ops/weekly-maintenance.md`](docs/ops/weekly-maintenance.md) → Owner
+      setup): (1) in all three repos, Settings → Environments → **production**: no required reviewers or wait timer,
+      or the unattended run stalls there; (2) Google Cloud console, the project of the Play service account → APIs →
+      enable **Google Play Developer Reporting API** (Play vitals), and make sure the secret
+      `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` is readable from attnd-android's **dev** environment (a repository secret is
+      enough); (3) optional, recommended: attnd-web repository variable `JOURNEY_GATE` = `true`; (4) decide on the
+      two `check --deploy` findings (oauth2_provider E001 hashed tokens with a refresh grace period, E003 http redirect
+      URIs allowed) so the deploy check can join CI.
 - [ ] Launch audit, owner items (Dec 11, 2026; evidence in the audit notes, Claude fixed the code-only findings):
   - [ ] **Old staff accounts:** production has 8 staff accounts besides yours with a password, no second factor and
         MCP access (5 at an outside domain). Decide who stays; deactivate the rest (`is_active=False`, a go-ahead to

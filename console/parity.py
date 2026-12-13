@@ -83,7 +83,8 @@ BESPOKE_AREAS = {
 }
 
 # Pages inside a bespoke area that components draw all the same (their writes count from the components).
-DRAWN_IN_AREA = {'diagnostics:log_error', 'diagnostics:log_error_status', 'diagnostics:logs'}
+DRAWN_IN_AREA = {'diagnostics:log_error', 'diagnostics:log_error_status', 'diagnostics:logs',
+                 'platform:architecture_maintenance'}
 
 
 def bespoke(url_name):

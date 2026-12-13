@@ -312,6 +312,18 @@ Server: when ready, add `my_schedule` to `events/layout.py`'s catalogue as versi
   `manage.py load_showcase_events --images` once for AI covers (OpenAI, a few cents each).
 - More real screenshots on the home page (the planner, the Live Activity, Studio) from the next store screenshot run.
 
+## Live weekly-maintenance diagram (parked, owner's idea, Dec 13, 2026)
+Platform → Architecture → Maintenance draws the flow from `platform_admin/maintenance.py`, but only the last run's
+summary is real (`maintenance record`). Later: each stage shows its real status.
+- The run reports each step's state as it goes (started / passed / failed / rolled back / skipped) with an evidence
+  link (a workflow run, a Heroku release, a log query), keyed by the step ids in `maintenance.py` (keep them stable).
+- Attnd also reads live status itself: GitHub Actions (a webhook plus a read-only token), Heroku releases and the
+  Postgres upgrade (a read-scoped token, no config vars), App Store Connect (TestFlight processing, review state,
+  phased release) and Google Play (tracks, rollout %, halts, crash / ANR vitals).
+- A history of past runs (each run's steps, durations and what was released).
+- Keys the owner would make: a GitHub token or webhook secret, a read-scoped Heroku token, maybe an App Store Connect
+  key (the Play service account already exists).
+
 ## Parked / skipped (owner, Nov 21–22, 2026)
 
 - **Spotify artist links: skipped.** Spotify's Web API needs the developer account's owner to have Premium; API-030

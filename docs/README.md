@@ -59,6 +59,7 @@ it, and link back here.
 | [`db-review.md`](archive/db-review.md) | The database review of Nov 22, 2026: indexes, constraints, measurements. (snapshot) | checking why an index or constraint exists |
 | [`decisions-2026-11.md`](archive/decisions-2026-11.md) | The dated owner decisions of November 2026, moved out of decisions.md to keep it under the doc budget. (decision) | you wonder why something decided in November 2026 is the way it is |
 | [`decisions-2026-12-01.md`](archive/decisions-2026-12-01.md) | The dated owner decisions of December 1–5, 2026, moved out of decisions.md to keep it under the doc budget. (decision) | you wonder why something decided in the first days of December 2026 is the way it is |
+| [`decisions-2026-12-08.md`](archive/decisions-2026-12-08.md) | The dated owner decisions of December 8–10, 2026, moved out of decisions.md to keep it under the doc budget. (decision) | you wonder why something decided on December 8–10, 2026 is the way it is |
 | [`handoff.md`](archive/handoff.md) | Where work stopped on Nov 22, 2026. (snapshot) | only for history |
 | [`logging-spec.md`](archive/logging-spec.md) | The first logging spec (Nov 15, 2026), replaced by docs/shared/logging.md. (snapshot) | only for history |
 | [`permissions-review.md`](archive/permissions-review.md) | The permissions review of Nov 22, 2026 (deny by default). (snapshot) | checking why a permission rule exists |
@@ -78,6 +79,7 @@ it, and link back here.
 | [`go-to-market.md`](ops/go-to-market.md) | Who Attnd sells to, the offer and pricing ladder, the channels, and how Claude Duet runs prospecting with the owner approving. (plan) | working on prospecting, pitches, pricing, onboarding of new organizers, or the MCP tools Duet uses |
 | [`llc-migration.md`](ops/llc-migration.md) | Running list of every account, key, service, domain and listing to move to Attnd, LLC. (plan) | adding an account, key, certificate, service, domain, store listing or legal text |
 | [`privacy-policy-draft.md`](ops/privacy-policy-draft.md) | The privacy policy text and what it promises. (plan) | changing what data is collected or shared |
+| [`weekly-maintenance.md`](ops/weekly-maintenance.md) | The weekly maintenance runbook: health, upgrades, build, the dev gate, the release of the proven commits to production and the stores, rollback and the report; the standing authorization, the launch suite and the gap audit. (reference) | running the weekly maintenance, or changing what it does, its scripts or its flow diagram |
 
 ### `docs/plans/`
 

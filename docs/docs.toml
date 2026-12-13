@@ -8,7 +8,8 @@ doc_chars = 40000       # Claude Code cuts on-demand files (rules, nested docs) 
 
 [generated]
 # Run by --write: docs generated from the code by the repo's own tools (each also has its own staleness check).
-commands = [["uv", "run", "python", "manage.py", "docs_capabilities"]]
+commands = [["uv", "run", "python", "manage.py", "docs_capabilities"],
+            ["uv", "run", "python", "manage.py", "maintenance", "docs"]]
 
 [coverage]
 # Every file matching include (and not exclude) must be owned by some doc's `owns`.
