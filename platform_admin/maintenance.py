@@ -108,9 +108,14 @@ STEPS = (
     {'id': 'store.android_rollout', 'phase': 'stores', 'kind': 'release', 'title': 'Play staged rollout',
      'does': 'play_action promote: that version code at 10 %, then wider in later weeks.'},
     {'id': 'store.watch', 'phase': 'stores', 'kind': 'gate', 'title': 'Crash / ANR spike?', 'fail': 'store.halt',
-     'does': 'Play vitals and the app error groups after the rollout starts.'},
+     'does': 'Play vitals, App Store vitals (crashes per session) and the app error groups after the rollout starts.'},
     {'id': 'store.halt', 'phase': 'stores', 'kind': 'rollback', 'title': 'Halt / pause',
      'does': 'play_action halt; pause the iOS phased release; report.'},
+    {'id': 'store.ios_brake', 'phase': 'stores', 'kind': 'rollback', 'title': 'iOS crash brake',
+     'does': 'app-review.yml vitals with brake: a crash spike (exit 3) pauses the phased release by itself.'},
+    {'id': 'store.hotfix', 'phase': 'stores', 'kind': 'release', 'title': 'Hotfix after a halt',
+     'does': 'The fix proven on dev, then to everyone: iOS submit with phased off (or complete); Play promote at '
+             'rollout 1 (or complete).'},
     # Rollback
     {'id': 'rb.heroku', 'phase': 'rollback', 'kind': 'rollback', 'title': 'Heroku rollback',
      'does': 'Roll back to the release before this run\'s deploy, then check health and smoke.'},

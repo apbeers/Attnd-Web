@@ -25,7 +25,7 @@ Keep the ids stable: a later live view attaches each run's state to them (ROADMA
 3. **Build and test on develop**: `build.web` → `build.checks` → `build.android` → `build.ios` → `build.gate`
 4. **Deploy to dev and the dev gate**: `dev.deploy` → `dev.launch` → `dev.smoke` → `dev.soak` → `dev.gate` · branch: `dev.db_backup` → `dev.db_upgrade`
 5. **Release the proven commits**: `prod.merge` → `prod.deploy` → `prod.launch` → `prod.smoke` → `prod.watch` → `prod.gate` · branch: `prod.db_backup` → `prod.db_upgrade`
-6. **App stores**: `store.ios_build` → `store.ios_submit` → `store.android_draft` → `store.android_rollout` → `store.watch` → `store.halt`
+6. **App stores**: `store.ios_build` → `store.ios_submit` → `store.android_draft` → `store.android_rollout` → `store.watch` → `store.halt` → `store.ios_brake` → `store.hotfix`
 7. **Rollback**: `rb.heroku` · branch: `rb.db`
 8. **Report**: `stop.report` → `report.owner` → `report.record`
 <!-- /generated:maintenance-steps -->
@@ -265,12 +265,34 @@ Only after `prod.gate` passed (the apps need the server they were proven against
 ### `store.watch` · Crash / ANR spike?
 - `play_action` `vitals` with the version code (Play Developer Reporting API; exit 3 = above Play's bad-behaviour
   threshold or twice the other versions; its data lags 1–2 days, so the next week's run checks the last rollout
-  first). iOS: `app-review.yml` action `status`, and `logs errors --source ios --since <release>` on attnd-web
-  (MetricKit crash and hang reports). Android app errors: `--source android`.
+  first). iOS: `app-review.yml` action `vitals` (read only without `brake`: crashes per 1,000 sessions of the version on
+  sale against the version before it, Analytics Reports API; exit 3 = over 10, or over 2× the previous version and
+  over 2 with ≥ 5 crashes; under 500 sessions is `VITALS no-data`, clean), `status`, and
+  `logs errors --source ios --since <release>` on attnd-web (MetricKit crash and hang reports). Android app errors:
+  `--source android`.
 
 ### `store.halt` · Halt / pause
 - A spike: android.yml `play_action` `halt` (resume later with `resume`); `app-review.yml` action `pause` for the iOS
   phased release. Report with the numbers.
+
+### `store.ios_brake` · iOS crash brake
+- `…/Attnd-iOS/actions/workflows/app-review.yml/dispatches -f ref=main -f 'inputs[action]=vitals' -f 'inputs[brake]=true'`
+  while a phased release runs: on a spike (exit 3) the same run pauses the phased release (`asc.py phased --state
+  PAUSED`) and prints the status; the run is red with the numbers in its summary. Already paused: no-op; a COMPLETE
+  release can't be paused (go to `store.hotfix`). Apple's data is 1–2 days late, so each week's run brakes the last
+  week's rollout. The Play equivalent is `store.halt`'s `play_action` `halt` (the run does it on `vitals` exit 3).
+
+### `store.hotfix` · Hotfix after a halted rollout
+1. Stopped: iOS phased release PAUSED (`store.ios_brake` or action `pause`), Play rollout halted (`play_action` `halt`).
+2. The fix on develop through `build.*` and `dev.*` like any change (TestFlight, Play internal testing, the launch
+   suite); then `prod.merge` of the proven SHA.
+3. iOS: ios.yml on main attaches the fixed build to a new editable version → `app-review.yml` `submit` with
+   `build=<fixed build>` and **`phased=false`** (any unstarted phased release on that version is removed): it goes to
+   everyone once approved and replaces the paused version. Or submit it phased and, once on sale with clean vitals,
+   action `complete` (release to everyone).
+4. Android: android.yml on main with `play_draft` → `play_action` `promote`, `version_code=<fixed>`, **`rollout=1`**
+   (a completed release that replaces the halted one), or promote at `0.1` and `complete` after clean vitals.
+5. Report: the spike's numbers, the halted versions, the fixed versions.
 
 ## 7. Rollback
 
@@ -350,6 +372,9 @@ Only after `prod.gate` passed (the apps need the server they were proven against
   and `GOOGLE_PLAY_SERVICE_ACCOUNT_JSON` readable from attnd-android's `dev` environment (status / vitals run there).
 - Recommended: the attnd-web repository variable `JOURNEY_GATE` = `true`, so the production deploy itself refuses a
   merge without a passing journey on its develop commit.
+- iOS crash brake: once, `app-review.yml` action `vitals` with `request_reports=true` (creates the app's ONGOING
+  Analytics Reports request; the ASC key is Admin, which may do that); data follows 1–2 days later. Until then vitals
+  reports `VITALS no-data`.
 - First run only: the new workflow inputs (`play_action`, `tests_only`, `app-review.yml`'s `build` / `phased` /
-  `action`) exist on `main` once that repo's first release merge lands; until then dispatch them with `ref=develop`
+  `action` / `brake` / `request_reports`) exist on `main` once that repo's first release merge lands; until then dispatch them with `ref=develop`
   where that runs nothing on production, or do the step by hand.
