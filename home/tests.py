@@ -19,6 +19,30 @@ class HomePageTests(TestCase):
             self.assertNotContains(self.client.get('/', secure=True), 'release v')
 
 
+class DeviceRenderTests(TestCase):
+    """The app screenshots in the feature rows' phone frames: every one is a whole, uncropped capture whose size matches
+    the screen's aspect ratio in site.css, so no edge of the app is cut off (the Dec 2026 fix)."""
+
+    def test_every_phone_screenshot_fits_the_frame_uncropped(self):
+        import re
+        from pathlib import Path
+        from PIL import Image
+        static = Path(__file__).parent / 'static'
+        css = (static / 'home' / 'site.css').read_text()
+        rule = re.search(r'\.phone \.screen \{[^}]*aspect-ratio: (\d+) / (\d+)', css)
+        self.assertIsNotNone(rule, 'the screen takes the captures\' aspect ratio')
+        aspect = int(rule[1]) / int(rule[2])
+        self.assertRegex(css, r'\.phone \.screen img \{[^}]*object-fit: contain')
+        self.assertNotRegex(css, r'\.phone[^{]*\{[^}]*object-fit: cover')
+        html = self.client.get('/', secure=True).content.decode()
+        shots = re.findall(r'<div class="phone"><div class="screen"><img src="[^"]*/home/img/([\w-]+\.webp)" alt="([^"]+)" width="(\d+)" height="(\d+)"', html)
+        self.assertEqual([s[0] for s in shots], ['demo-locations.webp', 'demo-map.webp', 'demo-home.webp'])
+        for name, alt, w, h in shots:
+            with Image.open(static / 'home' / 'img' / name) as im:
+                self.assertEqual(im.size, (int(w), int(h)), name)
+                self.assertAlmostEqual(im.width / im.height, aspect, places=3, msg=name)
+            self.assertGreater(len(alt), 30, name)
+
 class PrivacyPageTests(TestCase):
     @patch('django.contrib.staticfiles.storage.staticfiles_storage.url', return_value='/static/home/img/demo-map.webp')
     def test_privacy_page_is_available(self, mock_static_url):
