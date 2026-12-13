@@ -18,6 +18,7 @@
     {% else %}<p class="small muted">Nothing points either way.</p>{% endif %}
     <p class="small muted">{{ d.bot_threshold }} or more is a likely bot, left out of the funnel, drop-offs and sessions by default.</p>
   </section>
+  {% include "components/_journey_flow.html" %}
   {% for v in d.visits %}<section class="stack stack--tight">
     <h{% if surface == 'chat' %}4{% else %}2{% endif %} class="eyebrow">Visit {{ forloop.counter }} · {{ v.started }}</h{% if surface == 'chat' %}4{% else %}2{% endif %}>
     <ol class="timeline panel">{% for s in v.steps %}<li class="timeline__row">

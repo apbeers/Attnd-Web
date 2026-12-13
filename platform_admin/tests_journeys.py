@@ -212,3 +212,96 @@ class ReportTests(JourneyCase):
         self.client.force_login(owner)
         self.assertIn(self.client.get(reverse('platform:journeys')).status_code, (302, 403, 404))
         self.assertIn(self.client.get(reverse('platform:journey', args=[a.pk])).status_code, (302, 403, 404))
+
+
+class FlowTests(JourneyCase):
+    """The flow chart (platform_admin/journey_flow.py): one node per page, repeats collapsed, visits, milestones, the
+    end marker, the cap; drawn by journey_timeline everywhere and returned compact by journey_session."""
+
+    def journey(self, steps, start=None, **fields):
+        start = start or timezone.now() - timedelta(hours=5)
+        j = Journey.objects.create(visitor=f'v{Journey.objects.count()}', started_at=start, last_at=start, **fields)
+        for minutes, step, path, detail in steps:
+            journeys.add(j, step, path, detail, now=start + timedelta(minutes=minutes))
+        j.refresh_from_db()
+        return j
+
+    def test_collapse_marks_milestones_visits_and_left_here(self):
+        from platform_admin import journey_flow
+        j = self.journey([(0, 'home', '/', ''), (0.5, 'section', '/', 'features'), (1, 'home', '/', ''),
+                          (2, 'home', '/', ''), (3, 'signup_start', '/console/signup/', ''),
+                          (4, 'signup_complete', '/console/', ''), (5, 'onboarding', '/console/', ''),
+                          (80, 'event_created', '', '7'), (81, 'console', '/console/events/7/', '')])
+        flow = journey_flow.build(j)
+        nodes = [n for n in flow['items'] if not n.get('pause') and not n.get('more')]
+        self.assertEqual([(n['step'], n['count']) for n in nodes],
+                         [('home', 3), ('signup_start', 1), ('onboarding', 1), ('event_created', 1), ('console', 1)])
+        self.assertEqual(nodes[0]['marks'], ['Scrolled to Features'])
+        self.assertEqual((nodes[0]['seconds'], nodes[0]['gap']), (180, 60))
+        self.assertEqual((nodes[1]['stage'], nodes[1]['moments']), ('account', ['Signed up']))
+        self.assertEqual(nodes[3]['stage'], 'event')
+        self.assertEqual([n['visit'] for n in nodes], [1, 1, 1, 2, 2])
+        pause = [n for n in flow['items'] if n.get('pause')]
+        self.assertEqual((len(pause), pause[0]['seconds']), (1, 75 * 60))
+        self.assertFalse(nodes[2]['edge'])  # no arrow into a visit pause
+        self.assertEqual((flow['end'], flow['end_label'], nodes[-1]['end']), ('left', 'Left here', 'left'))
+        self.assertEqual(flow['visits'], 2)
+        out = journey_flow.compact(flow)
+        self.assertEqual(out['nodes'][0], {'step': 'home', 'path': '/', 'seconds': 180, 'count': 3, 'stage': None,
+                                           'visit': 1, 'marks': ['Scrolled to Features']})
+        self.assertEqual(out['left_at'], {'step': 'console', 'label': 'Console page', 'path': '/console/events/7/'})
+        self.assertFalse(out['converted'])
+        json.dumps(flow)  # plain data: the reads and the MCP card serialize it
+
+    def test_converted_and_active(self):
+        from platform_admin import journey_flow
+        paid = self.journey([(0, 'pricing', '/console/events/1/billing/', ''), (1, 'paid', '', 'standard')])
+        flow = journey_flow.build(paid)
+        self.assertEqual((flow['end'], flow['end_label']), ('converted', 'Converted'))
+        self.assertTrue(journey_flow.compact(flow)['converted'])
+        self.assertIsNone(journey_flow.compact(flow)['left_at'])
+        live = self.journey([(0, 'home', '/', '')], start=timezone.now() - timedelta(minutes=2))
+        self.assertEqual(journey_flow.build(live)['end'], 'active')
+
+    def test_cap_keeps_the_start_and_the_end(self):
+        from platform_admin import journey_flow
+        steps = [(i * 0.5, 'page', f'/p{i}/', '') for i in range(120)]
+        j = self.journey(steps)
+        flow = journey_flow.build(j)
+        nodes = [n for n in flow['items'] if not n.get('more')]
+        more = [n for n in flow['items'] if n.get('more')]
+        self.assertEqual(len(nodes), journey_flow.HEAD + journey_flow.TAIL)
+        self.assertEqual((flow['nodes'], flow['hidden'], more[0]['hidden']), (120, 72, 72))
+        self.assertEqual((nodes[0]['path'], nodes[-1]['path'], nodes[-1]['end']), ('/p0/', '/p119/', 'left'))
+        self.assertEqual(journey_flow.compact(flow)['nodes'][journey_flow.HEAD], {'more': 72, 'steps': 72})
+
+    def test_component_renders_the_flow_and_reads(self):
+        j = self.journey([(0, 'home', '/', ''), (1, 'home', '/', ''), (2, 'pitch', '/pitch/', '')], source='google')
+        self.journey([(0, 'home', '/', ''), (1, 'pitch', '/pitch/', '')])
+        self.journey([(0, 'pitch', '/pitch/', '')])
+        Journey.objects.filter(pk=j.pk).update(likely_bot=True)
+        admin = TwoFactorClient()
+        admin.force_login(self.su)
+        page = admin.get(reverse('platform:journey', args=[j.pk]))
+        self.assertContains(page, 'class="journey-flow__list"')
+        self.assertContains(page, '×2')
+        self.assertContains(page, 'Left here')
+        self.assertContains(page, '<span class="visually-hidden">then, </span>')
+        from console import components as C
+        chat = C.render('journey_timeline', C.load(self.su, 'journey_timeline', {'journey_id': j.pk}), surface='chat')
+        self.assertIn('journey-flow__list', chat)
+        json.dumps(C.load(self.su, 'journey_timeline', {'journey_id': j.pk}), default=str)
+        found = registry.call_function(self.su, 'journey_session', {'journey_id': j.pk})
+        self.assertEqual([(n['step'], n['count']) for n in found['flow']['nodes']], [('home', 2), ('pitch', 1)])
+        self.assertEqual(found['flow']['end'], 'left')
+        json.dumps(found)
+        flows = registry.call_function(self.su, 'journey_flows', {'days': 7})
+        self.assertEqual((flows['who'], flows['journeys']), ('humans', 2))  # the likely bot is left out
+        self.assertEqual({tuple(p['pages']): p['count'] for p in flows['paths']},
+                         {('Home page', 'Pitch page'): 1, ('Pitch page',): 1})
+        self.assertEqual(flows['paths'][0]['ended'][0]['path'], '/pitch/')
+        everyone = registry.call_function(self.su, 'journey_flows', {'days': 7, 'who': 'all'})
+        self.assertEqual(everyone['paths'][0], {**everyone['paths'][0], 'pages': ['Home page', 'Pitch page'],
+                                                'count': 2})
+        self.assertIn('error', registry.call_function(User.objects.create_user('o', 'o@x.org', 'pw'),
+                                                      'journey_flows', {}))
