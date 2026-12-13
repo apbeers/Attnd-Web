@@ -1,6 +1,6 @@
 {% load console_tags %}{# journey_sessions: visitors' journeys, latest first; each opens its timeline (platform admins). #}<div class="stack component component--journey_sessions">
   {% if surface == 'chat' %}<h3 class="title-3"><a href="{{ d.url }}">{{ d.name }}</a></h3>{% else %}<h2 class="title-3">{{ d.name }}</h2>{% endif %}
-  <div class="cluster"><span class="small muted grow">{{ d.total }} session{{ d.total|pluralize }} · {{ d.filters }}{% if d.pages > 1 %} · page {{ d.page }} of {{ d.pages }}{% endif %}</span>
+  <div class="cluster"><span class="small muted grow">{{ d.total }} session{{ d.total|pluralize }} · {{ d.filters }}{% if d.pages > 1 %} · page {{ d.page }} of {{ d.pages }}{% endif %}{% if d.all_url %} · <a href="{{ d.all_url }}">Show every path</a>{% endif %}</span>
     {% if surface != 'chat' %}{% if d.prev_url %}<a class="button button--outline button--small" href="{{ d.prev_url }}">← Newer</a>{% endif %}{% if d.next_url %}<a class="button button--outline button--small" href="{{ d.next_url }}">Older →</a>{% endif %}{% endif %}</div>
   <div class="panel panel--flush">{% data_table "Last seen" "Got to" "Stopped on" "Source" "Device · place" "Account" compact=True class="small" empty="No sessions match." %}
   {% for r in d.rows %}{% row %}

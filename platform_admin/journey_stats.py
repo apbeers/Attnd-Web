@@ -70,7 +70,8 @@ def filters_of(data):
             'source': str(data.get('source') or '').strip().lower()[:60],
             'device': device if device in DEVICES else '',
             'country': str(data.get('country') or '').strip().upper()[:2],
-            'stage': str(data.get('stage') or '') if str(data.get('stage') or '') in journeys.STAGE_INDEX else ''}
+            'stage': str(data.get('stage') or '') if str(data.get('stage') or '') in journeys.STAGE_INDEX else '',
+            'flow': str(data.get('flow') or '')[:240] if journey_flow.parse(str(data.get('flow') or '')[:240]) else ''}
 
 
 def cohort(f):
@@ -190,14 +191,18 @@ def row(j, tz=None):
 
 
 def sessions(f, limit=PAGE_SIZE, offset=0):
-    """The cohort's journeys, the latest first (`stage`: only those that stopped at that stage)."""
+    """The cohort's journeys, the latest first (`stage`: only those that stopped at that stage; `flow`: only those
+    behind a node, link or drop-off of the aggregate flow)."""
     rows = cohort(f).select_related('user')
     if f.get('stage'):
         rows = rows.filter(reached=journeys.STAGE_INDEX[f['stage']])
+    if f.get('flow'):  # through a node or link of the aggregate flow (journey_flow.members: the same cap and pages)
+        rows = rows.filter(pk__in=journey_flow.members(f, f['flow']))
     total = rows.count()
     tz = _zone()
     return {'total': total, 'who': f.get('who') or 'humans', 'filters': describe(f) + (f' · stopped at “{dict(journeys.STAGES)[f["stage"]]}”'
-                                                     if f.get('stage') else ''),
+                                                     if f.get('stage') else '')
+            + (f' · {journey_flow.describe_token(f["flow"])}' if f.get('flow') else ''),
             'rows': [row(j, tz) for j in rows.order_by('-last_at', '-id')[offset:offset + limit]]}
 
 

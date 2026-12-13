@@ -1,8 +1,9 @@
 """Platform → Journeys and Geo block as components (platform admins: change_platformsettings, like Visitors): the
-funnel with what stands out, the drop-offs, the sessions list, one session's timeline, and the geo-block monitor.
-The pages draw them (platform_admin/views_journeys.py) and so do the Ask Attnd chat and the MCP App cards: there a
-session's link opens its timeline in the card (its `page`), and a card shows the default window (the last 30 days);
-the reads (platform_admin/reads.py) take every filter. Imported by platform_admin/components.py."""
+funnel with what stands out, the visitor flow (every journey, Sankey-like), the drop-offs, the sessions list, one
+session's timeline, and the geo-block monitor. The pages draw them (platform_admin/views_journeys.py) and so do the
+Ask Attnd chat and the MCP App cards: there a session's link opens its timeline in the card (its `page`), and a card
+shows the default window (the last 30 days); the reads (platform_admin/reads.py) take every filter. Imported by
+platform_admin/components.py."""
 from urllib.parse import urlencode
 
 from django.http import Http404
@@ -23,7 +24,8 @@ def _needs(user):
 def _query(f, **extra):
     f = {**f, 'who': '' if f.get('who') == 'humans' else f.get('who')}  # likely humans is the default
     keep = {k: v for k, v in {**f, **extra}.items() if v and k in ('days', 'start', 'end', 'who', 'source',
-                                                                    'device', 'country', 'stage', 'page')}
+                                                                    'device', 'country', 'stage', 'flow',
+                                                                    'page')}
     return ('?' + urlencode(keep)) if keep else ''
 
 
@@ -61,6 +63,33 @@ def journey_dropoffs(user, filters=None):
     return {'name': 'Drop-off points', **data, 'url': url + _query(f)}
 
 
+@component('journey_flow_all', 'Visitor flow', 'Platform admins: the pages all visitors went through, step by step, '
+           'where they went next and where they left.',
+           help='Step 1, 2, 3… (the first pages of each journey, a page repeated right after itself once): the most '
+                'common pages at each step with their visitors, the rest as Other; links sized by how many went from '
+                'one to the next; at each page how many left here (no page after it) and their share; milestones '
+                '(account, event, published, paid) marked. A page, link or drop-off opens the sessions behind it. '
+                'The latest 3,000 journeys of the window; likely humans by default (the chat: the last 30 days).',
+           ids=(), audience='superuser', permission=ADMIN, page=lambda ids: reverse('platform:journeys'))
+def journey_flow_all(user, filters=None):
+    from platform_admin import journey_flow
+    _needs(user)
+    f = {**S.filters_of(filters), 'flow': '', 'stage': ''}
+    data = journey_flow.aggregate(f)
+    url = reverse('platform:journeys')
+
+    def link(token):
+        return url + _query(f, flow=token) + '#sessions'
+    labels = {(c['step'], n['name']): n['label'] for c in data['columns'] for n in c['nodes']}
+    for c in data['columns']:
+        for n in c['nodes']:
+            n['url'], n['left_url'] = link(n['flow']), link(n['flow'] + '|') if n['left'] else ''
+            n['next'] = [{**k, 'url': link(k['flow']), 'label': labels[(k['step'] + 1, k['to'])]}
+                         for k in data['links'] if k['step'] == c['step'] and k['from'] == n['name']][:3]
+    return {'name': 'Visitor flow', **data, 'chart': journey_flow.chart(data, link), 'url': url + _query(f),
+            'limit': journey_flow.COMMON_JOURNEYS}
+
+
 @component('journey_sessions', 'Visitor sessions', "Platform admins: visitors' journeys, latest first: source, "
            'device, place, how far they got, their account.',
            help='Each opens its timeline and shows its bot score. The page pages through the window and filters by '
@@ -79,7 +108,8 @@ def journey_sessions(user, filters=None, page=1, surface_rows=None):
     data = S.sessions(f, limit=size, offset=(page - 1) * size)
     url = reverse('platform:journeys')
     pages = max(1, -(-data['total'] // size))
-    return {'name': 'Visitor sessions', **data, 'page': page, 'pages': pages,
+    return {'name': 'Visitor sessions', **data, 'page': page, 'pages': pages, 'flow': f['flow'],
+            'all_url': url + _query({**f, 'flow': ''}) + '#sessions' if f['flow'] else '',
             'prev_url': url + _query(f, page=page - 1 if page > 2 else '') + '#sessions' if page > 1 else '',
             'next_url': url + _query(f, page=page + 1) + '#sessions' if page < pages else '',
             'url': url + _query(f) + '#sessions'}

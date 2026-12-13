@@ -4,7 +4,8 @@ docs/web/security.md → Rough location and geo-block monitoring).
 - **Journeys** (`platform:journeys`): the funnel, the drop-off points and the sessions of the journeys that started in
   a window; `?who=humans|bots|all` (likely humans by default: the bot score), `?days=7|30|90` or `?start=&end=`
   (YYYY-MM-DD, the owner's days), `?source=` (a utm_source or referring host, `direct`), `?device=`, `?country=`,
-  `?stage=` (sessions that stopped there), `?page=`.
+  `?stage=` (sessions that stopped there), `?flow=` (sessions behind a page, link or drop-off of the visitor flow:
+  journey_flow tokens), `?page=`.
 - **A session** (`platform:journey`): one journey's timeline.
 - **Geo block** (`platform:geo_block`): what geo-blocking would have refused (`?days=`, `?country=`).
 All three draw components (platform_admin/journey_components.py), which the chat and the MCP cards draw too.
@@ -24,7 +25,7 @@ ADMIN = 'platform_admin.change_platformsettings'
               help='?who=humans|bots|all (likely humans by default, by the bot score), '
                    '?days=7|30|90 or ?start=&end= (YYYY-MM-DD), ?source= (utm_source or referring host, or direct), '
                    '?device=desktop|ios|android, ?country= (ISO code), ?stage= (sessions that stopped at that stage), '
-                   '?page=. Each session opens its timeline (platform_journey). The journey_* reads return the same '
+                   '?flow= (sessions behind a page, link or drop-off of the visitor flow), ?page=. Each session opens its timeline (platform_journey). The journey_* reads return the same '
                    'as data.',
               kind='read')
 @requires(ADMIN)

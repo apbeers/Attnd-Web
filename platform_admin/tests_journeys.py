@@ -305,3 +305,124 @@ class FlowTests(JourneyCase):
                                                 'count': 2})
         self.assertIn('error', registry.call_function(User.objects.create_user('o', 'o@x.org', 'pw'),
                                                       'journey_flows', {}))
+
+
+class FlowAllTests(JourneyCase):
+    """The aggregate flow (journey_flow.aggregate): every journey's first pages as columns, the top pages and Other,
+    links between steps, left here and its %, milestones, the filters and `who`; the component (SVG and the list),
+    the journey_flow_all read and the sessions list's `flow` filter."""
+
+    def journey(self, pages, bot=False, minutes=1.0, **fields):
+        start = timezone.now() - timedelta(hours=5)
+        j = Journey.objects.create(visitor=f'v{Journey.objects.count()}', started_at=start, last_at=start, **fields)
+        for i, step in enumerate(pages):
+            step, path = step if isinstance(step, tuple) else (step, '')
+            journeys.add(j, step, path or ('/' if step == 'home' else f'/{step}/'), '',
+                         now=start + timedelta(minutes=i * minutes))
+        Journey.objects.filter(pk=j.pk).update(likely_bot=bot)
+        return j
+
+    def seed(self):
+        self.a = self.journey(['home', 'pricing', 'signup_start', 'onboarding'], source='google', client='ios')
+        self.b = self.journey(['home', 'home', 'pricing'])  # the repeat collapses: home → pricing
+        self.c = self.journey(['home', 'pitch'])
+        self.d = self.journey(['pitch'])
+        self.e = self.journey([('page', '/about/'), 'home'], country='DE')
+        self.bot = self.journey(['home', 'pricing'], bot=True)
+
+    def node(self, flow, step, name):
+        return next(n for n in flow['columns'][step - 1]['nodes'] if n['name'] == name)
+
+    def test_counts_links_left_here_and_milestones(self):
+        from platform_admin import journey_flow
+        self.seed()
+        flow = journey_flow.aggregate(journey_stats.filters_of({}))
+        self.assertEqual((flow['journeys'], flow['who'], flow['steps']), (5, 'humans', 4))
+        self.assertEqual([c['count'] for c in flow['columns']], [5, 4, 1, 1])
+        home = self.node(flow, 1, 'home')
+        self.assertEqual((home['count'], home['share'], home['left'], home['left_pct']), (3, 60, 0, 0))
+        pitch = self.node(flow, 1, 'pitch')
+        self.assertEqual((pitch['left'], pitch['left_pct'], pitch['flow']), (1, 100, '1:pitch'))
+        pricing = self.node(flow, 2, 'pricing')
+        self.assertEqual((pricing['count'], pricing['left'], pricing['left_pct']), (2, 1, 50))
+        self.assertEqual(self.node(flow, 1, '/about/')['label'], '/about/')
+        self.assertEqual(self.node(flow, 4, 'onboarding')['stage'], 'account')  # a milestone, as on one session
+        self.assertEqual(self.node(flow, 4, 'onboarding')['milestones'], {'account': 1})
+        links = {(k['step'], k['from'], k['to']): k['count'] for k in flow['links']}
+        self.assertEqual(links, {(1, 'home', 'pricing'): 2, (1, 'home', 'pitch'): 1, (1, '/about/', 'home'): 1,
+                                 (2, 'pricing', 'signup_start'): 1, (3, 'signup_start', 'onboarding'): 1})
+        for c in flow['columns']:  # every visitor at a node either left there or took one link on
+            for n in c['nodes']:
+                out = sum(k['count'] for k in flow['links'] if k['step'] == c['step'] and k['from'] == n['name'])
+                self.assertEqual(n['count'], n['left'] + out + n['on'])
+        json.dumps(flow)
+
+    def test_other_last_column_and_filters(self):
+        from platform_admin import journey_flow
+        self.seed()
+        flow = journey_flow.aggregate(journey_stats.filters_of({}), steps=2, top=1)
+        first = flow['columns'][0]['nodes']
+        self.assertEqual([(n['name'], n['count'], n['other']) for n in first], [('home', 3, 0), ('*', 2, 2)])
+        self.assertEqual(first[1]['label'], 'Other (2 pages)')
+        last = self.node(flow, 2, 'pricing')
+        self.assertEqual((last['left'], last['on']), (1, 1))  # one went on past the last column
+        two = journey_flow.aggregate(journey_stats.filters_of({}), steps=2, top=2)  # an Other of one page isn't one
+        self.assertEqual({n['name'] for n in two['columns'][0]['nodes']}, {'home', 'pitch', '/about/'})
+        self.assertEqual(journey_flow.aggregate(journey_stats.filters_of({'who': 'bots'}))['journeys'], 1)
+        self.assertEqual(journey_flow.aggregate(journey_stats.filters_of({'who': 'all'}))['journeys'], 6)
+        self.assertEqual(journey_flow.aggregate(journey_stats.filters_of({'source': 'google'}))['journeys'], 1)
+        self.assertEqual(journey_flow.aggregate(journey_stats.filters_of({'device': 'ios'}))['journeys'], 1)
+        self.assertEqual(journey_flow.aggregate(journey_stats.filters_of({'country': 'de'}))['journeys'], 1)
+        old = journey_stats.filters_of({'start': '2020-01-01', 'end': '2020-01-02'})
+        self.assertEqual(journey_flow.aggregate(old)['columns'], [])
+
+    def test_members_and_the_sessions_filter(self):
+        from platform_admin import journey_flow
+        self.seed()
+        f = journey_stats.filters_of({})
+        self.assertEqual(set(journey_flow.members(f, '2:pricing')), {self.a.pk, self.b.pk})
+        self.assertEqual(set(journey_flow.members(f, '2:pricing|')), {self.b.pk})
+        self.assertEqual(set(journey_flow.members(f, '1:home>pitch')), {self.c.pk})
+        self.assertEqual(set(journey_flow.members(f, '1:*', top=1)), {self.d.pk, self.e.pk})
+        self.assertEqual(set(journey_flow.members(journey_stats.filters_of({'who': 'all'}), '2:pricing')),
+                         {self.a.pk, self.b.pk, self.bot.pk})
+        self.assertEqual(journey_flow.members(f, 'nonsense'), [])
+        self.assertEqual(journey_stats.filters_of({'flow': 'x>y>z'})['flow'], '')
+        rows = journey_stats.sessions(journey_stats.filters_of({'flow': '2:pricing|'}))
+        self.assertEqual(([r['id'] for r in rows['rows']], rows['total']), ([self.b.pk], 1))
+        self.assertIn('left at “Prices” at step 2', rows['filters'])
+        admin = TwoFactorClient()
+        admin.force_login(self.su)
+        page = admin.get(reverse('platform:journeys') + '?flow=1%3Ahome%3Epitch')
+        self.assertContains(page, 'went from “Home page” to “Pitch page” at step 1')
+        self.assertContains(page, 'Show every path')
+        self.assertContains(page, 'name="flow" value="1:home&gt;pitch"')
+        found = registry.call_function(self.su, 'journey_sessions', {'flow': '2:pricing'})
+        self.assertEqual({r['id'] for r in found['rows']}, {self.a.pk, self.b.pk})
+
+    def test_component_and_read(self):
+        self.seed()
+        admin = TwoFactorClient()
+        admin.force_login(self.su)
+        page = admin.get(reverse('platform:journeys') + '?days=7')
+        self.assertContains(page, 'class="journey-flow-all__svg"')
+        self.assertContains(page, 'journey-flow-all__steps')
+        self.assertContains(page, 'Visitor flow, step by step')  # the screen readers' table
+        self.assertContains(page, 'journey-flow-all__bar--milestone')
+        self.assertContains(page, '?days=7&amp;flow=2%3Apricing%7C#sessions')  # a drop-off opens its sessions
+        self.assertContains(page, '?days=7&amp;flow=1%3Ahome%3Epricing#sessions')  # and a link
+        self.assertContains(page, '1 left here (50%)')
+        self.assertNotContains(page, 'onclick')
+        from console import components as C
+        data = C.load(self.su, 'journey_flow_all', {})
+        chat = C.render('journey_flow_all', data, surface='chat')
+        self.assertIn('journey-flow-all__steps', chat)
+        json.dumps(data, default=str)
+        read = registry.call_function(self.su, 'journey_flow_all', {'days': 7, 'steps': 3, 'top': 2})
+        self.assertEqual((read['journeys'], [s['visitors'] for s in read['steps']]), (5, [5, 4, 1]))
+        self.assertEqual(read['steps'][1]['nodes'][0], {'page': 'Prices', 'flow': '2:pricing', 'count': 2,
+                                                        'left': 1, 'left_pct': 50})
+        self.assertIn({'step': 1, 'from': 'home', 'to': 'pricing', 'count': 2}, read['links'])
+        json.dumps(read)
+        self.assertIn('error', registry.call_function(User.objects.create_user('o', 'o@x.org', 'pw'),
+                                                      'journey_flow_all', {}))
