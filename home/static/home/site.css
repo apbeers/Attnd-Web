@@ -58,12 +58,17 @@
 .store-badges img { height: 52px; width: auto; }
 
 /* 4. Home pieces */
-.phone { width: min(280px, 70vw); aspect-ratio: 9 / 19.5; border-radius: 44px; background: var(--mock-frame); padding: 12px;
-  box-shadow: var(--shadow-lg), inset 0 0 0 2px var(--mock-frame-line); position: relative; }
-.phone::before { content: ""; position: absolute; top: 20px; left: 50%; transform: translateX(-50%); width: 30%; height: 22px;
-  border-radius: 12px; background: var(--mock-frame); z-index: 1; }
-.phone .screen { width: 100%; height: 100%; border-radius: 34px; overflow: hidden; background: var(--mock-screen); }
-.phone .screen img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
+/* The device frame around an app screenshot (raw simulator captures, 1206 × 2622 resized to 768 × 1670). The screen
+   takes the screenshot's own aspect ratio and the frame grows around it, so nothing is cropped; the screen's corners
+   follow the iPhone display (≈ 13.7 % of its width), the frame's are that plus the bezel. --phone-w sets the size. */
+.phone { --phone-w: min(280px, 70vw); --phone-bezel: calc(var(--phone-w) * .042); --phone-r: calc((var(--phone-w) - 2 * var(--phone-bezel)) * .137);
+  position: relative; box-sizing: border-box; width: var(--phone-w); padding: var(--phone-bezel); border-radius: calc(var(--phone-r) + var(--phone-bezel));
+  background: var(--mock-frame); box-shadow: var(--shadow-lg), inset 0 0 0 2px var(--mock-frame-line); }
+.phone .screen { position: relative; aspect-ratio: 1206 / 2622; border-radius: var(--phone-r); overflow: hidden; background: var(--mock-screen); }
+.phone .screen img { display: block; width: 100%; height: 100%; object-fit: contain; }
+/* The Dynamic Island, drawn over the capture's status bar where the real one sits (126 × 37 pt, 11 pt down a 402 pt screen) */
+.phone .screen::after { content: ""; position: absolute; z-index: 1; top: 1.26%; left: 50%; width: 31.3%; aspect-ratio: 126 / 37;
+  transform: translateX(-50%); border-radius: var(--radius-pill); background: var(--mock-frame); }
 .step { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-lg); padding: var(--space-5); }
 .step__num { display: inline-grid; place-items: center; width: 2rem; height: 2rem; margin-bottom: var(--space-3); border-radius: 50%;
   background: var(--color-brand); color: var(--color-on-brand); font-weight: 800; }

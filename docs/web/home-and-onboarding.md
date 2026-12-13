@@ -24,7 +24,8 @@ owns:
   **live phone preview** beside the hero, `_phone.html`: HTML/CSS drawn from the showcase looks with their themes,
   crossfades only without reduced motion), **See it live** (`_gallery.html`, `_card.html`: kind pills over a grid (no
   map view), cards with cover or theme colours, dates, swatches and a join QR top right beside the name on every screen size; phones also get Open in Attnd), feature
-  sections, a second composer, SEO (`schema.org` JSON-LD with the nonce, Open Graph + Twitter card, `og.png` from
+  sections (three rows with real app screenshots in a phone frame: Places, Map and Home, uncropped, see
+  Homepage screenshots below), a second composer, SEO (`schema.org` JSON-LD with the nonce, Open Graph + Twitter card, `og.png` from
   `scripts/make_og_image.py`) and anonymous counts of its own taps (`home.HomeMetric` per day: chip, submit, qr_view,
   open_app, claim, gallery_filter; `POST /home/m/` by sendBeacon, no identifier). The visitor's journey
   ([platform-and-billing.md](platform-and-billing.md) → Visitor journeys) gets the same taps and the sections scrolled
@@ -33,6 +34,7 @@ owns:
   reports within a moment of loading, and a journey whose pages never report counts toward its bot score); the composer
   marks `request.journey_marks` in `home.views.start`. Works without JS. Light and dark mode follow
   the system (the shared tokens).
+- **Homepage screenshots** (`home/static/home/img/demo-locations.webp`, `demo-map.webp`, `demo-home.webp`, 768×1670): whole raw 6.3" captures (1206×2622, status bar kept) from Attnd-iOS, resized with Pillow (LANCZOS, WebP quality 82, method 6): raw/iphone-63/7-locations.png and 2-map.png from the `store-screenshots` artifact, and the Home tab from the `story-ios` artifact (ios/attendee/home.png, story clock 9:30: countdown, Up Next, map pins, FAQ). Never crop them: the phone frame (`.phone` in `home/static/home/site.css`) takes the captures' aspect ratio (`aspect-ratio: 1206 / 2622`, `object-fit: contain`, screen corners 13.7 % of its width, a drawn Dynamic Island) and grows around it; a capture of another device needs that ratio changed too. `home/tests.py` `DeviceRenderTests` checks the sizes and ratio. Refresh them after a new screenshot run.
 - **The composer** (`POST /start/`, `home.onboarding.save_pending`, `pending_import_ip` 10/h): the text and file wait in
   a `home.PendingImport` (its id in the session; purged after a day by `run_scheduled_tasks`); signed out → sign-up
   (`?building=1`) or sign-in; once the account’s email is confirmed (only when confirmation is required does a new account enter the emailed code first,

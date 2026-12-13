@@ -126,7 +126,7 @@
 .feature-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(12rem, 18rem); gap: clamp(1.5rem, 5vw, 4rem); align-items: center; }
 .feature-row--flip { grid-template-columns: minmax(12rem, 18rem) minmax(0, 1fr); }
 .feature-row--flip .feature-row__text { order: 2; }
-.feature-row .phone { max-width: 260px; margin: 0 auto; }
+.feature-row .phone { --phone-w: min(260px, 70vw); margin: 0 auto; }
 @media (max-width: 600px) { .feature-row, .feature-row--flip { grid-template-columns: 1fr; } .feature-row--flip .feature-row__text { order: 0; } }
 .feature-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 1.1rem; }
 .feature-tile { padding: 1.2rem 1.3rem; background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-xl); }
