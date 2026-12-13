@@ -4,6 +4,7 @@ from django.conf import settings
 
 from attnd.links import join_url
 from events import content
+from events.display import has_map
 from events.models import Event
 
 
@@ -25,6 +26,7 @@ def site_data(site, base_url):
             'end_time': ev['end_time'], 'timezone': event.timezone or 'UTC', 'status': event.status,
             'accent_color': event.accent_color or None, 'logo_url': event.logo_url or None, 'flyer_url': flyer,
             'join_url': join_url(event), 'website_url': site.public_url() if site.is_live else None,
+            'map': has_map(event),  # API-034: false = a schedule-only event (place coordinates are null)
         },
         'app': {'ios': settings.IOS_APP_STORE_URL, 'android': settings.ANDROID_PLAY_STORE_URL,
                 'join_url': join_url(event), 'qr_url': f'{base_url}_attnd/qr.svg', 'code': event.event_code},

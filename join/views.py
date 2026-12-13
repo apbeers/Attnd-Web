@@ -14,6 +14,7 @@ from django.views import View
 from attnd.links import join_url, qr_svg, shared_plan_url
 
 from events import theme as event_theme
+from events.display import has_map
 from events.models import Event
 from attnd.user_agents import client_kind  # the join pages' rule (pitch pages and visitor sessions too)
 
@@ -57,6 +58,7 @@ def _landing(request, event, kind, extra=None):
             'event': event, 'kind': kind,
             'join_url': join_url(event),  # exactly what the QR code encodes
             'theme_css': event_theme.site_css(event),  # API-023
+            'has_map': has_map(event),  # API-034: the copy mentions a map only when the event has one
             'qr_url': reverse('join:join_qr', args=[event.event_code]),
             'ios_url': settings.IOS_APP_STORE_URL, 'android_url': play_url(event.event_code),
             'app_store_id': _app_store_id(),

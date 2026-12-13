@@ -350,6 +350,65 @@ class ReadinessTests(ComponentTestCase):
         self.assertEqual(C.load(stranger, 'attention', {})['rows'], [])
 
 
+class ScheduleOnlyReadinessTests(ComponentTestCase):
+    """API-034: a schedule-only event needs no pins, and a schedule without places can still be published."""
+
+    def test_no_places_is_a_note_when_there_is_a_schedule(self):
+        from console.components.catalog_chat import INFO, PROBLEM, checks
+        Location.objects.filter(event=self.event).delete()
+        found = {c['key']: c for c in checks(self.event)}
+        self.assertEqual(found['locations']['state'], INFO)
+        self.assertEqual([a['name'] for a in C.load(self.owner, 'event_readiness',
+                                                    {'event_id': self.event.pk})['actions']], ['publish_event'])
+        status = C.load(self.owner, 'event_status_line', {'event_id': self.event.pk})
+        self.assertIn('publish_event', [a['name'] for a in status['actions']])
+        ScheduledItem.objects.filter(event=self.event).delete()
+        self.assertEqual({c['key']: c for c in checks(self.event)}['locations']['state'], PROBLEM)
+
+    def test_map_switch_off_skips_the_pins_check_and_badges(self):
+        from console.components.catalog_chat import NO_MAP_TEXT, OK, checks
+        found = {c['key']: c for c in checks(self.event)}
+        self.assertEqual(found['pins']['state'], 'problem')  # Main Stage has no pin
+        self.assertFalse(C.load(self.owner, 'location_row', self.ids['location_row'])['has_pin'])
+        self.event.display_config = {'map': False}
+        self.event.save()
+        found = {c['key']: c for c in checks(self.event)}
+        self.assertEqual((found['pins']['state'], found['pins']['text']), (OK, NO_MAP_TEXT))
+        self.assertTrue(C.load(self.owner, 'location_row', self.ids['location_row'])['has_pin'])
+        data = C.load(self.owner, 'event_map', self.ids['event_map'])
+        html = C.render('event_map', data, self.request())
+        self.assertIn(NO_MAP_TEXT, html)
+        data = C.load(self.owner, 'location_form', self.ids['location_form'])
+        html = C.render('location_form', data, self.request())
+        self.assertIn('Schedule-only event: no map in the apps', html)
+        self.assertNotIn('No map pin yet', html)
+
+    def test_app_layout_switch_saves_and_hides_the_map_settings(self):
+        self.client.force_login(self.owner)
+        url = reverse('console:display', args=[self.event.pk])
+        page = self.client.get(url)
+        self.assertContains(page, 'This event has no map (schedule only)')
+        self.assertContains(page, 'Group nearby map pins')
+        self.client.post(url, {'preset': 'auto', 'no_map': 'on', 'map_fit_all': '0'})
+        self.event.refresh_from_db()
+        self.assertEqual(self.event.display_config, {'map': False, 'map_fit_all': False})
+        page = self.client.get(url)
+        self.assertNotContains(page, 'Group nearby map pins')
+        self.assertContains(page, 'Off: this event has no map (schedule only)')
+        # Hidden meanwhile, the map's own settings are kept when the layout saves again.
+        self.client.post(url, {'preset': 'festival', 'no_map': 'on', 'map_fit_all': '0'})
+        self.event.refresh_from_db()
+        self.assertEqual(self.event.display_config, {'preset': 'festival', 'map': False, 'map_fit_all': False})
+        self.client.post(url, {'preset': 'festival'})
+        self.event.refresh_from_db()
+        self.assertNotIn('map', self.event.display_config)
+
+    def test_ask_attnd_can_set_it(self):
+        action = agent_registry.registry()['writes']['update_app_layout']
+        self.assertIn('no_map', agent_registry.form_field_names(action))
+        self.assertIn('no_map', json.dumps(agent_registry.tool_schema(action)))
+
+
 class UsageAnswerTests(ComponentTestCase):
     def test_hourly_bars_busiest_hour_and_likes(self):
         from datetime import datetime

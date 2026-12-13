@@ -307,7 +307,11 @@ font stacks only: no web fonts needed), how the event theme's primary / secondar
 and don'ts. A website started from scratch (`studio.views.starter_instruction`) gets `SITE STYLE "<name>" …` from
 `styles.prompt_text(styles.pick(event))`: course words (5K, race, ride…) → Course, market words → Market day, talk /
 conference words → Program, ≤ 2 places and ≤ 6 items → One page, else Festival poster. The system prompt says to
-follow a SITE STYLE and keep to it in later changes. Imports keep the old site's look (no style).
+follow a SITE STYLE and keep to it in later changes. An event with no map in the apps and no coordinate of its own
+(`styles.mapless`, API-034) gets the style without `<attnd-map>` (`styles.without_map`: a map row that lists places
+keeps the places, another goes, no map page) and a starter instruction without it; `<attnd-map>` on such a site
+draws nothing (site data `event.map` false and no venue pin), and the "Get the app" banner leaves the map out of its
+line (`seo.app_features`). Imports keep the old site's look (no style).
 
 ## 13. Custom domains (later, not built)
 `Site.custom_domain` + verification; the server adds it with the Heroku Platform API (`POST /apps/<app>/domains`, ACM)

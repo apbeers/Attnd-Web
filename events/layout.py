@@ -139,7 +139,7 @@ CATALOGUE = {
     'onboarding': {
         'intro': _t('What you can do', since=2),
         'welcome': _t('Your welcome card (title, text, image)', since=2),
-        'location': _t('Location permission', since=2),
+        'location': _t('Location permission', since=2, needs=['pins']),  # API-034: no map, no prompt
         'notifications': _t('Notifications permission', since=2),
         'lock_screen': _t('Follow on the Lock Screen', since=2),
         'plan': _t('Plan your day (on-device AI)', since=2, needs=['model_available']),
@@ -184,7 +184,7 @@ CONDITION_LABELS = {
 
 # Sections drawn whatever the data (the apps also draw them every time).
 _ALWAYS = {'header', 'place_link', 'ask_about', 'selected_place', 'plan_today', 'liked', 'urgent', 'now_playing',
-           'countdown', 'my_schedule', 'status', 'update_banner', 'intro', 'welcome', 'location', 'notifications',
+           'countdown', 'my_schedule', 'status', 'update_banner', 'intro', 'welcome', 'notifications',
            'lock_screen', 'plan'}
 
 
@@ -370,7 +370,10 @@ def _filled(value):
 
 
 def data_facts(event, locations, items, website_url=None):
-    """Which facts any place, item or the event has (for leaving out sections nothing could draw)."""
+    """Which facts any place, item or the event has (for leaving out sections nothing could draw). A schedule-only
+    event (API-034, the map switch off) has no `pins` and no place `coordinate`: the bundle sends none."""
+    from events.display import map_switch, mappable
+    map_on = map_switch(event)
     ec = event.context or {}
     event_facts = {f'context.{k}' for k in ('about', 'faq', 'amenities', 'getting_there', 'accessibility', 'policies',
                                               'weather_plan', 'links') if _filled(ec.get(k))}
@@ -386,7 +389,7 @@ def data_facts(event, locations, items, website_url=None):
         event_facts.add('schedule')
     if locations:
         event_facts.add('locations')
-    if any(loc.latitude is not None and loc.longitude is not None for loc in locations):
+    if map_on and any(mappable(loc.latitude, loc.longitude) for loc in locations):
         event_facts.add('pins')
     place_facts, item_facts = set(), set()
     located = {i.location_id for i in items if i.location_id}
@@ -396,7 +399,7 @@ def data_facts(event, locations, items, website_url=None):
                         if _filled(c.get(k))}
         if loc.description:
             place_facts.add('description')
-        if loc.latitude is not None and loc.longitude is not None:
+        if map_on and mappable(loc.latitude, loc.longitude):
             place_facts.add('coordinate')
         if getattr(loc, 'website', ''):
             place_facts.add('website')
@@ -409,6 +412,8 @@ def data_facts(event, locations, items, website_url=None):
         if item.description:
             item_facts.add('description')
         item_facts.add('upcoming')
+        if item.location_id:
+            item_facts.add('_placed')  # internal: some item has a place (`place_link` has somewhere to go)
     return {'event': event_facts, 'place': place_facts, 'item': item_facts}
 
 
@@ -439,10 +444,13 @@ def automatic(event, locations, items, preset='standard', website_url=None, styl
     places = [_s('status'), _s('update_banner'), _s(kind, show=parts if parts != PLACE_ROW_PARTS else None)]
     screens['places_tab'] = {'sections': _keep(places, 'places_tab', facts['event'])}
     screens['updates_tab'] = {'sections': [dict(x) for x in DEFAULTS['updates_tab']]}
-    screens['onboarding'] = {'sections': [dict(x) for x in DEFAULTS['onboarding']]}
+    # The location card only when there is a map to walk around (API-034: a schedule-only event never asks).
+    screens['onboarding'] = {'sections': _keep(DEFAULTS['onboarding'], 'onboarding', facts['event'])}
     for screen in ('event_info', 'options_event', 'map_overlay'):
         screens[screen] = {'sections': _keep(DEFAULTS[screen], screen, facts['event'])}
     screens['item_detail'] = {'sections': _keep(DEFAULTS['item_detail'], 'item_detail', facts['item'])}
+    if '_placed' not in facts['item']:  # no item has a place: "Where it is" would have nothing to say
+        screens['item_detail']['sections'] = [s for s in screens['item_detail']['sections'] if s['type'] != 'place_link']
     screens['place_detail'] = {'sections': _keep(DEFAULTS['place_detail'], 'place_detail', facts['place'])}
     home = HOME_BY_PRESET.get(preset, HOME_BY_PRESET['standard'])
     if 'flyer' in facts['event']:

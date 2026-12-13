@@ -84,6 +84,8 @@ def _ctx(event, section, **extra):
 
 def _job_from_form(form, **kwargs):
     upload = form.cleaned_data.get('upload')
+    if form.cleaned_data.get('single_venue'):  # API-034: "Single venue (don't pin rooms)"
+        kwargs['result'] = {**kwargs.get('result', {}), 'hints': {'single_venue': True}}
     return IngestJob.objects.create(
         urls=form.cleaned_data.get('urls') or [],
         text=form.cleaned_data.get('text', ''),
@@ -1338,7 +1340,8 @@ def notification_action(request, event, notification_id):
 # ---------------------------------------------------------------------------
 
 @agent_action('update_app_layout', "The app's layout for an event: preset, tabs, styles, map options, accent colour. "
-              'Only pass what should change.', form=DisplayForm, prefill=True,
+              'Only pass what should change.',
+              help='no_map true = a schedule-only event (API-034): no map, pins or location prompt in the apps.', form=DisplayForm, prefill=True,
               params={'accent_color': P('string', 'Accent colour #RRGGBB', nullable=True),
                       'accent_default': P('boolean', 'true = use the default accent colour', nullable=True)},
               title='Saved the app layout',

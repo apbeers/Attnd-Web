@@ -155,7 +155,8 @@ def _image_credit(location):
     return (location.image_credit or None) if location.image_auto else None
 
 
-def location_v2(location, request=None):
+def location_v2(location, request=None, map_on=True):
+    """`map_on` False (a schedule-only event, API-034): the coordinates go out as null."""
     return {
         'id': location.id,
         'name': location.name,
@@ -170,8 +171,8 @@ def location_v2(location, request=None):
         'image_attribution_url': (_photo_abs(request, location.resolved_image_url) + '?format=json'
                                   if _is_google_photo(location) else None),
         'address': location.address,
-        'latitude': _coord(location.latitude),
-        'longitude': _coord(location.longitude),
+        'latitude': _coord(location.latitude) if map_on else None,
+        'longitude': _coord(location.longitude) if map_on else None,
         'sort_order': location.sort_order,
         'tags': normalize_tags(location.tags),
         'context': ctx.for_bundle(ctx.LOCATION, location.context),  # API-018
@@ -207,9 +208,10 @@ def bundle(event, request=None, sections=0):
     no Home tab)."""
     from events import layout as screen_layout
     from events import live_activity, plan_suggestions
-    from events.display import event_stats, resolve_display
+    from events.display import event_stats, map_switch, resolve_display
 
     locations = list(event.location_set.filter(hidden=False).order_by('sort_order', 'name'))
+    map_on = map_switch(event)  # API-034: off = schedule-only, no place coordinate leaves the server
     items = list(
         event.scheduleditem_set.filter(hidden=False)
         .filter(models_q_visible_location())
@@ -218,7 +220,7 @@ def bundle(event, request=None, sections=0):
     notifications = list(event.notification_set.filter(sent=True).order_by('-send_time'))
     stats = event_stats(event, locations)
     categories = sorted({loc.category for loc in locations if loc.category})
-    location_rows = [location_v2(loc, request) for loc in locations]
+    location_rows = [location_v2(loc, request, map_on) for loc in locations]
     item_rows = [item_v2(i) for i in items]
     # API-018: the event's assistant context only in the bundle (not in lookup / nearby), within one budget.
     event_row = event_v2(event, request)
@@ -242,7 +244,7 @@ def bundle(event, request=None, sections=0):
         # API-021: "Plan your day" examples written for this event (stored, re-checked; else the deterministic ones)
         'plan_suggestions': plan_suggestions.for_bundle(event, locations, items),
         # The Live Activity's content choices (always; the defaults when the organizer chose nothing)
-        'live_activity': live_activity.for_bundle(event, locations),
+        'live_activity': live_activity.for_bundle(event, locations, display.get('map', True)),
         # API-024: the screens' sections (null for apps that don't send X-Attnd-Sections)
         'layout': screen_layout.resolve_layout(event, locations, items, sections, display['resolved_preset'],
                                                event_row.get('website_url'), display),

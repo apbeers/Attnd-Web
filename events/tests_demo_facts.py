@@ -180,3 +180,30 @@ class SeedTestDataTests(TestCase):
         zones = set(Event.objects.filter(event_code__in=['FWFM2026', 'ATIS2026', 'DACN2026'])
                     .values_list('timezone', flat=True))
         self.assertEqual(zones, {'America/Chicago'})
+
+    @override_settings(API_KEY='seed-key')
+    def test_the_schedule_only_sample(self):
+        # API-034: LSPS2026, a one-day conference in one hotel: rooms without pins, the map off, something on now.
+        from datetime import timedelta
+
+        from events.management.commands.seed_test_data import keep_schedule_only_current
+        call_command('seed_test_data', stdout=StringIO())
+        event = Event.objects.get(event_code='LSPS2026')
+        now = timezone.now()
+        self.assertEqual(event.display_config, {'map': False})
+        self.assertIsNotNone(event.latitude, 'the event pin stays for nearby search')
+        self.assertTrue(event.scheduleditem_set.filter(start_time__lte=now, end_time__gt=now).exists())
+        self.assertTrue(event.scheduleditem_set.filter(start_time__gt=now).exists())
+        self.assertEqual(event.notification_set.filter(sent=True).count(), 3)
+        ids = set(event.scheduleditem_set.values_list('id', flat=True))
+        data = Client().get(f'/api/v2/events/{event.id}/bundle/', secure=True, HTTP_X_ATTND_SECTIONS='2',
+                            HTTP_AUTHORIZATION='Bearer seed-key').json()
+        self.assertFalse(data['display']['map'])
+        self.assertNotIn('map', data['display']['tabs'])
+        self.assertTrue(all(loc['latitude'] is None for loc in data['locations']))
+        self.assertNotIn('map', data['live_activity']['buttons'])
+        self.assertNotIn('location', [s['type'] for s in data['layout']['screens']['onboarding']['sections']])
+        # Kept happening now: re-seeded once it is about to end, with the same rows.
+        self.assertFalse(keep_schedule_only_current(now))
+        self.assertTrue(keep_schedule_only_current(event.end_time - timedelta(hours=1)))
+        self.assertEqual(set(event.scheduleditem_set.values_list('id', flat=True)), ids)

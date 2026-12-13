@@ -50,7 +50,7 @@ LABELS = {
     'preset': {
         'auto': 'Automatic (based on event size)',
         'intimate': 'Intimate — a handful of spots, big visual cards',
-        'standard': 'Standard — balanced map, list and schedule',
+        'standard': 'Standard — balanced places, schedule and map',
         'festival': 'Festival — lots of things, search and filters first',
     },
     'locations_style': {
@@ -68,7 +68,7 @@ LABELS = {
         'locations': 'Location list',
         'schedule': 'Schedule',
         'now_next': 'Now / Next',
-        'none': 'Nothing (map fills the screen)',
+        'none': 'Nothing (map fills the screen)',  # only shown with a map (App layout hides it without one)
     },
     'tabs': {
         'home': 'Home',
@@ -122,10 +122,35 @@ PRESET_DEFAULTS = {
 OVERRIDABLE_KEYS = [
     'preset', 'tabs', 'default_tab', 'locations_style', 'schedule_style',
     'map_clustering', 'map_fit_all', 'show_location_images', 'enable_search',
-    'group_by_category', 'secondary_pane',
+    'group_by_category', 'secondary_pane', 'map',
 ]
 BOOL_KEYS = ['map_clustering', 'map_fit_all', 'show_location_images',
-             'enable_search', 'group_by_category']
+             'enable_search', 'group_by_category', 'map']
+# Settings that only mean something with a map (the console hides them for a schedule-only event, API-034).
+MAP_ONLY_KEYS = ['map_clustering', 'map_fit_all', 'secondary_pane']
+
+
+def map_switch(event):
+    """The organizer's map switch (API-034, display_config `map`, default on). Off = a schedule-only event: the
+    bundle sends no place coordinates, counts no pins and the apps show no map. The event's own coordinate stays
+    (nearby events, the Studio venue pin)."""
+    return clean_overrides(getattr(event, 'display_config', None)).get('map', True) is not False
+
+
+def mappable(lat, lng):
+    """A real coordinate: both present and not 0,0 (unknown)."""
+    return lat is not None and lng is not None and not (abs(float(lat)) < 1e-6 and abs(float(lng)) < 1e-6)
+
+
+def has_map(event, locations=None):
+    """Effective "has map" (API-034): the switch is on and a visible place has a real coordinate. `locations`: the
+    visible locations when the caller has them."""
+    if not map_switch(event):
+        return False
+    if locations is None:
+        locations = event.location_set.filter(hidden=False, latitude__isnull=False,
+                                              longitude__isnull=False).only('latitude', 'longitude')
+    return any(mappable(loc.latitude, loc.longitude) for loc in locations)
 
 
 def _haversine_km(a, b):
@@ -151,6 +176,8 @@ def event_stats(event, locations=None):
         locations = [(loc.latitude, loc.longitude, loc.category) for loc in locations]
     else:
         locations = list(event.location_set.filter(hidden=False).values_list('latitude', 'longitude', 'category'))
+    if not map_switch(event):  # schedule-only (API-034): no place has a coordinate as far as the apps know
+        locations = [(None, None, c) for _, _, c in locations]
     # What the apps actually list: visible items whose location (if any) is visible too (ended items count), and
     # the sent notifications; one query with two counting subqueries.
     from django.db.models import Count, IntegerField, OuterRef, Subquery
@@ -169,8 +196,7 @@ def event_stats(event, locations=None):
     categories = sorted({c for _, _, c in locations if c})
     return {
         'location_count': len(locations),
-        'mappable_count': sum(1 for lat, lng, _ in locations if lat is not None and lng is not None
-                              and not (abs(float(lat)) < 1e-6 and abs(float(lng)) < 1e-6)),
+        'mappable_count': sum(1 for lat, lng, _ in locations if mappable(lat, lng)),
         'sent_count': sent_count,
         'item_count': item_count,
         'spread_km': spread_km((lat, lng) for lat, lng, _ in locations),
@@ -297,8 +323,11 @@ def resolve_display(event, stats=None, sections=0):
         if cfg['default_tab'] == 'home' and 'default_tab' not in overrides:
             cfg['default_tab'] = auto_default
     cfg['tabs'], _dropped = fit_tabs(cfg['tabs'])  # the apps show at most five (never a "More" tab)
-    if not cfg['tabs']:
-        cfg['tabs'] = ['map', 'notifications']
+    # API-034: the effective map (the organizer's switch and a place with a real coordinate). Apps without the key
+    # work it out from the coordinates, which a switched-off event sends as null.
+    cfg['map'] = map_switch(event) and stats.get('mappable_count', 0) > 0
+    if not cfg['tabs']:  # an older app that would get no tab; never the Map of a schedule-only event
+        cfg['tabs'] = ['map', 'notifications'] if map_switch(event) else ['schedule', 'notifications']
     if cfg['default_tab'] not in cfg['tabs']:
         cfg['default_tab'] = cfg['tabs'][0]
 

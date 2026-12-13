@@ -31,7 +31,8 @@ web: gunicorn attnd.asgi --worker-class asgi --workers 1 --timeout 300
 worker: python manage.py process_ingest_jobs   # optional, scaled to 0 by default
 ```
 `seed_test_data` keeps the App Review sample events FWFM2026 / ATIS2026 / DACN2026 current (start times rolled forward
-on every deploy). They stay on production on purpose: App Review uses them.
+on every deploy). They stay on production on purpose: App Review uses them. It also seeds LSPS2026, the schedule-only
+sample (API-034: one hotel, rooms without pins, the map off), which the scheduler keeps happening now.
 `store_graph` keeps the platform graph this release ships as a snapshot (the Changes view, the diff overlay, the
 deprecation link; [`platform-graph.md`](platform-graph.md) → Releases). It never fails a release: no graph, an
 unreadable one or any error is reported and it exits 0 (and `|| true` besides).

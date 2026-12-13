@@ -1,6 +1,6 @@
 ---
 kind: shared-spec
-summary: Glance rules both apps implement: relative times, distance units, the compass arrow, walking estimates and routes, map glanceables, peek, the updates badge and banner, hearts in the UI, tags and urgent display, screenshot mode.
+summary: Glance rules both apps implement: relative times, distance units, the compass arrow, walking estimates and routes, map glanceables, peek, the updates badge and banner, hearts in the UI, tags and urgent display, screenshot mode, events without a map.
 read-when: changing glanceables, distances, the compass, walking, map pins, the updates badge or hearts in either app
 owns:
 ---
@@ -144,3 +144,12 @@ off too ([planner](planner.md), [live-follow](live-follow.md)).
 
 Neither app has Siri / App Intents (beyond the Live Activity buttons), AppFunctions, Spotlight, home-screen widgets or
 a venue arrival geofence.
+
+## 9. Events without a map (API-034)
+
+When the event has no map (`display.map` false, or missing with no place that has a valid coordinate;
+[screens](screens.md) §7), every place glanceable that needs a coordinate is off: no distance, compass arrow, walk
+time, route or walk map, no live markers or "Next" pin labels, no Now playing strip (it needs a place with a
+coordinate), no "Show on map" in the peek and no "near you" order. Position and heading are never started, so the
+location permission is never asked. Times, the updates badge and banner, hearts and tags are unchanged. The nearby
+events on the launch screen still work: they use the event's own coordinate, which a schedule-only event keeps.

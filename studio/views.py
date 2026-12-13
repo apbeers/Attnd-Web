@@ -97,15 +97,20 @@ def starter_instruction(event):
     items = event.scheduleditem_set.filter(hidden=False).filter(models_q_visible_location()).count()
     if event.description:
         text += f' About it: {event.description[:600]}'
-    text += (' Pages: a home page with the dates, what it is and how to get the app; the schedule (the data library\'s '
-             '<attnd-schedule>), the places with a map (<attnd-locations>, <attnd-map>) and the updates.')
+    from studio import styles
+    if styles.mapless(event):  # API-034: a schedule-only event with nothing to pin: no map to draw
+        text += (' Pages: a home page with the dates, what it is and how to get the app; the schedule (the data '
+                 'library\'s <attnd-schedule>), the rooms and places (<attnd-locations>, no map: this event has none) '
+                 'and the updates.')
+    else:
+        text += (' Pages: a home page with the dates, what it is and how to get the app; the schedule (the data '
+                 'library\'s <attnd-schedule>), the places with a map (<attnd-locations>, <attnd-map>) and the updates.')
     if places:
         text += f' Places include {", ".join(places)}.'
     if items:
         text += f' There are {items} schedule items.'
     text += ' Use the event\'s colours and logo when it has them. Keep it simple, readable and fast on phones.'
-    from studio import styles
-    return text + ' ' + styles.prompt_text(styles.pick(event))
+    return text + ' ' + styles.prompt_text(styles.pick(event), event)
 
 
 def _start_design(request, event, text):

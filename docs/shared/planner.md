@@ -176,11 +176,13 @@ Shown the first time an event is joined on the device, skippable on every card, 
 screenshot mode.
 
 - **Cards** (built in, in order): what you can do (map, schedule, live updates, the search button, the heart → My
-  schedule); location (walk times, the compass, what's near) → the location permission prompt; notifications
+  schedule; the map only when the event has one); location (walk times, the compass, what's near) → the location
+  permission prompt, **only when the event has a map** (API-034, [screens](screens.md) §7); notifications
   (set-time changes from the organizers, a reminder before what is in My schedule) → the notification permission
   prompt; "Plan your day", only when the planner is offered (§1), with the example requests of §3 as chips.
 - **The organizer's layout** (API-027 `onboarding`) replaces the built-in list: which cards and in which order, from
-  `intro`, `welcome` (the organizer's own card, `welcomeTitle`), `location`, `notifications`, `lock_screen` ("Follow
+  `intro`, `welcome` (the organizer's own card, `welcomeTitle`), `location` (needs the `pins` fact: skipped without
+  a map), `notifications`, `lock_screen` ("Follow
   on your Lock Screen", a switch for the event's Follow on Lock Screen) and `plan` (still only when the planner is
   offered). A layout left with no card shows the intro alone.
 - **Chips**: a plan example makes the plan and opens the assistant with it as a proposal; the question opens the

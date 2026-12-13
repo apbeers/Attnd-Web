@@ -331,7 +331,8 @@ def needs_review(user, event_id=None, event=None):
 
 
 @component('event_map', 'Event map', "A map of every location of an event that has a pin; tap a pin for its "
-           'details and View location.', page=lambda ids: reverse('console:locations', args=[ids['event_id']]))
+           'details and View location.', page=lambda ids: reverse('console:locations', args=[ids['event_id']]),
+           renders=('update_app_layout',))  # a schedule-only event links to App layout
 def event_map(user, event_id=None, event=None):
     event = editable_event(user, event_id, event)
     pins, missing = [], 0
@@ -344,9 +345,12 @@ def event_map(user, event_id=None, event=None):
                      'hidden': loc.hidden, 'url': reverse('console:location_edit', args=[event.pk, loc.pk])})
     center = [float(event.latitude), float(event.longitude)] if event.latitude is not None and event.longitude is not None \
         else ([pins[0]['lat'], pins[0]['lng']] if pins else [39.8, -98.6])
+    from events.display import map_switch
     return {'event_id': event.pk, 'name': f'Map · {event.name}', 'pins': json.dumps(pins), 'count': len(pins),
             'missing': missing, 'center': json.dumps(center), 'zoom': 15 if pins else 4,
-            'locations_url': reverse('console:locations', args=[event.pk])}
+            'locations_url': reverse('console:locations', args=[event.pk]),
+            # API-034: a schedule-only event: the apps show no map (the pins here stay for the organizer)
+            'no_map': not map_switch(event), 'layout_url': reverse('console:display', args=[event.pk])}
 
 
 @component('event_overview', 'Event overview', 'An event at a glance: header, AI updates to review, numbers, a map '
@@ -395,6 +399,7 @@ def _expand_locations(user, event_id=None, **_):
            page=lambda ids: reverse('console:location_edit', args=[ids['event_id'], ids['location_id']]),
            renders=('edit_location', 'find_location_image', 'remove_location_image', 'unlock_location'))
 def location_row(user, event_id=None, location_id=None, event=None, location=None, hearts=None):
+    from events.display import map_switch
     event, loc = _location(user, event_id, location_id, event, location)
     if hearts is None:
         from events.usage_summary import net_hearts
@@ -405,7 +410,9 @@ def location_row(user, event_id=None, location_id=None, event=None, location=Non
         'id': loc.pk, 'name': loc.name, 'url': reverse('console:location_edit', args=[event.pk, loc.pk]),
         'image_url': app_image_url(loc.resolved_image_url, 'thumb') or '', 'image_src': loc.resolved_image_url or '', 'category': loc.category, 'hidden': loc.hidden,
         'locked': bool(loc.locked_fields), 'summary': Truncator(loc.snippet or loc.address).chars(90),
-        'tags': list(loc.tags or []), 'has_pin': loc.has_coordinates, 'likes': hearts, 'items': items,
+        # A schedule-only event's rooms need no pin (API-034): no "No pin" badge.
+        'tags': list(loc.tags or []), 'has_pin': loc.has_coordinates or not map_switch(event), 'likes': hearts,
+        'items': items,
         'actions': [{'name': 'toggle_location_hidden', 'label': 'Show' if loc.hidden else 'Hide'},
                     {'name': 'delete_location', 'style': 'danger', 'confirm_text': 'Delete this location?'}],
     }
@@ -442,6 +449,7 @@ def _context_details(form, locked):
 def _pin_map(event, loc=None):
     """The location form's map: this place as the main pin, the event's other locations as small muted pins, framed
     to fit (console.js / maps.js read these as data attributes)."""
+    from events.display import map_switch
     others = [{'name': name, 'lat': float(lat), 'lng': float(lng)} for name, lat, lng in
               event.location_set.exclude(pk=getattr(loc, 'pk', None)).exclude(latitude=None).exclude(longitude=None)
               .order_by('sort_order', 'name').values_list('name', 'latitude', 'longitude')[:80]
@@ -454,7 +462,8 @@ def _pin_map(event, loc=None):
         center, zoom = [39.8, -98.6], 4
     return {'center': json.dumps(center), 'zoom': zoom, 'others': json.dumps(others),
             'places_url': reverse('console:place_search', args=[event.pk]),
-            'has_pin': bool(loc is not None and loc.has_coordinates)}
+            'has_pin': bool(loc is not None and loc.has_coordinates),
+            'no_map': not map_switch(event)}  # API-034: say so instead of asking for a pin
 
 
 def _found_image(loc):
@@ -753,7 +762,8 @@ def event_form(user, event_id=None, event=None, form=None):
 def _new_event_forms(user, ai_form=None, blank_form=None):
     from console.forms.event_forms import AIImportForm, BlankEventForm
     from studio.access import is_staff
-    layout = ['urls', 'text', 'upload', 'instructions'] + ([('block', 'studio_import')] if is_staff(user) else [])
+    layout = ['urls', 'text', 'upload', 'instructions', 'single_venue'] + (
+        [('block', 'studio_import')] if is_staff(user) else [])
     ai = form_json(ai_form or AIImportForm(prefix='ai'), layout,
                    action=reverse('console:event_new'),
                    submit=[{'label': 'Create with AI', 'style': 'primary', 'icon': 'stars'}])

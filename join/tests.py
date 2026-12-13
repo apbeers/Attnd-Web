@@ -50,6 +50,22 @@ class JoinEventRedirectTests(TestCase):
         self.assertContains(response, 'app-clip-display=card')
         self.assertContains(response, 'https://apps.apple.com/app/id123')
 
+    def test_the_copy_mentions_a_map_only_when_the_event_has_one(self):
+        # API-034: no pinned place (or the map switched off): schedule and updates only.
+        from events.models import Location
+        url = reverse('join:join_event', args=['testevt'])
+        response = self.client.get(url, HTTP_USER_AGENT=IOS_UA)
+        self.assertContains(response, 'Schedule and live updates in the Attnd app')
+        self.assertNotContains(response, 'Follow the map,')
+        place = Location.objects.create(event=self.event, name='Stage', latitude=32.7, longitude=-97.3)
+        response = self.client.get(url, HTTP_USER_AGENT=IOS_UA)
+        self.assertContains(response, 'Map, schedule and live updates in the Attnd app')
+        self.event.display_config = {'map': False}
+        self.event.save()
+        response = self.client.get(url, HTTP_USER_AGENT=IOS_UA)
+        self.assertContains(response, 'Schedule and live updates in the Attnd app')
+        place.delete()
+
     def test_android_redirects_to_play_store(self):
         response = self.client.get(
             reverse('join:join_event', args=['testevt']),

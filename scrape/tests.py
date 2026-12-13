@@ -10,6 +10,7 @@ from django.contrib.auth.models import User
 from django.core.cache import cache
 from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
+from django.urls import reverse
 from django.utils import timezone as django_timezone
 
 from attnd.testing import fake_claude
@@ -568,3 +569,75 @@ class WatchTests(TestCase):
         self.assertEqual(watch.check_interval(self.event, start - timedelta(days=3)), timedelta(hours=1))
         self.assertEqual(watch.check_interval(self.event, start), timedelta(minutes=10))
         self.assertIsNone(watch.check_interval(self.event, start + timedelta(days=3)))
+
+
+@override_settings(GOOGLE_PLACES_API_KEY='test-key')
+class RoomsTests(TestCase):
+    """API-034: rooms inside the event's venue are never looked up on Google; a single venue pins none of them."""
+
+    HYATT = '300 Reunion Blvd E, Dallas, TX 75207'
+
+    def setUp(self):
+        cache.clear()
+
+    def summit(self, *rooms):
+        return {'name': 'Product Summit', 'address': self.HYATT,
+                'locations': [{'name': n, 'address': a} for n, a in rooms]}
+
+    def enrich(self, data, rooms=False):
+        from prospects import import_eval
+        from scrape import service
+        geo = import_eval.Geo({'geo': [{'q': ['300 reunion'], 'pin': [32.7745, -96.8085]},
+                                       {'q': ['salon'], 'only': 'places', 'pin': [40.0, -75.0]},
+                                       {'q': ['ballroom'], 'only': 'places', 'pin': [40.0, -75.0]},
+                                       {'q': ['art museum'], 'only': 'places', 'pin': [32.7752, -96.8079]}]})
+        with patch('httpx.request', geo.request):
+            return service._enrich_with_places(service._normalize(data), 'test-key', area='Dallas, TX',
+                                               rooms=rooms), geo
+
+    def test_looks_like_room(self):
+        from scrape.service import looks_like_room, single_venue
+        for name in ('Grand Ballroom', 'Salon A', 'Room 204', 'Level 2', 'Track B', 'Main Stage', '204', 'B', '2B',
+                     'Hall C', 'Executive Suite'):
+            self.assertTrue(looks_like_room({'name': name}, self.HYATT), name)
+        for name in ('Dallas Museum of Art', 'Klyde Warren Park', 'Food Truck Alley', 'Campus Theatre', ''):
+            self.assertFalse(looks_like_room({'name': name}, self.HYATT), name)
+        self.assertTrue(looks_like_room({'name': 'Salon A', 'address': '300 Reunion Blvd E, Dallas'}, self.HYATT))
+        self.assertFalse(looks_like_room({'name': 'Music Hall', 'address': '909 1st Ave, Dallas'}, self.HYATT),
+                         'a hall with its own address is its own building')
+        self.assertTrue(single_venue(self.summit(('Salon A', ''), ('Ballroom B', self.HYATT))))
+        self.assertFalse(single_venue(self.summit(('Salon A', ''), ('Dallas Museum of Art', ''))))
+        self.assertFalse(single_venue(self.summit(('Salon A', ''))), 'one place says little')
+
+    def test_rooms_are_not_searched_on_google(self):
+        out, geo = self.enrich(self.summit(('Salon A', ''), ('Grand Ballroom', self.HYATT), ('Art Museum', '')))
+        self.assertEqual((out['latitude'], out['longitude']), (32.7745, -96.8085))
+        pins = {loc['name']: (loc['latitude'], loc['longitude']) for loc in out['locations']}
+        self.assertNotEqual(pins['Salon A'], (40.0, -75.0))
+        self.assertNotEqual(pins['Grand Ballroom'], (40.0, -75.0))
+        self.assertEqual(pins['Art Museum'], (32.7752, -96.8079))
+
+    def test_a_single_venue_pins_only_the_event(self):
+        out, geo = self.enrich(self.summit(('Salon A', ''), ('Art Museum', '')), rooms=True)
+        self.assertEqual((out['latitude'], out['longitude']), (32.7745, -96.8085))
+        self.assertTrue(all(loc['latitude'] is None for loc in out['locations']))
+        self.assertNotIn('places_text', geo.http_calls)
+
+    def test_the_import_option_reaches_the_job_and_switches_the_map_off(self):
+        user = User.objects.create_user('sv', 'sv@example.com', 'pw')
+        client = Client()
+        client.force_login(user)
+        with patch('scrape.jobs.enqueue') as enqueue:
+            client.post(reverse('console:event_new'), {'mode': 'ai', 'ai-text': 'Summit in Salon A and Salon B',
+                                                  'ai-single_venue': 'on'})
+        job = enqueue.call_args.args[0]
+        self.assertEqual(job.result['hints'], {'single_venue': True})
+
+    def test_a_schedule_only_event_never_geocodes_new_places(self):
+        user = User.objects.create_user('sv2', 'sv2@example.com', 'pw')
+        event = Event.objects.create(name='S', event_code='SVX', user=user, start_time=django_timezone.now(),
+                                     display_config={'map': False})
+        changes = [{'entity': 'location', 'op': 'create', 'data': {'name': 'Hall Z', 'address': '1 Main St'}}]
+        with patch('scrape.service._enrich_with_places') as enrich:
+            jobs._geocode_new_locations(event, changes)
+        enrich.assert_not_called()

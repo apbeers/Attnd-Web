@@ -1,6 +1,6 @@
 ---
 kind: shared-spec
-summary: Server-driven screens and display both apps implement: the sections header and saved ETag, the refresh retry backoff, layout rules and facts, the one renderer, catalogue 2 screens, display defaults, tabs, theme colours, status pills, swipe to dismiss, the in-app banner.
+summary: Server-driven screens and display both apps implement: the sections header and saved ETag, the refresh retry backoff, layout rules and facts, the one renderer, catalogue 2 screens, display defaults, tabs, schedule-only events (no map), theme colours, status pills, swipe to dismiss, the in-app banner.
 read-when: changing server-driven screens, Home, the details, tabs, display config, the theme, status pills or banners in either app
 owns:
 ---
@@ -121,7 +121,7 @@ added for a screen is a layout type. Needs are facts (§4); "always" = no needs.
 | `schedule_tab` | `status`, `featured`, `my_schedule`: always; `update_banner`: `updates`; `happening_now`, `up_next`, `timeline`, `by_day`, `by_place`: `schedule`. List types take the parts `time`, `place`, `tags`, `walk`, `progress`, `add` |
 | `places_tab` | `status`, `featured`: always; `update_banner`: `updates`; `nearby`: `pins`; `by_category`, `all_places`: `locations`. Parts `image`, `category`, `now_next`, `distance`, `events` |
 | `updates_tab` | `status`, `urgent`: always; `pinned`, `latest`, `earlier`: `updates`; `faq`, `getting_there`: the matching `context.*` |
-| `onboarding` | `intro`, `welcome`, `location`, `notifications`, `lock_screen`, `plan`: always |
+| `onboarding` | `intro`, `welcome`, `notifications`, `lock_screen`, `plan`: always; `location`: `pins` (API-034) |
 
 ## 4. Facts
 
@@ -138,7 +138,8 @@ added for a screen is a layout type. Needs are facts (§4); "always" = no needs.
 - **A place**: `description`, `tags`, `category`, `image`, `coordinate`, `website`, `items_here` (any item at it);
   `context` plus `context.about|menu|hours|age_limit|accessibility|links`.
 - **The event** (Home, event info, Options, the tabs): `description`, `website`, `flyer`, `logo` (the event's or
-  `display.logo_url`), `coordinate`, `schedule`, `locations`, `pins` (a place with a coordinate), `updates`, `urgent`
+  `display.logo_url`), `coordinate`, `schedule`, `locations`, `pins` (a place with a coordinate; never when
+  `display.map` is false, §7), `updates`, `urgent`
   (an urgent update sent less than **12 h** ago); `context` plus
   `context.about|faq|amenities|getting_there|accessibility|policies|weather_plan|links`.
 - The override subject: a place's category and tags; a schedule item's place's category and its own tags.
@@ -230,11 +231,30 @@ Read from the sections before the facts (`layoutSections` / `rememberLayoutSecti
 `display` resolves with the client defaults when it or a key is missing or unknown: `locations_style` `list`,
 `schedule_style` `by_day`, `map_clustering` false, `map_fit_all` true, `show_location_images` true, `enable_search`
 true, `group_by_category` false, `secondary_pane` `locations`, `accent_color` only as a valid hex colour (else none),
-`logo_url` only when non-blank.
+`logo_url` only when non-blank, `map` (below).
+
+**Schedule-only events (API-034).** `display.map` false = the event has no map. A missing key (an older server or
+cached bundle) = the event has a map when any location has a valid coordinate (not null, not `0,0`); a schedule-only
+event's bundle sends every place coordinate as null, so an app that doesn't read the key still finds no pin. Without a
+map, both apps:
+
+- show no Map tab (even when `display.tabs` lists it; it doesn't count toward the five) and no map pane beside the
+  list on an unfolded foldable or iPhone Duo (`secondary_pane` falls back to `schedule`), and draw no Home `map`
+  section, no `nearby`, `walk_map` or `directions` (their facts are absent);
+- leave out "Show on map", map navigation and the Map Lock Screen button ([live-follow](live-follow.md) §5);
+- show no distances, compass arrows, walk times or routes for places, and never ask for the location: no onboarding
+  `location` card, no permission prompt from Home or Places ([glance](glance.md) §9, [planner](planner.md) §7);
+- keep places as names: the item's place row ("Salon A"), the Places tab, search and the assistant all work; a place
+  detail has no map or directions.
+
+Shared test cases (`TabLayout` / `DisplayConfig`): `map: false` with tabs `[home, map, schedule, notifications]` →
+`[home, schedule, notifications]`, default `home`; `map` missing with a place at `32.7, -97.3` → has a map; missing
+with only null and `0,0` coordinates → no map; `map: true` → has a map.
 
 The tabs (`TabLayout.resolve`):
 
-- The tabs `display.tabs` lists, in its order, unknown values and duplicates dropped; none listed → Map, Places
+- The tabs `display.tabs` lists, in its order, unknown values and duplicates dropped, `map` dropped without a map
+  (above); none listed → Map (only with a map), Places
   (`locations`), Schedule, Flyer (only when the event has a flyer), Updates (`notifications`). Flyer shows only when
   listed (or by default with a flyer).
 - **Home is always on, first and the default tab** (`withHome`), whatever the bundle lists, so a cached or older

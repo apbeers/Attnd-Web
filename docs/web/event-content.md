@@ -124,5 +124,20 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
   food places with menus with the menu and tags with performers with the performers, and picks Home by preset;
   `clean_config` validates `Event.layout_config`; `resolve_layout` puts organizer screens over automatic ones and
   filters by version. A new section type = a new catalogue version (`since`), an app release, and `API_V2.md` →
-  Layout. Tests: `events/tests_layout.py`.
+  Layout. `place_link` leaves the automatic item detail when no item has a place. Tests: `events/tests_layout.py`.
+- **Schedule-only events** (API-034, `events/display.py` `map_switch` / `has_map`): `display_config` `map: false`
+  (App layout → "This event has no map (schedule only)", Ask Attnd `update_app_layout` `no_map`). `event_stats`
+  then counts no coordinate (`mappable_count` 0, `spread_km` 0), `resolve_display` sends `display.map` (the switch
+  and a pinned place) and falls back to `schedule`, `notifications` (never `map`) for an app that would get no tab,
+  `content.bundle` sends every place's coordinates as `null`, `layout.data_facts` has no `pins` / place `coordinate`
+  (no Home `map`, `nearby`, `walk_map`, `directions`, no onboarding `location` card: it needs `pins` now), and
+  `live_activity.for_bundle` drops the `map` button. The event's own `latitude` / `longitude` stay (nearby search in
+  `events/apis.py`, the Studio venue pin). Sample: `LSPS2026` (`seed_test_data`: a one-day conference in one hotel,
+  six rooms without pins, the map off, three updates; started 3 hours before the seed and re-seeded by the scheduler
+  when it ends within 2 hours, `keep_schedule_only_current`, rows updated by name so ids stay). Tests:
+  `events/tests_layout.py` `ScheduleOnlyTests`, `events/tests_demo_facts.py`. Console: the readiness check, the
+  Overview's map card and the location form say "Schedule-only event: no map in the apps" instead of asking for pins
+  (no "No pin" badges; "No locations yet" is only a note when there is a schedule, so Publish stays), and App layout
+  (`DisplayForm.no_map`) hides the map-only settings (kept as hidden fields) and notes the Map tab as off
+  (`console/tests_components.py` `ScheduleOnlyReadinessTests`).
 - **Tags** (API-010) on locations and schedule items are always normalised by `events.models.normalize_tags` (lower case, ≤ 8 × 32 chars; `save()` and the bundle apply it). The AI keeps one small vocabulary per event (`scrape/tags.py` folds spelling variants); `manage.py backfill_tags` tags old events (only things with < 2 tags, never locked ones).

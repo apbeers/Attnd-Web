@@ -328,6 +328,8 @@
       return l.latitude != null && l.longitude != null && !(l.latitude === 0 && l.longitude === 0);
     });
     if (!pins.length && d.event.latitude != null) pins = [{ name: d.event.name, latitude: d.event.latitude, longitude: d.event.longitude, address: d.event.address }];
+    // A schedule-only event with no venue pin (API-034): nothing to map, so the map leaves no gap.
+    if (!pins.length && d.event.map === false) { node.replaceChildren(); node.hidden = true; return; }
     if (!pins.length) return empty(node, 'attnd-map', attr(node, 'empty', 'The map is coming soon.'));
     var height = parseInt(attr(node, 'height', '420'), 10) || 420;
     var frame = el('div', 'attnd-map__frame'); frame.style.height = height + 'px';

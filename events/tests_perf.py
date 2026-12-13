@@ -194,10 +194,10 @@ class PagePerfTests(PerfBase):
             self.assertEqual(anon.get('/', secure=True).status_code, 200)
         with self.assertNumQueries(0):
             self.assertEqual(anon.get('/accounts/login/', secure=True).status_code, 200)
-        with self.assertNumQueries(2):  # event + the link_open count
+        with self.assertNumQueries(3):  # event + the link_open count + its places (a map? API-034)
             self.assertEqual(anon.get('/join/FAIR2026/', secure=True).status_code, 200)
         ids = list(self.event.scheduleditem_set.values_list('id', flat=True)[:5])
-        with self.assertNumQueries(3):
+        with self.assertNumQueries(4):  # + its places (a map? API-034)
             self.assertEqual(anon.get(f'/p/FAIR2026/{encode_share_payload(ids)}/', secure=True).status_code, 200)
 
     def test_html_is_gzipped(self):

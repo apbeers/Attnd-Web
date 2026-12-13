@@ -99,6 +99,9 @@ def preview(event, screen, sections, locations, items, match='', website_url=Non
         if event.start_time:
             with timezone.override(tz):
                 subject['when'] = timezone.localtime(event.start_time).strftime('%a %b %-d, %-I:%M %p')
+    from events.display import map_switch
+    if not map_switch(event):  # API-034: a schedule-only event's phones have no coordinate, so no pin or walk
+        facts -= {'coordinate', 'pins', 'now_playing', 'within_walk'}
     shown = L.visible(screen, sections, facts)
     if not subject['description']:
         subject['description'] = subject['context']['about']

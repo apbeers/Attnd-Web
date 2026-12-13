@@ -67,3 +67,40 @@ class StyleTests(TestCase):
             self.assertContains(page, f'data-site-style="{s["key"]}"')
         self.assertContains(page, 'sandbox srcdoc=')
         self.assertContains(page, 'aria-current="page">Site styles<')
+
+
+class MaplessStyleTests(TestCase):
+    """API-034: no <attnd-map> in the first design of an event with no map and no coordinate of its own."""
+
+    def setUp(self):
+        owner = User.objects.create_user('m', 'm@example.com', 'pw')
+        start = timezone.now() + timedelta(days=5)
+        self.event = Event.objects.create(name='Product Summit', event_code='MAPLESS', user=owner, start_time=start,
+                                          end_time=start + timedelta(hours=8), timezone='America/Chicago',
+                                          description='A conference with talks and speakers.')
+        Location.objects.create(event=self.event, name='Salon A')
+
+    def test_the_starter_instruction_and_the_program_style_leave_the_map_out(self):
+        from studio.views import starter_instruction
+        self.assertTrue(styles.mapless(self.event))
+        text = starter_instruction(self.event)
+        self.assertNotIn('attnd-map', text)
+        self.assertIn('<attnd-locations>', text)
+        program = styles.without_map(styles.BY_KEY['program'])
+        self.assertNotIn('attnd-map', program['components'])
+        self.assertIn(('Venue', 'rooms (<attnd-locations>)'), program['layout'])
+        self.assertNotIn('attnd-map', styles.prompt_text(styles.BY_KEY['poster'], self.event))
+        # With the event's own pin the map shows the venue: kept.
+        self.event.latitude, self.event.longitude = 32.77, -96.80
+        self.event.save()
+        self.assertFalse(styles.mapless(self.event))
+        self.assertIn('attnd-map', starter_instruction(self.event))
+
+    def test_the_app_banner_mentions_a_map_only_with_one(self):
+        from studio.seo import app_features
+        self.assertEqual(app_features(self.event), 'Schedule and live updates')
+        Location.objects.create(event=self.event, name='Lawn', latitude=32.77, longitude=-96.80)
+        self.assertEqual(app_features(self.event), 'Schedule, map and live updates')
+        self.event.display_config = {'map': False}
+        self.event.save()
+        self.assertEqual(app_features(self.event), 'Schedule and live updates')

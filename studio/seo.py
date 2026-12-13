@@ -128,6 +128,12 @@ BANNER_STYLE = (
     '@media print{.attnd-app{display:none}}')
 
 
+def app_features(event):
+    """What the app shows, for "Get the app" lines: the map only when the event has one (API-034)."""
+    from events.display import has_map
+    return 'Schedule, map and live updates' if has_map(event) else 'Schedule and live updates'
+
+
 def app_banner(site, base):
     """"Get the app" with the join QR (desktop) / Open in Attnd (phones). Hidden for the tab once closed
     (sessionStorage, no cookie). Sites that draw their own <attnd-app-badge> still get it: it is the platform's."""
@@ -136,7 +142,7 @@ def app_banner(site, base):
     return (f'<style>{BANNER_STYLE}</style>'
             f'<aside class="attnd-app" data-attnd-app-banner aria-label="Get the Attnd app for this event">'
             f'<img src="_attnd/qr.svg" alt="QR code: open {html.escape(event.name)} in Attnd" width="72" height="72">'
-            f'<p><strong>Get the app for this event</strong>Schedule, map and live updates on your phone · code '
+            f'<p><strong>Get the app for this event</strong>{app_features(event)} on your phone · code '
             f'<b>{html.escape(event.event_code)}</b><br><a class="attnd-app__open" href="{link}" data-attnd-open-app '
             f'rel="noopener">Open in Attnd</a></p>'
             f'<button type="button" aria-label="Close" data-attnd-app-close>×</button></aside>'

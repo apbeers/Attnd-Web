@@ -18,7 +18,7 @@ MESSAGE = ('This event is full for now: its free trial takes {limit} people. Ask
 # Device ids that never count: automated tests (API-008) and the showcase checks.
 UNCOUNTED_PREFIXES = ('ci-', 'showcase-')
 # seed_test_data's App Review sample events.
-REVIEW_CODES = {'FWFM2026', 'ATIS2026', 'DACN2026'}
+REVIEW_CODES = {'FWFM2026', 'ATIS2026', 'DACN2026', 'LSPS2026'}  # + the schedule-only sample (API-034)
 
 
 def limit(event=None):
