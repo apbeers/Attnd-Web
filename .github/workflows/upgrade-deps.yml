@@ -45,7 +45,7 @@ permissions:
   contents: read
 
 env:
-  HEROKU_CLI_VERSION: '11.14.0'
+  HEROKU_CLI_VERSION: '11.15.0'
 
 jobs:
   outdated:
