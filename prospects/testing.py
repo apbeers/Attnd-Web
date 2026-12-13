@@ -497,12 +497,14 @@ def _dates_from_event(prospect, job, event):
     return f'The prospect had no dates: set them from the website ({span}).'
 
 
-def mark_carried_over(event, year_shown, year_next, items=None):
+def mark_carried_over(event, year_shown, year_next, items=None, when=''):
     """A past edition's schedule moved onto the next edition's days: each item (or just `items`) says so ("From the
-    2026 schedule; the 2027 lineup isn't out yet"). The event's description stays as written: the job's note says it
+    2026 schedule; the 2027 lineup isn't out yet"; a recurring event's one-day edition by its date, `when`: "From the
+    November 19, 2026 edition", round 6). The event's description stays as written: the job's note says it
     (round 3: the label was pasted into the description)."""
     from events.content import batch_changes
-    label = f'From the {year_shown} schedule; the {year_next} lineup isn\'t out yet.'
+    label = (f'From the {when} edition; the next edition\'s lineup isn\'t out yet.' if when else
+             f'From the {year_shown} schedule; the {year_next} lineup isn\'t out yet.')
     items = list(event.scheduleditem_set.all()) if items is None else items
     if not items:
         return 0
@@ -522,6 +524,7 @@ def align_job_dates(job, event, data=None):
     invented, unless the sources state a rhythm that places the next edition (`infer_dates`: Third Thursday, round
     6); else a past or unknown date is said instead. Returns the note ('' = nothing to say)."""
     from attnd.zones import tz_or_utc
+    from scrape.edition import edition_when
     prospect = Prospect.objects.filter(ingest_job=job).first()
     if prospect is None:
         return ''
@@ -573,7 +576,9 @@ def align_job_dates(job, event, data=None):
         notes.append(f'Set the end to {_day(event.end_time.astimezone(tz).date())} (the next edition\'s last day).')
     past = shown_year if isinstance(shown_year, int) else (before_year if abs(days) >= 300 else None)
     if past and not unknown and past < prospect.start_date.year and days:
-        if mark_carried_over(event, past, prospect.start_date.year):
+        # A recurring event's editions share a year: its one-day edition is named by its date (Third Thursday).
+        when = edition_when(old_first, old_last) if rule and not rule.annual and old_first == old_last else ''
+        if mark_carried_over(event, past, prospect.start_date.year, when=when):
             notes.append(f'The schedule is the {past} edition\'s, moved onto the next edition\'s days and marked '
                          'as carried over.')
     elif not unknown:

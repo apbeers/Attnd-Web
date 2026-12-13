@@ -238,7 +238,9 @@ stopgap, and say so.
      leave the place's snippet, description and context (`edition.strip_lineup`: "…, hosting artist Enchanted
      Cottage" goes; a sentence still naming one goes whole; a name inside the place's own name stays) and are kept
      in its context labelled with the edition ("Hosted at the November 19, 2026 edition: artist Enchanted Cottage.",
-     past tense so `scrape.dates` never moves or unannounces it; `prospects.testing.label_lineup`).
+     past tense so `scrape.dates` never moves or unannounces it; `prospects.testing.label_lineup`). A recurring
+     event's carried-over schedule names its one-day edition by date ("From the November 19, 2026 edition; the next
+     edition's lineup isn't out yet.", `mark_carried_over(when=…)`), not by a year it shares with five others.
    - *Area-wide places*: a place spread over several spots or the whole area ("Free parking throughout South Main
      Village", `MULTI_SPOT`) stays unpinned as the pin rules intend (the apps show it at the event's pin), and the
      job's notes now say so ("Left … unpinned: it is spread over several spots or the whole area…"). A district

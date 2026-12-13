@@ -180,6 +180,12 @@ class ThirdThursdayTests(TestCase):
             self.assertNotIn('hosting', f'{loc.description} {loc.snippet}'.lower(), loc.name)
         self.assertIn('labelled with that edition', self.check(THIRD_THURSDAY)['job'].result['notes'])
 
+    def test_the_carried_over_schedule_names_its_edition_by_date(self):
+        # Dev event 306: 23 "<artist> at <venue>" items read "From the 2026 schedule", one of six editions that year.
+        item = self.check(THIRD_THURSDAY)['event'].scheduleditem_set.get()
+        self.assertTrue(item.description.startswith("From the November 19, 2026 edition; the next edition's lineup "
+                                                     "isn't out yet."), item.description)
+
     def test_the_prospects_guess_says_the_rhythm(self):
         result = self.check(THIRD_THURSDAY_GUESS)
         self.assertEqual(result['job'].result['dates_estimated']['line'], LINE)
