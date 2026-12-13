@@ -145,3 +145,58 @@ class ScreensEditorTests(TestCase):
             self.assertEqual(writes[name].url_name, 'console:event_screens')
         self.assertEqual(writes['update_screen_layout'].fixed, {'mode': 'json'})
         self.assertIn('place_detail', writes['update_screen_layout'].description + writes['update_screen_layout'].help)
+
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class ScheduleOnlyScreensTests(TestCase):
+    """API-034: an event without a map has no Map screen tab and no Map Live Activity button in App layout."""
+
+    setUp = ScreensEditorTests.setUp
+
+    def no_map(self):
+        self.event.display_config = {'map': False}
+        self.event.save()
+
+    def la_choices(self):
+        form = load(self.owner, 'live_activity_settings', {'event_id': self.event.pk})['form']
+        return json.dumps(form)
+
+    def test_map_screen_tab_only_with_a_map(self):
+        page = reverse('console:display', args=[self.event.pk])
+        self.assertIn('screen-map_overlay', self.client.get(page, secure=True).content.decode())
+        self.no_map()
+        html = self.client.get(page, secure=True).content.decode()
+        self.assertNotIn('screen-map_overlay', html)
+        self.assertIn('screen-place_detail', html)
+        data = load(self.owner, 'app_screens', {'event_id': self.event.pk})
+        self.assertEqual([s['screen'] for s in data['screens']], [s for s in L.SCREENS if s != 'map_overlay'])
+
+    def test_no_pinned_place_is_no_map_either(self):
+        Location.objects.filter(pk=self.taco.pk).update(latitude=None, longitude=None)
+        data = load(self.owner, 'app_screens', {'event_id': self.event.pk})
+        self.assertNotIn('map_overlay', [s['screen'] for s in data['screens']])
+        self.assertNotIn('"map"', self.la_choices())
+
+    def test_live_activity_map_button_hidden_and_kept(self):
+        from console.views_events import LiveActivityForm
+        self.assertIn('"map"', self.la_choices())
+        self.no_map()
+        choices = self.la_choices()
+        self.assertNotIn('"map"', choices)
+        self.assertIn(LiveActivityForm.NO_MAP_NOTE, choices)
+        html = self.client.get(reverse('console:display', args=[self.event.pk]), secure=True).content.decode()
+        self.assertIn(LiveActivityForm.NO_MAP_NOTE, html)
+        url = reverse('console:event_live_activity', args=[self.event.pk])
+        # Saving without a map keeps the stored Map button (the default here) for when the event gets one, and a
+        # 'map' sent anyway (Ask Attnd) is not an error.
+        resp = self.client.post(url, {'follows': 'everything', 'buttons': ['add', 'map']}, secure=True,
+                                HTTP_ACCEPT='application/json')
+        self.assertTrue(resp.json()['saved'], resp.content)
+        self.event.refresh_from_db()
+        self.assertEqual(self.event.live_activity, {'follows': 'everything', 'buttons': ['add', 'map']})
+        self.event.live_activity = {'buttons': ['add']}
+        self.event.save()
+        self.client.post(url, {'follows': 'everything', 'buttons': ['add', 'skip', 'map']}, secure=True,
+                         HTTP_ACCEPT='application/json')
+        self.event.refresh_from_db()
+        self.assertEqual(self.event.live_activity, {'follows': 'everything', 'buttons': ['add', 'skip']})

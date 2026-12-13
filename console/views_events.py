@@ -1450,11 +1450,16 @@ class LiveActivityForm(forms.Form):
     stale_text = forms.CharField(label='When it can\'t update', max_length=60, required=False,
                                  help_text='Shown when the phone hasn\'t had news for a while. Empty = "Open Attnd to update".')
 
-    def __init__(self, *args, event=None, **kwargs):
+    NO_MAP_NOTE = 'No Map button: this event has no map in the apps.'
+
+    def __init__(self, *args, event=None, has_map=True, **kwargs):
         from events import live_activity as LA
         super().__init__(*args, **kwargs)
         self.fields['follows'].choices = list(LA.FOLLOWS.items())
-        self.fields['buttons'].choices = list(LA.BUTTONS.items())
+        # API-034: an event without a map offers no Map button (the bundle drops it anyway).
+        self.fields['buttons'].choices = [(k, v) for k, v in LA.BUTTONS.items() if has_map or k != 'map']
+        if not has_map:
+            self.fields['buttons'].help_text = self.NO_MAP_NOTE
         self.fields['location_id'].choices = [('', 'Pick a place')] + [
             (loc.pk, loc.name) for loc in event.location_set.order_by('sort_order', 'name')] if event else []
 
@@ -1470,14 +1475,23 @@ class LiveActivityForm(forms.Form):
 @require_POST
 def event_live_activity(request, event):
     from events import live_activity as LA
-    form = LiveActivityForm(request.POST, event=event)
+    from events.display import has_map
+    with_map = has_map(event)
+    post = request.POST
+    if not with_map:  # API-034: no Map button to choose; a stored one is kept for when the event gets a map
+        post = post.copy()
+        post.setlist('buttons', [b for b in post.getlist('buttons') if b != 'map'])
+    form = LiveActivityForm(post, event=event, has_map=with_map)
     if not form.is_valid():
         if _wants_json(request):
             return JsonResponse({'saved': False, 'error': 'Check the Live Activity settings.'}, status=400)
         messages.error(request, 'Check the Live Activity settings.')
         return redirect(reverse('console:display', args=[event.pk]) + '#live-activity')
     d = form.cleaned_data
-    raw = {'follows': d['follows'] or 'my_schedule', 'location_id': d['location_id'], 'buttons': d['buttons'],
+    buttons = list(d['buttons'])
+    if not with_map and 'map' in LA.clean(event.live_activity)['buttons']:
+        buttons.append('map')
+    raw = {'follows': d['follows'] or 'my_schedule', 'location_id': d['location_id'], 'buttons': buttons,
            'stale_text': d['stale_text']}
     event.live_activity = LA.stored(raw, set(event.location_set.values_list('pk', flat=True)))
     event.save(update_fields=['live_activity'])

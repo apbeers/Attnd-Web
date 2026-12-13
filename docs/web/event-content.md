@@ -139,5 +139,8 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
   Overview's map card and the location form say "Schedule-only event: no map in the apps" instead of asking for pins
   (no "No pin" badges; "No locations yet" is only a note when there is a schedule, so Publish stays), and App layout
   (`DisplayForm.no_map`) hides the map-only settings (kept as hidden fields) and notes the Map tab as off
-  (`console/tests_components.py` `ScheduleOnlyReadinessTests`).
+  (`console/tests_components.py` `ScheduleOnlyReadinessTests`); with an effective `display.map` false (`has_map`) Screens has no
+  Map tab and the Live Activity card no Map button ("No Map button: this event has no map in the apps."); a stored
+  Map screen order or Map button is kept for when the event gets a map (`console/tests_screens.py`
+  `ScheduleOnlyScreensTests`).
 - **Tags** (API-010) on locations and schedule items are always normalised by `events.models.normalize_tags` (lower case, ≤ 8 × 32 chars; `save()` and the bundle apply it). The AI keeps one small vocabulary per event (`scrape/tags.py` folds spelling variants); `manage.py backfill_tags` tags old events (only things with < 2 tags, never locked ones).
