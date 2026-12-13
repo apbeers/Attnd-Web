@@ -30,6 +30,7 @@ Thursday"), "usually <month>" only for an annual event; and an edition's lineup 
 leaves the places' descriptions when the event is moved off that edition, kept labelled with its date
 (`label_lineup`)."""
 
+import json
 from datetime import datetime, timedelta
 
 from django.db import transaction
@@ -695,10 +696,11 @@ def mark_estimated(event, prospect, past=None, rule=None):
     windows = [(start, end, GUESS_WINDOW)] + ([(past[0], past[1], WINDOW)] if past else [])
     with transaction.atomic(), batch_changes(event):
         fields = []
-        for f in ('description', 'context'):
-            new = unannounce(getattr(event, f), windows, line)
-            if f == 'description' and line not in (new or ''):
-                new = f'{(new or "").strip()} {line}'.strip()
+        description = unannounce(event.description, windows, line)
+        if line not in (description or ''):
+            description = f'{(description or "").strip()} {line}'.strip()
+        context = _context_once(event.context, windows, line)
+        for f, new in (('description', description), ('context', context)):
             if new != getattr(event, f):
                 setattr(event, f, new)
                 fields.append(f)
@@ -707,7 +709,9 @@ def mark_estimated(event, prospect, past=None, rule=None):
         for loc in event.location_set.all():
             changed = []
             for f in ('description', 'snippet', 'context'):
-                new = unannounce(getattr(loc, f), windows, line)
+                # The line is the event's, said once (its description and context): a place's sentence giving the
+                # dates just goes (Third Thursday had it in all 26 places' details, round 6).
+                new = unannounce(getattr(loc, f), windows, '')
                 if new != getattr(loc, f):
                     setattr(loc, f, new)
                     changed.append(f)
@@ -719,6 +723,20 @@ def mark_estimated(event, prospect, past=None, rule=None):
     event.dates_estimated['label'] = label
     return (f'{label} These are the prospect\'s dates: no page the import read announces the {start.year} edition, so '
             f'attendee text says “{line}”')
+
+
+def _context_once(context, windows, line):
+    """The event's assistant context without the guessed or past dates said as fact, and the line once: in `about`
+    (a FAQ answer that said only the dates goes with its question)."""
+    from scrape.dates import unannounce
+    if not isinstance(context, dict) or not context:
+        return context
+    out = unannounce(context, windows, '')
+    if isinstance(out.get('faq'), list):
+        out['faq'] = [row for row in out['faq'] if not isinstance(row, dict) or str(row.get('a') or '').strip()]
+    if line not in json.dumps(out, ensure_ascii=False):
+        out['about'] = f'{str(out.get("about") or "").strip()} {line}'.strip()
+    return out
 
 
 def _carry_note(event):

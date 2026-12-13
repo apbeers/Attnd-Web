@@ -143,6 +143,12 @@ def from_wikimedia(event):
     return None, '', cost
 
 
+# Events whose AI picture failed with an error in this process (a 429 from the image model): looked at again later.
+_failed = set()
+RETRY = 'retry'          # Event.cover_source while a failed look waits for another
+RETRY_HOURS = 6
+
+
 def from_ai(event):
     """(jpeg, cost) from Studio's image model, or (None, 0) without OpenAI or on an error."""
     if not getattr(settings, 'OPENAI_API_KEY', '') and not _openai_env():
@@ -159,6 +165,7 @@ def from_ai(event):
         png, _model = generate_image(prompt, size='landscape')
     except Exception as exc:
         logger.info('AI cover failed: %s', exc.__class__.__name__)
+        _failed.add(event.pk)
         return None, price
     image = P._load_image(png)
     return (P.reencode(image) if image is not None else None), price
@@ -196,6 +203,12 @@ def _ensure(event, ai=True, force=False):
     event.cover_checked_at = timezone.now()
     event.cover_cost_usd = (event.cover_cost_usd or 0) + cost
     fields = ['cover_checked_at', 'cover_cost_usd']
+    if jpeg is None and event.pk in _failed:
+        # The image model refused (Third Thursday, Dec 13, 2026: OpenAI's 429 at the catch-up): not "no cover found",
+        # so due() looks again after RETRY_HOURS instead of never.
+        _failed.discard(event.pk)
+        event.cover_source = RETRY
+        fields.append('cover_source')
     if jpeg:
         digest = hashlib.sha256(jpeg).hexdigest()[:12]
         event.cover.save(f'cover-{event.pk}-{digest}.jpg', ContentFile(jpeg), save=False)
@@ -246,15 +259,18 @@ def schedule(event_id, delay=0):
 
 
 def due(limit=10):
-    """Gallery events never looked at (run_scheduled_tasks catches what a restarted dyno missed)."""
+    """Gallery events never looked at (run_scheduled_tasks catches what a restarted dyno missed), and those whose
+    AI picture failed with an error RETRY_HOURS ago."""
     from datetime import timedelta
 
     from django.db.models import Q
 
     from events.models import Event
-    old = timezone.now() - timedelta(minutes=15)
-    rows = (Event.objects.filter(status=Event.STATUS_PUBLISHED, cover='', cover_checked_at__isnull=True,
-                                 created_at__lte=old)
+    now = timezone.now()
+    old = now - timedelta(minutes=15)
+    looked = Q(cover_checked_at__isnull=True) | Q(cover_source=RETRY,
+                                                  cover_checked_at__lte=now - timedelta(hours=RETRY_HOURS))
+    rows = (Event.objects.filter(looked, status=Event.STATUS_PUBLISHED, cover='', created_at__lte=old)
             .filter(Q(testing_only=True, prospects__isnull=False) | Q(showcase=True)).distinct()[:limit])
     return [e for e in rows if wanted(e)]
 

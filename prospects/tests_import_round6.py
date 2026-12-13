@@ -138,6 +138,12 @@ class ThirdThursdayTests(TestCase):
                                                     '2027; it runs every other month, on the third Thursday.')
         self.assertTrue(event.description.endswith(LINE))
         self.assertNotIn('usually', import_eval.attendee_text(event))
+        # The line is the event's, said once in its description and once in its assistant context: production had it
+        # in all 26 places' details too.
+        self.assertEqual(import_eval.attendee_text(event).count("dates aren't announced"), 2)
+        self.assertTrue(event.context['about'].endswith(LINE))
+        for loc in event.location_set.all():
+            self.assertNotIn("aren't announced", f'{loc.description} {loc.snippet} {loc.context}', loc.name)
 
     def test_the_venues_say_what_they_are_and_their_november_artists_are_labelled(self):
         event = self.check(THIRD_THURSDAY)['event']
@@ -180,6 +186,35 @@ class CoverThreadTests(TestCase):
         self.assertFalse(self.started('run.2212')['daemon'])
         self.assertFalse(self.started('scheduler.3217')['daemon'])
         self.assertTrue(self.started('web.1')['daemon'])
+
+
+class CoverRetryTests(TestCase):
+    """events.covers: an image model that refuses (production's catch-up at 21:01: OpenAI's 429) is looked at again
+    later, not taken for "no cover"."""
+
+    def test_a_failed_ai_picture_is_retried(self):
+        from datetime import timedelta
+
+        from django.test import override_settings
+        from django.utils import timezone
+
+        from events import covers
+        from events.models import Event
+        from prospects.models import Prospect
+        owner = User.objects.create_user('r6c', 'r6c@example.com', 'pw-long-enough-1')
+        event = Event.objects.create(name='Third Thursday', event_code='TTCOV1', user=owner, testing_only=True,
+                                     status=Event.STATUS_PUBLISHED, timezone='America/Chicago',
+                                     start_time=timezone.now(), created_at=timezone.now() - timedelta(hours=1))
+        Prospect.objects.create(name='Third Thursday', event=event)
+        with override_settings(OPENAI_API_KEY='test'), \
+                mock.patch('events.covers.from_wikimedia', return_value=(None, '', covers.Decimal(0))), \
+                mock.patch('attnd.ai.generate_image', side_effect=RuntimeError('429 Too Many Requests')):
+            self.assertEqual(covers.ensure(event), 'none')
+        event.refresh_from_db()
+        self.assertEqual(event.cover_source, covers.RETRY)
+        self.assertNotIn(event, covers.due())
+        Event.objects.filter(pk=event.pk).update(cover_checked_at=timezone.now() - timedelta(hours=7))
+        self.assertEqual([e.pk for e in covers.due()], [event.pk])
 
 
 class ScorecardTests(TestCase):

@@ -226,6 +226,10 @@ stopgap, and say so.
      gets the next occurrence after the last edition (`edition.next_after`, `prospects.testing.infer_dates`: set as
      the prospect's dates and said in its activity), so the event moves onto it and is marked estimated like any
      guess. Without a stated rhythm that places a date nothing is invented, as before.
+   - *Said once*: the estimated line is the event's: at the end of its description and once in its assistant
+     context (`about`); a place's present-tense sentence giving the dates just goes (production had the line in all
+     26 places' details), and a FAQ answer that said only the dates goes with its question
+     (`prospects.testing._context_once`; `scrape.dates.unannounce` with an empty line drops instead of replacing).
    - *The estimated line*: a recurring event's says its rhythm ("2027 dates aren't announced yet; it runs every
      other month, on the third Thursday.", `dates_estimated.recurrence`, the label too); "usually <part of a month>"
      is only for an annual event (Third Thursday's November edition made it "usually mid-November").
@@ -240,7 +244,9 @@ stopgap, and say so.
      job's notes now say so ("Left … unpinned: it is spread over several spots or the whole area…").
    - *Covers*: the cover's 2-minute wait runs in a thread that is no daemon in a one-off or scheduler dyno
      (`events.covers.short_lived`), so a test event created from a `manage.py shell` one-off gets its cover before
-     the process exits (Third Thursday's card kept a gradient); `refresh_due` still catches anything missed.
+     the process exits (Third Thursday's card kept a gradient); `refresh_due` still catches anything missed, and an
+     AI picture the image model refused (the catch-up got OpenAI's 429) is marked `cover_source` "retry" and looked
+     at again after 6 hours (`covers.RETRY_HOURS`) instead of never.
 2. **Manual management** — the organizer console (`/console/`) edits everything. Any field a person edits is added to that row's `locked_fields`. An event has an owner plus a team (`EventMember`: admins manage the team and settings, contributors edit content); invites by email work before the person has an account (`EventInvite`, claimed on sign-up/sign-in).
 3. **Website watching + AI refresh** — `scrape/watch.py` fingerprints the event's pages (conditional GET + hash of visible text/JSON-LD; every 10 min during the event, hourly the week before, 6-hourly earlier) and runs the AI only on pages that changed (never for archived, hidden or testing-only events: `watch.due_events`), with a minimum gap and daily cap (`WATCH_MIN_AI_GAP_MINUTES`, `WATCH_MAX_AI_RUNS_PER_DAY`). A page that keeps failing backs off (`watch.backoff`: 30 min, 1 h, 2 h… at most a day between checks): a fetch error (403, timeout) or a watched refresh that got no text from the changed page (`watch.read_failed`: the change stays pending, `last_status` "gave no text" on the Website watching card) adds a failure; an unchanged page or a change the AI read (`mark_read`) resets it. `update_mode` review/minor/auto decides what applies itself (removals and locked fields always wait). Manual "Check for updates now" re-crawls everything. The AI re-reads the sources *with the current data* and returns its view; `scrape/diff.py` turns that into a `ChangeSet` of field-level `Change`s. Locked fields become conflicts (unticked), empty AI values never blank data, removals need cited evidence.
 4. **Review** — the organizer accepts per change / per field; `apply_changeset` applies atomically, snapshots an `EventRevision` first (rollback from History), and bumps `content_version` once.

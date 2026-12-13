@@ -209,7 +209,7 @@ def unannounce(value, windows, line):
     """`value` (a string, or every string of a list / dict) without the dates inside `windows` [(first, last, slack
     days)] said as fact: in a present-tense sentence with clock times, a date with its weekday keeps only the weekday
     ("Saturday, July 11, 8 AM to 4 PM" → "Saturday, 8 AM to 4 PM"); any other present-tense sentence giving one is
-    replaced by `line` (the first in a string) or dropped. Past-tense sentences about the source edition keep their
+    replaced by `line` (the first in a string; none when `line` is '') or dropped. Past-tense sentences about the source edition keep their
     dates ("2026 ran October 23-25")."""
     if isinstance(value, list):
         return [unannounce(v, windows, line) for v in value]
@@ -250,7 +250,7 @@ def unannounce(value, windows, line):
         if kept is not None:
             out.append(kept + sep)
             changed |= kept != part
-        elif not said:
+        elif not said and line:
             out.append(line + sep)
             said = changed = True
         else:

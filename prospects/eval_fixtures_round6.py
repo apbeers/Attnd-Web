@@ -71,8 +71,10 @@ _DESCRIPTION = ("Third Thursday is a free, casual community art crawl held every
 
 
 def _venue(name, address, artist, role, _pin, description, snippet):
+    # Production's place details said the edition's date in the present tense too (each became the dates line).
     return _loc(name, address, 'Venue', description=description, snippet=snippet,
-                context={'about': f'On November 19, 2026 it hosted {role} {artist}.'},
+                context={'about': f'{name} takes part in Third Thursday on November 19, 2026. On November 19, 2026 it '
+                                  f'hosted {role} {artist}.'},
                 edition_lineup=[{'name': artist, 'role': role}])
 
 
