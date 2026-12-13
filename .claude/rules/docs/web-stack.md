@@ -12,7 +12,6 @@ paths:
   - "scripts/upgrade_deps.py"
   - "scripts/longpoll_load.py"
   - "scripts/runserver.command"
-  - ".github/dependabot.yml"
   - ".github/workflows/upgrade-deps.yml"
 ---
 

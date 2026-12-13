@@ -48,7 +48,7 @@ STEPS = (
     {'id': 'up.heroku', 'phase': 'upgrades', 'kind': 'step', 'title': 'Heroku stack + Postgres',
      'does': 'A newer stack or Postgres major: planned here, done on dev first (the database branch).'},
     {'id': 'up.actions', 'phase': 'upgrades', 'kind': 'step', 'title': 'GitHub Actions',
-     'does': 'Every uses: version and runner image in the three repos; Dependabot pull requests folded in.'},
+     'does': 'Every uses: version and runner image in the three repos; Dependabot security pull requests folded in.'},
     {'id': 'up.android', 'phase': 'upgrades', 'kind': 'step', 'title': 'Android',
      'does': 'Gradle wrapper, AGP, Kotlin, AndroidX / Jetpack, Google SDKs; compile / target SDK when stable.'},
     {'id': 'up.ios', 'phase': 'upgrades', 'kind': 'step', 'title': 'iOS',

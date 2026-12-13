@@ -15,7 +15,6 @@ owns:
   - "scripts/upgrade_deps.py"
   - "scripts/longpoll_load.py"
   - "scripts/runserver.command"
-  - ".github/dependabot.yml"
   - ".github/workflows/upgrade-deps.yml"
 ---
 # Web stack, structure and dependencies
@@ -40,7 +39,7 @@ library has no equivalent (Postgres driver, Pillow, the official Anthropic SDK `
 the OpenAI SDK (Studio's images only), Google auth, HTTP/2 for APNs via
 `httpx[http2]`, CBOR for App Attest and passkeys; `cryptography`, installed with google-auth, verifies App Attest and passkey signatures). The Stripe SDK `stripe` is the one addition (billing, off until its keys exist). Also approved: `dj-database-url` (the Heroku `DATABASE_URL`), `django-cloudinary-storage` (media on Cloudinary), `qrcode` (join QR codes), `beautifulsoup4` (reading organizers' web pages in the importer), `pyjwt` (signed attestation tokens, `attestation/tokens.py`) and `tblib` (tracebacks from parallel test workers). The architecture check's `approved-dependencies` rule holds this list. The public site (`home/`, `join/`) uses the same design system
 (its area file `home/static/home/site.css`) — no vendored frameworks, icon fonts or web fonts.
-Upgrade Python packages with `uv run python scripts/upgrade_deps.py`; the weekly maintenance runs it with everything else (Python, the Heroku stack, Postgres, Actions, the apps), and `upgrade-deps.yml` is now its manual **Weekly maintenance** workflow ([`docs/ops/weekly-maintenance.md`](../ops/weekly-maintenance.md)).
+Upgrade Python packages with `uv run python scripts/upgrade_deps.py`; the weekly maintenance runs it with everything else (Python, the Heroku stack, Postgres, Actions, the apps), and `upgrade-deps.yml` is now its manual **Weekly maintenance** workflow ([`docs/ops/weekly-maintenance.md`](../ops/weekly-maintenance.md)). Dependency and GitHub Actions updates come only from that run: none of the three repos has a .github/dependabot.yml (no Dependabot version updates). Dependabot security alerts and security updates stay on (a repository setting).
 
 ## Tech Stack
 

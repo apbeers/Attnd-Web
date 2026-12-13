@@ -10,7 +10,7 @@ Upgrade every backend dependency to its latest release.
 2. Runs `uv lock --upgrade` so transitive dependencies move too.
 3. Runs the test suite (skip with --no-tests).
 
-Used by .github/workflows/upgrade-deps.yml, which runs weekly and opens a pull request.
+Run by the weekly maintenance session (docs/ops/weekly-maintenance.md).
 Standard library only.
 """
 

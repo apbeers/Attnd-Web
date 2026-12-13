@@ -102,7 +102,7 @@ Respect each repo's dependency rules: no new third-party libraries; only newer v
 - Playwright pins (`journey.yml`, `web.yml`, `story.yml`) and `HEROKU_CLI_VERSION` in `upgrade-deps.yml`.
 - A new Python minor: when `uv python list` and Heroku's Python buildpack both offer it, change `.python-version` and
   `requires-python`; CI reads `.python-version`. This takes the database branch's path (dev first, below).
-- Fold in open Dependabot / upgrade pull requests (apply on develop, then close them with
+- Fold in open Dependabot security-update pull requests (apply on develop, then close them with
   `gh api -X PATCH repos/apbeers/<repo>/pulls/<n> -f state=closed`).
 
 ### `up.heroku` · Heroku stack + Postgres
@@ -114,14 +114,15 @@ Respect each repo's dependency rules: no new third-party libraries; only newer v
 
 ### `up.actions` · GitHub Actions
 - Every `uses:` in the three repos' `.github/workflows/` to its newest major (`gh api repos/<owner>/<action>/releases/latest`),
-  runner images (`ubuntu-*`), `actions/setup-java` Java version, and the Dependabot `github_actions` pull requests.
+  runner images (`ubuntu-*`) and the `actions/setup-java` Java version. This run is the only source of Action and
+  dependency upgrades: Dependabot version updates are off (no .github/dependabot.yml); its security alerts still apply.
 - Lint every changed workflow with actionlint (`pip install actionlint-py` in a throwaway venv).
 
 ### `up.android` · Android
 - `gradle/libs.versions.toml`: AGP and the Google Maven artifacts (`dl.google.com/android/maven2/<group path>/maven-metadata.xml`),
   Kotlin and kotlinx (Maven Central), AndroidX / Jetpack (the Compose BOM), Google first-party SDKs; the Gradle wrapper
   (`services.gradle.org/versions/current`, `./gradlew wrapper --gradle-version <v>` twice); compile / target SDK only
-  when the new platform is stable and Play requires or allows it (keep `NewApi` lint clean). Dependabot's gradle pull
+  when the new platform is stable and Play requires or allows it (keep `NewApi` lint clean). Dependabot security pull
   requests are folded in the same way.
 - Locally: `bash scripts/dev/setup_sdk.sh` then `./gradlew testDebugUnitTest lintDebug assembleDebug` (first run
   behind the proxy: `--max-workers=1`).
