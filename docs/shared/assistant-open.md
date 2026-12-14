@@ -37,7 +37,7 @@ have a selection clicked then hit the chatbot, it should know that that's what t
 - **Router answers** reuse the existing intents with the focus as the target: "when does it start" → the item's
   start ("Juniper Lane starts at 7:00 PM on Saturday at Panther Island Pavilion." with its card), "where is it" → the
   place card ("Juniper Lane is at Panther Island Pavilion."), "add this" → `schedule_add`.
-- **Router details** (Android 302da2d; iOS to match): the rule runs only while the open entity is still the focus.
+- **Router details** (Android 302da2d, iOS aea7d97): the rule runs only while the open entity is still the focus.
   "When" forms: `when` / `what time` [+ is / does / do / will / 's] [+ it / this / that / they / this one / that one]
   [+ start / begin / play / on / open / happen], but not "what time is it"; an item that already started says
   "started" ("Juniper Lane started at 2:00 PM on Saturday at Main Stage."), no place → the sentence ends after the day;
