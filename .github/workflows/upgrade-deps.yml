@@ -150,6 +150,15 @@ jobs:
       - name: Health after the upgrade
         if: inputs.task == 'db-upgrade'
         run: |
+          # In maintenance mode (prod.db_backup turns it on) the router answers 503 for every URL, so the database is
+          # checked from a one-off dyno instead; the session turns maintenance off after this (Dec 14, 2026: the
+          # first production upgrade went fine but this step waited 5 minutes on the maintenance page).
+          if curl -fsS -H "Authorization: Bearer $HEROKU_API_KEY" -H 'Accept: application/vnd.heroku+json; version=3' \
+              "https://api.heroku.com/apps/$HEROKU_APP" | jq -e '.maintenance' > /dev/null; then
+            echo "Maintenance mode is on: checking from a one-off dyno"
+            heroku run --exit-code --no-tty -a "$HEROKU_APP" -- python manage.py maintenance selfcheck | tee -a "$GITHUB_STEP_SUMMARY"
+            exit "${PIPESTATUS[0]}"
+          fi
           for attempt in $(seq 1 30); do
             if curl -fsS "$HEALTH_URL" | grep -q '"database": "ok"'; then echo "Healthy: $HEALTH_URL"; exit 0; fi
             echo "Waiting for $HEALTH_URL (attempt $attempt)"; sleep 10
