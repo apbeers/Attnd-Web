@@ -15,6 +15,7 @@ urlpatterns = [
     path('<int:pk>/pitch-page/', views.pitch_link, name='pitch_link'),
     path('home-page/', views.feature_on_home, name='feature_on_home'),
     path('home-page/cities/', views.set_home_card_cities, name='set_home_card_cities'),
+    path('events/unpublish/', views.unpublish_events, name='unpublish_events'),
     path('pitches/<int:pitch_id>/status/', views.pitch_status, name='pitch_status'),
     path('do-not-contact/', views.dnc_email, name='dnc_email'),
     path('pipeline/', views.pipeline, name='pipeline'),

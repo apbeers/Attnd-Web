@@ -102,6 +102,14 @@ organizer contacts their own pages publish, and make testing-only copies of them
   When the job is done the prospect links the event and moves to "Test event created". Nobody is invited or emailed.
   `fill_in_details` on a test event whose pages give nothing reads the prospect's details the same way (also
   `source_url` / `source_text`, `docs/web/content-pipeline.md`).
+- **Taking test events down in one go** (`unpublish_events`, `prospects:unpublish_events` POST,
+  `testing.unpublish_events`; e.g. a whole city's test events off the home page with one approval instead of one
+  each): `unpublish_event` for up to 50 event ids, always asks once for the batch. The approval lists each
+  event (name, code, id) and the ones left as they are with the reason (`testing.unpublish_plan`: no such event, not
+  the person's to manage, not published, the DEMO event); `testing.unpublish_check` refuses a call with no qualifying
+  id or more than 50 before asking. All qualifying events go back to draft in one transaction (status only: invoices,
+  content, prospects and `home_featured` stay; `publish_event` brings one back); the result lists `unpublished` and
+  `refused`; logged `server.event.unpublished_batch`; the gallery cache is dropped.
 - **On the attnd.app home page** (`feature_on_home`, `prospects:feature_on_home` POST, `testing.feature_on_home`;
   always asks: it is public): published test events show in the home page's "Happening near …"
   (`docs/web/home-and-onboarding.md`) when they start within 120 days, the 8 nearest. `feature_on_home(event_ids,

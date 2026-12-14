@@ -311,6 +311,7 @@ run_directly = ["create_test_event", "create_test_events", "delete_location", "d
 # Public or customer-facing: attendees, the public site, nearby listings.
 publish_event = "public"
 unpublish_event = "attendees lose the event"
+unpublish_events = "attendees lose the events (one approval for the batch)"
 archive_event = "attendees see it ended"
 hide_event = "ends a live event (attendees see it ended); off the organizer's lists"
 list_event_nearby = "public listing"

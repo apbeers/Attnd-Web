@@ -16,7 +16,8 @@ person**, so permissions, validation, History, `content_version` bumps, pushes a
 on Save does; there is no second copy of any business logic.
 - **Registry** (`agent/registry.py`): `@agent_action(name, description, kind='write'|'read', ask='never'|'page'|'always'
   (the only way to say it: the old `confirm=` / `page_confirm=` aliases are gone), reauth=, idempotent=, exposure= (MCP: core / catalog default / off),
-  example=, summary=callable, form=FormClass, prefix=, fixed={'action': 'delete'}, params={…}, build=callable, url_name=,
+  example=, summary=callable, check=callable (always-ask: refuses before asking, e.g. a batch with no valid ids),
+  form=FormClass, prefix=, fixed={'action': 'delete'}, params={…}, build=callable, url_name=,
   prefill=True|'url:name', json=True, file_params=, returns_page=, audience=)` stacked on the view (outermost). A
   write is a tool: its strict schema = URL kwargs + the form's fields (from an unbound instance, so fields added in
   `__init__` count; types, choices ≤ 40 as enums, help text; null = keep / leave empty) + hand-written `params`.
@@ -60,7 +61,8 @@ on Save does; there is no second copy of any business logic.
   someone outside Attnd or moves money**, is **security- or access-sensitive**, or **can't be undone**. Everything
   else that stays inside Attnd and Undo / History (or a new draft version) takes back runs at once. The set is pinned
   in `docs/arch.toml` (the `always-ask-pin` rule reports any difference), so moving an action is a deliberate diff:
-  - Public / customer-facing: `publish_event`, `unpublish_event`, `archive_event`, `hide_event` (ends a live
+  - Public / customer-facing: `publish_event`, `unpublish_event`, `unpublish_events` (staff: a list of events, one
+    approval for the batch), `archive_event`, `hide_event` (ends a live
     event; `unhide_event` runs at once), `list_event_nearby`,
     `publish_changes`, `send_notification` (also scheduling), `send_scheduled_notification`,
     `edit_scheduled_notification`, `publish_website`, `publish_website_version`, `unpublish_website`,

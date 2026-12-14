@@ -525,6 +525,31 @@ def feature_on_home(request):
     return _answer(request, testing.feature_on_home(ids[:testing.MAX_FEATURE_IDS], featured, request.user), back=back)
 
 
+@agent_action('unpublish_events', 'Move several published events back to draft at once (attendees can no longer '
+              'open them).',
+              help='unpublish_event for a list, with one approval for all of them: the approval names every event '
+                   '(name, code, id) and the ones left as they are. At most 50 ids. Each needs to be published and '
+                   "yours to manage (owner or event admin); unknown ids, drafts, archived events and the "
+                   'DEMO event are refused with the reason, and a call where none qualifies is refused before '
+                   'asking. Only the status changes (all in one go): nothing is deleted, invoices, content, '
+                   "prospects and the home page feature flag stay, and they leave the attnd.app home page at once. "
+                   'publish_event brings one back.',
+              ask='always', check=testing.unpublish_check,
+              summary=S.unpublish_events, build=S.build_unpublish_events,
+              params={'event_ids': P('array', f'event ids (list_events / list_prospects test_event_id), at most '
+                                              f'{testing.MAX_UNPUBLISH_IDS}', items={'type': 'integer'})},
+              json=True, title='Moved events back to draft',
+              example={'event_ids': ['$test_event']})
+@staff_required
+@require_POST
+def unpublish_events(request):
+    """The unpublish_events tool (Ask Attnd, MCP): unpublish_event for a list of events, one approval for all."""
+    ids = testing.event_ids(request.POST.getlist('event_ids'))
+    if not ids or len(ids) > testing.MAX_UNPUBLISH_IDS:
+        return _answer(request, {'error': testing.unpublish_check({'event_ids': ids}, request.user)}, status=400)
+    return _answer(request, testing.unpublish_events(ids, request.user))
+
+
 @agent_action('set_home_card_cities', 'Set the city a home page gallery card shows.',
               help='Set the city a home page gallery card shows ("Happening near <city>" and the card\'s place line) '
                    'when the automatic one is wrong or missing: labels is a list of {event_id, city}; an empty city '
