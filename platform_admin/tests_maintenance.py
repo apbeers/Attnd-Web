@@ -35,6 +35,18 @@ class FlowSourceTests(SimpleTestCase):
         head = RUNBOOK.read_text().split('\n## ', 1)[0]
         self.assertIn(M.RULE, head)
 
+    def test_the_fix_rule_is_at_the_top_of_the_runbook(self):
+        head = RUNBOOK.read_text().split('\n## ', 1)[0]
+        self.assertIn(M.FIX_RULE, head)
+
+    def test_the_gates_go_to_fix_first_and_the_rehearsal_is_on_the_db_branch(self):
+        steps = {s['id']: s for s in M.STEPS}
+        self.assertEqual(steps['build.gate']['fail'], 'stop.fix')
+        self.assertEqual(steps['dev.gate']['fail'], 'stop.fix')
+        self.assertEqual(steps['stop.fix']['fail'], 'stop.report')
+        self.assertEqual(steps['dev.db_rehearse'].get('lane'), 'db')
+        self.assertIn('db-rehearse', (RUNBOOK.parent.parent.parent / '.github/workflows/upgrade-deps.yml').read_text())
+
     def test_ids_unique_phases_known_and_fail_targets_exist(self):
         self.assertEqual(len(M.STEP_IDS), len(set(M.STEP_IDS)))
         phases = {p[0] for p in M.PHASES}

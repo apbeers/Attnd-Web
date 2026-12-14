@@ -6,10 +6,15 @@
 #                 smoke checks (GET only, never the Stripe webhook)
 #   smoke       → the smoke checks alone
 #   db-info     → Heroku Postgres version, plan, backups and the stack of `target`'s app (reads only)
-#   db-backup   → a fresh backup of `target`'s database (pg:backups:capture)
+#   db-backup   → a fresh backup of `target`'s database (pg:backups:capture); production only with `confirm` attnd-web
 #   db-upgrade  → a backup, then the Postgres major upgrade of `target`'s database (pg:upgrade:run + wait) and a
 #                 health check; only when `confirm` is the app's name (attnd-dev / attnd-web). Dev first: the runbook
-#                 runs production only after dev passed the full suite and the launch suite on the new version.
+#                 runs production only after dev passed the full suite and the launch suite on the new version, or
+#                 after a db-rehearse passed (dev already on the new major).
+#   db-rehearse → target production, `confirm` attnd-web: a fresh production backup restored into a temporary
+#                 Postgres on `pg_version` attached to attnd-dev (REHEARSAL_DATABASE), migrations + selfcheck +
+#                 read-only checks on it in a one-off attnd-dev dyno (scripts/maint/rehearse_db.sh), then the
+#                 temporary add-on destroyed (also on failure). Production's data never leaves Heroku.
 # The file keeps its old name so its dispatch id stays (GitHub lists a workflow for dispatch from main's copy; a run
 # with ref=develop runs develop's). Dispatch: gh api -X POST repos/apbeers/Attnd-Web/actions/workflows/upgrade-deps.yml/dispatches
 #   -f ref=develop -f 'inputs[task]=db-info' -f 'inputs[target]=dev'
@@ -21,7 +26,7 @@ on:
       task:
         description: 'What to run (docs/ops/weekly-maintenance.md)'
         type: choice
-        options: [outdated, live-tests, smoke, db-info, db-backup, db-upgrade]
+        options: [outdated, live-tests, smoke, db-info, db-backup, db-upgrade, db-rehearse]
         default: outdated
       target:
         description: 'dev (attnd-dev, dev.attnd.app) or production (attnd-web, attnd.app)'
@@ -29,11 +34,11 @@ on:
         options: [dev, production]
         default: dev
       confirm:
-        description: 'db-upgrade only: the Heroku app name (attnd-dev or attnd-web)'
+        description: 'db-upgrade, db-rehearse and a production db-backup: the Heroku app name (attnd-dev or attnd-web)'
         type: string
         default: ''
       pg_version:
-        description: 'db-upgrade only: the Postgres major to upgrade to (empty: Heroku''s default, the newest)'
+        description: 'db-upgrade / db-rehearse: the Postgres major to upgrade to or rehearse on (empty: Heroku''s default, the newest)'
         type: string
         default: ''
 
@@ -102,7 +107,7 @@ jobs:
 
   database:
     name: Heroku Postgres · ${{ inputs.task }} · ${{ inputs.target }}
-    if: startsWith(inputs.task, 'db-')
+    if: startsWith(inputs.task, 'db-') && inputs.task != 'db-rehearse'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment: ${{ inputs.target }}
@@ -124,10 +129,10 @@ jobs:
           heroku pg:info DATABASE_URL -a "$HEROKU_APP" | grep -Ev '^(Connections|Data Size|Tables)' | tee -a "$GITHUB_STEP_SUMMARY"
           heroku apps:info -a "$HEROKU_APP" --json | python3 -c 'import json,sys; a=json.load(sys.stdin)["app"]; print("Stack:", a["stack"]["name"], "· build stack:", a["build_stack"]["name"])' | tee -a "$GITHUB_STEP_SUMMARY"
           heroku pg:backups -a "$HEROKU_APP" | head -12
-      - name: Refuse an upgrade without confirmation
-        if: inputs.task == 'db-upgrade' && inputs.confirm != vars.HEROKU_APP
+      - name: Refuse an upgrade (or a production backup) without confirmation
+        if: (inputs.task == 'db-upgrade' || (inputs.task == 'db-backup' && inputs.target == 'production')) && inputs.confirm != vars.HEROKU_APP
         run: |
-          echo "::error::db-upgrade needs confirm = $HEROKU_APP"
+          echo "::error::${{ inputs.task }} needs confirm = $HEROKU_APP"
           exit 1
       - name: Backup
         if: inputs.task == 'db-backup' || inputs.task == 'db-upgrade'
@@ -151,3 +156,70 @@ jobs:
           done
           echo "::error::$HEALTH_URL never reported the database ok after the upgrade (runbook: rb.db)"
           exit 1
+
+  rehearse:
+    # docs/ops/weekly-maintenance.md → dev.db_rehearse. Runs in the production environment (its key captures and reads
+    # production's backup); the temporary database lives on attnd-dev and is destroyed at the end, whatever happened.
+    name: Heroku Postgres · rehearse on a copy of production · ${{ inputs.pg_version || 'default' }}
+    if: inputs.task == 'db-rehearse'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    environment: production
+    env:
+      HEROKU_API_KEY: ${{ secrets.HEROKU_API_KEY }}
+      HEROKU_APP: ${{ vars.HEROKU_APP }}
+      REHEARSAL_APP: attnd-dev
+      REHEARSAL_ADDON: attnd-rehearsal-${{ github.run_id }}
+      PG_VERSION: ${{ inputs.pg_version }}
+    steps:
+      - name: Guards
+        run: |
+          : "${HEROKU_API_KEY:?HEROKU_API_KEY is not set for the production environment}"
+          if [ "${{ inputs.target }}" != production ]; then echo "::error::db-rehearse rehearses production: target = production"; exit 1; fi
+          if [ "$HEROKU_APP" != attnd-web ]; then echo "::error::The production environment's HEROKU_APP is '$HEROKU_APP', not attnd-web"; exit 1; fi
+          if [ "${{ inputs.confirm }}" != attnd-web ]; then echo "::error::db-rehearse captures a production backup: confirm = attnd-web"; exit 1; fi
+      - name: Heroku CLI ${{ env.HEROKU_CLI_VERSION }}
+        run: npm install --global --silent "heroku@$HEROKU_CLI_VERSION" && heroku --version
+      - name: Both apps reachable; production's database (no data)
+        run: |
+          heroku apps:info -a "$REHEARSAL_APP" --json > /dev/null || { echo "::error::The production key can't reach $REHEARSAL_APP"; exit 1; }
+          heroku pg:info DATABASE_URL -a "$HEROKU_APP" | grep -E '^(Plan|Status|PG Version|Data Size|Tables)' | tee -a "$GITHUB_STEP_SUMMARY"
+          heroku pg:info DATABASE_URL -a "$HEROKU_APP" | sed -n 's/^Plan: *//p' | head -1 | tr '[:upper:] ' '[:lower:]-' > plan.txt
+          echo "Production plan: $(cat plan.txt)"
+      - name: 1. Fresh production backup
+        run: |
+          heroku pg:backups:capture DATABASE_URL -a "$HEROKU_APP"
+          heroku pg:backups -a "$HEROKU_APP" | head -6 | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: 2. Temporary database on the target major (attnd-dev)
+        run: |
+          plan="heroku-postgresql:$(cat plan.txt)"
+          echo "Creating $REHEARSAL_ADDON ($plan, Postgres ${PG_VERSION:-default}) on $REHEARSAL_APP"
+          heroku addons:create "$plan" -a "$REHEARSAL_APP" --as REHEARSAL_DATABASE --name "$REHEARSAL_ADDON" --wait \
+            ${PG_VERSION:+-- --version="$PG_VERSION"}
+          info=$(heroku pg:info REHEARSAL_DATABASE -a "$REHEARSAL_APP")
+          echo "$info" | grep -E '^(Plan|Status|PG Version)' | tee -a "$GITHUB_STEP_SUMMARY"
+          got=$(echo "$info" | sed -n 's/^PG Version: *\([0-9]*\).*/\1/p')
+          if [ -n "$PG_VERSION" ] && [ "$got" != "$PG_VERSION" ]; then
+            echo "::error::Heroku made Postgres $got, not $PG_VERSION"; exit 1
+          fi
+      - name: 3. Restore the backup into it
+        run: |
+          url=$(heroku pg:backups:url -a "$HEROKU_APP")
+          echo "::add-mask::$url"
+          heroku pg:backups:restore "$url" REHEARSAL_DATABASE -a "$REHEARSAL_APP" --confirm "$REHEARSAL_APP"
+          echo "Restored the latest production backup into $REHEARSAL_ADDON" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: 4. Migrations, selfcheck and read-only checks on the copy (one-off dyno on attnd-dev)
+        run: |
+          set -o pipefail
+          heroku releases -a "$REHEARSAL_APP" -n 1 | tee -a "$GITHUB_STEP_SUMMARY"
+          heroku run --exit-code --no-tty -a "$REHEARSAL_APP" -- bash scripts/maint/rehearse_db.sh 2>&1 | tee rehearse.log
+          { echo '```'; grep -E '^(==|ok |FAIL|warn|[0-9]+ passed|REHEARSAL)' rehearse.log; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+      - name: 5. Destroy the temporary database
+        if: always()
+        run: |
+          if heroku addons:info "$REHEARSAL_ADDON" -a "$REHEARSAL_APP" > /dev/null 2>&1; then
+            heroku addons:destroy "$REHEARSAL_ADDON" -a "$REHEARSAL_APP" --confirm "$REHEARSAL_APP"
+            echo "Destroyed $REHEARSAL_ADDON" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No $REHEARSAL_ADDON to destroy"
+          fi
