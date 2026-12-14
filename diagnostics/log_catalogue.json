@@ -2830,6 +2830,21 @@
     "server"
    ]
   },
+  "task.ingest.no_event_retry": {
+   "category": "task",
+   "level": "warning",
+   "required": [
+    "keys"
+   ],
+   "optional": [
+    "job_id"
+   ],
+   "fields_doc": "keys: the top-level keys of the answer that had no event name (names only, never values)",
+   "when": "The AI import's answer had no event name (the submit tool's input isn't held to the schema): the sources were read once more before the import says there is no event",
+   "sources": [
+    "server"
+   ]
+  },
   "task.ingest.unread": {
    "category": "task",
    "level": "warning",

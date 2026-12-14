@@ -389,6 +389,26 @@ def structured_dropping_images(*, system, parts, schema, **kwargs):
             raise ValueError(f"The AI couldn't read those sources ({again}). Please try again.") from again
 
 
+def unwrap_extraction(answer):
+    """The event the model handed in, or None when there is none (no name). The submit tool's input can come wrapped:
+    the whole answer under one key (`{"event": {...}}`, `{"input": {...}}`) or as a JSON string in one field."""
+    for _ in range(3):
+        if isinstance(answer, str):
+            try:
+                answer = json.loads(answer)
+            except ValueError:  # Not logged: a string that is not JSON is no event; the caller logs the retry
+                return None
+        if not isinstance(answer, dict):
+            return None
+        if answer.get("name") and isinstance(answer["name"], str):
+            return answer
+        inner = [v for v in answer.values() if isinstance(v, (dict, str)) and v]
+        if len(answer) != 1 or len(inner) != 1:
+            return None
+        answer = inner[0]
+    return None
+
+
 def _extract(content: str, current: dict | None = None, attachments: list | None = None,
              instructions: str = "") -> dict:
     """
@@ -420,10 +440,21 @@ def _extract(content: str, current: dict | None = None, attachments: list | None
 
     model = claude.fast_model()
     logger.info("Sending %d chars + %d attachments to Claude (%s)", len(trimmed), len(attachments or []), model)
-    data, cost = structured_dropping_images(system=system, parts=parts, schema=EVENT_SCHEMA, model=model,
-                                            effort="medium", max_tokens=48000, timeout=600.0)
-    logger.info("Extraction cost $%s", cost)
-    if not isinstance(data, dict) or not data.get("name"):
+    data = None
+    for attempt in (1, 2):
+        answer, cost = structured_dropping_images(system=system, parts=parts, schema=EVENT_SCHEMA, model=model,
+                                                  effort="medium", max_tokens=48000, timeout=600.0)
+        logger.info("Extraction cost $%s", cost)
+        data = unwrap_extraction(answer)
+        if data is not None or attempt == 2:
+            break
+        # The submit tool's input isn't held to the schema: once in a while the model hands in a long answer without
+        # the event's name (journey #53 on dev, Dec 14, 2026: 9.7K tokens, no `name`) where the same sources read
+        # fine a minute later. One more read before telling the organizer there is no event.
+        from diagnostics import log
+        log.warning("task.ingest.no_event_retry", "The AI's answer had no event name: reading the sources once more",
+                    keys=sorted(answer)[:20] if isinstance(answer, dict) else type(answer).__name__)
+    if data is None:
         raise ValueError("The AI could not find an event in those sources.")
     data = _normalize(data)
     from scrape.tags import canonicalize_extraction

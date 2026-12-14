@@ -641,3 +641,44 @@ class RoomsTests(TestCase):
         with patch('scrape.service._enrich_with_places') as enrich:
             jobs._geocode_new_locations(event, changes)
         enrich.assert_not_called()
+
+
+class ExtractionWithoutNameTests(TestCase):
+    """Journey #53 on dev (Dec 14, 2026): the import's submit-tool answer had no event name, while the same sources read
+    fine a minute later. The generator unwraps a wrapped answer and reads once more before giving up."""
+
+    EVENT = {'name': 'Lantern Nights', 'locations': [], 'schedule': []}
+
+    def test_unwrap_extraction(self):
+        from scrape import service
+        self.assertEqual(service.unwrap_extraction(self.EVENT)['name'], 'Lantern Nights')
+        self.assertEqual(service.unwrap_extraction({'event': self.EVENT})['name'], 'Lantern Nights')
+        self.assertEqual(service.unwrap_extraction({'input': json.dumps(self.EVENT)})['name'], 'Lantern Nights')
+        self.assertEqual(service.unwrap_extraction(json.dumps({'event': self.EVENT}))['name'], 'Lantern Nights')
+        self.assertIsNone(service.unwrap_extraction({'locations': [], 'schedule': []}))
+        self.assertIsNone(service.unwrap_extraction({'name': ''}))
+        self.assertIsNone(service.unwrap_extraction({'a': self.EVENT, 'b': self.EVENT}))
+        self.assertIsNone(service.unwrap_extraction('not json'))
+        self.assertIsNone(service.unwrap_extraction(None))
+
+    def test_a_nameless_answer_is_read_once_more(self):
+        from scrape import service
+        answers = [({'locations': [], 'schedule': [{'name': 'x'}]}, 0), (dict(self.EVENT), 0)]
+        with patch.object(service, 'structured_dropping_images', side_effect=answers) as call:
+            data = service._extract('Lantern Nights on the square, Dec 18.')
+        self.assertEqual(call.call_count, 2)
+        self.assertEqual(data['name'], 'Lantern Nights')
+
+    def test_two_nameless_answers_still_say_no_event(self):
+        from scrape import service
+        answers = [({'locations': []}, 0), ({'schedule': []}, 0)]
+        with patch.object(service, 'structured_dropping_images', side_effect=answers) as call:
+            with self.assertRaisesMessage(ValueError, 'could not find an event'):
+                service._extract('Nothing here.')
+        self.assertEqual(call.call_count, 2)
+
+    def test_a_wrapped_answer_needs_no_second_read(self):
+        from scrape import service
+        with patch.object(service, 'structured_dropping_images', return_value=({'event': dict(self.EVENT)}, 0)) as call:
+            self.assertEqual(service._extract('Lantern Nights.')['name'], 'Lantern Nights')
+        self.assertEqual(call.call_count, 1)

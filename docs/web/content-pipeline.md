@@ -103,7 +103,10 @@ stopgap, and say so.
      end is a date-only end, the end of that day (its closing hour, else 23:59). Every image goes to Claude at most
      1568 px on its long edge, a very tall or wide one in up to three tiles (`scrape/images.py`), each after a
      `[image: <file name>]` line; an image the API still refuses is dropped and the call retried once
-     (`service.structured_dropping_images`, `task.ingest.image_dropped`). A failed job keeps `result.failure` (type,
+     (`service.structured_dropping_images`, `task.ingest.image_dropped`). An answer without the event's name is unwrapped
+     when the submit tool's input came wrapped (one key, or a JSON string: `service.unwrap_extraction`), else the
+     sources are read once more before "The AI could not find an event" (`task.ingest.no_event_retry`; journey #53,
+     Dec 14, 2026: a 9.7K-token answer without `name` where the same sources read fine a minute later). A failed job keeps `result.failure` (type,
      message, our own frames, `code`) and the crawl's `fetch` block (job page, MCP `jobs(job_id)`); its task run fails
      with that code (`TaskHandle.fail(code=…, exc=…)`), so each kind of failure has its own error group.
    - *Pins*: geocodes carry a precision (`attnd.google.precision_of`: venue, corner, street, city); a street's middle or
