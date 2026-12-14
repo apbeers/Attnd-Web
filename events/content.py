@@ -229,6 +229,9 @@ def bundle(event, request=None, sections=0):
     # API-023: the event's colour theme (contrast-adjusted), null without one or when it is off for the apps.
     from events import theme as event_theme
     event_row['theme'] = event_theme.for_bundle(event)
+    # API-035: Home's collapsed About text (the AI summary of the current About text, else its first sentences)
+    from events import about_summary
+    event_row['about_summary'] = about_summary.for_bundle(event)
     display = resolve_display(event, stats, sections)
     return {
         'schema_version': 2,

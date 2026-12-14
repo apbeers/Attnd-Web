@@ -186,12 +186,18 @@ Anonymous usage counts. **Never send a device ID or anything identifying**; the 
 | `refresh` | none. Pull to refresh. |
 | `location_heart` / `location_unheart` (API-009) | location id (required). The attendee hearted / removed the heart from a location. |
 | `schedule_item_heart` / `schedule_item_unheart` (API-009) | schedule item id (required). The same for a schedule item. |
+| `link_tap` (API-036) | `<target>.<hash>`: `e` (the event's links and `involved`), `l<location id>` (its `website` and links) or `s<schedule item id>` (its links, its performers' links and `apple_music_url`), a dot, and the first **8 hex characters of the SHA-256** of the URL exactly as the bundle sends it (UTF-8). E.g. `l42.1a2b3c4d`. An attendee opened that link. |
 | `perf_…` (API-014) | the bucket (see Performance below). Anonymous timings and failures. |
 
 - **Hearts (API-009):** send one `…_heart` each time the attendee turns a heart on and one `…_unheart` each time they
   turn it off, through the same reporter, buckets and rules as every other count (no device id, ever). Don't re-send
   hearts that are restored from storage at launch. The console shows **net** hearts per item (hearts − unhearts over
   the event, never below 0). A heart without an id, or with an id from another event, is dropped.
+
+- **Link taps (API-036):** one `link_tap` per tap, through the same reporter and rules (no device id, ever). A
+  detail that doesn't name a link this event's bundle has (another event's, a link that changed) is dropped. The
+  organizer sees taps per link and per place / performer / sponsor on the console's Usage page and in Metrics; the
+  server also logs each batch per link (`usage.link_tap`: event, target, kind, host, count).
 
 - **Performance (API-014):** anonymous, bucketed timings and failure counts, sent through this same endpoint and
   reporter. `detail` is the **bucket label, exactly as written here** (ASCII, lower case); an unknown bucket, or a
@@ -377,6 +383,12 @@ apps). Same auth as the rest of v2. The answer was written on the phone, so the 
 - `question` (optional): the attendee's message the answer replied to, cut at **2,000**.
 - `reason` (optional): `wrong`, `harmful`, `inappropriate` or `other`; an unknown value is stored as `other`.
 - `note` (optional): what the attendee typed, cut at **1,000**.
+- `context` (optional, API-037): what the attendee had open when they opened the chat, the same object the apps give
+  their assistant (`docs/shared/assistant.md` → What's open): `{"type": "schedule_item" | "location" | "update" |
+  "tab", "id": 1001, "tab": "schedule"}`. `id` must be a visible item / place / sent update of this event; `tab` one of
+  `home`, `map`, `locations`, `schedule`, `notifications`, `flyer`, `options` (required for `type: "tab"`, optional
+  otherwise). Anything that doesn't check out (unknown type, another event's id, a hidden item) is **dropped, never
+  refused**; staff see "Chat opened from: Schedule item “Juniper Lane” (1001)" on the report.
 - `device_id` (the install id the app sends to `join/` and `devices/`), `platform` (`ios` / `android`),
   `app_version`: optional, as elsewhere.
 - `400` without a non-empty `answer` or with a body that isn't a JSON object; `404` for an unknown or draft event;
@@ -457,6 +469,14 @@ Digital Asset Links file is domain-wide, so the Android app's verified intent fi
 - `status == "archived"`: show an "This event has ended" banner. The content is still viewable.
 - `context` (API-018, `bundle/` only): see Context.
 - `theme` (API-023, `bundle/` only): see Theme. `lookup/` and `nearby/` event objects have no `theme` key.
+- `about_summary` (API-035, `bundle/` only): string or `null`. A short summary (≤ 280 characters, plain text, one to
+  three sentences) of the event's **About text** (the description and `context.about`, merged as the apps merge them),
+  leading with when, where, the price and the main highlights. Written by AI in the background when the About text
+  changes; until then, or without AI, it is the text's first sentences (≤ 280 characters; the whole text when it is
+  that short). `null` only when there is no About text. **Apps:** Home's About card shows `about_summary` while
+  collapsed and the full About text, exactly as before, when expanded ("Show more" / "Show less"); no toggle when the
+  summary equals the full text. Missing (older servers) or `null` → collapsed shows the full text cut to 4 lines.
+  Not in `lookup/` / `nearby/`. A new AI summary bumps `content_version` like any content change.
 
 ### Theme (API-023)
 The event's own colours, for light and dark mode, or `null` (no theme, or the organizer turned "Use custom theme in
@@ -513,20 +533,23 @@ event.context = null | {
   "policies": str,              // ≤ 1500 (bags, re-entry, age, prohibited items)
   "getting_there": str,         // ≤ 1500 (parking, transit, rideshare, shuttles)
   "weather_plan": str,          // ≤ 600 (rain/heat plan)
-  "links": [{"title": str, "url": str}]  // ≤ 10, absolute https only
+  "links": [{"title": str, "url": str, "kind": str}],  // ≤ 10, absolute https only; kind: API-036
+  "involved": [{"name": str, "role": str, "note": str,   // API-036, ≤ 20: the organizer, sponsors, partners…
+                "links": [{"title": str, "url": str, "kind": str}]}]  // ≤ 5 each
 }
 location.context = null | {
   "about": str,                 // ≤ 2000 (vendor/venue story)
   "menu": [{"name": str, "price": str, "note": str}],  // ≤ 40; price as written ("$8")
   "hours": str, "accessibility": str, "age_limit": str,  // short text, ≤ 300 each
-  "links": [{"title": str, "url": str}]  // ≤ 5
+  "links": [{"title": str, "url": str, "kind": str}]  // ≤ 5
 }
 schedule_item.context = null | {
   "about": str,                 // ≤ 2000
   "performers": [{"name": str, "bio": str (≤ 600), "genres": [str] (≤ 5, lower case),
+                  "links": [{"title": str, "url": str, "kind": str}] (≤ 5; API-036),
                   "apple_music_url": str}],  // ≤ 10; apple_music_url: API-030, only when there is one
   "age_limit": str, "price": str, "accessibility": str,  // ≤ 300 each
-  "links": [{"title": str, "url": str}]  // ≤ 5
+  "links": [{"title": str, "url": str, "kind": str}]  // ≤ 5
 }
 ```
 - **Every key is optional.** Empty strings and empty lists are omitted, so a key is either missing or non-empty; an
@@ -550,6 +573,22 @@ schedule_item.context = null | {
   organizer chose "no link"). Show **Listen on Apple Music** and open the URL (it is a universal link: the Music app,
   else the browser); send nothing with it. Adding or changing a link bumps `content_version`. There is no Spotify
   link.
+
+**Links for everyone involved (API-036).** Places, performers, the organizer and sponsors get their own links so
+attendees can see more about them (publicity for them):
+- `links[].kind` (every links list): what the link is, from its host: `website`, `instagram`, `facebook`, `tiktok`,
+  `x`, `youtube`, `spotify`, `apple_music`, `bandcamp`, `soundcloud`, `linkedin`, `threads`, `bluesky`, `linktree`,
+  `tickets`. Unknown or missing (older servers) → `website`. A link without a written title gets the kind's name
+  ("Instagram") or the host. Pick the icon by `kind`.
+- `schedule_item.context.performers[].links` (≤ 5): the performer's own site and profiles. Missing = none.
+- `event.context.involved` (≤ 20): `{name, role, note?, links?}`, `role` ∈ `organizer`, `sponsor`, `partner`,
+  `presenter`, `vendor`, `other` (unknown → `other`). Missing = none.
+- The AI import / refresh fills them only with URLs written on the event's pages (never guessed); organizers edit them
+  in "Details for the assistant" (an edit locks them).
+- **Where the apps show them:** place detail (`website` and `context.links`), schedule item detail (`context.links`,
+  each performer's `links` and Apple Music link under the performer), the event's About / event info (`context.links`
+  and an **Organizer & sponsors** list from `involved`, each with its links). Open in the browser; send nothing to them.
+- **Count each tap** with usage `link_tap` (see `POST events/<id>/usage/`), and log `ui.link_tap`.
 
 ### Tags (API-010)
 `Location.tags` and `ScheduleItem.tags` are lists of short labels for filtering and search: genre, category, audience,

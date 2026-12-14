@@ -66,7 +66,15 @@ _EVENT_CONTEXT = _object({
     "policies": _text("Policies: bags, re-entry, age limits, prohibited items (max 1500)"),
     "getting_there": _text("Getting there: parking, transit, rideshare, shuttles, bikes (max 1500)"),
     "weather_plan": _text("Rain / heat plan (max 600)"),
-    "links": _rows(_LINK, "Useful attendee links from the sources: tickets, map, FAQ (max 10)"),
+    "links": _rows(_LINK, "Useful attendee links from the sources: tickets, map, FAQ, the event's own social "
+                          "accounts (max 10)"),
+    # API-036 (owner, Dec 14, 2026): everyone involved gets their links, for the publicity.
+    "involved": _rows(_object({
+        "name": {"type": "string", "description": "The organizer, a sponsor, partner or presenting organisation"},
+        "role": {"type": "string", "enum": ["organizer", "sponsor", "partner", "presenter", "vendor", "other"]},
+        "note": {"type": "string", "description": "Short note, e.g. 'Presenting sponsor'; may be empty"},
+        "links": _rows(_LINK, "Their website and social profiles exactly as linked in the sources (max 5)"),
+    }), "Who is behind the event: the organizer, sponsors, partners, presenters (max 20)"),
 })
 
 _LOCATION_CONTEXT = _object({
@@ -87,6 +95,8 @@ _ITEM_CONTEXT = _object({
         "name": {"type": "string"},
         "bio": {"type": "string", "description": "Short bio from the sources (max 600); may be empty"},
         "genres": {"type": "array", "items": {"type": "string"}, "description": "Up to 5 lower-case genres/styles"},
+        "links": _rows(_LINK, "The performer's own website and social / music profiles exactly as linked in the "
+                              "sources (max 5)"),
     }), "Performers, speakers or hosts (max 10)"),
     "age_limit": _text("Age limit (max 300)"),
     "price": _text("Price if separate from entry, as written (max 300)"),
@@ -286,6 +296,11 @@ CONTEXT_RULES = textwrap.dedent("""
     - Only facts from the sources, written for attendees, concise. Don't repeat the description. Never include
       private details (organizer contacts not published for attendees, staff notes, internal prices).
     - Empty strings and empty lists when the sources say nothing. Links: absolute https URLs from the sources.
+    - Links for everyone involved (attendees tap them to see more and follow them): each place's own website and
+      social profiles in its links, each performer's in performers[].links, and the organizer, sponsors and
+      partners in the event's `involved` with theirs. Use the "[Links on this page]" lists: a link belongs to whom
+      its label or the heading above it names. Only URLs written in the sources, copied exactly; never guess or
+      build a profile URL from a name. No share buttons, no links to this event's own pages.
 """).strip()
 
 SYSTEM_PROMPT += "\n\n" + TAG_RULES + "\n\n" + CONTEXT_RULES
@@ -374,6 +389,26 @@ def structured_dropping_images(*, system, parts, schema, **kwargs):
             raise ValueError(f"The AI couldn't read those sources ({again}). Please try again.") from again
 
 
+def unwrap_extraction(answer):
+    """The event the model handed in, or None when there is none (no name). The submit tool's input can come wrapped:
+    the whole answer under one key (`{"event": {...}}`, `{"input": {...}}`) or as a JSON string in one field."""
+    for _ in range(3):
+        if isinstance(answer, str):
+            try:
+                answer = json.loads(answer)
+            except ValueError:  # Not logged: a string that is not JSON is no event; the caller logs the retry
+                return None
+        if not isinstance(answer, dict):
+            return None
+        if answer.get("name") and isinstance(answer["name"], str):
+            return answer
+        inner = [v for v in answer.values() if isinstance(v, (dict, str)) and v]
+        if len(answer) != 1 or len(inner) != 1:
+            return None
+        answer = inner[0]
+    return None
+
+
 def _extract(content: str, current: dict | None = None, attachments: list | None = None,
              instructions: str = "") -> dict:
     """
@@ -405,10 +440,21 @@ def _extract(content: str, current: dict | None = None, attachments: list | None
 
     model = claude.fast_model()
     logger.info("Sending %d chars + %d attachments to Claude (%s)", len(trimmed), len(attachments or []), model)
-    data, cost = structured_dropping_images(system=system, parts=parts, schema=EVENT_SCHEMA, model=model,
-                                            effort="medium", max_tokens=48000, timeout=600.0)
-    logger.info("Extraction cost $%s", cost)
-    if not isinstance(data, dict) or not data.get("name"):
+    data = None
+    for attempt in (1, 2):
+        answer, cost = structured_dropping_images(system=system, parts=parts, schema=EVENT_SCHEMA, model=model,
+                                                  effort="medium", max_tokens=48000, timeout=600.0)
+        logger.info("Extraction cost $%s", cost)
+        data = unwrap_extraction(answer)
+        if data is not None or attempt == 2:
+            break
+        # The submit tool's input isn't held to the schema: once in a while the model hands in a long answer without
+        # the event's name (journey #53 on dev, Dec 14, 2026: 9.7K tokens, no `name`) where the same sources read
+        # fine a minute later. One more read before telling the organizer there is no event.
+        from diagnostics import log
+        log.warning("task.ingest.no_event_retry", "The AI's answer had no event name: reading the sources once more",
+                    keys=sorted(answer)[:20] if isinstance(answer, dict) else type(answer).__name__)
+    if data is None:
         raise ValueError("The AI could not find an event in those sources.")
     data = _normalize(data)
     from scrape.tags import canonicalize_extraction
@@ -564,6 +610,161 @@ def places_from_amenities(data: dict) -> int:
         names.append(key)
         added += 1
     return added
+
+
+# Parking said only in the event's text (owner, Dec 14, 2026: "If there is parking at an event, add it as a location").
+PARKING_WORDS = re.compile(r"\b(parking|garages?|park(?:ing)?\s+(?:lots?|decks?|ramps?)|valet|"
+                           r"park\s*(?:and|&|-?n-?)\s*ride|park\s+(?:at|in|on|behind|across|free))\b", re.I)
+PARKING_PLACE = re.compile(r"\b(parking|garage|park\s*(?:and|&|-?n-?)\s*ride|valet|lot|deck)\b", re.I)
+NO_PARKING = re.compile(r"\b(?:no|not\s+any)\s+(?:on-?site\s+|public\s+|free\s+|event\s+)?parking\b|"
+                        r"\bparking\s+(?:is\s+)?(?:not\s+(?:available|provided|allowed)|unavailable)\b", re.I)
+PARKING_LEAD = re.compile(r"^(?:(?:free|paid|public|event|overflow|additional|accessible|ada)\s+)*(?:parking|park)"
+                          r"(?:\s+is)?(?:\s+(?:available|located))?\s*(?:[:\-–]\s*|\s+(?:in|at|on)\s+(?:the\s+)?)|"
+                          r"^(?:please\s+)?(?:park|use)\s+(?:in|at|on)\s+(?:the\s+)?", re.I)
+PARKING_LABEL = re.compile(r"^\s*([A-Za-z][\w &/'-]{0,30}):\s*")
+MAX_PARKING_PLACES = 4
+
+
+def is_parking_place(loc: dict) -> bool:
+    """A location that is parking: its category says so, or its name names a garage, lot or parking."""
+    category = str(loc.get("category") or "")
+    return "parking" in category.lower() or bool(PARKING_PLACE.search(str(loc.get("name") or "")))
+
+
+def _parking_texts(data: dict) -> list:
+    """(text, amenity or None): where the extraction mentions parking outside the locations, in order: parking
+    amenities, getting there, FAQ answers about parking."""
+    ctx = data.get("context") if isinstance(data.get("context"), dict) else {}
+    out = []
+    for entry in ctx.get("amenities") or []:
+        if isinstance(entry, dict) and entry.get("kind") == "parking":
+            out.append((". ".join(filter(None, [str(entry.get("name") or ""), str(entry.get("note") or "")])), entry))
+    if isinstance(ctx.get("getting_there"), str):
+        out.append((ctx["getting_there"], None))
+    for entry in ctx.get("faq") or []:
+        if isinstance(entry, dict) and PARKING_WORDS.search(f'{entry.get("q", "")} {entry.get("a", "")}'):
+            out.append((str(entry.get("a") or ""), None))
+    return out
+
+
+def _segments(text: str) -> list:
+    """Sentences and ;-separated parts, a "Label:" kept with what follows it."""
+    parts = re.split(r"(?<=[.;!?])\s+(?=[A-Z0-9(])|;\s*|\n+", text or "")
+    return [" ".join(p.split()) for p in parts if p and p.strip()]
+
+
+def parking_spots(text: str) -> tuple:
+    """([(name, address, sentence)], first parking sentence) from free text. A named lot or garage with a street
+    address ("P6 Magnolia Green Garage, 1201 Alston Ave", "free parking in the Granite Place garage, 550 Reserve
+    St.") is one spot; a parking block ("Free parking: P1 UT Southwestern, 600 S Main St. P2 T&P Station, 200 W
+    Vickery Blvd.") runs until a label that is about something else ("Rideshare pickup: …")."""
+    spots, first, in_block = [], "", False
+    for seg in _segments(text):
+        label = PARKING_LABEL.match(seg)
+        if label:
+            in_block = bool(PARKING_WORDS.search(label.group(1)))
+        parking = bool(PARKING_WORDS.search(seg)) and not NO_PARKING.search(seg)
+        if NO_PARKING.search(seg) and not label:
+            in_block = False
+            continue
+        if parking:
+            in_block = True
+            first = first or seg
+        if not in_block:
+            continue
+        found = STREET_ADDRESS.search(seg)
+        if not found:
+            continue
+        head = re.sub(r"(?:[\s,(–-]+|\s+(?:at|on|in))+$", "", seg[:found.start()], flags=re.I).strip()
+        head = PARKING_LABEL.sub("", head) if label else head
+        head = PARKING_LEAD.sub("", head).strip(" ,.:-–")
+        head = re.sub(r"^(?:the|at|in|on)\s+", "", head, flags=re.I).strip()
+        if not head or len(head) > 60 or not re.search(r"[A-Za-z]", head):
+            continue
+        spots.append((head[:1].upper() + head[1:], found.group(0).rstrip("."), seg))
+    return spots, first
+
+
+def parking_from_context(data: dict, current: dict | None = None) -> int:
+    """Parking the event's text mentions but no location holds becomes locations (category "Parking"): each named
+    lot or garage with its street address, else one "Parking" place with the first parking sentence. Never when a
+    parking location exists (here or, on a refresh, in CURRENT DATA), never from "no parking" sentences, never with
+    made-up coordinates (they stay null: the places step pins an address, an area-wide one stays unpinned). The
+    parking amenity then points at the place. Returns how many places were added."""
+    from scrape.diff import norm, similar
+    locations = data.setdefault("locations", [])
+    existing = list(locations) + [loc for loc in ((current or {}).get("locations") or []) if isinstance(loc, dict)]
+    have_parking = any(is_parking_place(loc) for loc in existing)
+    names = [norm(loc.get("name")) for loc in existing]
+    texts = _parking_texts(data)
+    added, sentence = [], ""
+    for text, amenity in texts:
+        spots, first = parking_spots(text)
+        sentence = sentence or (first[:1].upper() + first[1:])
+        for name, address, seg in spots:
+            key = norm(name)
+            if not key or any(key == n or similar(key, n) >= 0.85 for n in names) or \
+                    len(added) >= MAX_PARKING_PLACES:
+                continue
+            seg = seg[:1].upper() + seg[1:]
+            added.append({"name": name, "category": "Parking", "snippet": seg[:200], "description": seg[:1024],
+                          "address": address})
+            names.append(key)
+            if amenity is not None and not amenity.get("location_name"):
+                amenity["location_name"] = name
+    if not added and not have_parking and sentence:
+        amenity = next((a for _, a in texts if a is not None and not a.get("location_name")), None)
+        name = "Parking"
+        if amenity is not None and PARKING_PLACE.search(str(amenity.get("name") or "")) and \
+                len(str(amenity.get("name"))) <= 60:
+            name = " ".join(str(amenity["name"]).split())
+        if not any(norm(name) == n for n in names):
+            added.append({"name": name, "category": "Parking", "snippet": sentence[:200],
+                          "description": sentence[:1024], "address": ""})
+            if amenity is not None:
+                amenity["location_name"] = name
+    for place in added:
+        locations.append({**place, "existing_id": None, "website": None, "image_url": None, "latitude": None,
+                          "longitude": None, "tags": ["parking"], "context": {}})
+    if added:
+        logger.info("Added %d parking place(s) the event's text mentions: %s", len(added),
+                    ", ".join(p["name"] for p in added))
+    return len(added)
+
+
+def _url_key(url: str) -> str:
+    from urllib.parse import urlparse
+    p = urlparse(str(url or "").strip())
+    return f'{p.netloc.lower().removeprefix("www.")}{p.path.rstrip("/")}'.lower()
+
+
+def links_in_sources(data: dict, content: str) -> int:
+    """API-036: performers' and involved people's links the sources don't contain (host and path, any scheme or
+    trailing slash) are dropped: a guessed instagram.com/<name> is worse than none. Returns how many."""
+    if not (content or "").strip():
+        return 0
+    found = {_url_key(u) for u in re.findall(r"https?://[^\s<>\"')\]]+", content)}
+    found |= {k.rstrip(".,;") for k in found}
+    dropped = 0
+
+    def keep(links):
+        nonlocal dropped
+        if not isinstance(links, list):
+            return []
+        out = [link for link in links if isinstance(link, dict) and _url_key(link.get("url")) in found]
+        dropped += len(links) - len(out)
+        return out
+    ctx = data.get("context") if isinstance(data.get("context"), dict) else {}
+    for person in ctx.get("involved") or []:
+        if isinstance(person, dict):
+            person["links"] = keep(person.get("links"))
+    for item in data.get("schedule") or []:
+        for performer in ((item.get("context") or {}).get("performers") or []) if isinstance(item, dict) else []:
+            if isinstance(performer, dict):
+                performer["links"] = keep(performer.get("links"))
+    if dropped:
+        logger.info("Dropped %d people's links the sources don't contain", dropped)
+    return dropped
 
 
 def _normalize(data: dict) -> dict:
@@ -1656,6 +1857,7 @@ def scrape_event(url: str = "", google_api_key: str = "", *, urls: list | None =
         if report.get("alternate") and hints.get("name"):
             data["name"] = hints["name"]  # another site's page never renames the event (round 3: "HalloWine Trail")
         places_from_amenities(data)
+        parking_from_context(data, current)
         from scrape.internal import strip_source_talk
         if strip_source_talk(data):
             logger.info("Removed remarks about the sources from the attendee text")
@@ -1685,6 +1887,7 @@ def scrape_event(url: str = "", google_api_key: str = "", *, urls: list | None =
                 data["details_added"] = detail_fill.fill(data, content, progress)
                 update(detail_fill.done_text(data["details_added"]), done=detail_fill.done_text(data["details_added"]))
 
+        links_in_sources(data, content)  # API-036: only people's links the pages really have
         # API-034: "Single venue (don't pin rooms)" on the import, or every place reads as a room of the venue
         data["single_venue"] = bool(hints.get("single_venue")) or single_venue(data)
         if google_api_key and enrich:

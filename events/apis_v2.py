@@ -416,7 +416,9 @@ class AnswerReportV2(ApiKeyRequired, View):
                 limit = RateLimit(name)
                 if ident and limit.hit(ident) > limit.limit:
                     raise Refused(429, 'Too many reports, try again later', retry_after=limit.window)
-            answer_reports.receive(event, body, save=not is_ci_request(request) and not is_ci_device(device_id))
+            from events import assistant_context  # API-037: what was open, checked against this event
+            answer_reports.receive(event, body, save=not is_ci_request(request) and not is_ci_device(device_id),
+                                   context=assistant_context.clean(event, body.get('context')))
         except Refused as error:  # Not logged: the refusal (size, rate, shape) is the answer to the app
             return refused(error)
         return JsonResponse({'status': 'ok'})

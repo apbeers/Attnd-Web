@@ -266,6 +266,39 @@ def page_text(html):
     return text
 
 
+# API-036: page text drops every href, so a performer's Instagram icon or a sponsor's logo link never reached the
+# extraction (owner, Dec 14, 2026: "collect links for the different locations, artists, the event planner").
+SHARE_LINK = re.compile(r'/(sharer|share|intent|dialog/share|shareArticle|pin/create)\b|[?&](u|url|text)=http', re.I)
+MAX_PAGE_LINKS = 60
+
+
+def page_links(html, base_url, seen=None):
+    """'[Links on this page]' lines (label, the heading above, URL) for links to other sites: places', performers',
+    organizers' and sponsors' own sites and profiles. Share buttons, mailto / tel and links to the page's own site
+    are left out; `seen` (a set, changed in place) skips links an earlier page already listed (a footer's)."""
+    soup = BeautifulSoup(html, 'html.parser')
+    own = _host(base_url)
+    lines = []
+    for a in soup.find_all('a', href=True):
+        url = _clean(urljoin(base_url, a['href'].strip()))
+        if not url.lower().startswith(('https://', 'http://')) or _host(url) == own or SHARE_LINK.search(url):
+            continue
+        if seen is not None:
+            if url in seen:
+                continue
+            seen.add(url)
+        img = a.find('img')
+        label = ' '.join((a.get_text(' ') or '').split()) or a.get('aria-label') or a.get('title') or \
+            (img.get('alt') if img else '') or ''
+        head = a.find_previous(['h1', 'h2', 'h3', 'h4', 'h5', 'strong', 'b'])
+        heading = ' '.join(head.get_text(' ').split())[:80] if head else ''
+        where = f' (under “{heading}”)' if heading and heading.lower() != label.lower() else ''
+        lines.append(f'- {label[:80] or "link"}{where}: {url}')
+        if len(lines) == MAX_PAGE_LINKS:
+            break
+    return ('\n\n[Links on this page]\n' + '\n'.join(lines)) if lines else ''
+
+
 def embedded_data(html):
     for pattern in EMBEDDED:
         match = pattern.search(html)
@@ -629,6 +662,7 @@ class Crawl:
         self.subjects = {}  # url → its <title> and H1 (what the page is about: an alternate's test, round 4)
         self._image_bodies, self._anchors, self._old_seen = {}, {}, set()
         self._keys, self._hashes, self._low, self._prefetched = set(), set(), 0, []
+        self._listed = set()  # API-036: off-site links already listed under an earlier page
         self._robots, self._prefixes, self._variants, self._sections = {}, Counter(), Counter(), {}
 
     # -- logging every request ------------------------------------------------------------------------------------
@@ -839,6 +873,7 @@ class Crawl:
                 self._hashes.add(digest)
                 self._keys.add(_key(url))
                 self._keys.add(_key(final))
+                text += page_links(html, final, self._listed)  # API-036: who the page links to
                 self.pages.append((pri, url, text))
                 self._note(url, status, ms, size, True)
                 if self.on_page:

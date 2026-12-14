@@ -13,7 +13,7 @@ from events.models import Device, Event, Location, Notification, ScheduledItem, 
 TAB_LABELS = {'map': 'Map', 'locations': 'Locations', 'schedule': 'Schedule', 'flyer': 'Flyer',
               'notifications': 'Updates', 'options': 'Options'}
 INTERACTIONS = ('app_open', 'tab_view', 'location_view', 'schedule_item_view', 'notification_open', 'search', 'refresh',
-                'location_heart', 'location_unheart', 'schedule_item_heart', 'schedule_item_unheart')
+                'location_heart', 'location_unheart', 'schedule_item_heart', 'schedule_item_unheart', 'link_tap')
 HEARTS = {'location': ('location_heart', 'location_unheart'), 'item': ('schedule_item_heart', 'schedule_item_unheart')}
 
 CHART_W, CHART_H = 720, 170
@@ -149,6 +149,37 @@ def most_hearted(event, limit=5):
     return rows[:limit]
 
 
+LINK_KIND_LABELS = {'website': 'Website', 'apple_music': 'Apple Music', 'x': 'X', 'tiktok': 'TikTok',
+                    'youtube': 'YouTube', 'soundcloud': 'SoundCloud', 'linkedin': 'LinkedIn', 'tickets': 'Tickets'}
+
+
+def link_taps(event, per_detail, series, tz=None, chart_end=None):
+    """API-036: taps on the links the apps show (places, performers, the event, the people involved): the total,
+    per link and per place / performer / person (most first), and a chart over time. Links the event no longer has
+    are counted in the total and the chart only. `per_detail` {detail: n}, `series` {bucket: n}: from event_usage's
+    own queries."""
+    from events.usage import event_links
+    if not per_detail:
+        return {'total': 0, 'links': [], 'owners': [], 'chart': None}
+    known = event_links(event)
+    links, owners = [], defaultdict(int)
+    for detail, n in per_detail.items():
+        link = known.get(detail)
+        if link is None:
+            continue
+        label = LINK_KIND_LABELS.get(link['kind'], link['kind'].replace('_', ' ').title())
+        links.append({'owner': link['owner'], 'title': link['title'], 'kind': label, 'url': link['url'], 'count': n,
+                      'target': link['target']})
+        owners[link['owner']] += n
+    links.sort(key=lambda r: (-r['count'], r['owner']))
+    return {
+        'total': sum(per_detail.values()), 'links': links[:20],
+        'owners': sorted(({'name': k, 'count': v} for k, v in owners.items()), key=lambda r: (-r['count'], r['name']))[:10],
+        'chart': line_chart([{'label': 'Link taps', 'cls': 'new', 'points': series}], tz, end=chart_end)
+        if tz is not None else None,
+    }
+
+
 def event_usage(event, tz):
     rows = UsageCount.objects.filter(event=event)
     # Charts run up to now while the event is on (quiet stretches show as zero), and stop after it.
@@ -162,11 +193,13 @@ def event_usage(event, tz):
     link_opens = defaultdict(int)  # QR code / join link opens, by device kind
     for detail, n in rows.filter(metric='link_open').values_list('detail').annotate(n=Sum('count')).values_list('detail', 'n'):
         link_opens[detail] += n
-    opens_series = defaultdict(int)
+    opens_series, taps_series = defaultdict(int), defaultdict(int)
     activity, joins = defaultdict(int), defaultdict(int)
     for metric, bucket, n in rows.values_list('metric', 'bucket').annotate(n=Sum('count')).values_list('metric', 'bucket', 'n'):
         if metric in INTERACTIONS:
             activity[bucket] += n
+            if metric == 'link_tap':
+                taps_series[bucket] += n
         elif metric == 'join':
             joins[bucket] += n
         elif metric == 'link_open':
@@ -176,6 +209,7 @@ def event_usage(event, tz):
         hourly[bucket.replace(minute=0)] += n
 
     hearts = net_hearts(event)
+    taps = link_taps(event, dict(by_detail['link_tap']), taps_series, tz, chart_end)
 
     def hearted(model, counts):
         names = dict(model.objects.filter(event=event, pk__in=counts).values_list('id', 'name'))
@@ -212,6 +246,7 @@ def event_usage(event, tz):
         ], tz, end=chart_end),
         'link_opens': {'total': sum(link_opens.values()), 'ios': link_opens.get('ios', 0),
                        'android': link_opens.get('android', 0), 'desktop': link_opens.get('desktop', 0)},
+        'link_taps': taps,
         'link_chart': line_chart([
             {'label': 'Total QR / link opens', 'cls': 'total', 'points': opens_series, 'cumulative': True},
             {'label': 'Opens in that time', 'cls': 'new', 'points': opens_series},

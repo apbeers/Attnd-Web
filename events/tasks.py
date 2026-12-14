@@ -25,3 +25,14 @@ def refresh_plan_suggestions(event_id):
         plan_suggestions.generate(event)
         return 'generated'
     return 'not due'
+
+
+@task
+def refresh_about_summary(event_id):
+    from events import about_summary
+    from events.models import Event
+    event = Event.objects.filter(pk=event_id).exclude(status=Event.STATUS_DRAFT).first()
+    if event is not None and about_summary.due(event):
+        about_summary.generate(event)
+        return 'generated'
+    return 'not due'

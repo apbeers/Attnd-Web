@@ -29,12 +29,15 @@ EVENT_TEXT = {'about': 4000, 'accessibility': 1500, 'policies': 1500, 'getting_t
 LOCATION_TEXT = {'about': 2000, 'hours': 300, 'accessibility': 300, 'age_limit': 300}
 ITEM_TEXT = {'about': 2000, 'age_limit': 300, 'price': 300, 'accessibility': 300}
 MAX_FAQ, MAX_AMENITIES, MAX_MENU, MAX_PERFORMERS, MAX_GENRES = 40, 60, 40, 10, 5
+MAX_INVOLVED, MAX_PERSON_LINKS = 20, 5
+ROLES = ('organizer', 'sponsor', 'partner', 'presenter', 'vendor', 'other')
 MAX_LINKS = {EVENT: 10, LOCATION: 5, ITEM: 5}
 FAQ_Q, FAQ_A = 300, 1000
 NAME, NOTE, PRICE, BIO, GENRE, LINK_TITLE, URL = 120, 300, 40, 600, 32, 120, 1024
 
 # Key order of each object (the bundle keeps it).
-EVENT_KEYS = ('about', 'faq', 'amenities', 'accessibility', 'policies', 'getting_there', 'weather_plan', 'links')
+EVENT_KEYS = ('about', 'faq', 'amenities', 'accessibility', 'policies', 'getting_there', 'weather_plan', 'links',
+              'involved')
 LOCATION_KEYS = ('about', 'menu', 'hours', 'accessibility', 'age_limit', 'links')
 ITEM_KEYS = ('about', 'performers', 'age_limit', 'price', 'accessibility', 'links')
 KEYS = {EVENT: EVENT_KEYS, LOCATION: LOCATION_KEYS, ITEM: ITEM_KEYS}
@@ -101,6 +104,32 @@ def _dict(value):
 # Entries
 # ---------------------------------------------------------------------------
 
+# API-036: what a link is, from its host (the apps pick the icon; the console counts taps by it).
+LINK_KINDS = (
+    ('instagram', ('instagram.com',)), ('facebook', ('facebook.com', 'fb.com', 'fb.me')),
+    ('tiktok', ('tiktok.com',)), ('x', ('x.com', 'twitter.com')), ('youtube', ('youtube.com', 'youtu.be')),
+    ('spotify', ('spotify.com',)), ('apple_music', ('music.apple.com',)), ('bandcamp', ('bandcamp.com',)),
+    ('soundcloud', ('soundcloud.com',)), ('linkedin', ('linkedin.com',)), ('threads', ('threads.net',)),
+    ('bluesky', ('bsky.app',)), ('linktree', ('linktr.ee',)),
+    ('tickets', ('eventbrite.com', 'ticketmaster.com', 'dice.fm', 'axs.com', 'seetickets.us', 'universe.com',
+                 'tixr.com', 'etix.com')),
+)
+KIND_VALUES = tuple(k for k, _ in LINK_KINDS) + ('website',)
+KIND_TITLES = {'instagram': 'Instagram', 'facebook': 'Facebook', 'tiktok': 'TikTok', 'x': 'X', 'youtube': 'YouTube',
+               'spotify': 'Spotify', 'apple_music': 'Apple Music', 'bandcamp': 'Bandcamp', 'soundcloud': 'SoundCloud',
+               'linkedin': 'LinkedIn', 'threads': 'Threads', 'bluesky': 'Bluesky', 'linktree': 'Linktree',
+               'tickets': 'Tickets'}
+
+
+def link_kind(url):
+    """'instagram', 'facebook', … for a known host (subdomains included), else 'website'."""
+    host = (urlparse(url).hostname or '').lower().removeprefix('www.')
+    for kind, hosts in LINK_KINDS:
+        if any(host == h or host.endswith('.' + h) for h in hosts):
+            return kind
+    return 'website'
+
+
 def _links(value, limit):
     out, seen = [], set()
     for raw in _list(value):
@@ -109,8 +138,32 @@ def _links(value, limit):
         if not url or url in seen:
             continue
         seen.add(url)
-        out.append({'title': _line(raw.get('title'), LINK_TITLE) or urlparse(url).hostname, 'url': url})
+        title = _line(raw.get('title'), LINK_TITLE) or KIND_TITLES.get(link_kind(url)) or urlparse(url).hostname
+        out.append({'title': title, 'url': url})
         if len(out) == limit:
+            break
+    return out
+
+
+def _involved(value):
+    """The organizer, sponsors and other people / organisations behind the event, each with their links (API-036)."""
+    out, seen = [], set()
+    for raw in _list(value):
+        raw = _dict(raw)
+        name = _line(raw.get('name'), NAME)
+        if not name or name.lower() in seen:
+            continue
+        role = '_'.join(str(raw.get('role') or '').strip().lower().split())
+        entry = {'name': name, 'role': role if role in ROLES else 'other'}
+        note = _line(raw.get('note'), NOTE)
+        if note:
+            entry['note'] = note
+        links = _links(raw.get('links'), MAX_PERSON_LINKS)
+        if links:
+            entry['links'] = links
+        seen.add(name.lower())
+        out.append(entry)
+        if len(out) == MAX_INVOLVED:
             break
     return out
 
@@ -195,13 +248,16 @@ def _performers(value):
         tags = genres(raw.get('genres'))
         if tags:
             entry['genres'] = tags
+        links = _links(raw.get('links'), MAX_PERSON_LINKS)  # API-036: their own site, socials
+        if links:
+            entry['links'] = links
         out.append(entry)
         if len(out) == MAX_PERFORMERS:
             break
     return out
 
 
-_LISTS = {'faq': _faq, 'amenities': _amenities, 'menu': _menu, 'performers': _performers}
+_LISTS = {'faq': _faq, 'amenities': _amenities, 'menu': _menu, 'performers': _performers, 'involved': _involved}
 
 
 # ---------------------------------------------------------------------------
@@ -227,10 +283,23 @@ def normalize(kind, raw):
     return out
 
 
+def with_kinds(ctx):
+    """API-036: every links list in a normalised context gets each link's ``kind`` (derived from the URL, never
+    stored), in place."""
+    def tag(links):
+        for link in links or []:
+            link['kind'] = link_kind(link['url'])
+    tag(ctx.get('links'))
+    for entry in (ctx.get('performers') or []) + (ctx.get('involved') or []):
+        tag(entry.get('links'))
+    return ctx
+
+
 def for_bundle(kind, raw, location_ids=None):
-    """The context as sent to the apps: normalised, or ``None`` when empty. ``location_ids`` (event only): the
-    visible locations; an amenity pointing anywhere else gets ``location_id: null``."""
-    ctx = normalize(kind, raw)
+    """The context as sent to the apps: normalised (links with their ``kind``), or ``None`` when empty.
+    ``location_ids`` (event only): the visible locations; an amenity pointing anywhere else gets ``location_id:
+    null``."""
+    ctx = with_kinds(normalize(kind, raw))
     if location_ids is not None and ctx.get('amenities'):
         for entry in ctx['amenities']:
             if entry['location_id'] not in location_ids:
@@ -277,7 +346,8 @@ def apply_budget(event_ctx, locations, items, budget=BUNDLE_BUDGET_BYTES, label=
 
 LABELS = {'about': 'About', 'faq': 'FAQ', 'amenities': 'Amenities', 'accessibility': 'Accessibility',
           'policies': 'Policies', 'getting_there': 'Getting there', 'weather_plan': 'Weather plan', 'links': 'Links',
-          'menu': 'Menu', 'hours': 'Hours', 'age_limit': 'Age limit', 'performers': 'Performers', 'price': 'Price'}
+          'menu': 'Menu', 'hours': 'Hours', 'age_limit': 'Age limit', 'performers': 'Performers', 'price': 'Price',
+          'involved': 'People involved'}
 
 
 def summary(kind, raw):
@@ -321,7 +391,7 @@ def merge(kind, old, new):
     by the same name keep a bio, genres, price or note it left out."""
     old, new = normalize_named(kind, old), normalize_named(kind, new)
     out = {**old, **new}
-    for key, fill in (('performers', ('bio', 'genres')), ('menu', ('price', 'note'))):
+    for key, fill in (('performers', ('bio', 'genres', 'links')), ('menu', ('price', 'note')), ('involved', ('note', 'links'))):
         if key in new and key in old:
             before = {' '.join(e['name'].lower().split()): e for e in old[key]}
             merged = []

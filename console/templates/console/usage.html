@@ -25,6 +25,27 @@
   {% include 'console/_linechart.html' with c=usage.link_chart label="QR and link opens" %}
 </div>
 <div class="panel">
+  <h2 class="title-4">Link taps</h2>
+  <p class="small muted">Attendees opened links of the places, performers, sponsors and organizers in the app {{ usage.link_taps.total }} time{{ usage.link_taps.total|pluralize }}: publicity the app gives everyone involved.</p>
+  {% if usage.link_taps.total %}
+  {% include 'console/_linechart.html' with c=usage.link_taps.chart label="Link taps" %}
+  <div class="grid grid--2 grid--loose">
+    <div>
+      <p class="eyebrow">By place, performer or sponsor</p>
+      {% data_table empty="None yet." %}
+        {% for o in usage.link_taps.owners %}{% row %}<td>{{ o.name }}</td><td class="num">{{ o.count }}</td>{% endrow %}{% endfor %}
+      {% enddata_table %}
+    </div>
+    <div>
+      <p class="eyebrow">By link</p>
+      {% data_table empty="None yet." %}
+        {% for l in usage.link_taps.links %}{% row %}<td>{{ l.owner }} · {{ l.kind }}<br><span class="small muted">{{ l.url|truncatechars:60 }}</span></td><td class="num">{{ l.count }}</td>{% endrow %}{% endfor %}
+      {% enddata_table %}
+    </div>
+  </div>
+  {% endif %}
+</div>
+<div class="panel">
   <h2 class="title-4">People joining</h2>
   {% include 'console/_linechart.html' with c=usage.joins_chart label="People joining" %}
 </div>

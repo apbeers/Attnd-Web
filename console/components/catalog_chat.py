@@ -35,6 +35,24 @@ def _overlaps(items):
     return pairs
 
 
+def mentions_parking(context):
+    """The event's assistant details (getting there, FAQ, amenities) say something about parking (not only "no
+    parking")."""
+    from scrape.service import NO_PARKING, PARKING_WORDS
+    ctx = context if isinstance(context, dict) else {}
+    texts = [str(ctx.get('getting_there') or '')]
+    texts += [f'{e.get("q", "")} {e.get("a", "")}' for e in ctx.get('faq') or [] if isinstance(e, dict)]
+    texts += [f'{e.get("name", "")} {e.get("note", "")}' for e in ctx.get('amenities') or []
+              if isinstance(e, dict) and e.get('kind') == 'parking']
+    return any(PARKING_WORDS.search(t) and not (NO_PARKING.search(t) and len(PARKING_WORDS.findall(t)) == 1)
+               for t in texts)
+
+
+def _parking_place(loc):
+    from scrape.service import is_parking_place
+    return is_parking_place({'name': loc.name, 'category': loc.category})
+
+
 def checks(event, now=None):
     """[{key, state, text, url, link}] for one event, problems first."""
     from events.models import Notification
@@ -50,8 +68,8 @@ def checks(event, now=None):
     if waiting:
         add('review', PROBLEM, f'{waiting} AI update{"s" if waiting != 1 else ""} waiting for your review',
             reverse('console:changesets', args=[pk]), 'Review')
-    locations = list(event.location_set.filter(hidden=False).only('id', 'name', 'latitude', 'longitude', 'image',
-                                                                  'image_url', 'context'))
+    locations = list(event.location_set.filter(hidden=False).only('id', 'name', 'category', 'latitude', 'longitude',
+                                                                  'image', 'image_url', 'context'))
     items = list(event.scheduleditem_set.filter(hidden=False).only('id', 'name', 'start_time', 'end_time',
                                                                    'location_id', 'context'))
     if not locations:
@@ -71,6 +89,10 @@ def checks(event, now=None):
             reverse('console:location_edit', args=[pk, no_pin[0].pk]), 'Set the pin')
     elif locations:
         add('pins', OK, 'Every place has a map pin')
+    if mentions_parking(event.context) and not any(_parking_place(loc) for loc in locations):
+        # Owner, Dec 14, 2026: parking the event's details mention is a place attendees look for on the map.
+        add('parking', INFO, 'The event\'s details mention parking, but no place is parking',
+            reverse('console:location_new', args=[pk]) + '?category=Parking', 'Add parking')
     no_image = [loc for loc in locations if not loc.image and not loc.image_url]
     if no_image and locations:
         add('photos', INFO, f'{len(no_image)} place{"s" if len(no_image) != 1 else ""} without a photo',

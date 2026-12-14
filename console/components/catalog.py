@@ -901,6 +901,7 @@ def event_metrics(user, event_id=None, event=None, usage=None):
             {'label': 'Likes', 'value': u['net_hearts']},
             {'label': 'Notifications opened', 'value': u['notification_opens']},
             {'label': 'QR / link opens', 'value': u['link_opens']['total']},
+            {'label': 'Link taps', 'value': u['link_taps']['total']},  # API-036: places', performers', sponsors' links
         ],
         'platforms': [
             {'label': 'iOS', 'devices': by_platform.get('ios', 0), 'activity': split['ios'],

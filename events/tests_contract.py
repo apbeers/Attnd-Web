@@ -104,7 +104,8 @@ class ApiContractTests(TestCase):
         ScheduledItem.objects.create(
             event=self.event, user=user, location=loc, name='Band', description='Live',
             start_time=start, end_time=start + timedelta(hours=1), tags=['Music'],
-            context={'about': 'Loud', 'performers': [{'name': 'Band', 'bio': 'From here', 'genres': ['rock']}],
+            context={'about': 'Loud', 'performers': [{'name': 'Band', 'bio': 'From here', 'genres': ['rock'],  # API-036
+                                                      'links': [{'title': 'IG', 'url': 'https://instagram.com/band'}]}],
                      'age_limit': '18+', 'price': '$5', 'accessibility': 'Seats',
                      'links': [{'title': 'Band', 'url': 'https://example.com/band'}]})
         # API-018: every context key filled, so the snapshot records the whole shape.
@@ -112,7 +113,10 @@ class ApiContractTests(TestCase):
             'about': 'About', 'faq': [{'q': 'Q?', 'a': 'A.'}],
             'amenities': [{'kind': 'water', 'name': 'Water', 'location_id': loc.id, 'note': 'Free'}],
             'accessibility': 'Ramps', 'policies': 'Clear bags', 'getting_there': 'Bus 1', 'weather_plan': 'Tents',
-            'links': [{'title': 'Site', 'url': 'https://example.com'}]}
+            'links': [{'title': 'Site', 'url': 'https://example.com'}],
+            # API-036: the organizer and sponsors, with their links
+            'involved': [{'name': 'Fair Org', 'role': 'organizer', 'note': 'Runs it',
+                          'links': [{'title': 'Site', 'url': 'https://fair.example.org'}]}]}
         self.event.save()
         self.notification = Notification.objects.create(
             event=self.event, user=user, title='Hello', body='Doors open', send_time=start, sent=True, sent_at=start)

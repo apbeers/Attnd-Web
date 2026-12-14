@@ -162,6 +162,19 @@ added for a screen is a layout type. Needs are facts (§4); "always" = no needs.
 - **About** merges the description and `context.about` once (`AboutText.merged`): both trimmed; one empty → the
   other; compared lower-case on letters and digits only, if one contains the other the longer one alone; else the
   context's about, a blank line, the description.
+- **Home's About is collapsed first** (API-035): the card shows `event.about_summary` (the server's short summary of
+  that merged text, `API_V2.md` → Event) and a **Show more** button (accessibility "Show the full About text"); tapped,
+  the card shows the full merged text exactly as written and **Show less**. No button when the summary equals the
+  merged text (compared trimmed, whitespace collapsed). Missing / `null` summary (older servers): the merged text cut
+  to 4 lines with the same Show more / Show less. Expanded state is per event and per launch (not stored). Only Home's
+  `about`: the event info page, the item and place details keep the full text.
+- **Links for everyone involved** (API-036): wherever a `links` list or a website is drawn (place detail, item detail,
+  the event info page, Home's `links`), each link is a row with an icon by `kind` (globe for `website`, the network's
+  glyph or a generic one) and its title; the item detail shows each performer's `links` (and Apple Music, API-030)
+  under that performer; the event info page and Home's `about` card end with **Organizer & sponsors** from
+  `context.involved` (name, role in small text: Organizer / Sponsor / Partner / Presenter / Vendor, the note, then
+  their links), hidden when empty. A tap opens the browser, counts usage `link_tap` (`<target>.<sha256 8>`) and logs
+  `ui.link_tap` (target, kind, id, host).
 - **Home's header line**: the event's day in its own zone ("Sat Nov 21"), then the address's first two
   comma-separated parts, joined with " · " (`HomeHeaderText.line`).
 - **Home's urgent card** (`urgent`): the newest urgent update sent less than 12 h ago (and at most 5 min in the

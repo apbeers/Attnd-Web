@@ -91,13 +91,15 @@ Home):
   effective end (else start + 1 h), a place at `at + minutes`; a row has ended when its end ≤ now.
 - **Schedule tab**: first a **My Schedule** section (organizer changes, then the timed rows, upcoming and in progress
   first, ended ones dimmed at the end), then **Saved Places** (places without a time); each hidden while empty and
-  while searching, only when the `schedule_tab` layout's `my_schedule` is on (no layout: on), never in the map's
+  while searching (while My schedule is entirely empty and not searching, one row with the same heart hint as Home's
+  empty state takes its place, API-038), only when the `schedule_tab` layout's `my_schedule` is on (no layout: on), never in the map's
   side pane. Then the event's schedule in its style. No Liked chip.
 - **Places / Map**: a **My Schedule** chip showing saved and timed places plus the places of My schedule's items
   (`MySchedule.placeIds`).
 - **Home** `my_schedule` ("Up Next in My Schedule", also the chat's `my_schedule` block): the next rows that haven't
-  ended, **3–5** (the component's limit clamped), as cards with time, place and walk; empty state "Add things to your
-  schedule to see them here"; a small "1 saved place" / "3 saved places" row that opens the saved places. The old
+  ended, **3–5** (the component's limit clamped), as cards with time, place and walk; empty state **"Tap the heart
+  on any item or place to add it to your schedule."** with a heart icon (outline, accent colour; iOS `heart`,
+  Android `Icons.Outlined.FavoriteBorder`) (API-038; before: "Add things to your schedule to see them here"); a small "1 saved place" / "3 saved places" row that opens the saved places. The old
   `plan_today` and `liked` components draw it.
 - **Clash check** before an add: timed rows not ended that overlap the new span (the entry itself excluded).
 - **Reminders** per entry still ahead whose reminder isn't off: items "Prairie Lights in 15 min · 8 min walk", body
