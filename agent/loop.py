@@ -594,6 +594,9 @@ def _tool_write(run, call, action, args):
             internal.action_url(action, args)
         except ValueError as exc:  # Not logged: a bad action URL is returned to the model
             return f'Error: {exc}'
+        refused = action.check(args, run.user) if action.check else ''
+        if refused:  # nothing to ask about (e.g. a batch with no valid ids): the model hears why
+            return f'Error: {refused}'
         origin = 'mcp' if run.source == AgentRun.SOURCE_MCP else 'chat'
         step = gate.submit(run, action, args, origin, call_id=call.id)
         raise Pause(AgentRun.WAITING_CONFIRMATION, step)

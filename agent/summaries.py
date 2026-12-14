@@ -390,6 +390,26 @@ def build_feature_on_home(args, ctx):
 
 
 @safe
+def unpublish_events(ctx):
+    """One approval for the whole batch: every event that will be moved back to draft, by name and code, and the
+    ones left as they are with the reason."""
+    from prospects.testing import event_ids, refused_text, unpublish_plan
+    ready, refused = unpublish_plan(event_ids(ctx.args.get('event_ids') or []), ctx.user)
+    listed = '; '.join(f'{e.name} ({e.event_code}, {e.pk})' for e in ready)
+    text = (f'Move {_count(len(ready), "event")} back to draft: attendees can no longer open them and they leave the '
+            f'attnd.app home page. Nothing is deleted (publish_event brings one back). {listed}.')
+    if refused:
+        text += f' Left as they are: {refused_text(refused, limit=50)}.'
+    return text
+
+
+def build_unpublish_events(args, ctx):
+    """unpublish_events: event_ids as repeated POST values."""
+    from prospects.testing import event_ids
+    return {'event_ids': event_ids(args.get('event_ids') or [])}
+
+
+@safe
 def set_home_card_cities(ctx):
     from prospects.testing import city_labels
     from events.models import Event

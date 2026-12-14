@@ -673,6 +673,125 @@ class HomeFeaturedTests(SalesBase):
         self.assertContains(client.get(reverse('prospects:list'), secure=True), 'Show on home page')
 
 
+class UnpublishEventsTests(SalesBase):
+    """unpublish_events (owner, Dec 14, 2026): "take the 21 Fort Worth test events off the prod home page with one card
+    instead of 21": unpublish_event for a list, one approval for the whole batch naming every event."""
+
+    def setUp(self):
+        super().setUp()
+        from django.core.cache import caches
+        caches['local'].clear()
+        self.n = 0
+
+    def make_event(self, days, featured=False, prospect=True, **fields):
+        """A published Fort Worth prospect test event (fields override any of it)."""
+        self.n += 1
+        start = timezone.now() + timedelta(days=days)
+        values = {'name': f'Fort Worth Test {self.n:02d}', 'event_code': f'FWT{self.n:03d}', 'user': self.staff,
+                  'status': Event.STATUS_PUBLISHED, 'testing_only': True, 'timezone': 'America/Chicago',
+                  'start_time': start, 'end_time': start + timedelta(hours=8), 'latitude': 32.75,
+                  'longitude': -97.33, 'address': 'Main St, Fort Worth, TX 76102', 'home_featured': featured}
+        event = Event.objects.create(**{**values, **fields})
+        if prospect:
+            Prospect.objects.create(name=event.name, event=event, status=Prospect.TEST_EVENT)
+        return event
+
+    def approve(self, out):
+        """The person approves the waiting step in the browser (the confirmation link), as they would in the chat."""
+        from agent.models import AgentStep
+        step = AgentStep.objects.get(pk=out['structured']['confirm_url'].rstrip('/').split('/')[-1])
+        browser = self.staff_client()
+        browser.post(reverse('mcp:confirm', args=[step.pk]), {'decision': 'confirm', 'hash': step.confirm_hash},
+                     secure=True)
+        step.refresh_from_db()
+        return step
+
+    def test_one_approval_for_21_events_names_each_and_unpublishes_them_all(self):
+        from agent.models import AgentStep
+        from platform_admin.models import Invoice
+        events = [self.make_event(200 + i, featured=True) for i in range(21)]
+        keep = self.make_event(30, name='Third Thursday', event_code='OITQU9VP')
+        Invoice.objects.create(event=events[0], number='INV-TEST-1', plan='standard', description='Standard',
+                               amount_usd=10)
+        from home.onboarding import cached_gallery, gallery
+        self.assertEqual(len(gallery()[0]), 22)
+        out = self.call('unpublish_events', {'event_ids': [e.pk for e in events]})
+        self.assertEqual(out['structured']['status'], 'waiting_for_confirmation')
+        self.assertEqual(AgentStep.objects.filter(confirm_state=AgentStep.CONFIRM_PENDING).count(), 1)
+        summary = out['structured']['summary']
+        self.assertIn('Move 21 events back to draft', summary)
+        for e in events:
+            self.assertIn(f'{e.name} ({e.event_code}, {e.pk})', summary)
+        self.assertNotIn('Third Thursday', summary)
+        self.assertEqual(Event.objects.filter(pk__in=[e.pk for e in events], status=Event.STATUS_PUBLISHED).count(), 21)
+        step = self.approve(out)
+        self.assertTrue(step.ok, step.result)
+        self.assertEqual(set(Event.objects.filter(pk__in=[e.pk for e in events]).values_list('status', flat=True)),
+                         {Event.STATUS_DRAFT})
+        keep.refresh_from_db()
+        self.assertEqual(keep.status, Event.STATUS_PUBLISHED)
+        # Nothing deleted: the events, their prospects, invoice and home_featured flag stay
+        self.assertEqual(Event.objects.filter(pk__in=[e.pk for e in events], home_featured=True).count(), 21)
+        self.assertEqual(Prospect.objects.filter(event__in=events).count(), 21)
+        self.assertTrue(Invoice.objects.filter(number='INV-TEST-1').exists())
+        self.assertEqual([c['name'] for c in cached_gallery()[0][0]], ['Third Thursday'])
+
+    def test_refusals_are_named_and_the_rest_is_unpublished(self):
+        from django.contrib.auth.models import User
+        good = self.make_event(20)
+        draft = self.make_event(20, status=Event.STATUS_DRAFT)
+        archived = self.make_event(20, status=Event.STATUS_ARCHIVED)
+        stranger = User.objects.create_user('other', 'other@example.com', 'pw-long-enough-7')
+        theirs = self.make_event(20, user=stranger)
+        demo = self.make_event(20, event_code='DEMO', name='Demo Fest', testing_only=False, prospect=False)
+        ids = [good.pk, draft.pk, archived.pk, theirs.pk, demo.pk, 999999]
+        out = self.call('unpublish_events', {'event_ids': ids})
+        summary = out['structured']['summary']
+        self.assertIn('Move 1 event back to draft', summary)
+        self.assertIn('not published (it is draft)', summary)
+        self.assertIn('not published (it is archived)', summary)
+        self.assertIn('not yours', summary)
+        self.assertIn('the DEMO event', summary)
+        self.assertIn('no such event', summary)
+        response = self.staff_client().post(reverse('prospects:unpublish_events'), {'event_ids': ids}, secure=True,
+                                            HTTP_ACCEPT='application/json')
+        self.assertEqual(response.status_code, 200)
+        result = response.json()
+        self.assertEqual([r['event_id'] for r in result['unpublished']], [good.pk])
+        self.assertEqual([r['event_id'] for r in result['refused']], ids[1:])
+        for event, status in ((good, 'draft'), (draft, 'draft'), (archived, 'archived'), (theirs, 'published'),
+                              (demo, 'published')):
+            event.refresh_from_db()
+            self.assertEqual(event.status, status, event.name)
+
+    def test_refused_before_asking_when_nothing_qualifies_or_too_many(self):
+        from agent.models import AgentStep
+        draft = self.make_event(20, status=Event.STATUS_DRAFT)
+        out = self.call('unpublish_events', {'event_ids': [draft.pk, 999999]}, ok=False)
+        self.assertTrue(out['is_error'])
+        self.assertIn('Nothing to unpublish', out['text'])
+        out = self.call('unpublish_events', {'event_ids': list(range(1, 52))}, ok=False)
+        self.assertIn('At most 50 events', out['text'])
+        out = self.call('unpublish_events', {'event_ids': []}, ok=False)
+        self.assertIn('Give event_ids', out['text'])
+        self.assertFalse(AgentStep.objects.filter(confirm_state=AgentStep.CONFIRM_PENDING).exists())
+        self.assertEqual(self.staff_client().post(reverse('prospects:unpublish_events'),
+                                                  {'event_ids': list(range(1, 52))}, secure=True,
+                                                  HTTP_ACCEPT='application/json').status_code, 400)
+
+    def test_always_asks_staff_only(self):
+        from agent import registry
+        action = registry.registry()['writes']['unpublish_events']
+        self.assertTrue(action.confirm and action.check is not None and action.exposure['mcp'] == 'catalog')
+        good = self.make_event(20)
+        organizer = TwoFactorClient()
+        organizer.force_login(self.organizer)
+        self.assertEqual(organizer.post(reverse('prospects:unpublish_events'), {'event_ids': good.pk}, secure=True)
+                         .status_code, 404)
+        good.refresh_from_db()
+        self.assertEqual(good.status, Event.STATUS_PUBLISHED)
+
+
 class HomeCardCityTests(SalesBase):
     """set_home_card_cities (owner, Dec 1, 2026): staff override the city a home page card shows; one approval for
     the batch; an empty city clears it."""

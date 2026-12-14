@@ -248,7 +248,8 @@ On production the launch suite is `prod.launch` (the journey never touches produ
   the upgrade, the exact restore commands of `rb.db` with that id and the old major filled in.
 
 ### `prod.db_upgrade` · Upgrade production (database branch)
-- Task `db-upgrade`, target `production`, `confirm` `attnd-web`; then `{"maintenance": false}`, `selfcheck` on
+- Task `db-upgrade`, target `production`, `confirm` `attnd-web` (with maintenance mode on, its health step runs
+  `selfcheck` in a one-off dyno, since the router answers 503); then `{"maintenance": false}`, `selfcheck` on
   attnd-web, smoke. Python / stack: `PATCH /apps/attnd-web {"build_stack": …}` before `prod.merge` (the deploy builds
   on it). Any failure: `rb.db`.
 

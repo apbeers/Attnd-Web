@@ -30,6 +30,9 @@ Every console view is either registered here (with ``@agent_action`` on the view
   (``data-confirm``), but Ask Attnd and MCP run it directly: it stays inside Attnd and Undo / History (or a new draft
   version) takes it back. Every ``data-confirm`` button's action asks ``always`` or ``page`` (the data-confirm-declared
   rule). Default ``'never'``.
+* ``check``: an always-ask action's ``callable(args, user)`` returning a refusal (text) or ``''``. It runs before
+  the person is asked, so a call that can't do anything (no valid ids, too many) is an error for the model instead of
+  an approval prompt for nothing; the view still checks everything again when it runs.
 * ``reauth=True``: an always-ask action that also needs the person's own sign-in from the last 20 minutes when they
   confirm (console/recent_auth.py).
 * ``idempotent``: the same arguments again end in the same state (set a value, not add one). Default: the name says
@@ -165,6 +168,7 @@ class Action:
     off_reason: str = ''  # why exposure is 'off' on a surface (required then)
     data: str = ''  # reads: '' (page text) | 'json' | 'csv' | 'image' | 'link'
     summary: object = None  # callable(ctx) -> str, the confirm card's text
+    check: object = None  # always-ask: callable(args, user) -> refusal text or '', before it asks (a batch's ids)
     form: object = None  # a Django form class
     prefix: str = ''
     fixed: dict = field(default_factory=dict)
@@ -194,6 +198,8 @@ class Action:
             raise ValueError('reads never need a confirmation')
         if self.reauth and self.ask != 'always':
             raise ValueError(f'{self.name}: reauth is checked when the person confirms: it needs ask="always"')
+        if self.check is not None and self.ask != 'always':
+            raise ValueError(f'{self.name}: check runs before the person is asked: it needs ask="always"')
         if self.example is not None and self.no_example:
             raise ValueError(f'{self.name}: an example, or no_example with the reason, not both')
         if self.idempotent is None:

@@ -166,3 +166,24 @@ class RunbookIndexTests(SimpleTestCase):
     def test_generated_index_is_current(self):
         self.assertIn(M.runbook_index(), RUNBOOK.read_text(),
                       'run python3 scripts/docs/check.py --write (manage.py maintenance docs)')
+
+
+class HerokuWatchRunTests(SimpleTestCase):
+    """scripts/maint/heroku_watch.py run: the words after -- reach the dyno's shell as the same arguments."""
+
+    def setUp(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location(
+            'heroku_watch', Path(settings.BASE_DIR) / 'scripts' / 'maint' / 'heroku_watch.py')
+        self.hw = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.hw)
+
+    def test_a_summary_with_brackets_and_semicolons_stays_one_argument(self):
+        # Dec 14, 2026: the runbook's `maintenance record` line broke on a parenthesis.
+        line = self.hw.one_command(['python', 'manage.py', 'maintenance', 'record', '--status', 'ok',
+                                    '--summary', 'Fixed (a); b'])
+        self.assertEqual(line, "python manage.py maintenance record --status ok --summary 'Fixed (a); b'")
+
+    def test_a_single_quoted_line_is_taken_as_written(self):
+        self.assertEqual(self.hw.one_command(['python manage.py logs errors --since 7d']),
+                         'python manage.py logs errors --since 7d')

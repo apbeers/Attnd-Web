@@ -17,6 +17,7 @@ import argparse
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -176,13 +177,21 @@ def cmd_router_compare(a):
     return 1 if problems else 0
 
 
+def one_command(parts):
+    """The dyno's shell line: several words are quoted one by one, so `--summary 'a (b); c'` arrives as one argument
+    (Dec 14, 2026: the runbook's `maintenance record` line broke on a parenthesis); a single word is taken as written."""
+    if len(parts) == 1:
+        return parts[0].strip()
+    return shlex.join(parts)
+
+
 def cmd_run(a):
     """Start a one-off dyno and print its output: a tailing log session per 30 s of silence, until the dyno is gone
     (a line seen twice across sessions is printed once)."""
     parts = list(a.command)
     while parts and parts[0] == '--':
         parts.pop(0)
-    command = ' '.join(parts).strip()
+    command = one_command(parts)
     if not command:
         raise SystemExit('give the command after --')
     dyno = heroku('POST', f'/apps/{a.app}/dynos', {'command': command, 'attach': False, 'type': 'run',

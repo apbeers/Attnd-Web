@@ -2229,6 +2229,22 @@
     "server"
    ]
   },
+  "server.event.unpublished_batch": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "event_ids",
+    "count"
+   ],
+   "optional": [
+    "refused"
+   ],
+   "fields_doc": "**`event_ids`** (the events moved back to draft), **`count`**, `refused` (how many ids in the batch were left as they were: unknown, not theirs, not published, the DEMO event)",
+   "when": "staff moved several events back to draft with one approval (unpublish_events over Ask Attnd / MCP)",
+   "sources": [
+    "server"
+   ]
+  },
   "server.event.delete_refused": {
    "category": "server",
    "level": "info",

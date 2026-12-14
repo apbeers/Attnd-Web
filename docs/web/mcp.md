@@ -271,7 +271,12 @@ Nov 26, 2026: production serves it once `mcp_server/` is merged to main) are sep
   attnd.app home page whatever their date; one approval per batch; refuses non-test events per event) and
   `set_home_card_cities` (`labels`: [{`event_id`, `city`}], an empty city clears; one approval per batch; per event the
   card's label now and its source) always ask); `pitch_page_link` makes (or returns) the prospect's pitch page link
-  with its anonymous counts at once, `revoke_pitch_page_link` always asks (it turns a public page off). `preview_home_page` (read, `latitude` / `longitude` optional) returns the home page gallery as that visitor sees it (`home.onboarding.preview`): the "Happening near" cards in order with name, dates, city and `city_source` (`override` / `locality` / `address`), miles and featured, then the showcase cards. Discovery runs and settings aren't offered yet; there is no send
+  with its anonymous counts at once, `revoke_pitch_page_link` always asks (it turns a public page off).
+  `unpublish_events` (`event_ids`, at most 50; through the gateway) is `unpublish_event` for a list with one approval
+  for the batch: the approval names every event moving back to draft (name, code, id) and the ones left as they are
+  with the reason (no such event, not yours, not published, the DEMO event); a call where none qualifies, or with
+  more than 50 ids, is refused before asking (the registry's `check`). Only the status changes, in one transaction;
+  nothing is deleted and `home_featured` stays; the home page gallery cache is dropped so they leave it at once. `preview_home_page` (read, `latitude` / `longitude` optional) returns the home page gallery as that visitor sees it (`home.onboarding.preview`): the "Happening near" cards in order with name, dates, city and `city_source` (`override` / `locality` / `address`), miles and featured, then the showcase cards. Discovery runs and settings aren't offered yet; there is no send
   tool.
 - Tests: `mcp_server/tests.py` (the OAuth dance, rotation and reuse, the grant's end, metadata, the tool list,
   confirm page, MCP App, Connected apps, the protocol over ASGI with the SDK, approval in the chat for both protocol

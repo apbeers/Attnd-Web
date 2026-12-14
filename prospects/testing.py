@@ -979,3 +979,83 @@ def set_home_card_cities(labels, user):
         parts.append('Refused: ' + '; '.join(f'{r.get("name") or r["event_id"]} ({r["reason"]})'
                                               for r in refused[:10]) + '.')
     return {'text': ' '.join(parts) or 'Nothing changed.', 'events': rows, 'refused': refused}
+
+
+# --- Batch unpublish (unpublish_events, owner Dec 14, 2026) -------------------------------------------------------
+# "Take the 21 Fort Worth test events off the prod home page with one card instead of 21": unpublish_event for a list,
+# one approval for all of them. Exactly what unpublish_event does to each (status back to draft; nothing deleted,
+# invoices, content, prospects and home_featured stay), all or nothing for the ones that may be unpublished.
+
+MAX_UNPUBLISH_IDS = 50
+
+
+def unpublish_plan(ids, user):
+    """(ready, refused) for unpublish_events: ready = the events this person may move back to draft now, in the
+    given order; refused = [{'event_id', 'code', 'name', 'reason'}] (no such event, not theirs, not published, the
+    DEMO event)."""
+    from events.apis import demo_event
+    from events.models import Event
+    found = {e.pk: e for e in Event.objects.filter(pk__in=ids)}
+    demo = demo_event()
+    ready, refused = [], []
+    for pk in ids:
+        event = found.get(pk)
+        if event is None:
+            refused.append({'event_id': pk, 'reason': 'no such event'})
+            continue
+        row = {'event_id': pk, 'code': event.event_code, 'name': event.name}
+        if not event.can_manage_team(user):
+            refused.append({**row, 'reason': 'not yours: only its owner and event admins can unpublish it'})
+        elif event.status != Event.STATUS_PUBLISHED:
+            refused.append({**row, 'reason': f'not published (it is {event.get_status_display().lower()})'})
+        elif demo is not None and pk == demo.pk:
+            refused.append({**row, 'reason': 'the DEMO event the apps and the home page show: unpublish it on its '
+                                             'own (unpublish_event) if you really mean to'})
+        else:
+            ready.append(event)
+    return ready, refused
+
+
+def refused_text(refused, limit=10):
+    return '; '.join(f'{r.get("name") or "event"} ({r["event_id"]}{", " + r["code"] if r.get("code") else ""}): '
+                     f'{r["reason"]}' for r in refused[:limit]) + (
+        f'; and {len(refused) - limit} more' if len(refused) > limit else '')
+
+
+def unpublish_check(args, user):
+    """Refusal text before the person is asked (registry `check`), or '': no ids, too many, or none that may be
+    unpublished."""
+    ids = event_ids((args or {}).get('event_ids') or [])
+    if not ids:
+        return 'Give event_ids: the ids of the published events to move back to draft (list_events shows them).'
+    if len(ids) > MAX_UNPUBLISH_IDS:
+        return f'At most {MAX_UNPUBLISH_IDS} events in one batch ({len(ids)} given): split the list.'
+    ready, refused = unpublish_plan(ids, user)
+    if not ready:
+        return f'Nothing to unpublish: {refused_text(refused)}.'
+    return ''
+
+
+def unpublish_events(ids, user):
+    """Move the published events among `ids` that this person may manage back to draft, all in one transaction (the
+    status only, as unpublish_event does: nothing is deleted). Returns {'text', 'unpublished': [...], 'refused':
+    [...]}."""
+    from diagnostics import log
+    from events.models import Event
+    with transaction.atomic():
+        list(Event.objects.select_for_update().filter(pk__in=ids).values_list('pk', flat=True))  # lock, then decide
+        ready, refused = unpublish_plan(ids, user)
+        for event in ready:
+            event.status = Event.STATUS_DRAFT
+            event.save(update_fields=['status'])
+    rows = [{'event_id': e.pk, 'code': e.event_code, 'name': e.name, 'status': Event.STATUS_DRAFT} for e in ready]
+    if rows:
+        from prospects import gallery
+        gallery.forget_gallery()  # off the home page now, not after the gallery cache's 2 minutes
+        log.info('server.event.unpublished_batch', f'{len(rows)} event(s) moved back to draft in one batch',
+                 event_ids=[r['event_id'] for r in rows], count=len(rows), refused=len(refused))
+    parts = [f'Moved {len(rows)} event(s) back to draft: attendees can no longer open them and they are off the '
+             'home page. Nothing was deleted (publish_event brings one back).'] if rows else ['Nothing unpublished.']
+    if refused:
+        parts.append(f'Not changed: {refused_text(refused)}.')
+    return {'text': ' '.join(parts), 'unpublished': rows, 'refused': refused}
