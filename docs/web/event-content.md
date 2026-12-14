@@ -74,9 +74,8 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
   **People involved** (API-036): `context.involved` (≤ 20 `{name, role: organizer|sponsor|partner|presenter|vendor|other,
   note, links}`) and `performers[].links` (≤ 5); the console writes them as `role | name | note | urls` lines and
   trailing https cells after a performer's bio. Links store `{title, url}`; `context.with_kinds` adds a derived `kind`
-  (website, instagram, facebook, tiktok, x, youtube, spotify, apple_music, bandcamp, soundcloud, linkedin, tickets,
-  other) in the bundle only. **Link taps**: the apps report a tap as usage metric `link_tap` with detail
-  `<target><id>:<sha256(url)[:8]>` (`e` event / involved, `l<id>` place, `s<id>` item; `usage.link_detail`);
+  (`API_V2.md` → Links for everyone involved; unknown hosts → website) in the bundle only. **Link taps**: the apps report a tap as usage metric `link_tap` with detail
+  `<target>.<sha256(url)[:8]>`, e.g. `l42.1a2b3c4d` (`e` event / involved, `l<id>` place, `s<id>` item; `usage.link_detail`);
   `usage.event_links` is the allow-list (unknown details are dropped), each accepted bucket logs `usage.link_tap`
   (event, target, kind, host, count; never a device id: usage stays anonymous, API-005). The owner's Usage page has a
   **Link taps** panel (chart, by place / performer / sponsor, by link; `usage_summary.link_taps`), a "Link taps"
