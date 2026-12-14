@@ -3,6 +3,8 @@
 
     python3 scripts/maint/smoke.py https://dev.attnd.app [--json out.json]
     python3 scripts/maint/smoke.py https://attnd.app
+    python3 scripts/maint/smoke.py http://127.0.0.1:8123 --forwarded-https   (a local server, as behind the router:
+                                                                              the Postgres rehearsal, rehearse_db.sh)
 
 GET only, no keys, no cookies: the public pages, the hashed static files the home page links (collectstatic and the
 manifest worked), the well-known files the apps' links need, health (database reached), the console's sign-in, and
@@ -44,10 +46,13 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 OPENER = urllib.request.build_opener(NoRedirect)
 
 
+EXTRA_HEADERS = {}
+
+
 def get(base, path):
     if 'webhook' in path.lower():
         raise SystemExit(f'refusing {path}: smoke checks never touch a webhook')
-    req = urllib.request.Request(base + path, method='GET', headers={'User-Agent': UA})
+    req = urllib.request.Request(base + path, method='GET', headers={'User-Agent': UA, **EXTRA_HEADERS})
     start = time.monotonic()
     try:
         with OPENER.open(req, timeout=20) as resp:
@@ -63,7 +68,11 @@ def main(argv):
     ap = argparse.ArgumentParser()
     ap.add_argument('base', help='https://dev.attnd.app or https://attnd.app')
     ap.add_argument('--json', metavar='FILE')
+    ap.add_argument('--forwarded-https', action='store_true',
+                    help='send X-Forwarded-Proto: https (a local server reached without the Heroku router)')
     args = ap.parse_args(argv)
+    if args.forwarded_https:
+        EXTRA_HEADERS['X-Forwarded-Proto'] = 'https'
     base = args.base.rstrip('/')
     results, home = [], ''
     for path, ok, needle in CHECKS:

@@ -16,6 +16,9 @@ Round 5 (Dec 5, 2026): when the next edition's dates are only the prospect's gue
 `unannounce` doesn't move them into the text: a present-tense sentence giving the old edition's dates or the guessed
 ones becomes "2027 dates aren't announced yet; usually late October." (`not_announced`, `usually`), so attendees
 never read a guess as fact. Pure: no database.
+
+Round 6 (Dec 13, 2026): a recurring event says its rhythm instead ("2027 dates aren't announced yet; it runs every
+other month, on the third Thursday."): Third Thursday's November edition made it "usually mid-November".
 """
 
 import re
@@ -169,8 +172,11 @@ def usually(first):
     return f'{part}{MONTHS[first.month - 1].capitalize()}'
 
 
-def not_announced(year, usual=''):
-    """What attendees read instead of a guessed date."""
+def not_announced(year, usual='', runs=''):
+    """What attendees read instead of a guessed date: with a recurring event's rhythm (`runs`, scrape.edition:
+    "it runs every other month, on the third Thursday"), else an annual one's usual part of the year (`usual`)."""
+    if runs:
+        return f"{year} dates aren't announced yet; {runs}."
     return f"{year} dates aren't announced yet" + (f'; usually {usual}.' if usual else '.')
 
 
@@ -203,7 +209,7 @@ def unannounce(value, windows, line):
     """`value` (a string, or every string of a list / dict) without the dates inside `windows` [(first, last, slack
     days)] said as fact: in a present-tense sentence with clock times, a date with its weekday keeps only the weekday
     ("Saturday, July 11, 8 AM to 4 PM" → "Saturday, 8 AM to 4 PM"); any other present-tense sentence giving one is
-    replaced by `line` (the first in a string) or dropped. Past-tense sentences about the source edition keep their
+    replaced by `line` (the first in a string; none when `line` is '') or dropped. Past-tense sentences about the source edition keep their
     dates ("2026 ran October 23-25")."""
     if isinstance(value, list):
         return [unannounce(v, windows, line) for v in value]
@@ -244,7 +250,7 @@ def unannounce(value, windows, line):
         if kept is not None:
             out.append(kept + sep)
             changed |= kept != part
-        elif not said:
+        elif not said and line:
             out.append(line + sep)
             said = changed = True
         else:

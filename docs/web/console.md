@@ -121,7 +121,7 @@ shared:
   catalogue version built at Publish on `SITE_URL`'s origin) until **Publish changes** (`publish_changes`, always asks:
   "Publish 5 changes to 214 phones?"), then the `content_updated` push. **Bypass** (never wait): sent
   notifications, the event's status / paid / listing, the Studio website's address (`drafts.sync` moves the attendees'
-  version to the draft's; `attendee_bundle` overlays them live, and the Updates tab once one is sent: `restore_updates_tab`).
+  version to the draft's; `attendee_bundle` overlays them live, and the Updates tab once one is sent: `restore_updates_tab`; its `event.content_version` = the bundle's).
   A Publish after a sync takes the next `content_version` (one number, one bundle). An event that becomes published gets its first copy; `bundle/` makes
   one lazily for an event without it, and the release phase runs `publish_snapshots`. **Bar** "N unpublished changes ·
   Review · Discard · Publish" sticky on every event page and the canvas (`console:event_changes?bar=1`, fetched by

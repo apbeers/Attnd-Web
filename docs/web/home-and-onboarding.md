@@ -93,7 +93,9 @@ owns:
   like its venue / event in its city, landscape, ≥ 600 px, confirmed by Claude Haiku's vision, credit ("author · licence
   · Wikimedia Commons") shown small on the cover; else an AI picture (Studio's image model, "AI-generated image";
   showcase events always AI, they're made up). **Never** an image from the organizer's own website. Runs 2 min after a
-  prospect test event's import finishes (`scrape.jobs` → `covers.schedule`), catches up in `run_scheduled_tasks`
+  prospect test event's import finishes (`scrape.jobs` → `covers.schedule`; in a one-off or scheduler dyno the
+  thread isn't a daemon, so the process waits for it: `covers.short_lived`), catches up (also an AI picture the
+  image model refused, after 6 hours: `cover_source` "retry") in `run_scheduled_tasks`
   (`covers.refresh_due`), backfill `manage.py find_event_covers [--event CODE] [--no-ai] [--force]`;
   `EVENT_COVERS_DAILY_CAP_USD` (2) caps every look per UTC day (`Event.cover_cost_usd`). Not in the API, no
   `content_version` bump. **Event website ↗** (`target=_blank rel="noopener nofollow"`): the published Studio site, else

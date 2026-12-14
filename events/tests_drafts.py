@@ -360,6 +360,16 @@ class VersionNamesOneBundleTests(DraftTestCase):
         self.assert_publish_reaches(etag, [synced], 'Big Stage')
         self.assertEqual(drafts.changes(self.event), [])
 
+    def test_the_events_number_is_the_bundles_after_a_sync(self):
+        self.edit('Big Stage')
+        self.send()
+        for sections in ('0', '2'):
+            data = self.bundle(HTTP_X_ATTND_SECTIONS=sections).json()
+            self.assertEqual(data['event']['content_version'], data['content_version'])
+        drafts.publish(Event.objects.get(pk=self.event.pk), push=False)
+        data = self.bundle(HTTP_X_ATTND_SECTIONS='2').json()
+        self.assertEqual(data['event']['content_version'], data['content_version'])
+
     def test_with_sections_too(self):
         self.edit('Big Stage')
         self.send()

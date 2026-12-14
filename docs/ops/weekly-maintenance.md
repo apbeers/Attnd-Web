@@ -13,6 +13,9 @@ owns:
 
 **Nothing reaches production that wasn't proven on dev this run; if a step can't be proven, stop and report.**
 
+**A run that finds an issue fixes it on develop and proves it on dev again, until it can go to production; only what can't be fixed in the run is held back, with the reason.**
+(The owner, 2026-12-14: "Whenever you find issues during these just keep fixing them until we can deploy to prod.")
+
 One Claude Code session runs this every week, unattended, from start to end. It follows the steps below in order and
 ticks each one in its own notes. The steps and their ids are the ones in `platform_admin/maintenance.py`, which also
 draws the flow on **Platform → Architecture → Maintenance** (`maintenance_flow`); `platform_admin/tests_maintenance.py`
@@ -23,11 +26,11 @@ Keep the ids stable: a later live view attaches each run's state to them (ROADMA
 1. **Health**: `health.baseline` → `health.errors` → `health.perf` → `health.fix`
 2. **Upgrades**: `up.web` → `up.heroku` → `up.actions` → `up.android` → `up.ios`
 3. **Build and test on develop**: `build.web` → `build.checks` → `build.android` → `build.ios` → `build.gate`
-4. **Deploy to dev and the dev gate**: `dev.deploy` → `dev.launch` → `dev.smoke` → `dev.soak` → `dev.gate` · branch: `dev.db_backup` → `dev.db_upgrade`
+4. **Deploy to dev and the dev gate**: `dev.deploy` → `dev.launch` → `dev.smoke` → `dev.soak` → `dev.gate` · branch: `dev.db_backup` → `dev.db_upgrade` → `dev.db_rehearse`
 5. **Release the proven commits**: `prod.merge` → `prod.deploy` → `prod.launch` → `prod.smoke` → `prod.watch` → `prod.gate` · branch: `prod.db_backup` → `prod.db_upgrade`
 6. **App stores**: `store.ios_build` → `store.ios_submit` → `store.android_draft` → `store.android_rollout` → `store.watch` → `store.halt` → `store.ios_brake` → `store.hotfix`
 7. **Rollback**: `rb.heroku` · branch: `rb.db`
-8. **Report**: `stop.report` → `report.owner` → `report.record`
+8. **Report**: `stop.fix` → `stop.report` → `report.owner` → `report.record`
 <!-- /generated:maintenance-steps -->
 
 ## Standing authorization
@@ -41,7 +44,12 @@ it all and push it straight to production when the big production launch suite p
 - **Big upgrades: fully automatic.** A new Postgres major (a Heroku database upgrade on production), a new Python and
   a new Heroku stack go to production automatically when the launch suite passes, dev first.
 - **Dev first** (the same day): every change is proven on dev before anything reaches production; the session doing
-  the release is the one responsible for catching problems.
+  the release is the one responsible for catching problems. A Postgres major that dev already runs (it can't be
+  upgraded again) is proven by the **rehearsal** instead: production's data restored into a temporary database on that
+  major, migrated and checked there (`dev.db_rehearse`).
+- **Keep fixing** (2026-12-14): an issue a run finds (a red step, a flaky check, a finding) is fixed on develop and
+  proven on dev again in the same run, as often as it takes; only what truly can't be fixed in the run is held, and the
+  report says why (`stop.fix` → `stop.report`).
 
 This authorizes, **for the weekly run only**: merging the proven commits to `main` in all three repos, the production
 deploy, production database backups, upgrades and their recovery, the Heroku stack and Python change, a Heroku
@@ -102,26 +110,29 @@ Respect each repo's dependency rules: no new third-party libraries; only newer v
 - Playwright pins (`journey.yml`, `web.yml`, `story.yml`) and `HEROKU_CLI_VERSION` in `upgrade-deps.yml`.
 - A new Python minor: when `uv python list` and Heroku's Python buildpack both offer it, change `.python-version` and
   `requires-python`; CI reads `.python-version`. This takes the database branch's path (dev first, below).
-- Fold in open Dependabot / upgrade pull requests (apply on develop, then close them with
+- Fold in open Dependabot security-update pull requests (apply on develop, then close them with
   `gh api -X PATCH repos/apbeers/<repo>/pulls/<n> -f state=closed`).
 
 ### `up.heroku` · Heroku stack + Postgres
 - Stack: `GET /stacks` (Platform API); a newer `heroku-NN` that is generally available → `app.json` `stack` and, on dev
   first, `PATCH /apps/attnd-dev {"build_stack": "heroku-NN"}` (takes effect on the next deploy).
 - Postgres: `upgrade-deps.yml` task `db-info` (both targets) shows each database's version. A newer major that Heroku
-  offers as its default → the database branch (`dev.db_backup` … `prod.db_upgrade`). CI and `scripts/dev_db.sh` use
+  offers as its default → the database branch (`dev.db_backup` … `prod.db_upgrade`). Production behind dev (dev already
+  on the newer major, so there is no dev upgrade to prove it): the branch takes `dev.db_rehearse` instead of
+  `dev.db_backup` → `dev.db_upgrade`. CI and `scripts/dev_db.sh` use
   `postgres:18`; move them with Heroku.
 
 ### `up.actions` · GitHub Actions
 - Every `uses:` in the three repos' `.github/workflows/` to its newest major (`gh api repos/<owner>/<action>/releases/latest`),
-  runner images (`ubuntu-*`), `actions/setup-java` Java version, and the Dependabot `github_actions` pull requests.
+  runner images (`ubuntu-*`) and the `actions/setup-java` Java version. This run is the only source of Action and
+  dependency upgrades: Dependabot version updates are off (no .github/dependabot.yml); its security alerts still apply.
 - Lint every changed workflow with actionlint (`pip install actionlint-py` in a throwaway venv).
 
 ### `up.android` · Android
 - `gradle/libs.versions.toml`: AGP and the Google Maven artifacts (`dl.google.com/android/maven2/<group path>/maven-metadata.xml`),
   Kotlin and kotlinx (Maven Central), AndroidX / Jetpack (the Compose BOM), Google first-party SDKs; the Gradle wrapper
   (`services.gradle.org/versions/current`, `./gradlew wrapper --gradle-version <v>` twice); compile / target SDK only
-  when the new platform is stable and Play requires or allows it (keep `NewApi` lint clean). Dependabot's gradle pull
+  when the new platform is stable and Play requires or allows it (keep `NewApi` lint clean). Dependabot security pull
   requests are folded in the same way.
 - Locally: `bash scripts/dev/setup_sdk.sh` then `./gradlew testDebugUnitTest lintDebug assembleDebug` (first run
   behind the proxy: `--max-workers=1`).
@@ -153,7 +164,8 @@ Respect each repo's dependency rules: no new third-party libraries; only newer v
   screenshot mode is covered by the journey's simulator participant and `store-screenshots.yml` when navigation changed.
 
 ### `build.gate` · All green?
-- Every run above passed **on the same commits**: the develop SHAs you will release. Any red: `stop.report` for that
+- Every run above passed **on the same commits**: the develop SHAs you will release. Any red: `stop.fix` (then, only
+  if it can't be fixed in the run, `stop.report`) for that
   part. A part that is red holds back only itself when it is independent (an Android lint failure does not hold the
   web release), never a part that depends on it (a server change an app needs).
 
@@ -166,6 +178,28 @@ Respect each repo's dependency rules: no new third-party libraries; only newer v
 - Postgres: task `db-upgrade`, target `dev`, `confirm` `attnd-dev` (it backs up again, runs `pg:upgrade:run` + `wait`,
   checks health). Stack / Python: the dev deploy builds on them. Then **everything in `build.*` and `dev.*` again** on
   the new version: the full suite, the launch suite, smoke, the soak.
+
+### `dev.db_rehearse` · Rehearse on a copy of production's data (database branch)
+- When production is to move to a Postgres major that dev already runs (dev can't be upgraded in this run, so the
+  upgrade can't be proven there). After `dev.soak` (attaching the temporary database releases attnd-dev and restarts
+  its dynos), with attnd-dev running the develop SHA you will release:
+  `gh api -X POST repos/apbeers/Attnd-Web/actions/workflows/upgrade-deps.yml/dispatches -f ref=develop -f 'inputs[task]=db-rehearse' -f 'inputs[target]=production' -f 'inputs[confirm]=attnd-web' -f 'inputs[pg_version]=<major>'`.
+- The task (`confirm` must be `attnd-web`: it captures a backup of production): (1) a fresh production backup
+  (`pg:backups:capture`, the id in the summary); (2) a temporary `heroku-postgresql` add-on on **attnd-dev** on the
+  target major, production's plan, attached as `REHEARSAL_DATABASE` and named `attnd-rehearsal-<run id>` (the task
+  fails when Heroku made another major); (3) that backup restored into it (`pg:backups:restore`, through a signed
+  URL that never leaves the job's masked log); (4) a one-off dyno on attnd-dev runs `scripts/maint/rehearse_db.sh`
+  against it: every migration of the code being released, `createcachetable`, `publish_snapshots` (as the release
+  phase would), `maintenance selfcheck`, and the read-only checks: the smoke checks against a local server on the copy
+  and the DEMO event's bundle read through the API v2 view (the content version, the event's number), with pushes,
+  mail, payments and AI switched off; (5) the temporary add-on destroyed, also when a step failed.
+- Production's data stays inside Heroku: the backup goes from Heroku's backup store into a Heroku database and is read
+  only by a dyno; nothing of it is printed (counts, versions and statuses only) or downloaded.
+- Green = every step passed: `prod.db_backup` → `prod.db_upgrade` may follow (fully automatic). Red: fix forward
+  (`stop.fix`, often a migration that the copy's data breaks), rehearse again; production stays on its major until a
+  rehearsal passes.
+- The cloud session can't reach Heroku's data API (`postgres-api.heroku.com`), so this, the backups and the upgrade
+  run in GitHub Actions, where the Heroku CLI can.
 
 ### `dev.deploy` · Deploy to dev
 - web.yml's **Deploy → Heroku dev** on the develop push (it waits while a journey runs). The release phase migrates;
@@ -208,8 +242,10 @@ On production the launch suite is `prod.launch` (the journey never touches produ
 ## 5. Release the proven commits
 
 ### `prod.db_backup` · Fresh prod backup (database branch)
-- Only when dev was upgraded in this run and passed. `PATCH /apps/attnd-web {"maintenance": true}` (writes stop),
-  then task `db-backup`, target `production`. Write down the backup id (`b0NN`) from the run's summary.
+- Only when dev was upgraded in this run and passed, or `dev.db_rehearse` passed in this run on the develop SHA you
+  release. `PATCH /apps/attnd-web {"maintenance": true}` (writes stop), then task `db-backup`, target `production`,
+  `confirm` `attnd-web`. Write down the backup id (`b0NN`) from the run's summary, and write out in the notes, before
+  the upgrade, the exact restore commands of `rb.db` with that id and the old major filled in.
 
 ### `prod.db_upgrade` · Upgrade production (database branch)
 - Task `db-upgrade`, target `production`, `confirm` `attnd-web`; then `{"maintenance": false}`, `selfcheck` on
@@ -314,8 +350,15 @@ Only after `prod.gate` passed (the apps need the server they were proven against
 
 ## 8. Report
 
+### `stop.fix` · Fix and prove again
+- A red step, a flaky check or a finding: find the root cause, fix it on develop (with its test, in the repo where it
+  lives, the owning doc in the same commit), then run again every step the fix touches (`build.*`, the deploy to dev,
+  the launch suite, the soak) on the new SHAs. Repeat until it passes. The proven SHAs move to the fixed ones.
+- Only what truly can't be fixed in the run goes to `stop.report`: a key or console setting only the owner has, an
+  outside service down for the rest of the run, a store review. Say why in the report.
+
 ### `stop.report` · Stop: leave it on develop
-- A red step: nothing after it is released for that part. The change stays on develop; the report names the failing
+- A red step that `stop.fix` can't fix in the run: nothing after it is released for that part. The change stays on develop; the report names the failing
   step id, the run URL, the first failing line and what was tried. Never retry a production step more than once.
 
 ### `report.owner` · Weekly report

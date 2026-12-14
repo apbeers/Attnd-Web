@@ -143,6 +143,12 @@ def from_wikimedia(event):
     return None, '', cost
 
 
+# Events whose AI picture failed with an error in this process (a 429 from the image model): looked at again later.
+_failed = set()
+RETRY = 'retry'          # Event.cover_source while a failed look waits for another
+RETRY_HOURS = 6
+
+
 def from_ai(event):
     """(jpeg, cost) from Studio's image model, or (None, 0) without OpenAI or on an error."""
     if not getattr(settings, 'OPENAI_API_KEY', '') and not _openai_env():
@@ -159,6 +165,7 @@ def from_ai(event):
         png, _model = generate_image(prompt, size='landscape')
     except Exception as exc:
         logger.info('AI cover failed: %s', exc.__class__.__name__)
+        _failed.add(event.pk)
         return None, price
     image = P._load_image(png)
     return (P.reencode(image) if image is not None else None), price
@@ -196,6 +203,12 @@ def _ensure(event, ai=True, force=False):
     event.cover_checked_at = timezone.now()
     event.cover_cost_usd = (event.cover_cost_usd or 0) + cost
     fields = ['cover_checked_at', 'cover_cost_usd']
+    if jpeg is None and event.pk in _failed:
+        # The image model refused (Third Thursday, Dec 13, 2026: OpenAI's 429 at the catch-up): not "no cover found",
+        # so due() looks again after RETRY_HOURS instead of never.
+        _failed.discard(event.pk)
+        event.cover_source = RETRY
+        fields.append('cover_source')
     if jpeg:
         digest = hashlib.sha256(jpeg).hexdigest()[:12]
         event.cover.save(f'cover-{event.pk}-{digest}.jpg', ContentFile(jpeg), save=False)
@@ -211,8 +224,17 @@ def _forget_gallery():
     caches['local'].delete('home:gallery')
 
 
+def short_lived():
+    """A process that ends when its command does: a one-off dyno (`run.N`: a `manage.py shell` that created a
+    prospect's test event, Third Thursday on Dec 13, 2026) or the scheduler's (`scheduler.N`)."""
+    import os
+    return os.environ.get('DYNO', '').startswith(('run.', 'scheduler.'))
+
+
 def schedule(event_id, delay=0):
-    """In the background after commit (the import's job thread must not wait for image models)."""
+    """In the background after commit (the import's job thread must not wait for image models). In a short-lived
+    process the thread isn't a daemon, so the process waits for the cover before it exits: Third Thursday's import
+    ran in a one-off dyno that exited during the 2-minute wait, and the card kept a gradient (round 6)."""
     if getattr(settings, 'TESTING', False) and not getattr(settings, 'EVENT_COVERS_IN_TESTS', False):
         return
 
@@ -233,19 +255,22 @@ def schedule(event_id, delay=0):
         finally:
             connection.close()  # back to the pool: a thread that ends holding it never returns it
 
-    threading.Thread(target=run, daemon=True, name=f'cover-{event_id}').start()
+    threading.Thread(target=run, daemon=not short_lived(), name=f'cover-{event_id}').start()
 
 
 def due(limit=10):
-    """Gallery events never looked at (run_scheduled_tasks catches what a restarted dyno missed)."""
+    """Gallery events never looked at (run_scheduled_tasks catches what a restarted dyno missed), and those whose
+    AI picture failed with an error RETRY_HOURS ago."""
     from datetime import timedelta
 
     from django.db.models import Q
 
     from events.models import Event
-    old = timezone.now() - timedelta(minutes=15)
-    rows = (Event.objects.filter(status=Event.STATUS_PUBLISHED, cover='', cover_checked_at__isnull=True,
-                                 created_at__lte=old)
+    now = timezone.now()
+    old = now - timedelta(minutes=15)
+    looked = Q(cover_checked_at__isnull=True) | Q(cover_source=RETRY,
+                                                  cover_checked_at__lte=now - timedelta(hours=RETRY_HOURS))
+    rows = (Event.objects.filter(looked, status=Event.STATUS_PUBLISHED, cover='', created_at__lte=old)
             .filter(Q(testing_only=True, prospects__isnull=False) | Q(showcase=True)).distinct()[:limit])
     return [e for e in rows if wanted(e)]
 

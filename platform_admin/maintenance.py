@@ -15,6 +15,9 @@ from console.components import component
 
 RULE = ("Nothing reaches production that wasn't proven on dev this run; if a step can't be proven, stop and "
         "report.")
+# The owner, Dec 14, 2026: "Whenever you find issues during these just keep fixing them until we can deploy to prod."
+FIX_RULE = ("A run that finds an issue fixes it on develop and proves it on dev again, until it can go to production; "
+            "only what can't be fixed in the run is held back, with the reason.")
 RUN_NAME = 'maintenance:weekly'
 
 # kind: step (work), gate (pass / fail; fail goes to `fail`), release (reaches production or a store),
@@ -48,7 +51,7 @@ STEPS = (
     {'id': 'up.heroku', 'phase': 'upgrades', 'kind': 'step', 'title': 'Heroku stack + Postgres',
      'does': 'A newer stack or Postgres major: planned here, done on dev first (the database branch).'},
     {'id': 'up.actions', 'phase': 'upgrades', 'kind': 'step', 'title': 'GitHub Actions',
-     'does': 'Every uses: version and runner image in the three repos; Dependabot pull requests folded in.'},
+     'does': 'Every uses: version and runner image in the three repos; Dependabot security pull requests folded in.'},
     {'id': 'up.android', 'phase': 'upgrades', 'kind': 'step', 'title': 'Android',
      'does': 'Gradle wrapper, AGP, Kotlin, AndroidX / Jetpack, Google SDKs; compile / target SDK when stable.'},
     {'id': 'up.ios', 'phase': 'upgrades', 'kind': 'step', 'title': 'iOS',
@@ -63,13 +66,17 @@ STEPS = (
      'does': 'testDebugUnitTest lintDebug, the signed dev bundle, Play internal testing.'},
     {'id': 'build.ios', 'phase': 'build', 'kind': 'step', 'title': 'iOS',
      'does': 'ios.yml on develop by hand: unit tests + the Dev archive to TestFlight.'},
-    {'id': 'build.gate', 'phase': 'build', 'kind': 'gate', 'title': 'All green?', 'fail': 'stop.report',
+    {'id': 'build.gate', 'phase': 'build', 'kind': 'gate', 'title': 'All green?', 'fail': 'stop.fix',
      'does': 'Every run above passed on the same commits.'},
     # Dev
     {'id': 'dev.db_backup', 'phase': 'dev', 'kind': 'step', 'lane': 'db', 'title': 'Dev backup',
      'does': 'Only with a Postgres major, stack or Python change: a backup of the dev database first.'},
     {'id': 'dev.db_upgrade', 'phase': 'dev', 'kind': 'step', 'lane': 'db', 'title': 'Upgrade dev',
      'does': 'pg:upgrade on attnd-dev (or the new stack / Python), then the full suite again.'},
+    {'id': 'dev.db_rehearse', 'phase': 'dev', 'kind': 'step', 'lane': 'db', 'title': 'Rehearse on prod data',
+     'does': 'Dev already on the target major: a fresh production backup restored into a temporary database on that '
+             'major (attnd-dev), migrations, selfcheck and read-only checks on it, then the database destroyed '
+             '(upgrade-deps.yml db-rehearse).'},
     {'id': 'dev.deploy', 'phase': 'dev', 'kind': 'step', 'title': 'Deploy to dev',
      'does': 'web.yml deploys develop; release phase and migrations succeed; the slug is the recorded SHA.'},
     {'id': 'dev.launch', 'phase': 'dev', 'kind': 'step', 'title': 'Launch suite · dev',
@@ -78,11 +85,12 @@ STEPS = (
      'does': 'smoke.py: pages, static files, well-known files, the bundle; GET only.'},
     {'id': 'dev.soak', 'phase': 'dev', 'kind': 'step', 'title': 'Soak 30–60 min',
      'does': 'No new error groups, 5xx, H / R codes or p95 regressions against the baseline.'},
-    {'id': 'dev.gate', 'phase': 'dev', 'kind': 'gate', 'title': 'Proven on dev?', 'fail': 'stop.report',
+    {'id': 'dev.gate', 'phase': 'dev', 'kind': 'gate', 'title': 'Proven on dev?', 'fail': 'stop.fix',
      'does': 'Record the proven SHAs, the TestFlight build and the Play version code.'},
     # Release
     {'id': 'prod.db_backup', 'phase': 'release', 'kind': 'step', 'lane': 'db', 'title': 'Fresh prod backup',
-     'does': 'Only when dev was upgraded this run: a fresh production backup, its id written down.'},
+     'does': 'Only when dev was upgraded or the rehearsal passed this run: a fresh production backup, its id '
+             'written down, the restore steps written out.'},
     {'id': 'prod.db_upgrade', 'phase': 'release', 'kind': 'release', 'lane': 'db', 'title': 'Upgrade production',
      'does': 'The same upgrade on attnd-web; the app is down for a few minutes.'},
     {'id': 'prod.merge', 'phase': 'release', 'kind': 'release', 'title': 'Merge the proven SHA',
@@ -122,8 +130,12 @@ STEPS = (
     {'id': 'rb.db', 'phase': 'rollback', 'kind': 'rollback', 'lane': 'db', 'title': 'Database recovery',
      'does': 'After a bad Postgres upgrade: a new database on the old major, restore the fresh backup, promote.'},
     # Report
+    {'id': 'stop.fix', 'phase': 'report', 'kind': 'step', 'title': 'Fix and prove again',
+     'does': 'A red step or a finding: the fix on develop, then the steps it touches again on dev, until it can go '
+             'to production.', 'fail': 'stop.report'},
     {'id': 'stop.report', 'phase': 'report', 'kind': 'stop', 'title': 'Stop: leave it on develop',
-     'does': 'Nothing more is released; the failing step and its evidence go into the report.'},
+     'does': 'Only what truly can\'t be fixed in the run: nothing more is released for that part; the failing step, '
+             'its evidence and why it can\'t be fixed now go into the report.'},
     {'id': 'report.owner', 'phase': 'report', 'kind': 'report', 'title': 'Weekly report',
      'does': 'Upgrades from → to, errors fixed, performance, what was released where (versions).'},
     {'id': 'report.record', 'phase': 'report', 'kind': 'report', 'title': 'Record the run',

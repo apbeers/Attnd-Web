@@ -755,8 +755,8 @@ cd Attnd-Web && scripts/dev_db.sh
   - `scripts/ci/asc.py` and `archive_upload.sh` (iOS)
   - `scripts/ci/play_publish.py` (Android)
 - Dependencies:
-  - Python: **Upgrade dependencies** runs every Monday (or run it by hand) and opens a PR into `develop`.
-  - GitHub Actions and Gradle: Dependabot handles these.
+  - Python: the weekly maintenance run upgrades the pins on `develop` (`docs/ops/weekly-maintenance.md`).
+  - GitHub Actions and Gradle: the weekly maintenance run upgrades these (`docs/ops/weekly-maintenance.md`); Dependabot version updates are off. Dependabot security alerts and security updates stay on.
 
 ---
 

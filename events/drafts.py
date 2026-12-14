@@ -153,6 +153,10 @@ def attendee_bundle(event, pb, sections, request=None):
     for k in ('status', 'paid', 'is_demo', 'public', 'website_url'):
         if k in live and 'event' in data:
             data['event'][k] = live[k]
+    if isinstance(data.get('event'), dict):
+        # The event's number is the bundle's: `sync` moves the published version on without rebuilding the copy, so
+        # the stored event said the number of the last Publish (production's DEMO: 1270 vs 1268, Dec 13, 2026).
+        data['event']['content_version'] = pb.version
     data['notifications'] = [content.notification_v2(n) for n in
                              event.notification_set.filter(sent=True).order_by('-send_time')]
     # The Updates tab follows the sent updates live too (the copy left it out while none was sent).

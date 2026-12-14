@@ -7,6 +7,11 @@ owns:
 ---
 # How event content gets in and stays current
 
+**When an AI-generated event comes out wrong** (the import, the scraper, estimated dates, covers): fix the generation
+pipeline so the platform gets it right next time, with a regression test built from the real case (its saved pages
+and a recorded AI answer, as the `prospects/eval_fixtures_round*.py` scorecards do). Hand-edit the event only as a
+stopgap, and say so.
+
 ## Platform model (the "full vision")
 
 1. **AI import** — an organizer (or a visitor through the home page's composer, after signing up) gives URLs / a PDF or image / pasted text. An `IngestJob` crawls + extracts with Claude Haiku structured output (`attnd/claude.py`) and creates the event (`scrape/jobs.py`, `scrape/service.py`; a job deleted while it runs, with its event, ends with a warning, not an error). What the import asks of the features above it
@@ -39,7 +44,7 @@ owns:
    pages give nothing reads the prospect's details (`prospects.testing.event_facts`, `result.fallback_text`; the step says so). The readiness / attention checks say "Details on 2 of
    43 schedule items" (and places) with that button. Tests: `scrape/tests_crawler.py`.
    **Dates** (`scrape.diff.create_event_from_extraction`): the event's start from the sources, else the first schedule
-   item's (even a past one), never an invented one: with no date at all the start is a placeholder (00:00 of the
+   item's (even a past one), never an invented one (a prospect's estimate from a stated rhythm comes later, round 6): with no date at all the start is a placeholder (00:00 of the
    import's day in the event's zone, no end) and `Event.dates_unknown` is set, which keeps the event out of nearby
    search (`events.apis.nearby_events`) and the home page's "Happening near you" until someone sets its start or end
    (`edit_event` / the details form) or a prospect's dates align it; the job's notes say so. The extraction also
@@ -210,6 +215,43 @@ owns:
      console and MCP `show_event_overview`). The API has no tentative-dates field, so the apps show the dates with the
      description saying they aren't announced. The extraction is told the prospect's dates are Attnd's estimate,
      never to be written in attendee text.
+   **Since round 6** (Dec 13, 2026, from Third Thursday, thirdthursdayftw.org: an art crawl on the third Thursday of
+   every other month whose site showed the November 19, 2026 edition and "Stay tuned for 2027 schedule";
+   `scrape/edition.py`, `prospects/tests_import_round6.py`, `prospects/eval_fixtures_round6.py` with the site's
+   saved pages in `prospects/fixtures/third_thursday/`):
+   - *Recurrence*: the extraction gives `edition.recurrence` (frequency: weekly, biweekly, monthly, every other
+     month, quarterly, annual; weekday; ordinal "third"; a quote), completed from the event's own words
+     (`edition.from_text`: its name "Third Thursday", "every-other-month" in its description, the prospect's
+     summary). A prospect without dates whose import shows a past edition (or none, for a weekly or monthly rhythm)
+     gets the next occurrence after the last edition (`edition.next_after`, `prospects.testing.infer_dates`: set as
+     the prospect's dates and said in its activity), so the event moves onto it and is marked estimated like any
+     guess. Without a stated rhythm that places a date nothing is invented, as before.
+   - *Said once*: the estimated line is the event's: at the end of its description and once in its assistant
+     context (`about`); a place's present-tense sentence giving the dates just goes (production had the line in all
+     26 places' details), and a FAQ answer that said only the dates goes with its question
+     (`prospects.testing._context_once`; `scrape.dates.unannounce` with an empty line drops instead of replacing).
+   - *The estimated line*: a recurring event's says its rhythm ("2027 dates aren't announced yet; it runs every
+     other month, on the third Thursday.", `dates_estimated.recurrence`, the label too); "usually <part of a month>"
+     is only for an annual event (Third Thursday's November edition made it "usually mid-November").
+   - *An edition's lineup*: each place's artists, acts or exhibits at the edition shown go in `edition_lineup` (the
+     prompt keeps them out of snippets and descriptions). When a prospect's event is moved off that edition, they
+     leave the place's snippet, description and context (`edition.strip_lineup`: "…, hosting artist Enchanted
+     Cottage" goes; a sentence still naming one goes whole, a description left empty takes the snippet; a name
+     inside the place's own name stays) and are kept
+     in its context labelled with the edition ("Hosted at the November 19, 2026 edition: artist Enchanted Cottage.",
+     past tense so `scrape.dates` never moves or unannounces it; `prospects.testing.label_lineup`). A recurring
+     event's carried-over schedule names its one-day edition by date ("From the November 19, 2026 edition; the next
+     edition's lineup isn't out yet.", `mark_carried_over(when=…)`), not by a year it shares with five others.
+   - *Area-wide places*: a place spread over several spots or the whole area ("Free parking throughout South Main
+     Village", `MULTI_SPOT`) stays unpinned as the pin rules intend (the apps show it at the event's pin), and the
+     job's notes now say so ("Left … unpinned: it is spread over several spots or the whole area…"). A district
+     named "Near …" ("South Main Village, Near Southside", `NEAR_DISTRICT`) is a name, not "near" a landmark
+     (`landmark_of`): dev's run searched "Southside" and pinned the parking on what it found.
+   - *Covers*: the cover's 2-minute wait runs in a thread that is no daemon in a one-off or scheduler dyno
+     (`events.covers.short_lived`), so a test event created from a `manage.py shell` one-off gets its cover before
+     the process exits (Third Thursday's card kept a gradient); `refresh_due` still catches anything missed, and an
+     AI picture the image model refused (the catch-up got OpenAI's 429) is marked `cover_source` "retry" and looked
+     at again after 6 hours (`covers.RETRY_HOURS`) instead of never.
 2. **Manual management** — the organizer console (`/console/`) edits everything. Any field a person edits is added to that row's `locked_fields`. An event has an owner plus a team (`EventMember`: admins manage the team and settings, contributors edit content); invites by email work before the person has an account (`EventInvite`, claimed on sign-up/sign-in).
 3. **Website watching + AI refresh** — `scrape/watch.py` fingerprints the event's pages (conditional GET + hash of visible text/JSON-LD; every 10 min during the event, hourly the week before, 6-hourly earlier) and runs the AI only on pages that changed (never for archived, hidden or testing-only events: `watch.due_events`), with a minimum gap and daily cap (`WATCH_MIN_AI_GAP_MINUTES`, `WATCH_MAX_AI_RUNS_PER_DAY`). A page that keeps failing backs off (`watch.backoff`: 30 min, 1 h, 2 h… at most a day between checks): a fetch error (403, timeout) or a watched refresh that got no text from the changed page (`watch.read_failed`: the change stays pending, `last_status` "gave no text" on the Website watching card) adds a failure; an unchanged page or a change the AI read (`mark_read`) resets it. `update_mode` review/minor/auto decides what applies itself (removals and locked fields always wait). Manual "Check for updates now" re-crawls everything. The AI re-reads the sources *with the current data* and returns its view; `scrape/diff.py` turns that into a `ChangeSet` of field-level `Change`s. Locked fields become conflicts (unticked), empty AI values never blank data, removals need cited evidence.
 4. **Review** — the organizer accepts per change / per field; `apply_changeset` applies atomically, snapshots an `EventRevision` first (rollback from History), and bumps `content_version` once.

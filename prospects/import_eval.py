@@ -46,6 +46,9 @@ Round 5 (Dec 5, 2026) adds the dev cases after round 4 (prospects/eval_fixtures_
 `truth.no_search` (words no Places text search may contain: an amenity with only the city as its address is never
 searched), `truth.estimated` (the job's `dates_estimated`: the prospect's guessed dates, announced by no page, must be
 marked, and announced ones must not) and `truth.dates_unknown` (D scores an event correctly left without dates).
+
+Round 6 (Dec 13, 2026) adds Third Thursday from its real pages (prospects/eval_fixtures_round6.py) and a fixture's
+`today` (the day a rhythm's next edition is counted from: prospects.testing._today).
 """
 
 import json
@@ -318,6 +321,8 @@ def run(fx, owner):
                 ('scrape.jobs._pick_theme', lambda *a, **k: None),
                 ('scrape.detail_fill.targets', lambda data: [])):
             stack.enter_context(mock.patch(target, value))
+        if fx.get('today'):  # round 6: a rhythm's next edition is counted from the case's own day
+            stack.enter_context(mock.patch('prospects.testing._today', lambda: _day(fx['today'])))
         job = testing.create_test_event(prospect, owner, timezone_name='America/Chicago',
                                         replace=bool(prospect.event_id))
         jobs.run_job(job.pk)
@@ -551,8 +556,9 @@ def evaluate(owner, fixtures=None, keys=None):
     from prospects.eval_fixtures_round3 import FIXTURES as ROUND3
     from prospects.eval_fixtures_round4 import FIXTURES as ROUND4
     from prospects.eval_fixtures_round5 import FIXTURES as ROUND5
+    from prospects.eval_fixtures_round6 import FIXTURES as ROUND6
     rows = []
-    for fx in fixtures or FIXTURES + ROUND2 + ROUND3 + ROUND4 + ROUND5:
+    for fx in fixtures or FIXTURES + ROUND2 + ROUND3 + ROUND4 + ROUND5 + ROUND6:
         if keys and fx['key'] not in keys:
             continue
         result = run(fx, owner)
