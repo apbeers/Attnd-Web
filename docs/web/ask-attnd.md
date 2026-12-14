@@ -291,7 +291,8 @@ on Save does; there is no second copy of any business logic.
     (AI updates waiting, no locations / schedule (no locations is only a note when there is a schedule, so Publish
     stays; API-034), places without a pin (a schedule-only event says "Schedule-only event: no map in the apps"
     instead) or photo, overlapping sets at a place, items
-    outside the event's dates, empty assistant details, notifications scheduled, a draft starting within 7 days);
+    outside the event's dates, empty assistant details, notifications scheduled, a draft starting within 7 days,
+    details that mention parking with no parking place (`parking`, Add parking → a new place with category Parking));
     `attention` (the person's current events, shown under the greeting when the chat opens empty) and
     `event_readiness` (a 0–100 score + every check with its fix link, Publish; canvas Overview).
   - **Paste or drop anything** (`console:event_import`, action `import_into_event`, `PasteImportForm`): text, a flyer

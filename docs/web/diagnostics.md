@@ -217,7 +217,9 @@ inline scripts.
 "Report this answer" in the apps' assistant chat (Google Play's policy for AI-generated content) posts
 `events/<id>/assistant/reports/` (`events/apis_v2.AnswerReportV2`: the v2 auth, `answer_report_ip` 30 / hour per
 network and `answer_report_device` 10 / hour per device id, `429` with `Retry-After`; a CI key or a `ci-` device is
-answered and nothing is stored). `answer_reports.receive` cuts the text to its caps (answer 8,000, question 2,000,
+answered and nothing is stored). An optional `context` (API-037: what the chat was opened from) is checked against
+the event by `events.assistant_context.clean` and shown as "Chat opened from: …" (`answer_reports.describe`).
+`answer_reports.receive` cuts the text to its caps (answer 8,000, question 2,000,
 note 1,000 characters), stores an unknown `reason` as `other`, and refuses only a missing answer (`400`). The answer
 was written on the phone, so the report is the only copy the server has: it keeps the app's install id (`device_id`)
 for support and the per-device limit. Staff read them on **Diagnostics → Answer reports** (`answers/`, New by

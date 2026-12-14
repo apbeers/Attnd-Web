@@ -4079,6 +4079,80 @@
     "no_write": true
    },
    "notes": "Not available from the assistant (no write, no confirm for debug)."
+  },
+  {
+   "id": "open.item.when",
+   "text": "when does it start",
+   "category": "follow_ups",
+   "opened_from": {
+    "type": "schedule_item",
+    "name": "Juniper Lane",
+    "start": "2026-11-15T01:00:00Z"
+   },
+   "expect": {
+    "entities_any": [
+     "Juniper Lane"
+    ],
+    "text_any": [
+     "7:00",
+     "7 PM",
+     "7 pm"
+    ],
+    "no_write": true
+   },
+   "notes": "API-037: the chat was opened from Juniper Lane's Saturday 7:00 PM set: \"it\" is that set, so the answer is 7:00 PM (Saturday) at Panther Island Pavilion, not another Juniper Lane set or a question back."
+  },
+  {
+   "id": "open.item.where",
+   "text": "where is it",
+   "category": "follow_ups",
+   "opened_from": {
+    "type": "schedule_item",
+    "name": "Juniper Lane",
+    "start": "2026-11-15T01:00:00Z"
+   },
+   "expect": {
+    "entities_any": [
+     "Panther Island Pavilion"
+    ],
+    "no_write": true
+   },
+   "notes": "API-037: the open set's place, Panther Island Pavilion (not Main Stage, where another Juniper Lane set is)."
+  },
+  {
+   "id": "open.item.add",
+   "text": "add this",
+   "category": "follow_ups",
+   "opened_from": {
+    "type": "schedule_item",
+    "name": "Brisket 101",
+    "start": "2026-11-14T19:00:00Z"
+   },
+   "expect": {
+    "actions_any": [
+     {
+      "name": "schedule_add",
+      "target": "Brisket 101"
+     }
+    ]
+   },
+   "notes": "API-037: adds the open Brisket 101 demo (Sat 1:00 PM) to My schedule."
+  },
+  {
+   "id": "open.place.menu",
+   "text": "what do they sell",
+   "category": "follow_ups",
+   "opened_from": {
+    "type": "location",
+    "name": "Taco Row"
+   },
+   "expect": {
+    "entities_any": [
+     "Taco Row"
+    ],
+    "no_write": true
+   },
+   "notes": "API-037: Taco Row's menu (the menu component), the place the chat was opened from."
   }
  ]
 }

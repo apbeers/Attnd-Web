@@ -236,6 +236,12 @@ after "When?". The router resolves references against it before its other rules:
   item's place) contain every content word.
 Stored as `{"shown":["s12",…],"focus":"l3","last_action":"schedule_add"}`.
 
+## 7a. What's open (API-037)
+
+The chat knows what the attendee had open when they tapped the button (an item, a place, an update or a tab): it
+becomes the memory's focus, so "when does it start" is about that item; a chip "Asking about <name>", an `OPEN:` line
+in the model's prompt. Full rules: [`assistant-open.md`](assistant-open.md).
+
 ## 8. The model path
 
 The model reads the turn and calls tools; it never writes block JSON. The tool set is shared, ten tools:
@@ -456,6 +462,6 @@ Same cases and expected JSON on both apps (iOS class name first, Android second)
   sequence), `AssistantExtrasTests` / `AssistantExtrasTest` (day routes, live help, why-not, the share codec round
   trip and the known payload, group plans), `AssistantFlowTests` / `AssistantFlowTest` (paths, done lines, transcript,
   shared plans).
-- **The eval** ([the assistant eval](../assistant_eval/README.md)): the 247 shared questions on the frozen
+- **The eval** ([the assistant eval](../assistant_eval/README.md)): the 251 shared questions on the frozen
   DEMO bundle; every `critical` question runs in each app's normal unit tests, the full router run and the on-device
   model run on demand.

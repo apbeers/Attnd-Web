@@ -1020,12 +1020,14 @@ def export_csv(request, event, kind):
                              ('Interactions', u['interactions']), ('Searches', u['searches']),
                              ('Notifications opened', u['notification_opens']), ('Likes (net)', u['net_hearts']),
                              ('iOS interactions', u['platforms']['ios']), ('Android interactions', u['platforms']['android']),
-                             ('QR / link opens', u['link_opens']['total'])):
+                             ('QR / link opens', u['link_opens']['total']), ('Link taps', u['link_taps']['total'])):
             row([label, value])
         for title, rows in (('Most viewed location', u['top_locations']), ('Most viewed schedule item', u['top_items']),
                             ('Most liked location', u['hearted_locations']), ('Most liked schedule item', u['hearted_items'])):
             for r in rows:
                 row([f'{title}: {r["name"]}', r['count']])
+        for r in u['link_taps']['links']:
+            row([f'Link taps: {r["owner"]} ({r["kind"]}) {r["url"]}', r['count']])
     return response
 
 
@@ -1058,7 +1060,11 @@ def locations(request, event):
 def location_edit(request, event, location_id=None):
     loc = get_object_or_404(Location, pk=location_id, event=event) if location_id else Location(event=event)
     categories = sorted(set(event.location_set.exclude(category='').values_list('category', flat=True)))
-    form = LocationForm(request.POST or None, request.FILES or None, instance=loc, categories=categories)
+    initial = {}
+    if not loc.pk and request.method != 'POST' and request.GET.get('category'):
+        initial['category'] = request.GET['category'][:64]  # readiness "Add parking" (?category=Parking)
+    form = LocationForm(request.POST or None, request.FILES or None, instance=loc, categories=categories,
+                        initial=initial)
     if request.method == 'POST' and form.is_valid():
         loc = form.save(commit=False)
         if not loc.pk:

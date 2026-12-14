@@ -46,6 +46,7 @@ def duplicate(event, user, shift, name=None, keep_team=True):
     copy.last_refreshed_at = copy.sources_checked_at = None
     copy.refresh_schedule = Event.REFRESH_OFF  # the old website is last year's: watch again only when asked
     copy.plan_suggestions = {}
+    copy.about_summary = {}
     copy.public = False
     copy.paid = False
     copy.save()

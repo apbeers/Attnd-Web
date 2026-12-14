@@ -21,6 +21,7 @@
 <div class="panel stack">
   <h2 class="title-4">Question</h2>
   <p>{{ report.question|default:"(not sent)"|linebreaksbr }}</p>
+  {% if opened_with %}<p class="small muted">Chat opened from: {{ opened_with }}</p>{% endif %}
   <h2 class="title-4">Answer</h2>
   <p>{{ report.answer|linebreaksbr }}</p>
   {% if report.note %}<h2 class="title-4">The attendee's note</h2><p>{{ report.note|linebreaksbr }}</p>{% endif %}

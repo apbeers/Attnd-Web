@@ -7,8 +7,9 @@ one simple, validated line format each (no JavaScript needed):
                   A: Yes, low beach chairs only.      the answer may continue on more lines)
     Amenities     kind | name | location | note      (location = one of the event's locations, may be empty)
     Menu          name | price | note
-    Performers    name | genres, comma separated | short bio [| https://music.apple.com/… or "no link"]
+    Performers    name | genres, comma separated | short bio [| https://… their own links] [| https://music.apple.com/… or "no link"]
     Links         title | https://…
+    Involved      role | name [| note] [| https://… | https://…]     (API-036: organizer, sponsors, partners)
 
 Saving a changed context puts ``context`` in ``changed_data``, so the view locks it against AI refreshes.
 """
@@ -24,8 +25,12 @@ HELP = {
     'performers': 'One per line: name | genres (comma separated) | short bio. Attnd adds Apple Music links it is sure '
                   'about; end a line with | https://music.apple.com/… to set one yourself, or | no link for none.',
     'links': 'One per line: title | https://…',
+    'involved': 'The organizer, sponsors and partners, one per line: role | name | links (https://…, each in its own '
+                'cell; a cell that isn\'t a link is a short note). Roles: ' + ', '.join(ctx.ROLES) + '. Attendees '
+                'see them on the event\'s About and can open the links.',
 }
-ROWS = {'about': 5, 'faq': 6, 'amenities': 4, 'menu': 5, 'performers': 4, 'links': 2}
+HELP['performers'] += ' Their own links (website, Instagram…) go in cells after the bio: | https://….'
+ROWS = {'about': 5, 'faq': 6, 'amenities': 4, 'menu': 5, 'performers': 4, 'links': 2, 'involved': 3}
 
 
 def _cells(line, count):
@@ -60,6 +65,9 @@ def to_text(key, value, names=None, music_links=None):
         rows = []
         for e in value:
             row = ' | '.join([_flat(e['name']), ', '.join(e.get('genres') or []), _flat(e.get('bio'))]).rstrip(' |')
+            if e.get('links'):  # API-036: their own links after the bio (the bio cell kept, even empty)
+                row = ' | '.join([_flat(e['name']), ', '.join(e.get('genres') or []), _flat(e.get('bio'))]
+                                 + [link['url'] for link in e['links']])
             entry = (music_links or {}).get(music.norm(e['name']))
             if entry is not None:  # API-030: the link (or the organizer's "no link")
                 row = f'{row} | {entry or NO_LINK}'
@@ -67,6 +75,9 @@ def to_text(key, value, names=None, music_links=None):
         return '\n'.join(rows)
     if key == 'links':
         return '\n'.join(f'{_flat(e["title"])} | {e["url"]}' for e in value)
+    if key == 'involved':
+        return '\n'.join(' | '.join([e['role'], _flat(e['name'])] + ([_flat(e['note'])] if e.get('note') else [])
+                                    + [link['url'] for link in e.get('links') or []]) for e in value)
     return value
 
 
@@ -153,10 +164,18 @@ def parse_performers(text, music_edits=None):
             line, link = split_music(line)
         except forms.ValidationError as exc:
             raise forms.ValidationError(f'Line {n}: {exc.messages[0]}') from None
-        name, genres, bio = _cells(line, 3)
+        cells = [c.strip() for c in line.split('|')]
+        urls = []
+        while len(cells) > 3 and cells[-1].lower().startswith(('https://', 'http://')):
+            url = cells.pop()
+            if not ctx.https_url(url):
+                raise forms.ValidationError(f'Line {n}: “{url}” isn’t an https:// link.')
+            urls.insert(0, {'title': '', 'url': url})
+        name, genres, bio = _cells(' | '.join(cells), 3)
         if not name:
             raise forms.ValidationError(f'Line {n}: start with the name (name | genres | bio).')
-        out.append({'name': name, 'genres': [g.strip() for g in genres.split(',') if g.strip()], 'bio': bio})
+        out.append({'name': name, 'genres': [g.strip() for g in genres.split(',') if g.strip()], 'bio': bio,
+                    'links': urls})
         if link is not None and music_edits is not None:
             music_edits[name] = link
     return out
@@ -171,6 +190,28 @@ def parse_links(text):
         if not ctx.https_url(url):
             raise forms.ValidationError(f'Line {n}: “{url}” isn’t an https:// link (title | https://…).')
         out.append({'title': title, 'url': url})
+    return out
+
+
+def parse_involved(text):
+    """role | name [| note] [| https://… …] per line (API-036)."""
+    out = []
+    for n, line in _lines(text):
+        cells = [c.strip() for c in line.split('|')]
+        if len(cells) < 2 or not cells[1]:
+            raise forms.ValidationError(f'Line {n}: give the role and the name (role | name | links).')
+        role = cells[0].lower()
+        if role not in ctx.ROLES:
+            raise forms.ValidationError(f'Line {n}: “{cells[0]}” isn’t a role. Use one of: {", ".join(ctx.ROLES)}.')
+        links, notes = [], []
+        for cell in cells[2:]:
+            if cell.lower().startswith(('https://', 'http://')):
+                if not ctx.https_url(cell):
+                    raise forms.ValidationError(f'Line {n}: “{cell}” isn’t an https:// link.')
+                links.append({'title': '', 'url': cell})
+            elif cell:
+                notes.append(cell)
+        out.append({'role': role, 'name': cells[1], 'note': ' / '.join(notes), 'links': links})
     return out
 
 
@@ -238,6 +279,8 @@ class AssistantContextMixin:
                     raw[key] = parse_performers(text, self.music_edits)
                 elif key == 'links':
                     raw[key] = parse_links(text)
+                elif key == 'involved':
+                    raw[key] = parse_involved(text)
                 else:
                     raw[key] = text
             except forms.ValidationError as exc:  # Not logged: the organizer's input error is shown on the field

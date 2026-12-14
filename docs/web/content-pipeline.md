@@ -125,7 +125,19 @@ stopgap, and say so.
      `VENUE_KM` of the event's pin (its grounds) and on a point that is a place's own address or a landmark.
      Parking, shuttles, first aid, information, entrances and restrooms named only in the amenities become places
      (`service.places_from_amenities`); an accessible "entrance" needs an entrance word or an address ("Accessible
-     fairgrounds" isn't a place).
+     fairgrounds" isn't a place). **Parking** said only in prose (getting there, FAQ, a parking amenity's text) becomes
+     places too (`service.parking_from_context`, API-035 batch, Dec 2026): each named lot / garage with its street address
+     (`parking_spots`, ≤ `MAX_PARKING_PLACES` 4, category "Parking", tag `parking`, unpinned until the lookup above pins
+     it), else one generic "Parking" place carrying the first parking sentence; never when a parking place already
+     exists (in this extraction or, on a refresh, in the current data) or the text says there is none ("no parking").
+     Tests: `scrape/tests_parking.py` (Third Thursday's getting-there text, ArtsGoggle's P1/P2/P6 lots, a garage, refresh
+     without duplicates, the import pipeline). The readiness check `parking` nudges organizers when the details
+     mention parking but no place is parking ([Ask Attnd](ask-attnd.md) → What needs attention).
+   - *Links for everyone involved* (API-036): the crawler appends a "[Links on this page]" block of a page's off-site
+     links with their labels (`crawler.page_links`, ≤ 60, share links dropped) so the model can give places,
+     performers (`performers[].links`) and the event's organizer / sponsors / partners (`context.involved`) their real
+     sites and socials; `service.links_in_sources` drops any such link whose URL isn't in the sources (no invented
+     links). Tests: `events/tests_links.py`, `scrape/tests_parking.py` `PageLinksTests`.
    - *Schedule*: when the extraction has no items although a schedule page gives clock times (or a schedule file is
      attached), fewer than half of the last import's (`hints.previous_items` ≥ 8), fewer than the last import's while
      a schedule file was sent, or under 40% of the clock times on the schedule pages, the schedule sources alone are

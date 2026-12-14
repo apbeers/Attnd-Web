@@ -223,6 +223,11 @@ def answer_reports(request):
         'reasons': AnswerReport.REASONS, 'new_count': AnswerReport.objects.filter(status=AnswerReport.NEW).count()})
 
 
+def _opened_with(report):
+    from diagnostics.answer_reports import describe
+    return describe(report.context)
+
+
 @agent_action('review_answer_report', 'Mark a reported Ask Attnd answer as reviewed.', fixed={'action': 'reviewed'},
               title='Marked an answer report reviewed', example={'pk': '$answer_report'})
 @agent_action('reopen_answer_report', 'Mark a reviewed Ask Attnd answer report as new again.',
@@ -241,7 +246,7 @@ def answer_report(request, pk):
         report.save(update_fields=['status', 'reviewed_at'])
         return redirect('diagnostics:answer_report', pk=report.pk)
     return render(request, 'diagnostics/answer_report.html', {
-        'section': 'diagnostics', 'report': report,
+        'section': 'diagnostics', 'report': report, 'opened_with': _opened_with(report),
         'same_event': AnswerReport.objects.filter(event_id=report.event_id).count() if report.event_id else 0})
 
 

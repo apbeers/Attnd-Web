@@ -3,6 +3,7 @@
 Counts are bucketed per event, UTC 5-minute window, metric, detail and platform. Nothing identifying is
 stored: callers pass no device ID, and the ingest endpoint never reads one.
 """
+import hashlib
 from datetime import timedelta, timezone as dt_timezone
 
 from django.db import connection
@@ -27,6 +28,8 @@ CLIENT_METRICS = {
     'location_unheart': 'location',
     'schedule_item_heart': 'item',       # detail: schedule item id
     'schedule_item_unheart': 'item',
+    # Link taps (API-036): an attendee opened a link of a place, an item, a performer, the event or someone involved.
+    'link_tap': 'link',                  # detail: link_detail() (target + a hash of the URL), checked against the event
 }
 # Anonymous performance (API-014): bucketed values, detail = the bucket label. No per-person data.
 LAUNCH_BUCKETS = ('<0.5s', '<1s', '<2s', '<4s', '>=4s')
@@ -51,6 +54,59 @@ HEART_METRICS = {'location_heart': 'location_unheart', 'schedule_item_heart': 's
 HEART_SET = set(HEART_METRICS) | set(HEART_METRICS.values())
 # Recorded by the server itself.
 SERVER_METRICS = {'join', 'leave', 'install'}
+
+# ---------------------------------------------------------------------------
+# Link taps (API-036)
+# ---------------------------------------------------------------------------
+# detail = "<target>.<8 hex>": target `e` (the event: its links and the people involved), `l<id>` (a location: its
+# links and website), `s<id>` (a schedule item: its links, its performers' links and Apple Music links); the hex is the
+# first 8 of the SHA-256 of the URL exactly as the bundle sends it. Only links the event has are counted.
+
+
+def url_hash(url):
+    return hashlib.sha256(str(url).encode()).hexdigest()[:8]
+
+
+def link_detail(target, url):
+    """'e.1a2b3c4d', 'l42.1a2b3c4d', 's1001.1a2b3c4d'."""
+    return f'{target}.{url_hash(url)}'
+
+
+def event_links(event):
+    """{detail: {'target', 'id', 'owner', 'title', 'url', 'kind'}} for every link the event's bundle can show
+    (hidden places and items left out): what a `link_tap` may name, and what the console shows for it."""
+    from events import context as ctx
+    from events import music
+    out = {}
+
+    def add(target, pk, owner, links):
+        for link in links or []:
+            url = link.get('url')
+            if url:
+                out.setdefault(link_detail(target, url), {
+                    'target': {'e': 'event', 'l': 'location', 's': 'schedule_item'}[target[0]], 'id': pk,
+                    'owner': owner, 'title': link.get('title') or '', 'url': url,
+                    'kind': link.get('kind') or ctx.link_kind(url)})
+    event_ctx = ctx.normalize(ctx.EVENT, event.context)
+    add('e', None, event.name, event_ctx.get('links'))
+    for person in event_ctx.get('involved') or []:
+        add('e', None, person['name'], person.get('links'))
+    for loc in event.location_set.filter(hidden=False).only('id', 'name', 'website', 'context'):
+        loc_ctx = ctx.normalize(ctx.LOCATION, loc.context)
+        website = ctx.https_url(loc.website or '')
+        add(f'l{loc.pk}', loc.pk, loc.name, ([{'title': 'Website', 'url': website}] if website else [])
+            + (loc_ctx.get('links') or []))
+    for item in event.scheduleditem_set.filter(hidden=False).only('id', 'name', 'context', 'music'):
+        item_ctx = ctx.normalize(ctx.ITEM, item.context)
+        add(f's{item.pk}', item.pk, item.name, item_ctx.get('links'))
+        found = music.links(item)
+        for performer in item_ctx.get('performers') or []:
+            add(f's{item.pk}', item.pk, performer['name'], performer.get('links'))
+            url = found.get(music.norm(performer['name']))
+            if url:
+                add(f's{item.pk}', item.pk, performer['name'], [{'title': 'Apple Music', 'url': url}])
+    return out
+
 
 MAX_ENTRIES = 200
 MAX_COUNT = 500
@@ -107,7 +163,7 @@ def ingest(event, platform, entries, now=None, save=True):
     if not isinstance(entries, list):
         return 0
     entries = entries[:MAX_ENTRIES]
-    location_ids = item_ids = notification_ids = None
+    location_ids = item_ids = notification_ids = links = None
     totals = {}
     accepted = 0
     for entry in entries:
@@ -128,6 +184,11 @@ def ingest(event, platform, entries, now=None, save=True):
                 continue
         elif metric in HEART_SET and not detail:
             continue  # a heart without the id of what was hearted means nothing
+        elif kind == 'link':
+            if links is None:
+                links = event_links(event)
+            if detail not in links:
+                continue  # a link this event doesn't have (another event's, a stale hash) means nothing
         elif detail:
             if not detail.isdigit():
                 continue
@@ -161,7 +222,25 @@ def ingest(event, platform, entries, now=None, save=True):
     if not save:
         return accepted
     _add([(event.pk, bucket, metric, detail, platform, count) for (metric, detail, bucket), count in totals.items()])
+    if links:
+        _log_taps(event, platform, links, totals)
     return accepted
+
+
+def _log_taps(event, platform, links, totals):
+    """One `usage.link_tap` record per link and batch (API-036): what was opened, never who opened it."""
+    from urllib.parse import urlparse
+
+    from diagnostics import log
+    per_link = {}
+    for (metric, detail, _bucket), count in totals.items():
+        if metric == 'link_tap':
+            per_link[detail] = per_link.get(detail, 0) + count
+    for detail, count in per_link.items():
+        link = links[detail]
+        log.info('usage.link_tap', f'{count} tap{"s" if count != 1 else ""} on {link["kind"]} link of '
+                 f'{link["owner"][:60]}', event_id=event.pk, target=link['target'], kind=link['kind'], count=count,
+                 host=(urlparse(link['url']).hostname or '')[:100], platform=platform or '')
 
 
 def perf_table(days=7):

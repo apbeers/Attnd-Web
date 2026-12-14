@@ -647,6 +647,8 @@ def _send_content_push(event_id, trigger='timer'):
             result = notify_content_updated(event)
             from events import plan_suggestions
             plan_suggestions.schedule(event_id)  # API-021: rewrite them once the edits settle (background)
+            from events import about_summary
+            about_summary.schedule(event_id)  # API-035: summarise a changed About text (background)
         _log_sent(event, result, round((time.monotonic() - started) * 1000), waited_ms, trigger)
     except Exception:
         logger.exception('Content push for event %s failed', event_id)

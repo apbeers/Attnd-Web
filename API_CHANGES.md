@@ -80,6 +80,10 @@ Status: ✅ done · 🚧 in progress · ⬜ not started · — not needed. "dev"
 | API-025 | Free limit: an unpaid event takes 20 different devices on `join/`; a new device beyond it gets `409 {error: "event_full_free", message, limit}` (rejoin always works; paid, DEMO, App Review sample and showcase events exempt) | additive (new error answer on an existing endpoint, for unpaid events only) | 🚧 built · ⬜ prod | ✅ dev (TestFlight 227, eda2fd0) | ✅ dev (036e359; the server's message on `409 event_full_free`, `JoinErrors`) |
 | API-033 | Report an Ask Attnd answer: `POST events/<id>/assistant/reports/` (answer, question, reason, note, device id; staff Diagnostics → Answer reports and an alert) | additive (new endpoint) | ✅ dev · ⬜ prod | ✅ dev (TestFlight 227, eda2fd0) | ✅ dev (285ac5e) · ⬜ prod |
 | API-034 | Schedule-only events (no map): organizer `display_config` `map` (default on); bundle `display.map` (the effective value: the switch and a pinned place); with the map off every place coordinate is `null`, `mappable_count` / `pins` / `coordinate` count 0, no `map` tab, no onboarding `location` card, no `map` Live Activity button; the event's own coordinate stays | additive (new key; nulls where coordinates were already nullable) | ✅ dev · ⬜ prod | ✅ dev (4452692; TestFlight 228) | ✅ dev (5bcc07f, a99a8af, 27c67d7; Play internal 74000) |
+| API-035 | Home's About collapsed to a summary: `event.about_summary` in `bundle/` (AI summary of the About text, stored per text hash, made in the background; else the text's first sentences; `null` without an About text) | additive (new key, `bundle/` only) | 🚧 dev · ⬜ prod | ⬜ | ⬜ |
+| API-036 | Links for everyone involved: `links[].kind`, `performers[].links`, `event.context.involved` (organizer, sponsors…); usage `link_tap` (`<target>.<sha256 8>`); log `ui.link_tap`; console Usage → Link taps | additive (new keys, new usage name) | 🚧 dev · ⬜ prod | ⬜ | ⬜ |
+| API-037 | Ask Attnd knows what's open: the chat's open context (item / place / update / tab) sets the focus; optional `context` on `assistant/reports/` (checked, dropped when foreign) | additive (new optional request field; app behaviour) | 🚧 dev · ⬜ prod | ⬜ | ⬜ |
+| API-038 | Heart hint: My schedule's empty state says "Tap the heart on any item or place to add it to your schedule." (Home and the Schedule tab) | app only (no API change) | — (shared copy, console preview) | ⬜ | ⬜ |
 | API-003 | Update check: `/api/app-status/`, update screen, 410 for retired versions | additive | ✅ dev · ✅ prod (Nov 15, 2026) | ✅ dev · ⬜ prod | ✅ dev · ⬜ prod |
 
 API-012 is reserved (Android FCM → Firebase Installation ID registration, `ROADMAP.md`).
@@ -87,6 +91,83 @@ API-012 is reserved (Android FCM → Firebase Installation ID registration, `ROA
 ## Log
 
 Newest first. Each entry says what changed and what each app must do.
+
+### API-038: The heart hint in an empty My schedule
+
+Owner, Dec 14, 2026 (Third Thursday's Home showed an empty "Up Next in My Schedule" card): "tell people they need to
+hit the heart on items for them to show up in schedule". App copy only; spec: `docs/shared/my-schedule.md` §5.
+- **Server**: none (the console's Screens preview of `my_schedule` shows the hint).
+- **iOS / Android** (exact copy, both apps): `MyScheduleText.empty` / `MyScheduleText.EMPTY` =
+  **"Tap the heart on any item or place to add it to your schedule."**, shown with an outline heart icon in the accent
+  colour (iOS `heart`, Android `Icons.Outlined.FavoriteBorder`) instead of the calendar icon, wherever the empty state
+  is drawn (Home's `my_schedule` "Up Next in My Schedule", the chat's `my_schedule` / Your Day). The Schedule tab: while
+  My schedule is entirely empty (no items, no saved places) and no search is active, one compact row with the same
+  icon and text sits where the My Schedule section would be (only when that section is on: the `schedule_tab`
+  layout's `my_schedule`, or no layout). Update the shared string tests (`MyScheduleTextTest` / iOS equivalent).
+
+### API-037: Ask Attnd knows what's open
+
+Owner, Dec 14, 2026: "The chatbot needs to be tied to the context of what's open when the user hits the AI … if they
+have a selection clicked then hit the chatbot, it should know that that's what they may ask about for questions like
+'when does it start'." The assistant runs on the phone, so this is mostly app behaviour; spec:
+`docs/shared/assistant.md` §7a; contract: `API_V2.md` → `assistant/reports/`.
+- **Server**: `POST events/<id>/assistant/reports/` takes an optional `context` `{"type": "schedule_item" | "location"
+  | "update" | "tab", "id": int, "tab": str}`, checked against the event (`events/assistant_context.py`: a visible
+  item / place / sent update of this event; a known tab); anything else is dropped, never refused. Stored on
+  `AnswerReport.context`, shown to staff as "Chat opened from: …". Eval: four `open.*` questions with
+  `opened_from` (`docs/assistant_eval`).
+- **iOS / Android**: record the open context when the floating button opens the chat (item detail → `schedule_item`,
+  place detail → `location`, update → `update`, else `tab`; the detail beside the list on unfolded layouts counts);
+  set the memory's focus to it (first in `shown`); subject-less questions ("when does it start", "where is it", "how
+  much", "add this", "remind me") resolve to it; the chip **"Asking about <name>"** with a close button
+  (accessibility "Stop asking about <name>") while it is current; the model prompt's `OPEN:` line (§7a); send the
+  same object as `context` with a reported answer; log `assistant.turn` `opened`. Run the `open.*` eval questions
+  (the eval runners read `opened_from` and open the chat from that item / place: name + `start`).
+
+### API-036: Links for everyone involved, and link taps
+
+Owner, Dec 14, 2026: "collect links for the different locations, artists, the event planner … so people can go back
+and see more info about everyone involved … more publicity … log in the logs when someone clicks these links … add
+those link clicks to the event dashboard." Contract: `API_V2.md` → Context (Links for everyone involved) and
+`usage/` (`link_tap`); spec: `docs/shared/screens.md` (Links for everyone involved).
+- **Server**: every context `links` entry gets `kind` (from the host: `website`, `instagram`, `facebook`, `tiktok`, `x`,
+  `youtube`, `spotify`, `apple_music`, `bandcamp`, `soundcloud`, `linkedin`, `threads`, `bluesky`, `linktree`,
+  `tickets`); new `schedule_item.context.performers[].links` (≤ 5) and `event.context.involved` (≤ 20 `{name, role,
+  note?, links?}`, roles `organizer` / `sponsor` / `partner` / `presenter` / `vendor` / `other`). The AI import /
+  refresh now sees each page's off-site links (`[Links on this page]`, label and the heading above) and fills them;
+  links the sources don't contain are dropped (`scrape.service.links_in_sources`). Console "Details for the
+  assistant": performers' links as extra cells, a new **Involved** field (`role | name | note | https://…`); edits
+  lock as before. Usage `link_tap` (detail `e.<h>`, `l<id>.<h>`, `s<id>.<h>`, h = first 8 hex of SHA-256 of the URL as
+  sent) is accepted only for a link the event has; each batch logs `usage.link_tap` (event, target, kind, host,
+  count); console Usage → **Link taps** (chart, by place / performer / sponsor, by link), Metrics "Link taps", the CSV.
+  Anonymous like all usage: no device id (the coordinator's ask for the device id was not followed: API-005 and the
+  privacy policy forbid identifiers in usage counts).
+- **iOS / Android**: decode `kind`, `performers[].links`, `involved` leniently (unknown kind → `website`; missing →
+  none). Show links on the place detail (website + `context.links`), the item detail (`context.links`, and each
+  performer's links + Apple Music under that performer) and the event info page / Home's About card (`context.links`
+  and an **Organizer & sponsors** list from `involved`, role in small text); icons by `kind`. On every tap: open in the
+  browser, send usage `link_tap` with `<target>.<first 8 hex of SHA-256(url)>` (`e` for the event's links and
+  `involved`, `l<location id>`, `s<schedule item id>`), log `ui.link_tap` (`target`, `kind`, `id`, `host`; never the
+  full URL in production). Older servers send no `kind`: default `website`, and the server drops nothing an older app
+  sends.
+
+### API-035: Home's About, collapsed to a summary
+
+Owner, Dec 14, 2026: "Do an AI summary for about when it's collapsed, but then the full exact text when expanded. To
+highlight main info in the summary, but then the user gets the full info. On the Home Screen about section."
+Contract: `API_V2.md` → Event (`about_summary`); spec: `docs/shared/screens.md` (Home's About is collapsed first).
+- **Server**: `events/about_summary.py`. The About text = description + `context.about` merged as the apps merge them.
+  Claude Haiku (attnd/claude.py, the credit ledger's `about_summary` feature, background, skipped over the owner's
+  limit) writes ≤ 280 characters leading with when, where, price and highlights; checked (no links, no number that
+  isn't in the text or the event's dates, shorter than the text). Stored on `Event.about_summary` with the text's
+  hash; made ~95 s after a content push (and by `run_scheduled_tasks`); a new one bumps `content_version` once (and
+  republishes when attendees have the current content, like the plan suggestions). The bundle sends the stored one
+  only for the current text, else the fallback: the text's first sentences within 280 characters (the whole text when
+  shorter). `null` only without an About text.
+- **iOS / Android**: decode `event.about_summary` leniently. Home's `about` section: collapsed shows the summary with
+  **Show more**; expanded shows the full merged About text exactly as today with **Show less**; no button when the
+  summary equals the full text; missing / `null` → the full text cut to 4 lines with the same buttons. Only Home: the
+  event info page and details keep the full text.
 
 ### API-034: Schedule-only events (no map)
 

@@ -6,6 +6,8 @@ calls `receive`; staff read the reports on Diagnostics → Answer reports (views
 
 - Lenient like every v2 body: text is cut to its cap (never refused for length), an unknown `reason` is stored as
   `other`, a missing one as '', an unknown `platform` as ''. Only a missing or empty `answer` is refused.
+- `context` (API-037, optional): what the attendee had open, checked against the event (events/assistant_context.py);
+  anything that doesn't check out is dropped, never refused.
 - One staff alert (kind `answer_report`) per event per hour, however many reports arrive (`key` with the hour).
 """
 from diagnostics.ingest import Refused
@@ -33,13 +35,26 @@ def clean(body):
     }
 
 
-def receive(event, body, save=True):
+def receive(event, body, save=True, context=None):
+    """`context`: the open context already checked against the event by the caller (events.assistant_context)."""
     fields = clean(body)
+    fields['context'] = context if isinstance(context, dict) else {}  # API-037: optional, never refused
     if not save:
         return None
     report = AnswerReport.objects.create(event_id=event.id, event_name=(event.name or '')[:200], **fields)
     alert(report)
     return report
+
+
+def describe(context):
+    """"Schedule item “Juniper Lane” (1001), from the schedule tab" for staff pages (API-037); '' without one."""
+    if not isinstance(context, dict) or not context.get('type'):
+        return ''
+    if context['type'] == 'tab':
+        return f'The {context.get("tab")} tab (nothing selected)'
+    label = {'schedule_item': 'Schedule item', 'location': 'Place', 'update': 'Update'}.get(context['type'], 'Item')
+    text = f'{label} “{context.get("name", "")}” ({context.get("id")})'
+    return text + (f', from the {context["tab"]} tab' if context.get('tab') else '')
 
 
 def alert(report):

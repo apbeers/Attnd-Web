@@ -15,7 +15,7 @@ Android run the same files.
 
 | File | What it is |
 |------|------------|
-| `questions.json` | The catalogue: 247 questions in 18 categories, each with checks and a note on what a good answer looks like |
+| `questions.json` | The catalogue: 251 questions in 18 categories, each with checks and a note on what a good answer looks like |
 | `demo_bundle.json` | The DEMO event's attendee bundle at a fixed moment (Sat Nov 14, 2026, 4:00 PM in Fort Worth), stable ids |
 | `findings-ios-<date>.md` | Notes from a run: pass rates, what failed, what was fixed, what's left |
 | `results/` | Raw reports of notable runs (`assistant-eval-<platform>-<mode>-<time>.json`) |
@@ -47,6 +47,9 @@ shown and said, not on one app's internal types.
   "text": "Where is the bathroom?",
   "category": "finding",
   "follows": ["food.tacos"],          // optional: earlier questions run first in the same conversation (ungraded)
+  "opened_from": {"type": "schedule_item", "name": "Juniper Lane", "start": "2026-11-15T01:00:00Z"},
+                                      // optional (API-037): the chat is opened from this item / place ("type":
+                                      // "location", no start) as the app does from its detail screen
   "critical": true,                   // optional: must pass in every mode; iOS gates its normal unit tests on these
   "expect": { … },                    // checked in every mode
   "expect_model": { … },              // extra checks only for the on-device model
@@ -132,7 +135,7 @@ xcodebuild test -project Attnd.xcodeproj -scheme Attnd \
   report is written to the app's temporary folder; take it from the test's attachment instead: Xcode → Report
   navigator → the test run → `testModelEval` → attachment `assistant-eval-ios-model.json` (or
   `xcrun xcresulttool export attachments --path build/assistant-eval/model.xcresult --output-path build/assistant-eval/`).
-- 247 questions take roughly 10–20 minutes (each turn is one or more model calls).
+- 251 questions take roughly 10–20 minutes (each turn is one or more model calls).
 - The report (`assistant-eval-ios-model-<time>.json`) has per question: pass / failures, the path (`router`,
   `model`, `model_fallback_router`, `proposal_reply`), the answer text, shown entities, components, chips, actions,
   tool calls and milliseconds. Put notable reports in `results/` and write a findings file next to this one.

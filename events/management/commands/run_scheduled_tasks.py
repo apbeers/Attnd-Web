@@ -190,6 +190,12 @@ class Command(BaseCommand):
         if refreshed:
             self.stdout.write(f'plan suggestions refreshed: {refreshed}')
 
+        # API-035: the About summaries of events whose About text changed (Claude Haiku; skipped without a key).
+        from events.about_summary import refresh_due as summaries_due
+        summarised = step('about_summary', summaries_due)
+        if summarised:
+            self.stdout.write(f'about summaries refreshed: {summarised}')
+
         # F5: with the database task queue and no `tasks` dyno, drain what is due (≤ 4 minutes, before the next run).
         import background
         if background.database_queue():

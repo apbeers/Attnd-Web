@@ -181,6 +181,10 @@ class Event(CoordinatesMixin, models.Model):
     # version: the content_version they were made for, source: ai | fallback, at, cost_usd}. Kept up to date in the
     # background after content changes; the bundle falls back to the deterministic ones when empty or stale.
     plan_suggestions = models.JSONField(default=dict, blank=True)
+    # API-035: the short summary of the About text for Home's collapsed About card (events/about_summary.py):
+    # {text, hash: of the text it summarises, source: ai | fallback, at, cost_usd}. Made in the background after content
+    # changes; the bundle falls back to the text's first sentences when it is empty or for another text.
+    about_summary = models.JSONField(default=dict, blank=True)
     flyer = models.FileField(upload_to=get_file_path, blank=True)
     address = models.CharField(max_length=512, blank=True)
     created_at = models.DateTimeField(default=dj_tz.now, editable=False)
@@ -322,7 +326,7 @@ class Event(CoordinatesMixin, models.Model):
         ]
         constraints = [
             *(json_is(f, 'object') for f in ('display_config', 'layout_config', 'live_activity', 'theme',
-                                             'plan_suggestions', 'context')),
+                                             'plan_suggestions', 'about_summary', 'context')),
             *(json_is(f, 'array') for f in ('source_urls', 'locked_fields')),
         ]
 

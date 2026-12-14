@@ -101,7 +101,7 @@ Fields in **bold** are required.
 | `assistant.prompt_trimmed` | `assistant` | debug | ios/android | **`dropped`**, `tokens`, `budget` | the on-device model prompt was trimmed to fit its token budget (`dropped` = turns / items left out) |
 | `assistant.report` | `assistant` | info | ios/android | **`result`** (`sent`/`failed`/`refused`), `reason` (`wrong`/`harmful`/`inappropriate`/`other`, none when not chosen), `answer_len` | the attendee sent "Report this answer" for an assistant answer (API-033; never the text) |
 | `assistant.request` | `assistant` | info | ios/android | **`kind`** (`intent`/`appfunction`/`ask`/`spotlight`/`shortcut`), **`name`** (intent / function name), **`ms`**, **`ok`** (bool), `results`, `query_len` | a Siri intent, AppFunction or Ask finished (`intent`/`spotlight`/`shortcut`: removed on iOS Nov 19, 2026) |
-| `assistant.turn` | `assistant` | info | ios/android | **`path`** (`model`/`rules`), **`intent`** (router intent, e.g. `search`/`plan_edit`/`like`/`why_not`/`question`), **`ms`**, **`blocks`**, `query_len`, `fallback` (bool: model output invalid → rules), `tool_calls` | one assistant turn finished (event assistant, spec §3; never the text in production) |
+| `assistant.turn` | `assistant` | info | ios/android | **`path`** (`model`/`rules`), **`intent`** (router intent, e.g. `search`/`plan_edit`/`like`/`why_not`/`question`), **`ms`**, **`blocks`**, `query_len`, `fallback` (bool: model output invalid → rules), `tool_calls`, `opened` (API-037: what the chat was opened from: `schedule_item`/`location`/`update`/`tab`) | one assistant turn finished (event assistant, spec §3; never the text in production) |
 
 ### auth
 
@@ -387,4 +387,11 @@ Fields in **bold** are required.
 | `ui.error.shown` | `ui` | warning | ios/android | **`kind`** (`join`/`lookup`/`refresh`/`scan`/`other`), `status` | an error message was shown to the user |
 | `ui.hang` | `ui` | warning | ios/android | **`ms`** | the main thread was blocked > 250 ms (debug sessions only) |
 | `ui.layout_loop` | `ui` | warning | ios | **`view`** (`reserved_region`), **`changes`** (changes allowed per second before the next was held) | a view that measures its own layout kept changing it (a layout feedback loop); the change is held for a second |
+| `ui.link_tap` | `ui` | info | ios/android | **`target`** (`event`/`involved`/`location`/`schedule_item`/`performer`), **`kind`** (the link's `kind`: `website`/`instagram`/…), `id` (the location or schedule item id), `host` (the link's host, never the full URL) | an attendee opened a link (API-036; also counted as usage `link_tap`) |
 | `ui.screen` | `ui` | debug | ios/android | **`name`** (`launch`/`map`/`locations`/`location`/`schedule`/`schedule_item`/`flyer`/`updates`/`options`/`search`/`plan`/`onboarding`/`update_required`), `id` | a screen / tab / sheet appeared |
+
+### usage
+
+| Event | Category | Level | Sources | Fields | When |
+|-------|----------|-------|---------|--------|------|
+| `usage.link_tap` | `server` | info | server | **`event_id`**, **`target`** (`event`/`location`/`schedule_item`), **`kind`** (the link's kind), **`count`**, `host`, `platform` | the apps reported link taps (API-036 usage `link_tap`), one record per link and batch |

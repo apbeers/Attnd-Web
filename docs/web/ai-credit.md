@@ -18,7 +18,7 @@ Every AI call goes into one ledger and counts toward a monthly credit per person
   each row also names the background job it was made in (`AiSpend.job_run`, and the job's own totals, through
   `background.runs.note_ai`; Platform → Jobs); who and what come from `spend_context(user, event, feature, background, visitor, exempt)`, a contextvar set by
   `SpendContextMiddleware` (the signed-in person, else a lazy visitor key; the feature by URL name) and by the
-  background entry points (`scrape.jobs.run_job`, `place_images.find_for`, `plan_suggestions.generate`, `covers.ensure`,
+  background entry points (`scrape.jobs.run_job`, `place_images.find_for`, `plan_suggestions.generate`, `about_summary.generate`, `covers.ensure`,
   `prospects.discover.execute`). A new AI entry point outside a request must open a `spend_context` itself.
   An event deleted while its AI work runs (e.g. a customer-journey cleanup) doesn't lose the cost: the row is kept
   without its event, with a warning.

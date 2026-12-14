@@ -470,9 +470,10 @@
    "optional": [
     "query_len",
     "fallback",
-    "tool_calls"
+    "tool_calls",
+    "opened"
    ],
-   "fields_doc": "**`path`** (`model`/`rules`), **`intent`** (router intent, e.g. `search`/`plan_edit`/`like`/`why_not`/`question`), **`ms`**, **`blocks`**, `query_len`, `fallback` (bool: model output invalid → rules), `tool_calls`",
+   "fields_doc": "**`path`** (`model`/`rules`), **`intent`** (router intent, e.g. `search`/`plan_edit`/`like`/`why_not`/`question`), **`ms`**, **`blocks`**, `query_len`, `fallback` (bool: model output invalid → rules), `tool_calls`, `opened` (API-037: what the chat was opened from: `schedule_item`/`location`/`update`/`tab`)",
    "when": "one assistant turn finished (event assistant, spec §3; never the text in production)",
    "sources": [
     "ios",
@@ -3139,6 +3140,24 @@
     "ios"
    ]
   },
+  "ui.link_tap": {
+   "category": "ui",
+   "level": "info",
+   "required": [
+    "target",
+    "kind"
+   ],
+   "optional": [
+    "id",
+    "host"
+   ],
+   "fields_doc": "**`target`** (`event`/`involved`/`location`/`schedule_item`/`performer`), **`kind`** (the link's `kind`: `website`/`instagram`/…), `id` (the location or schedule item id), `host` (the link's host, never the full URL)",
+   "when": "an attendee opened a link (API-036; also counted as usage `link_tap`)",
+   "sources": [
+    "ios",
+    "android"
+   ]
+  },
   "ui.screen": {
    "category": "ui",
    "level": "debug",
@@ -3264,6 +3283,25 @@
    "optional": [],
    "fields_doc": "",
    "when": "this month's AI spend, projected in a straight line to the month's end, passes the platform alert before the spend itself does (once a month; Platform → Jobs shows the forecast)",
+   "sources": [
+    "server"
+   ]
+  },
+  "usage.link_tap": {
+   "category": "server",
+   "level": "info",
+   "required": [
+    "event_id",
+    "target",
+    "kind",
+    "count"
+   ],
+   "optional": [
+    "host",
+    "platform"
+   ],
+   "fields_doc": "**`event_id`**, **`target`** (`event`/`location`/`schedule_item`), **`kind`** (the link's kind), **`count`**, `host`, `platform`",
+   "when": "the apps reported link taps (API-036 usage `link_tap`), one record per link and batch",
    "sources": [
     "server"
    ]

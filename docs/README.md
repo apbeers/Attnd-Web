@@ -92,6 +92,7 @@ it, and link back here.
 
 | Doc | What it covers | Read when |
 |---|---|---|
+| [`assistant-open.md`](shared/assistant-open.md) | What's open when Ask Attnd starts (API-037): the open context, the focus, subject-less questions, the chip, the OPEN prompt line, reports, logging, eval. (shared-spec) | changing how the in-app assistant uses what the attendee had open, in either app |
 | [`assistant.md`](shared/assistant.md) | Ask Attnd, the in-app assistant both apps implement: actions, blocks, components, router, memory, model path, proposals, plan edits, live help, why-not, sharing, the chat, logging, tests. (shared-spec) | changing the in-app assistant in either app |
 | [`foldables.md`](shared/foldables.md) | Two panes and fold postures both apps implement: PanePair, the primary pane per screen, posture rules, detail and Home columns, the tabletop glance and split, the Undo toast pane, keeping state across fold / unfold. (shared-spec) | changing layouts, panes, the map arrangement, tabletop or anything posture-related in either app |
 | [`glance.md`](shared/glance.md) | Glance rules both apps implement: relative times, distance units, the compass arrow, walking estimates and routes, map glanceables, peek, the updates badge and banner, hearts in the UI, tags and urgent display, screenshot mode, events without a map. (shared-spec) | changing glanceables, distances, the compass, walking, map pins, the updates badge or hearts in either app |

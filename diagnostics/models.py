@@ -348,6 +348,8 @@ class AnswerReport(models.Model):
     answer = models.TextField()
     reason = models.CharField(max_length=16, blank=True)  # one of REASONS, or '' when the attendee chose none
     note = models.TextField(blank=True)
+    # API-037: what the attendee had open when they opened the chat (events/assistant_context.py), checked; {} = none
+    context = models.JSONField(default=dict, blank=True)
     status = models.CharField(max_length=12, default=NEW)
     reviewed_at = models.DateTimeField(null=True, blank=True)
 

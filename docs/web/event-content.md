@@ -71,6 +71,20 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
   the ~150 KB bundle budget), used on save, in the bundle (`bundle/` only, `null` when empty), by the AI diff (one
   `context` field per entity, merged key by key, lockable) and the console's "Details for the assistant" section
   (`console/forms/assistant_context.py`: text fields + validated line formats). Contract: `API_V2.md` → Context.
+  **People involved** (API-036): `context.involved` (≤ 20 `{name, role: organizer|sponsor|partner|presenter|vendor|other,
+  note, links}`) and `performers[].links` (≤ 5); the console writes them as `role | name | note | urls` lines and
+  trailing https cells after a performer's bio. Links store `{title, url}`; `context.with_kinds` adds a derived `kind`
+  (website, instagram, facebook, tiktok, x, youtube, spotify, apple_music, bandcamp, soundcloud, linkedin, tickets,
+  other) in the bundle only. **Link taps**: the apps report a tap as usage metric `link_tap` with detail
+  `<target><id>:<sha256(url)[:8]>` (`e` event / involved, `l<id>` place, `s<id>` item; `usage.link_detail`);
+  `usage.event_links` is the allow-list (unknown details are dropped), each accepted bucket logs `usage.link_tap`
+  (event, target, kind, host, count; never a device id: usage stays anonymous, API-005). The owner's Usage page has a
+  **Link taps** panel (chart, by place / performer / sponsor, by link; `usage_summary.link_taps`), a "Link taps"
+  number on the event metrics card and CSV rows. Tests: `events/tests_links.py`.
+- **Open-in-chat context** (API-037, `events/assistant_context.py`): an answer report may say what the attendee had
+  open when the chat started (`{type: schedule_item|location|update|tab, id, tab}`); `clean(event, raw)` keeps it only
+  for this event's visible, sent rows and replaces the name with the server's own; stored on `AnswerReport.context`.
+  The assistant itself runs on the phone: [Ask Attnd open context](../shared/assistant-open.md).
 - **Apple Music links** (API-030, `events/music.py`): performers in schedule items' context get
   `apple_music_url` in the bundle when the Apple Music catalog search (storefront `us`, ES256 developer token from the
   MusicKit key) gives a confident match (equal normalised names, overlapping genres when known; ties only when the
@@ -90,6 +104,14 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
   Dec 2, 2026 every such bump stranded published events one version ahead of their published copy, so attendees never
   got the suggestions); with unpublished edits they wait for the organizer's Publish. The bundle's `plan_suggestions` = the stored ones while
   they all still fit, else `fallback()` from the event's real days, parts of the day, categories and tags.
+- **About summaries** (API-035, `events/about_summary.py`): `Event.about_summary` caches a ≤ 280-character AI summary
+  of the About text (`merged()`: description + the context's about, as the apps merge them) with the text's hash, the
+  time, source and cost. Claude's fast model writes it in the background ~90 s after a content push (`schedule()`, at
+  most once per event per 10 min, setting `ABOUT_SUMMARY_AUTO`; `run_scheduled_tasks` → `refresh_due()`), ledger
+  feature `about_summary`; `clean()` refuses links, over-long text and numbers that aren't in the source. A new AI
+  summary bumps `content_version` once and is published with the attendees' copy like plan suggestions. The bundle's
+  `event.about_summary` = the stored text while its hash still matches, else `fallback()` (whole first sentences ≤ 280
+  characters), `null` without About text; the description itself is never changed. Tests: `events/tests_about_summary.py`.
 - **Place images** (API-022, `events/place_images.py`): a new location without an image gets a photo found in the
   background (one worker thread, after commit, `events/signals.py`): the event's own pages (images whose alt / caption /
   file name name the place), the place's website (og:image; the site from `Location.website` or Google Places'

@@ -30,7 +30,7 @@ APP_REVIEW_CODES = {'FWFM2026', 'ATIS2026', 'DACN2026'}
 FEATURE_LABELS = {
     'ask_attnd': 'Ask Attnd', 'import': 'AI imports', 'refresh': 'Website checks', 'paste': 'Paste / file imports',
     'theme': 'Colours', 'studio': 'Studio website', 'studio_images': 'Studio images', 'fill': 'Fill from website',
-    'place_images': 'Place photos', 'plan_suggestions': 'Plan suggestions', 'covers': 'Home page covers',
+    'place_images': 'Place photos', 'plan_suggestions': 'Plan suggestions', 'about_summary': 'About summaries', 'covers': 'Home page covers',
     'prospects': 'Prospects (staff)', 'tags': 'Tags', 'vision': 'Image descriptions', 'other': 'Other',
 }
 
