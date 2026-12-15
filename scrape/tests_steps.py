@@ -1,5 +1,6 @@
 """Friendly steps of background tasks (scrape.jobs.Steps): what the task tray shows when a task is opened."""
 
+import json
 from unittest.mock import patch
 
 from django.contrib.auth.models import User
@@ -86,3 +87,59 @@ class StepsTests(RunJobsInline, TestCase):
             service.scrape_event(urls=['https://fest.example/'], progress=Progress())
         self.assertEqual(steps[0][1], 'Read 2 web pages')
         self.assertEqual(steps[-1], ['Finding the locations and the schedule…', 'Understood the event'])
+
+
+class LineupVenueTests(TestCase):
+    """The import's lineup-to-venue matching (scrape.edition.match_lineups, run in scrape_event): Third Thursday's
+    model wrote "Listed as the venue for artist Pam Powell at 120 S Main St." on The Bearded Lady, Pam Powell in its
+    lineup, when 120 S Main St is Amphibian Stage's (production event 238, Dec 15, 2026)."""
+
+    def locations(self):
+        return [
+            {"name": "The Bearded Lady", "address": "300 Bryan Ave, Fort Worth, TX", "snippet": "Gastropub on Bryan Ave.",
+             "description": "The Bearded Lady is a gastropub on Bryan Ave. Listed as the venue for artist Pam Powell at "
+                            "120 S Main St.",
+             "context": {"about": "On November 19, 2026 it hosted artist Pam Powell."},
+             "edition_lineup": [{"name": "Pam Powell", "role": "artist"}, {"name": "Jo Lee", "role": "artist"}]},
+            {"name": "Amphibian Stage", "address": "120 S Main St., Fort Worth, TX, 76104", "snippet": "Theatre.",
+             "description": "Amphibian Stage is a theatre on S Main St.", "context": {}, "edition_lineup": []},
+            {"name": "South Barbershop", "address": "121 S Main St. #3, Fort Worth, TX", "snippet": "Barbershop.",
+             "description": "South Barbershop is at 121 South Main Street, Suite 3. Artist Sheena Dorton shows at "
+                            "Amphibian Stage.",
+             "context": {}, "edition_lineup": [{"name": "Sheena Dorton", "role": "artist"}]},
+            {"name": "Robert Kelly, Artist", "address": "120 St Louis Ave., STE 112 Fort Worth, TX",
+             "snippet": "Studio.", "description": "A venue at 120 St Louis Ave, Suite 112, showing Robert Kelly's work.",
+             "context": {}, "edition_lineup": [{"name": "Robert Kelly", "role": "artist"}]},
+        ]
+
+    def test_the_artist_goes_to_the_venue_whose_address_the_sentence_gives(self):
+        from scrape import edition
+        locs = self.locations()
+        self.assertEqual(edition.match_lineups(locs), 2)
+        bearded, amphibian, barber, kelly = locs
+        self.assertEqual(bearded["description"], "The Bearded Lady is a gastropub on Bryan Ave.")
+        self.assertEqual(bearded["edition_lineup"], [{"name": "Jo Lee", "role": "artist"}])
+        self.assertEqual(bearded["context"]["about"], "")
+        # By name too: "Artist Sheena Dorton shows at Amphibian Stage." on the barbershop.
+        self.assertEqual([e["name"] for e in amphibian["edition_lineup"]], ["Pam Powell", "Sheena Dorton"])
+        self.assertEqual(barber["description"], "South Barbershop is at 121 South Main Street, Suite 3.")
+        self.assertEqual(kelly["description"], "A venue at 120 St Louis Ave, Suite 112, showing Robert Kelly's work.")
+        self.assertEqual(kelly["edition_lineup"], [{"name": "Robert Kelly", "role": "artist"}])
+
+    def test_scrape_event_matches_the_lineups(self):
+        from scrape import service
+        answer = {"name": "Third Thursday", "locations": self.locations(), "schedule": []}
+        with patch.object(service, "structured_dropping_images", return_value=(answer, 0)):
+            data = service.scrape_event(text="Third Thursday venues and artists.", enrich=False, details=False)
+        bearded = next(loc for loc in data["locations"] if loc["name"] == "The Bearded Lady")
+        self.assertNotIn("Pam Powell", json.dumps(bearded))
+        amphibian = next(loc for loc in data["locations"] if loc["name"] == "Amphibian Stage")
+        self.assertIn({"name": "Pam Powell", "role": "artist"}, amphibian["edition_lineup"])
+
+    def test_address_keys(self):
+        from scrape import edition
+        self.assertEqual(edition.address_key("120 S Main St., Fort Worth, TX, 76104"), ("120", "main"))
+        self.assertEqual(edition.address_key("120 South Main Street"), ("120", "main"))
+        self.assertEqual(edition.address_key("121 S Main St. #3"), ("121", "main"))
+        self.assertEqual(edition.address_key("120 St Louis Ave., STE 112"), ("120", "st louis"))
+        self.assertIsNone(edition.address_key("South Main Village, Fort Worth, TX"))

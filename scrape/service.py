@@ -1861,6 +1861,11 @@ def scrape_event(url: str = "", google_api_key: str = "", *, urls: list | None =
         from scrape.internal import strip_source_talk
         if strip_source_talk(data):
             logger.info("Removed remarks about the sources from the attendee text")
+        from scrape.edition import match_lineups
+        if match_lineups(data.get("locations")):
+            # An artist written on the wrong venue (Third Thursday's "venue for artist Pam Powell at 120 S Main St."
+            # on The Bearded Lady): moved to the venue whose address or name the sentence gives.
+            logger.info("Moved lineup sentences to the venue whose address they give")
         if hints.get("internal"):
             # Staff notes are never sent as content; this keeps out anything that still names or copies them.
             from scrape.internal import strip_internal

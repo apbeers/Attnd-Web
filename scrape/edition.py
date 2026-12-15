@@ -237,3 +237,158 @@ def lineup_line(lineup, when, own=''):
 def edition_when(first, last):
     """'November 19, 2026' for a one-day edition, else '2026'."""
     return f'{first:%B} {first.day}, {first.year}' if first == last else str(first.year)
+
+
+# --- Which venue an artist is at (Dec 15, 2026) -------------------------------------------------------------------
+# Third Thursday (production event 238): the import's model wrote "Listed as the venue for artist Pam Powell at 120 S
+# Main St." on The Bearded Lady, with Pam Powell in its lineup, when 120 S Main St is Amphibian Stage's address. A
+# place's sentence naming a street address that isn't its own, or another place's name next to one of its lineup, is
+# about another place: the import moves the artist to the place whose address (or name) it gives (`match_lineups`),
+# and the refresh proposes removing such sentences from the event's places (`drop_foreign`, scrape.diff).
+
+STREET_ADDRESS = re.compile(r"\b\d{1,6}[A-Za-z]?\s+(?:[NSEW]\.?\s+)?[A-Z0-9][\w.']*(?:\s+[A-Z0-9][\w.']*){0,4}\s+"
+                            r"(?:St|Street|Ave|Avenue|Blvd|Boulevard|Rd|Road|Dr|Drive|Ln|Lane|Pkwy|Parkway|Hwy|Highway|"
+                            r"Way|Pl|Place|Plaza|Ct|Court|Cir|Circle|Sq|Square|Trl|Trail|Fwy|Freeway)\b\.?")
+_DIRECTIONS = {'n', 's', 'e', 'w', 'north', 'south', 'east', 'west', 'ne', 'nw', 'se', 'sw'}
+_SUFFIXES = {'st', 'street', 'ave', 'avenue', 'blvd', 'boulevard', 'rd', 'road', 'dr', 'drive', 'ln', 'lane', 'pkwy',
+             'parkway', 'hwy', 'highway', 'way', 'pl', 'place', 'plaza', 'ct', 'court', 'cir', 'circle', 'sq',
+             'square', 'trl', 'trail', 'fwy', 'freeway'}
+_ROLE_NAME = re.compile(r"\b(?:artists?|bands?|exhibits?|exhibitions?|musicians?|performers?|chefs?|makers?|vendors?|"
+                        r"photographers?|painters?|potters?)\s+[\"“]?((?:[A-Z][\w'’.&-]*)(?:\s+(?:[A-Z][\w'’.&-]*|of|the|"
+                        r"and|de|la)){0,4})")
+_LABEL = re.compile(r"Hosted at the (?P<when>[^:]+?) edition: (?P<who>[^.]*)\.")
+
+
+def address_key(text):
+    """('120', 'main') for '120 S Main St., Fort Worth' (house number, street name without its direction and
+    kind), from the first street address the text gives; None without one."""
+    found = STREET_ADDRESS.search(text or '')
+    if found is None:
+        first = (text or '').split(',')[0].strip()
+        if not re.match(r'^\d', first):
+            return None
+        found = re.match(r'.*', first)
+    words = re.sub(r"[^\w\s]", ' ', found.group(0).lower()).split()
+    number, rest = words[0], words[1:]
+    while rest and rest[0] in _DIRECTIONS and len(rest) > 1:
+        rest = rest[1:]
+    while rest and rest[-1] in _SUFFIXES and len(rest) > 1:
+        rest = rest[:-1]
+    return (re.sub(r'\D', '', number) or number, ' '.join(rest)) if rest else None
+
+
+def addresses_in(text):
+    """Every street address a text gives, as address keys."""
+    return [k for k in (address_key(m.group(0)) for m in STREET_ADDRESS.finditer(text or '')) if k]
+
+
+def _sentences(text):
+    return _SENTENCE.split(text.strip()) if isinstance(text, str) and text.strip() else []
+
+
+def foreign_sentences(text, own, others, own_name='', lineup=()):
+    """The sentences of `text` about another place: [(sentence, index of that place in `others` or None)]. A
+    sentence is another place's when it gives a street address of one of `others` [(name, address key)] that isn't
+    `own` (the place's address key), or one that differs from `own`; or names another place next to a name of the
+    place's `lineup`."""
+    out = []
+    names = _names(lineup, own_name)
+    for sentence in _sentences(text):
+        keys = addresses_in(sentence)
+        owner = next((i for k in keys if k != own for i, (_, key) in enumerate(others) if key == k), None)
+        if owner is not None or (own and any(k != own for k in keys)):
+            out.append((sentence, owner))
+            continue
+        lowered = sentence.lower()
+        if names and any(n.lower() in lowered for n in names):
+            owner = next((i for i, (name, _) in enumerate(others)
+                          if len(name) >= 4 and name.lower() in lowered and name.lower() not in own_name.lower()),
+                         None)
+            if owner is not None:
+                out.append((sentence, owner))
+    return out
+
+
+def without(text, sentences):
+    """`text` without `sentences` (as foreign_sentences gave them)."""
+    if not sentences:
+        return text
+    drop = {s for s, _ in sentences}
+    return ' '.join(s for s in _sentences(text) if s not in drop).strip()
+
+
+def named_in(sentence, lineup=()):
+    """The lineup's names a sentence gives, else the names it gives after a role ("artist Pam Powell")."""
+    lowered = sentence.lower()
+    names = [n for n in _names(lineup) if n.lower() in lowered]
+    return names or [m.group(1).strip() for m in _ROLE_NAME.finditer(sentence)]
+
+
+def unlabel(text, names):
+    """`text` without `names` in its "Hosted at the … edition: …" line (the line goes when no one is left)."""
+    if not isinstance(text, str) or not names:
+        return text
+
+    def keep(m):
+        who = [w.strip() for w in m.group('who').split(',') if w.strip()]
+        left = [w for w in who if not any(n.lower() in w.lower() for n in names)]
+        return f"Hosted at the {m.group('when')} edition: {', '.join(left)}." if left else ''
+    out = _LABEL.sub(keep, text)
+    return re.sub(r'\s{2,}', ' ', out).strip() if out != text else text
+
+
+def _lineup_key(entry):
+    return ' '.join(str((entry or {}).get('name') or '').lower().split())
+
+
+def match_lineups(locations):
+    """The extraction's places (dicts) after the model wrote another place's artist on one: a sentence of a place's
+    snippet, description or context about another place (`foreign_sentences`) goes, and the lineup names it gives
+    move to the place whose address or name it gives (or leave the lineup, when no place of the event has it).
+    Returns how many sentences moved."""
+    places = [loc for loc in locations or [] if isinstance(loc, dict) and loc.get('name')]
+    others = [(str(loc['name']), address_key(loc.get('address'))) for loc in places]
+    moved = 0
+    for i, loc in enumerate(places):
+        own = others[i][1]
+        rest = [(n, k) if j != i else ('', None) for j, (n, k) in enumerate(others)]
+        lineup = [e for e in loc.get('edition_lineup') or [] if isinstance(e, dict)]
+        found = []
+        for field in ('snippet', 'description'):
+            hits = foreign_sentences(loc.get(field), own, rest, loc['name'], lineup)
+            if hits:
+                loc[field] = without(loc[field], hits)
+                found += hits
+        ctx = loc.get('context') if isinstance(loc.get('context'), dict) else None
+        if ctx and isinstance(ctx.get('about'), str):
+            hits = foreign_sentences(ctx['about'], own, rest, loc['name'], lineup)
+            if hits:
+                ctx['about'] = without(ctx['about'], hits)
+                found += hits
+        if not found:
+            continue
+        moved += len(found)
+        if not loc.get('description') and loc.get('snippet'):
+            loc['description'] = loc['snippet']  # never left empty: what the place is
+        gone = []
+        for sentence, owner in found:
+            names = {n.lower() for n in named_in(sentence, lineup)}
+            going = [e for e in lineup if _lineup_key(e) in names or any(n in _lineup_key(e) for n in names)]
+            if not going:
+                continue
+            lineup = [e for e in lineup if e not in going]
+            gone += going
+            if owner is not None:
+                target = places[owner]
+                have = {_lineup_key(e) for e in target.get('edition_lineup') or [] if isinstance(e, dict)}
+                target['edition_lineup'] = list(target.get('edition_lineup') or []) + [
+                    e for e in going if _lineup_key(e) not in have]
+        loc['edition_lineup'] = lineup
+        if gone:  # what else the place said about them ("On November 19, 2026 it hosted artist Pam Powell.") goes too
+            for field in ('snippet', 'description'):
+                loc[field] = strip_lineup(loc.get(field), gone, loc['name'])
+            if ctx and isinstance(ctx.get('about'), str):
+                ctx['about'] = strip_lineup(ctx['about'], gone, loc['name'])
+            if not loc.get('description') and loc.get('snippet'):
+                loc['description'] = loc['snippet']
+    return moved
