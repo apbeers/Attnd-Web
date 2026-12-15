@@ -682,3 +682,76 @@ class ExtractionWithoutNameTests(TestCase):
         with patch.object(service, 'structured_dropping_images', return_value=({'event': dict(self.EVENT)}, 0)) as call:
             self.assertEqual(service._extract('Lantern Nights.')['name'], 'Lantern Nights')
         self.assertEqual(call.call_count, 1)
+
+
+class PastEditionRefreshTests(TestCase):
+    """Third Thursday (production event 238, Dec 15, 2026): its website still showed the November 19, 2026 edition
+    ("Stay tuned for 2027 schedule") while the event was on its next edition, January 21, 2027. The refresh proposed
+    moving the event and its art-crawl item back onto that past evening, with "This edition took place on November
+    19, 2026." in the description. An upcoming event keeps its dates; the notes say why."""
+
+    def setUp(self):
+        from zoneinfo import ZoneInfo
+        self.tz = ZoneInfo("America/Chicago")
+        self.user = User.objects.create_user("org", "org@example.com", "pw")
+        self.event, _ = diff.create_event_from_extraction(
+            _sample_data(), self.user, status=Event.STATUS_PUBLISHED, public=True)
+        today = django_timezone.localdate()
+        self.upcoming = (today + timedelta(days=37)).isoformat()
+        self.past = today - timedelta(days=26)
+        start = django_timezone.make_aware(django_timezone.datetime.fromisoformat(f"{self.upcoming}T17:00:00"), self.tz)
+        self.event.start_time, self.event.end_time = start, start + timedelta(hours=3)
+        self.event.description = "A free art crawl, every other month. 2027 dates aren't announced yet."
+        self.event.save()
+        self.event.scheduleditem_set.all().delete()
+        self.crawl = ScheduledItem.objects.create(event=self.event, name="Art crawl", start_time=start,
+                                                  end_time=start + timedelta(hours=3))
+
+    def _site_shows_past_edition(self):
+        day = f"{self.past:%B} {self.past.day}, {self.past.year}"
+        return _sample_data(
+            description=f"A free art crawl, every other month. This edition took place on {day}.",
+            start_time=f"{self.past.isoformat()}T17:00:00", end_time=f"{self.past.isoformat()}T20:00:00",
+            locations=[],
+            schedule=[{"existing_id": self.crawl.id, "name": "Art crawl", "description": "Pop in and out of venues.",
+                       "start_time": f"{self.past.isoformat()}T17:00:00",
+                       "end_time": f"{self.past.isoformat()}T20:00:00", "location_name": None, "tags": []}],
+            notes="The sources show the past edition.")
+
+    def test_upcoming_event_is_not_moved_back_onto_the_past_edition(self):
+        data = self._site_shows_past_edition()
+        changes = diff.compute_changes(self.event, data)
+        event_change = next((c for c in changes if c["entity"] == "event"), None)
+        if event_change:
+            self.assertNotIn("start_time", event_change["data"])
+            self.assertNotIn("end_time", event_change["data"])
+            self.assertNotIn("description", event_change["data"])  # it was written about the past edition's date
+        (item,) = [c for c in changes if c["entity"] == "item"]
+        self.assertNotIn("start_time", item["data"])
+        self.assertNotIn("end_time", item["data"])
+        self.assertEqual(item["data"]["description"]["new"], "Pop in and out of venues.")  # the rest still comes
+        self.assertIn(f"Kept the event on ", data["notes"])
+        self.assertIn(f"{self.past:%B} {self.past.day}, {self.past.year} edition", data["notes"])
+        self.assertTrue(data["notes"].startswith("The sources show the past edition."))
+
+    def test_description_without_the_past_date_is_still_proposed(self):
+        data = self._site_shows_past_edition()
+        data["description"] = "A free community art crawl in South Main Village, every other month."
+        (event_change,) = [c for c in diff.compute_changes(self.event, data) if c["entity"] == "event"]
+        self.assertEqual(set(event_change["data"]), {"description"})
+
+    def test_a_newer_edition_still_moves_the_event(self):
+        later = (django_timezone.localdate() + timedelta(days=100)).isoformat()
+        data = self._site_shows_past_edition()
+        data.update(start_time=f"{later}T17:00:00", end_time=f"{later}T20:00:00")
+        (event_change,) = [c for c in diff.compute_changes(self.event, data) if c["entity"] == "event"]
+        self.assertIn("start_time", event_change["data"])
+        self.assertEqual(data["notes"], "The sources show the past edition.")
+
+    def test_a_past_event_still_takes_its_sources_dates(self):
+        self.event.start_time -= timedelta(days=120)
+        self.event.end_time -= timedelta(days=120)
+        self.event.save()
+        (event_change,) = [c for c in diff.compute_changes(self.event, self._site_shows_past_edition())
+                           if c["entity"] == "event"]
+        self.assertIn("start_time", event_change["data"])

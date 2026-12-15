@@ -349,6 +349,33 @@ def _is_minor(fields_changed):
     return False
 
 
+def _past_edition(event, proposed, tz):
+    """(first, last) local dates of the past edition a refresh's sources show while the event is already on a later,
+    upcoming one, else None. Third Thursday (production event 238, Dec 15, 2026): the website still showed the
+    November 19, 2026 edition ("Stay tuned for 2027 schedule") and the refresh proposed moving the event, on its next
+    edition (January 21, 2027), back onto that past evening, with "This edition took place on November 19, 2026." in
+    its description."""
+    start, now = proposed.get('start_time'), timezone.now()
+    if start is None or event.start_time is None or not (start < now <= event.start_time):
+        return None
+    end = proposed.get('end_time') if proposed.get('end_time') and proposed['end_time'] >= start else start
+    return start.astimezone(tz).date(), end.astimezone(tz).date()
+
+
+def _keep_upcoming_dates(event, proposed, data, past, tz):
+    """A refresh never moves an upcoming event back onto a past edition: its dates stay (and so do its schedule's,
+    in compute_changes), a description written about that past edition's dates isn't proposed, and the job's notes
+    say why."""
+    from scrape.dates import WINDOW, names_dates
+    proposed['start_time'] = proposed['end_time'] = None
+    if names_dates(proposed.get('description'), [(past[0], past[1], WINDOW)]):
+        proposed['description'] = None
+    upcoming = event.start_time.astimezone(tz).date()
+    note = (f'Kept the event on {upcoming:%B} {upcoming.day}, {upcoming.year}: the sources show the past '
+            f'{past[0]:%B} {past[0].day}, {past[0].year} edition, not a newer one.')
+    data['notes'] = f"{(data.get('notes') or '').strip()} {note}".strip()
+
+
 def compute_changes(event, data):
     """Compare an extraction with the event's current content. Returns a list of change dicts."""
     tz_name = data.get('timezone') or event.timezone
@@ -366,6 +393,9 @@ def compute_changes(event, data):
         'start_time': parse_local(data.get('start_time'), tz),
         'end_time': parse_local(data.get('end_time'), tz),
     }
+    past = _past_edition(event, ev_proposed, tz)
+    if past:
+        _keep_upcoming_dates(event, ev_proposed, data, past, tz)
     fields, conflicts = _field_changes(event, ev_proposed, EVENT_FIELDS)
     _context_change(ctx.EVENT, event, data.get('context'), fields, conflicts,
                     names=dict(event.location_set.values_list('id', 'name')))
@@ -470,6 +500,8 @@ def compute_changes(event, data):
         }
         if target is not None:
             claimed_items.add(target.id)
+            if past and start is not None and target.start_time >= timezone.now() > start:
+                proposed['start_time'] = proposed['end_time'] = None  # stays on the upcoming edition, as the event
             if loc_target and 'id' in loc_target:
                 proposed['location'] = loc_target['id']
             fields, conflicts = _field_changes(target, proposed, ITEM_FIELDS)
