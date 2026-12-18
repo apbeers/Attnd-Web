@@ -112,9 +112,11 @@ Do these steps once, in order. Each step says which values go where. For any sin
       in `attnd-df28e`. Google kept no recent-usage block, so nothing still used it. Google keeps a deleted key
       restorable for 30 days (`gcloud services api-keys undelete <uid>`). Keys left: "Attnd server (Places +
       Geocoding) 2026-12", "Attnd web (browser)", "Android key (auto created by Firebase)", "Android Map API Key".
-- [ ] `ANTHROPIC_API_KEY` rotation (Dec 18, 2026): new keys "attnd-dev 2026-12" and "attnd-web 2026-12" in the
-      Anthropic Console, set with `heroku config:set ANTHROPIC_API_KEY="$(pbpaste)" -a <app> > /dev/null`; then
-      delete the two old keys in the Console.
+- [x] `ANTHROPIC_API_KEY` rotated (owner, Dec 18, 2026): new keys "Attnd-dev-4" (attnd-dev, release v390) and
+      "attnd-prod-5" (attnd-web, release v188), one per app, set with
+      `heroku config:set ANTHROPIC_API_KEY="$(pbpaste)" -a <app> > /dev/null`. A test call from a one-off dyno on each
+      app returned 200. The old keys (Attnd-dev, Attnd-dev-2, Attnd-dev-3, Attnd-prod-2) are disabled in the
+      Anthropic Console. The new keys have no expiry date.
 - [ ] Customer journey workflow: GitHub offers `journey.yml` for "Run workflow" only once it is on main, so after the
       next develop → main merge, run **Customer journey** once with Stripe on (the web journey passed 41/41 against
       dev from a cloud session on Dec 8, 2026, with payments skipped: that sandbox can't reach checkout.stripe.com).
