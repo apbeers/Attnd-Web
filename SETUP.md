@@ -108,11 +108,13 @@ Do these steps once, in order. Each step says which values go where. For any sin
       in `attnd-df28e`, restricted to Places API (New) and Geocoding API, set on attnd-dev (release v326) and
       attnd-web (release v156). Verified by Claude: both apps hold the same key (fingerprint `34009914`) and a real
       Places Text Search and Geocoding call through `attnd/google.py` on attnd-dev both succeeded.
-- [ ] Delete the old Places key on or after Dec 17, 2026 (Google blocks deletion for 7 days after a key's last use):
-      `gcloud services api-keys list --project attnd-df28e --format="table(uid,displayName,createTime)"`, then
-      `gcloud services api-keys delete <uid> --project attnd-df28e` for the **old** server key only. Not the new
-      "Attnd server (Places + Geocoding) 2026-12" key, not the Android Maps key, not the Firebase / iOS keys, not
-      "Attnd web (browser)".
+- [x] Old Places key deleted (owner, Dec 18, 2026): "Web Places API Key" (uid `9963c1fa-…`, created Apr 29, 2026)
+      in `attnd-df28e`. Google kept no recent-usage block, so nothing still used it. Google keeps a deleted key
+      restorable for 30 days (`gcloud services api-keys undelete <uid>`). Keys left: "Attnd server (Places +
+      Geocoding) 2026-12", "Attnd web (browser)", "Android key (auto created by Firebase)", "Android Map API Key".
+- [ ] `ANTHROPIC_API_KEY` rotation (Dec 18, 2026): new keys "attnd-dev 2026-12" and "attnd-web 2026-12" in the
+      Anthropic Console, set with `heroku config:set ANTHROPIC_API_KEY="$(pbpaste)" -a <app> > /dev/null`; then
+      delete the two old keys in the Console.
 - [ ] Customer journey workflow: GitHub offers `journey.yml` for "Run workflow" only once it is on main, so after the
       next develop → main merge, run **Customer journey** once with Stripe on (the web journey passed 41/41 against
       dev from a cloud session on Dec 8, 2026, with payments skipped: that sandbox can't reach checkout.stripe.com).
