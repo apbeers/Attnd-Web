@@ -349,6 +349,33 @@ def _is_minor(fields_changed):
     return False
 
 
+def _past_edition(event, proposed, tz):
+    """(first, last) local dates of the past edition a refresh's sources show while the event is already on a later,
+    upcoming one, else None. Third Thursday (production event 238, Dec 15, 2026): the website still showed the
+    November 19, 2026 edition ("Stay tuned for 2027 schedule") and the refresh proposed moving the event, on its next
+    edition (January 21, 2027), back onto that past evening, with "This edition took place on November 19, 2026." in
+    its description."""
+    start, now = proposed.get('start_time'), timezone.now()
+    if start is None or event.start_time is None or not (start < now <= event.start_time):
+        return None
+    end = proposed.get('end_time') if proposed.get('end_time') and proposed['end_time'] >= start else start
+    return start.astimezone(tz).date(), end.astimezone(tz).date()
+
+
+def _keep_upcoming_dates(event, proposed, data, past, tz):
+    """A refresh never moves an upcoming event back onto a past edition: its dates stay (and so do its schedule's,
+    in compute_changes), a description written about that past edition's dates isn't proposed, and the job's notes
+    say why."""
+    from scrape.dates import WINDOW, names_dates
+    proposed['start_time'] = proposed['end_time'] = None
+    if names_dates(proposed.get('description'), [(past[0], past[1], WINDOW)]):
+        proposed['description'] = None
+    upcoming = event.start_time.astimezone(tz).date()
+    note = (f'Kept the event on {upcoming:%B} {upcoming.day}, {upcoming.year}: the sources show the past '
+            f'{past[0]:%B} {past[0].day}, {past[0].year} edition, not a newer one.')
+    data['notes'] = f"{(data.get('notes') or '').strip()} {note}".strip()
+
+
 def compute_changes(event, data):
     """Compare an extraction with the event's current content. Returns a list of change dicts."""
     tz_name = data.get('timezone') or event.timezone
@@ -366,6 +393,9 @@ def compute_changes(event, data):
         'start_time': parse_local(data.get('start_time'), tz),
         'end_time': parse_local(data.get('end_time'), tz),
     }
+    past = _past_edition(event, ev_proposed, tz)
+    if past:
+        _keep_upcoming_dates(event, ev_proposed, data, past, tz)
     fields, conflicts = _field_changes(event, ev_proposed, EVENT_FIELDS)
     _context_change(ctx.EVENT, event, data.get('context'), fields, conflicts,
                     names=dict(event.location_set.values_list('id', 'name')))
@@ -470,6 +500,8 @@ def compute_changes(event, data):
         }
         if target is not None:
             claimed_items.add(target.id)
+            if past and start is not None and target.start_time >= timezone.now() > start:
+                proposed['start_time'] = proposed['end_time'] = None  # stays on the upcoming edition, as the event
             if loc_target and 'id' in loc_target:
                 proposed['location'] = loc_target['id']
             fields, conflicts = _field_changes(target, proposed, ITEM_FIELDS)
@@ -504,7 +536,145 @@ def compute_changes(event, data):
             changes.append({'entity': Change.ENTITY_ITEM, 'op': Change.OP_DELETE, 'target_id': it.id,
                             'label': it.name, 'data': {}, 'reason': removal.get('reason', ''),
                             'conflict_fields': [], 'minor': False})
+    _fix_texts(event, data, changes, ev_proposed.get('start_time'), past)
     return changes
+
+
+# ---------------------------------------------------------------------------
+# What the refresh says again of its own: the dates line and the places' sentences about other places
+# ---------------------------------------------------------------------------
+
+def _update_change(changes, entity, obj):
+    return next((c for c in changes if c['entity'] == entity and c['op'] == Change.OP_UPDATE
+                 and c.get('target_id') == obj.id), None)
+
+
+def _effective(change, obj, field, kind=None, names=None):
+    """The value a field has once the change is applied (the change's proposal, else the current one)."""
+    if change and field in change['data']:
+        return change['data'][field]['new']
+    if field == 'context':
+        return ctx.normalize_named(kind, obj.context, names)
+    return getattr(obj, field)
+
+
+def _amend(changes, entity, obj, values, kind, names=None):
+    """Propose `values` {field: value} for `obj` through its update change (made when it has none): a value equal to
+    the current one is no change, and a locked field is a conflict (left unticked) like any other. Returns the fields
+    proposed."""
+    change = _update_change(changes, entity, obj)
+    fields = dict(change['data']) if change else {}
+    conflicts = list(change['conflict_fields']) if change else []
+    locked = set(obj.locked_fields or [])
+    proposed = []
+    for f, new in values.items():
+        old = ctx.normalize_named(kind, obj.context, names) if f == 'context' else getattr(obj, f)
+        if f == 'context':
+            new = ctx.normalize_named(kind, new)
+        if (new == old) if f == 'context' else (_empty(new) or _same(f, old, new)):
+            fields.pop(f, None)
+            conflicts = [c for c in conflicts if c != f]
+            continue
+        fields[f] = {'old': _jsonable(old), 'new': new}
+        proposed.append(f)
+        if f in locked and f not in conflicts:
+            conflicts.append(f)
+    if change is not None:
+        if fields:
+            change.update(data=fields, conflict_fields=conflicts, minor=_is_minor(fields))
+        else:
+            changes.remove(change)
+    elif fields:
+        changes.append({'entity': entity, 'op': Change.OP_UPDATE, 'target_id': obj.id, 'label': obj.name,
+                        'data': fields, 'conflict_fields': conflicts, 'minor': _is_minor(fields)})
+    return proposed
+
+
+def _about(context):
+    return context.get('about') if isinstance(context, dict) and isinstance(context.get('about'), str) else None
+
+
+def _fix_texts(event, data, changes, proposed_start, past):
+    """The import's text steps, run again on what the refresh would leave (Third Thursday, production event 238,
+    Dec 15, 2026), proposed through the ChangeSet:
+
+    - the estimated-dates line (scrape.estimated.for_refresh): an event still on guessed dates says it afresh from
+      its rhythm in its description and context, and no place says it (the stale "2027 dates aren't announced yet;
+      usually mid-November" in every venue's details); the line goes once the sources announce the next edition;
+    - a place's sentence about another place (scrape.edition.foreign_sentences: "Listed as the venue for artist Pam
+      Powell at 120 S Main St." on The Bearded Lady, Amphibian Stage's address): proposed for removal, with the
+      artist it named in the place's "Hosted at the … edition" label."""
+    from scrape import edition, estimated
+    notes = []
+    plan = estimated.for_refresh(event, data, proposed_start, past)
+    names = dict(event.location_set.values_list('id', 'name'))
+    if plan:
+        change = _update_change(changes, Change.ENTITY_EVENT, event)
+        description, context = estimated.event_texts(
+            _effective(change, event, 'description'), _effective(change, event, 'context', ctx.EVENT, names),
+            plan['windows'], plan['line'])
+        if _amend(changes, Change.ENTITY_EVENT, event, {'description': _clip('description', description,
+                                                                             EVENT_MAX_LEN), 'context': context},
+                  ctx.EVENT, names):
+            notes.append(plan['note'])
+    locations = list(event.location_set.all())
+    others = []
+    for loc in locations:
+        change = _update_change(changes, Change.ENTITY_LOCATION, loc)
+        others.append((loc.name, edition.address_key(_effective(change, loc, 'address'))))
+    places_dated, foreign = 0, 0
+    for i, loc in enumerate(locations):
+        change = _update_change(changes, Change.ENTITY_LOCATION, loc)
+        values = {f: _effective(change, loc, f, ctx.LOCATION) for f in ('snippet', 'description', 'context')}
+        fixed = dict(values)
+        if plan:
+            fixed = {f: estimated.place_text(v, plan['windows']) for f, v in fixed.items()}
+            places_dated += fixed != values
+        own = others[i][1]
+        rest = [(n, k) if j != i else ('', None) for j, (n, k) in enumerate(others)]
+        found = []
+        for f in ('snippet', 'description'):
+            hits = edition.foreign_sentences(fixed[f], own, rest, loc.name)
+            if hits:
+                fixed[f] = edition.without(fixed[f], hits)
+                found += hits
+        about = _about(fixed['context'])
+        if about:
+            hits = edition.foreign_sentences(about, own, rest, loc.name)
+            if hits:
+                fixed['context'] = {**fixed['context'], 'about': edition.without(about, hits)}
+                found += hits
+        if found:
+            foreign += len(found)
+            gone = [n for s, _ in found for n in edition.named_in(s)]
+            if gone and _about(fixed['context']):
+                fixed['context'] = {**fixed['context'], 'about': edition.unlabel(_about(fixed['context']), gone)}
+        if not (fixed['description'] or '').strip():
+            fixed['description'] = fixed['snippet'] or values['description']  # never empty: what the place is
+        if fixed != values:
+            _amend(changes, Change.ENTITY_LOCATION, loc, {f: _clip(f, v) for f, v in fixed.items()}, ctx.LOCATION)
+    for c in changes:  # a new place the refresh proposes says neither either
+        if c['entity'] != Change.ENTITY_LOCATION or c['op'] != Change.OP_CREATE:
+            continue
+        if plan:
+            for f in ('snippet', 'description', 'context'):
+                if f in c['data']:
+                    c['data'][f] = estimated.place_text(c['data'][f], plan['windows'])
+        own = edition.address_key(c['data'].get('address'))
+        for f in ('snippet', 'description'):
+            hits = edition.foreign_sentences(c['data'].get(f), own, others, c['data'].get('name', ''))
+            if hits:
+                c['data'][f] = edition.without(c['data'][f], hits)
+                foreign += len(hits)
+        c['data'] = {k: v for k, v in c['data'].items() if not _empty(v)}
+    if places_dated:
+        notes.append(f'Proposed removing the dates line from {places_dated} place{"s" if places_dated != 1 else ""}\' '
+                     'details: it is the event\'s, said once in its description and details.')
+    if foreign:
+        notes.append(f'Proposed removing {foreign} sentence{"s" if foreign != 1 else ""} from places\' details that '
+                     'gave another place\'s address or name (an artist listed on the wrong venue).')
+    if notes:
+        data['notes'] = ' '.join([(data.get('notes') or '').strip()] + notes).strip()
 
 
 def summarize(changes):

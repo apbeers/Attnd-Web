@@ -187,3 +187,34 @@ class HerokuWatchRunTests(SimpleTestCase):
     def test_a_single_quoted_line_is_taken_as_written(self):
         self.assertEqual(self.hw.one_command(['python manage.py logs errors --since 7d']),
                          'python manage.py logs errors --since 7d')
+
+    def test_a_dropped_window_stream_is_reopened_without_counting_lines_twice(self):
+        # Dec 14, 2026: the soak's router tail died with ConnectionResetError 25 minutes in and lost every line.
+        from unittest.mock import MagicMock, patch
+
+        class Stream:
+            def __init__(self, chunks, then):
+                self.chunks, self.then = list(chunks), then
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *exc):
+                return False
+
+            def read1(self, n):
+                if self.chunks:
+                    return self.chunks.pop(0)
+                if self.then:
+                    raise self.then
+                return b''
+
+        streams = [Stream([b'a\nb\n'], ConnectionResetError('reset')), Stream([b'b\nc\n'], None)]
+        clock = iter([0, 10, 20, 30, 400, 500, 600, 700])
+        session = MagicMock(return_value='https://logs.example/x')
+        with patch.object(self.hw.urllib.request, 'urlopen', side_effect=streams), \
+                patch.object(self.hw.time, 'monotonic', side_effect=lambda: next(clock)):
+            lines = self.hw.tail('attnd-dev', minutes=5, session=session)
+        self.assertEqual(lines, ['a', 'b', 'c'])
+        self.assertEqual(session.call_count, 2)
+        self.assertEqual(session.call_args_list[1].args[0]['lines'], 100)

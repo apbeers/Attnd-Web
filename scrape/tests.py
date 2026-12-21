@@ -682,3 +682,242 @@ class ExtractionWithoutNameTests(TestCase):
         with patch.object(service, 'structured_dropping_images', return_value=({'event': dict(self.EVENT)}, 0)) as call:
             self.assertEqual(service._extract('Lantern Nights.')['name'], 'Lantern Nights')
         self.assertEqual(call.call_count, 1)
+
+
+class PastEditionRefreshTests(TestCase):
+    """Third Thursday (production event 238, Dec 15, 2026): its website still showed the November 19, 2026 edition
+    ("Stay tuned for 2027 schedule") while the event was on its next edition, January 21, 2027. The refresh proposed
+    moving the event and its art-crawl item back onto that past evening, with "This edition took place on November
+    19, 2026." in the description. An upcoming event keeps its dates; the notes say why."""
+
+    def setUp(self):
+        from zoneinfo import ZoneInfo
+        self.tz = ZoneInfo("America/Chicago")
+        self.user = User.objects.create_user("org", "org@example.com", "pw")
+        self.event, _ = diff.create_event_from_extraction(
+            _sample_data(), self.user, status=Event.STATUS_PUBLISHED, public=True)
+        today = django_timezone.localdate()
+        self.upcoming = (today + timedelta(days=37)).isoformat()
+        self.past = today - timedelta(days=26)
+        start = django_timezone.make_aware(django_timezone.datetime.fromisoformat(f"{self.upcoming}T17:00:00"), self.tz)
+        self.event.start_time, self.event.end_time = start, start + timedelta(hours=3)
+        self.event.description = "A free art crawl, every other month. 2027 dates aren't announced yet."
+        self.event.save()
+        self.event.scheduleditem_set.all().delete()
+        self.crawl = ScheduledItem.objects.create(event=self.event, name="Art crawl", start_time=start,
+                                                  end_time=start + timedelta(hours=3))
+
+    def _site_shows_past_edition(self):
+        day = f"{self.past:%B} {self.past.day}, {self.past.year}"
+        return _sample_data(
+            description=f"A free art crawl, every other month. This edition took place on {day}.",
+            start_time=f"{self.past.isoformat()}T17:00:00", end_time=f"{self.past.isoformat()}T20:00:00",
+            locations=[],
+            schedule=[{"existing_id": self.crawl.id, "name": "Art crawl", "description": "Pop in and out of venues.",
+                       "start_time": f"{self.past.isoformat()}T17:00:00",
+                       "end_time": f"{self.past.isoformat()}T20:00:00", "location_name": None, "tags": []}],
+            notes="The sources show the past edition.")
+
+    def test_upcoming_event_is_not_moved_back_onto_the_past_edition(self):
+        data = self._site_shows_past_edition()
+        changes = diff.compute_changes(self.event, data)
+        event_change = next((c for c in changes if c["entity"] == "event"), None)
+        if event_change:
+            self.assertNotIn("start_time", event_change["data"])
+            self.assertNotIn("end_time", event_change["data"])
+            # The description written about the past edition's date isn't proposed; the estimated-dates line is said
+            # afresh from the rhythm (EstimatedDatesRefreshTests).
+            self.assertEqual(event_change["data"]["description"]["new"],
+                             "A free art crawl, every other month. 2027 dates aren't announced yet; it runs every "
+                             "other month.".replace("2027", str(self.event.start_time.year)))
+        (item,) = [c for c in changes if c["entity"] == "item"]
+        self.assertNotIn("start_time", item["data"])
+        self.assertNotIn("end_time", item["data"])
+        self.assertEqual(item["data"]["description"]["new"], "Pop in and out of venues.")  # the rest still comes
+        self.assertIn(f"Kept the event on ", data["notes"])
+        self.assertIn(f"{self.past:%B} {self.past.day}, {self.past.year} edition", data["notes"])
+        self.assertTrue(data["notes"].startswith("The sources show the past edition."))
+
+    def test_description_without_the_past_date_is_still_proposed(self):
+        data = self._site_shows_past_edition()
+        data["description"] = "A free community art crawl in South Main Village, every other month."
+        (event_change,) = [c for c in diff.compute_changes(self.event, data) if c["entity"] == "event"]
+        self.assertEqual(set(event_change["data"]), {"description"})
+
+    def test_a_newer_edition_still_moves_the_event(self):
+        later = (django_timezone.localdate() + timedelta(days=100)).isoformat()
+        data = self._site_shows_past_edition()
+        data.update(start_time=f"{later}T17:00:00", end_time=f"{later}T20:00:00")
+        (event_change,) = [c for c in diff.compute_changes(self.event, data) if c["entity"] == "event"]
+        self.assertIn("start_time", event_change["data"])
+        self.assertTrue(data["notes"].startswith("The sources show the past edition. The sources now give the next "
+                                                 "edition's dates"), data["notes"])
+        self.assertNotIn("aren't announced", event_change["data"]["description"]["new"])  # the estimate is over
+
+    def test_a_past_event_still_takes_its_sources_dates(self):
+        self.event.start_time -= timedelta(days=120)
+        self.event.end_time -= timedelta(days=120)
+        self.event.save()
+        (event_change,) = [c for c in diff.compute_changes(self.event, self._site_shows_past_edition())
+                           if c["entity"] == "event"]
+        self.assertIn("start_time", event_change["data"])
+
+
+def _third_thursday_after(day):
+    """The first third Thursday of an every-other-month rhythm at least 10 days after `day` (a date)."""
+    from scrape import edition
+    return edition.next_after(edition.Rule("every_other_month", 3, 3), None, day + timedelta(days=10)) or \
+        edition.next_after(edition.Rule("monthly", 3, 3), None, day + timedelta(days=10))
+
+
+class ThirdThursdayRefreshBase(RunJobsInline, TestCase):
+    """Production event 238 (Third Thursday, thirdthursdayftw.org, Dec 15, 2026) as its refresh found it: on an
+    estimated next edition, with the pre-round-6 line "… dates aren't announced yet; usually mid-November" in its
+    about text and in every venue's details, and The Bearded Lady describing Amphibian Stage's artist and address."""
+
+    def setUp(self):
+        from zoneinfo import ZoneInfo
+        self.tz = ZoneInfo("America/Chicago")
+        self.user = User.objects.create_user("org", "org@example.com", "pw")
+        day = _third_thursday_after(django_timezone.localdate())
+        self.year = day.year
+        self.stale = f"{self.year} dates aren't announced yet; usually mid-November."
+        self.line = f"{self.year} dates aren't announced yet; it runs every other month, on the third Thursday."
+        start = django_timezone.make_aware(django_timezone.datetime(day.year, day.month, day.day, 17), self.tz)
+        self.event = Event.objects.create(
+            name="Third Thursday", event_code="TTREF1", user=self.user, status=Event.STATUS_PUBLISHED,
+            timezone="America/Chicago", start_time=start, end_time=start + timedelta(hours=3),
+            address="South Main Village, S Main St, Fort Worth, TX 76104", update_mode=Event.UPDATE_REVIEW,
+            source_urls=["https://thirdthursdayftw.org"],
+            description=f"Third Thursday is a free community art crawl held every other month in South Main Village. "
+                        f"{self.stale}",
+            context={"about": f"Organized by volunteers. {self.stale}"})
+        self.amphibian = Location.objects.create(
+            event=self.event, name="Amphibian Stage", category="Venue", address="120 S Main St., Fort Worth, TX, 76104",
+            snippet="Theatre on S Main St.", description=f"Amphibian Stage is a Third Thursday venue on S Main St. "
+                                                         f"{self.stale}",
+            context={"about": "Hosted at the November 19, 2026 edition: artist Pam Powell."})
+        self.bearded = Location.objects.create(
+            event=self.event, name="The Bearded Lady", category="Venue", address="300 Bryan Ave, Fort Worth, TX",
+            snippet="Gastropub on Bryan Ave.",
+            description="The Bearded Lady is a gastropub on Bryan Ave. Listed as the venue for artist Pam Powell at 120 "
+                        f"S Main St. {self.stale}",
+            context={"about": "Hosted at the November 19, 2026 edition: artist Pam Powell, artist Jo Lee."})
+        self.kelly = Location.objects.create(
+            event=self.event, name="Robert Kelly, Artist", category="Venue",
+            address="120 St Louis Ave., STE 112 Fort Worth, TX", snippet="Artist studio on St Louis Ave.",
+            description="Robert Kelly, Artist, is a venue at 120 St Louis Ave, Suite 112, showing his work.")
+
+    def refreshed(self, **edition):
+        """What the refresh's model gave: the site still on the November edition (kept off by the past-edition
+        fix), the stale line copied back into the venue it rewrote."""
+        return _normalize({
+            "name": "Third Thursday",
+            "description": "Third Thursday is a free community art crawl held every other month in South Main Village.",
+            "address": self.event.address, "timezone": "America/Chicago",
+            "start_time": None, "end_time": None,
+            "edition": {"year_shown": 2026, "recurrence": {"frequency": "every_other_month", "weekday": "thursday",
+                                                           "ordinal": "third", "evidence": "every-other-month"},
+                        **edition},
+            "locations": [{"existing_id": self.bearded.id, "name": "The Bearded Lady", "snippet": "Gastropub on Bryan Ave.",
+                           "description": "The Bearded Lady is a gastropub on Bryan Ave. Listed as the venue for artist "
+                                          f"Pam Powell at 120 S Main St. {self.stale}",
+                           "category": "Venue", "address": "300 Bryan Ave, Fort Worth, TX", "tags": []}],
+            "schedule": [], "notes": "The site says to stay tuned for the next schedule.",
+        })
+
+    def by_target(self, changes):
+        """Update changes by their row: "event", or a place's id."""
+        return {"event" if c["entity"] == "event" else c["target_id"]: c for c in changes if c["op"] == "update"}
+
+
+class EstimatedDatesRefreshTests(ThirdThursdayRefreshBase):
+    """The refresh says the estimated-dates line afresh (scrape.estimated.for_refresh), as the import does."""
+
+    def test_the_stale_line_is_rewritten_from_the_rhythm(self):
+        data = self.refreshed()
+        changes = self.by_target(diff.compute_changes(self.event, data))
+        event = changes["event"]["data"]
+        self.assertEqual(event["description"]["new"], "Third Thursday is a free community art crawl held every other "
+                                                      f"month in South Main Village. {self.line}")
+        self.assertEqual(event["context"]["new"]["about"], f"Organized by volunteers. {self.line}")
+        # The line is the event's: no venue says it (production had the stale one in every venue's details).
+        self.assertEqual(changes[self.amphibian.id]["data"]["description"]["new"],
+                         "Amphibian Stage is a Third Thursday venue on S Main St.")
+        self.assertNotIn("announced", changes[self.bearded.id]["data"]["description"]["new"])
+        self.assertIn("still on estimated dates", data["notes"])
+
+    def test_a_locked_description_is_a_conflict(self):
+        Event.objects.filter(pk=self.event.pk).update(locked_fields=["description"])
+        Location.objects.filter(pk=self.amphibian.pk).update(locked_fields=["description"])
+        self.event.refresh_from_db()
+        changes = self.by_target(diff.compute_changes(self.event, self.refreshed()))
+        self.assertIn("description", changes["event"]["conflict_fields"])
+        self.assertIn("description", changes[self.amphibian.id]["conflict_fields"])
+        self.assertNotIn("context", changes["event"]["conflict_fields"])
+
+    def test_an_announced_edition_ends_the_estimate(self):
+        later = (self.event.start_time + timedelta(days=7)).date().isoformat()
+        changes = self.by_target(diff.compute_changes(self.event, self.refreshed(
+            next_status="announced", next_start_date=later, evidence=f"Next Third Thursday: {later}")))
+        self.assertEqual(changes["event"]["data"]["description"]["new"],
+                         "Third Thursday is a free community art crawl held every other month in South Main Village.")
+        self.assertNotIn("announced", json.dumps(changes["event"]["data"]["context"]["new"]))
+
+    def test_an_event_without_the_line_is_left_alone(self):
+        for row in [self.event, self.amphibian, self.bearded]:
+            row.description = row.description.replace(f" {self.stale}", "")
+            row.save()
+        self.event.context = {"about": "Organized by volunteers."}
+        self.event.save()
+        data = self.refreshed()
+        data["locations"] = []
+        changes = diff.compute_changes(self.event, data)
+        self.assertEqual([c["label"] for c in changes], ["The Bearded Lady"])  # only the other fix
+        self.assertNotIn("estimated", data["notes"])
+
+    def test_the_review_has_the_rewrite_and_its_note(self):
+        job = IngestJob.objects.create(kind=IngestJob.KIND_REFRESH, event=self.event)
+        with patch("scrape.jobs.scrape_event", return_value=self.refreshed()):
+            self.run_queued(jobs.enqueue, job)
+        job.refresh_from_db()
+        cs = ChangeSet.objects.get(pk=job.result["changeset_id"])
+        event_change = cs.changes.get(entity="event")
+        self.assertTrue(event_change.data["description"]["new"].endswith(self.line))
+        self.assertIn("still on estimated dates", cs.notes)
+        decisions = diff.default_decisions(cs)
+        diff.apply_changeset(cs, decisions, user=self.user)
+        self.event.refresh_from_db()
+        self.assertTrue(self.event.description.endswith(self.line))
+        self.assertNotIn("usually", json.dumps([self.event.description, self.event.context] + [
+            [loc.description, loc.snippet, loc.context] for loc in self.event.location_set.all()]))
+
+
+class ForeignVenueRefreshTests(ThirdThursdayRefreshBase):
+    """A venue's details about another venue's artist and address are proposed for removal."""
+
+    def test_the_bearded_ladys_sentence_about_amphibian_stage_goes(self):
+        data = self.refreshed()
+        changes = self.by_target(diff.compute_changes(self.event, data))
+        bearded = changes[self.bearded.id]["data"]
+        self.assertEqual(bearded["description"]["new"], "The Bearded Lady is a gastropub on Bryan Ave.")
+        # The artist it named leaves its edition label too; its own artist stays.
+        self.assertEqual(bearded["context"]["new"]["about"], "Hosted at the November 19, 2026 edition: artist Jo Lee.")
+        self.assertIn("gave another place's address", data["notes"])
+
+    def test_a_venue_giving_its_own_address_keeps_it(self):
+        changes = self.by_target(diff.compute_changes(self.event, self.refreshed()))
+        self.assertNotIn(self.kelly.id, changes)
+        self.assertNotIn("context", changes[self.amphibian.id]["data"])  # Pam Powell is Amphibian Stage's
+
+    def test_an_address_no_place_has_but_not_the_venues_own_goes(self):
+        self.amphibian.description = "Amphibian Stage is a theatre. Artist Sam Ng shows at 500 W Magnolia Ave."
+        self.amphibian.save()
+        changes = self.by_target(diff.compute_changes(self.event, self.refreshed()))
+        self.assertEqual(changes[self.amphibian.id]["data"]["description"]["new"], "Amphibian Stage is a theatre.")
+
+    def test_a_locked_place_is_a_conflict(self):
+        Location.objects.filter(pk=self.bearded.pk).update(locked_fields=["description", "context"])
+        self.event.refresh_from_db()
+        changes = self.by_target(diff.compute_changes(self.event, self.refreshed()))
+        self.assertEqual(sorted(changes[self.bearded.id]["conflict_fields"]), ["context", "description"])

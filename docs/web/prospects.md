@@ -86,8 +86,10 @@ organizer contacts their own pages publish, and make testing-only copies of them
   keeps them but says "2027 dates aren't announced yet; usually late October." in attendee text instead of the dates
   (a recurring event: "…; it runs every other month, on the third Thursday."), and the job, the staff job page and
   the overview say "Dates not announced yet (estimated)" ([content-pipeline](content-pipeline.md) → Since round 5,
-  round 6). An event moved off its source's edition keeps that edition's lineup only in its places' context, labelled
-  with the edition (`testing.label_lineup`).
+  round 6; the text step is `scrape/estimated.py`, which an AI refresh runs again so a stale line is said afresh).
+  An event moved off its source's edition keeps that edition's lineup only in its places' context, labelled
+  with the edition (`testing.label_lineup`), each artist on the venue whose address or name its sentence gives
+  (`scrape.edition.match_lineups`).
   **Scorecard**: `manage.py import_eval` (`prospects/import_eval.py`, fixtures `prospects/eval_fixtures.py`) runs
   test-event imports on saved pages with a recorded AI answer and a gazetteer, offline in a throwaway database, and
   scores dates, address, places and schedule ([content-pipeline](content-pipeline.md) → Scorecard; tests

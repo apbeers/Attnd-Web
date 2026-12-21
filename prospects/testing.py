@@ -30,13 +30,13 @@ Thursday"), "usually <month>" only for an annual event; and an edition's lineup 
 leaves the places' descriptions when the event is moved off that edition, kept labelled with its date
 (`label_lineup`)."""
 
-import json
 from datetime import datetime, timedelta
 
 from django.db import transaction
 
 from prospects.models import Prospect, ProspectActivity
 from scrape import jobs
+from scrape.estimated import site_edition  # noqa: F401  (the refresh reads it too; tests call testing.site_edition)
 from scrape.models import IngestJob
 
 INSTRUCTIONS = ('This is an internal test copy for Attnd staff. Import the event as it is published; '
@@ -405,30 +405,6 @@ def dates_warning(event, now=None):
     return ''
 
 
-def _date(value):
-    from django.utils.dateparse import parse_date
-    try:
-        return parse_date(str(value or '')[:10])
-    except ValueError:  # Not logged: a malformed date from the model is no date
-        return None
-
-
-def site_edition(data, today=None):
-    """What the website says about the next edition (the extraction's `edition`): ('announced', start, end),
-    ('paused' | 'cancelled', None, None) or (None, None, None). Announced dates count only in the future and with a
-    quote from the sources."""
-    from django.utils import timezone
-    edition = (data or {}).get('edition') or {}
-    status = edition.get('next_status')
-    if status in ('paused', 'cancelled'):
-        return status, None, None
-    start, end = _date(edition.get('next_start_date')), _date(edition.get('next_end_date'))
-    today = today or timezone.localdate()
-    if status == 'announced' and start and start > today and str(edition.get('evidence') or '').strip():
-        return 'announced', start, (end if end and end >= start else None)
-    return None, None, None
-
-
 def _use_site_dates(prospect, job, start, end):
     """The website announces the next edition on other dates than the prospect's: the site wins, the prospect is
     updated and says so in its activity. Returns the note."""
@@ -692,21 +668,17 @@ def mark_estimated(event, prospect, past=None, rule=None):
     becomes "2027 dates aren't announced yet; usually late October.", and the description ends with that line), and
     `event.dates_estimated` is what scrape.jobs keeps in the job's result. The "usually" is the past edition's part of
     its month, never the guessed days', and only for an annual event: a recurring one (`rule`, scrape.edition) says
-    its rhythm ("it runs every other month, on the third Thursday"). Returns the job's note."""
+    its rhythm ("it runs every other month, on the third Thursday"). The text step is scrape.estimated's, which the
+    AI refresh runs too. Returns the job's note."""
     from events.content import batch_changes
-    from scrape.dates import GUESS_WINDOW, WINDOW, not_announced, unannounce, usually
+    from scrape import estimated
     start, end = prospect.start_date, prospect.end_date if prospect.end_date and \
         prospect.end_date >= prospect.start_date else prospect.start_date
-    runs = rule.describe() if rule and not rule.annual and rule.weekday is not None else ''
-    usual = usually(past[0]) if past and past[0] < start and not runs else ''
-    line = not_announced(start.year, usual, runs)
-    windows = [(start, end, GUESS_WINDOW)] + ([(past[0], past[1], WINDOW)] if past else [])
+    line, runs, usual = estimated.line_for(start.year, rule, past[0] if past else None, start)
+    windows = estimated.windows_for(start, end, past)
     with transaction.atomic(), batch_changes(event):
         fields = []
-        description = unannounce(event.description, windows, line)
-        if line not in (description or ''):
-            description = f'{(description or "").strip()} {line}'.strip()
-        context = _context_once(event.context, windows, line)
+        description, context = estimated.event_texts(event.description, event.context, windows, line)
         for f, new in (('description', description), ('context', context)):
             if new != getattr(event, f):
                 setattr(event, f, new)
@@ -716,9 +688,7 @@ def mark_estimated(event, prospect, past=None, rule=None):
         for loc in event.location_set.all():
             changed = []
             for f in ('description', 'snippet', 'context'):
-                # The line is the event's, said once (its description and context): a place's sentence giving the
-                # dates just goes (Third Thursday had it in all 26 places' details, round 6).
-                new = unannounce(getattr(loc, f), windows, '')
+                new = estimated.place_text(getattr(loc, f), windows)
                 if new != getattr(loc, f):
                     setattr(loc, f, new)
                     changed.append(f)
@@ -730,20 +700,6 @@ def mark_estimated(event, prospect, past=None, rule=None):
     event.dates_estimated['label'] = label
     return (f'{label} These are the prospect\'s dates: no page the import read announces the {start.year} edition, so '
             f'attendee text says “{line}”')
-
-
-def _context_once(context, windows, line):
-    """The event's assistant context without the guessed or past dates said as fact, and the line once: in `about`
-    (a FAQ answer that said only the dates goes with its question)."""
-    from scrape.dates import unannounce
-    if not isinstance(context, dict) or not context:
-        return context
-    out = unannounce(context, windows, '')
-    if isinstance(out.get('faq'), list):
-        out['faq'] = [row for row in out['faq'] if not isinstance(row, dict) or str(row.get('a') or '').strip()]
-    if line not in json.dumps(out, ensure_ascii=False):
-        out['about'] = f'{str(out.get("about") or "").strip()} {line}'.strip()
-    return out
 
 
 def _carry_note(event):

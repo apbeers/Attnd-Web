@@ -499,27 +499,70 @@ def _fill_if(page, selector, value):
     return False
 
 
-def _open_card_form(page):
-    """Open Checkout's card form. In its accordion layout (with Link) the "Pay with card" button has no box of its own
-    (Playwright says "outside of the viewport") and the card radio is a decorative span that button covers, so this
-    tries, in turn: a real mouse click on the span (it lands on the button), the button's DOM click, focus + Space, and
-    the "Card" label. Each is checked by the card number field appearing."""
-    number = page.locator('#cardNumber')
-    button = page.locator('[data-testid=card-accordion-item-button]')
-    attempts = (
-        lambda: page.locator('#payment-method-accordion-item-title-card').first.click(force=True, timeout=10_000),
-        lambda: button.first.dispatch_event('click'),
-        lambda: (button.first.focus(), page.keyboard.press('Space')),
-        lambda: page.get_by_text('Card', exact=True).first.click(force=True, timeout=10_000),
-        lambda: page.locator('input[type=radio][value=card]').first.check(force=True, timeout=10_000),
+# Checkout's form: the page itself (the classic layout), or since Dec 2026 (Managed Payments sold through Link, journey
+# #57) a "Secure embedded form frame" (js.stripe.com elements-inner-habanero) that holds the payment methods, the card
+# fields and Pay. The selectors below cover both: the classic ids, Stripe Elements' `<prefix>-*Input` ids (`Field-`,
+# `payment-`; journey #59 listed the embedded form's) and autocomplete.
+SUBMIT = ('[data-testid=hosted-payment-submit-button], [data-testid=payment-form-submit-button], button.SubmitButton, '
+          'button[type=submit]:has-text("Pay"), button:has-text("Pay"):not(:has-text("Apple")):not(:has-text("Google"))')
+CARD_NUMBER = '#cardNumber, [id$="-numberInput"], input[name=cardnumber], input[autocomplete="cc-number"]'
+CARD_EXPIRY = '#cardExpiry, [id$="-expiryInput"], input[name=exp-date], input[autocomplete="cc-exp"]'
+CARD_CVC = '#cardCvc, [id$="-cvcInput"], input[name=cvc], input[autocomplete="cc-csc"]'
+
+
+def _scopes(page):
+    """The page first, then every frame in it (nested ones too)."""
+    return [page.main_frame] + [f for f in page.frames if f != page.main_frame]
+
+
+def _visible_in(scope, selector):
+    try:
+        loc = scope.locator(selector)
+        return loc.count() and any(loc.nth(i).is_visible() for i in range(min(loc.count(), 4)))
+    except PlaywrightError:  # Not logged: a frame that went away or isn't ready; the caller looks again
+        return False
+
+
+def _find(page, selector, timeout):
+    """(frame, locator) of the first visible match in the page or any of its frames, waiting up to `timeout` s."""
+    end = time.monotonic() + timeout
+    while True:
+        for scope in _scopes(page):
+            if _visible_in(scope, selector):
+                loc = scope.locator(selector)
+                first = next(loc.nth(i) for i in range(min(loc.count(), 4)) if loc.nth(i).is_visible())
+                return scope, first
+        if time.monotonic() > end:
+            raise AssertionError(f'Checkout: nothing visible for {selector[:80]} in the page or its frames')
+        time.sleep(0.5)
+
+
+def _open_card_form(page, scope):
+    """Open Checkout's card form in `scope` (the frame with the form). In its accordion layout (with Link) the "Pay with
+    card" button has no box of its own (Playwright says "outside of the viewport") and the card radio is a decorative
+    span that button covers, so this tries, in turn: a real mouse click on the span (it lands on the button), the
+    button's DOM click, focus + Space, the "Card" label and the card radio. Each is checked by a card number field
+    appearing (in any frame: the Elements card fields can sit one frame deeper)."""
+    title = scope.locator('#payment-method-accordion-item-title-card')
+    button = scope.locator('[data-testid=card-accordion-item-button]')
+    label = scope.get_by_text('Card', exact=True)
+    radio = scope.locator('input[type=radio][value=card]')
+    attempts = (  # (what it needs, the attempt): one whose element isn't on this layout is passed over at once
+        (title, lambda: title.first.click(force=True, timeout=10_000)),
+        (button, lambda: button.first.dispatch_event('click', timeout=10_000)),
+        (button, lambda: (button.first.focus(timeout=10_000), page.keyboard.press('Space'))),
+        (label, lambda: label.first.click(force=True, timeout=10_000)),
+        (radio, lambda: radio.first.check(force=True, timeout=10_000)),
     )
-    for attempt in attempts:
-        if number.is_visible():
+    for needs, attempt in attempts:
+        if any(_visible_in(f, CARD_NUMBER) for f in _scopes(page)):
             return
         try:
+            if not needs.count():
+                continue
             attempt()
-            number.wait_for(state='visible', timeout=5_000)
-        except PlaywrightError:  # Not logged: this way didn't open the card form; the next one may
+            _find(page, CARD_NUMBER, 5)
+        except (PlaywrightError, AssertionError):  # Not logged: this way didn't open the card form; the next may
             continue
 
 
@@ -555,6 +598,16 @@ def checkout_report(page, before=None):
     except Exception as exc:  # Not logged: the report says why it is empty
         now = {'error': f'{type(exc).__name__}: {str(exc)[:200]}', 'url': page.url[:90]}
     now['all_frames'] = [f.url.split('?')[0][:70] for f in page.frames][:12]
+    inner = {}
+    for frame in page.frames[1:]:  # the embedded form's frame: what it shows (fields never with their values)
+        try:
+            got = frame.evaluate(CHECKOUT_REPORT)
+        except Exception:  # Not logged: a frame we can't read (gone, or not a document) is left out
+            continue
+        if got.get('fields') or got.get('buttons'):
+            inner[frame.url.split('?')[0][:70]] = {k: got.get(k) for k in ('fields', 'errors', 'buttons', 'submit')}
+    if inner:
+        now['inner_frames'] = inner
     out = {'now': now}
     if before:
         out['before_pay'] = before
@@ -581,43 +634,52 @@ def stripe_checkout(page, card, email, J=None):
     """
     page.wait_for_url(re.compile(r'checkout\.stripe\.com'), timeout=60_000)
     page.wait_for_load_state('load')
-    submit = page.locator('[data-testid=hosted-payment-submit-button]')
-    if not submit.count():
-        submit = page.locator('button.SubmitButton')
-    submit.first.wait_for(state='visible', timeout=60_000)
-    _fill_if(page, '#email', email)
-    _open_card_form(page)
-    page.locator('#cardNumber').wait_for(state='visible', timeout=30_000)
-    page.fill('#cardNumber', card)
-    page.fill('#cardExpiry', '12 / 34')
-    page.fill('#cardCvc', '123')
-    _fill_if(page, '#billingName', 'Journey Tester')
-    country = page.locator('#billingCountry')
-    if country.count() and country.first.is_visible():
-        country.first.select_option('US')
-    if _fill_if(page, '#billingAddressLine1', '420 Main St'):
-        # Checkout's address suggestions open under the field and cover the form below it (the Link box once could
-        # not be clicked for 30 s): leaving the field closes them.
-        page.locator('#billingAddressLine1').first.press('Tab')
-    _fill_if(page, '#billingLocality', 'Fort Worth')
-    _fill_if(page, '#billingPostalCode', '76102')
-    state = page.locator('#billingAdministrativeArea')
-    if state.count() and state.first.is_visible():
-        state.first.select_option('TX')
-    phone_box = page.locator('#enableStripePass, input[name=enableStripePass]')
-    if phone_box.count() and phone_box.first.is_checked():
-        try:
-            phone_box.first.uncheck(timeout=5000)
-        except Exception as exc:  # something still covers it (a suggestion list): the box's own click, in the page
-            print(f'  (Link box: {str(exc).splitlines()[0][:120]}; clicked in the page)', flush=True)
-            phone_box.first.evaluate('box => { if (box.checked) box.click(); }')
-            if phone_box.first.is_checked():
-                print('  (Link box still checked: Pay goes ahead and tells)', flush=True)
+    scope, submit = _find(page, SUBMIT, 60)  # the frame with Pay holds the form
+    _fill_if(scope, '#email', email)
+    _open_card_form(page, scope)
+    card_scope, number = _find(page, CARD_NUMBER, 30)
+    number.fill(card)
+    _find(page, CARD_EXPIRY, 10)[1].fill('12 / 34')
+    _find(page, CARD_CVC, 10)[1].fill('123')
+    for where in dict.fromkeys((scope, card_scope)):
+        _fill_if(where, '#billingName, [id$="-nameInput"], input[autocomplete="cc-name"]', 'Journey Tester')
+        country = where.locator('#billingCountry, select[id$="-countryInput"], select[autocomplete="country"]')
+        if country.count() and country.first.is_visible():
+            country.first.select_option('US')
+        line1 = '#billingAddressLine1, [id$="-addressLine1Input"], input[autocomplete="address-line1"]'
+        if _fill_if(where, line1, '420 Main St'):
+            # Checkout's address suggestions open under the field and cover the form below it (the Link box once
+            # could not be clicked for 30 s): leaving the field closes them.
+            where.locator(line1).first.press('Tab')
+        _fill_if(where, '#billingLocality, [id$="-localityInput"], input[autocomplete="address-level2"]', 'Fort Worth')
+        _fill_if(where, '#billingPostalCode, [id$="-postalCodeInput"], input[autocomplete="postal-code"]', '76102')
+        state = where.locator('#billingAdministrativeArea, [id$="-administrativeAreaInput"], '
+                              '[autocomplete="address-level1"]')
+        if state.count() and state.first.is_visible():
+            if state.first.evaluate('e => e.tagName') == 'SELECT':
+                state.first.select_option('TX')
+            else:
+                state.first.fill('TX')
+        # "Save my information with Link" asks for a mobile number: the classic box, or the embedded form's opt-in.
+        phone_box = where.locator('#enableStripePass, input[name=enableStripePass], [id$="-linkOptInInput"]')
+        if phone_box.count() and phone_box.first.is_checked():
+            try:
+                phone_box.first.uncheck(timeout=5000)
+            except Exception as exc:  # something still covers it (a suggestion list): the box's own click
+                print(f'  (Link box: {str(exc).splitlines()[0][:120]}; clicked in the page)', flush=True)
+                phone_box.first.evaluate('box => { if (box.checked) box.click(); }')
+                if phone_box.first.is_checked():
+                    print('  (Link box still checked: Pay goes ahead and tells)', flush=True)
     # The address fills in the tax: Pay is busy until that has been worked out.
     page.wait_for_timeout(1500)
     if J is not None:
         J.state['checkout_before'] = json.loads(checkout_report(page))['now']
-    submit.first.click()
+    submit.click()
+
+
+def declined_message(page, timeout=60):
+    """Checkout's "declined" message, in the page or in the embedded form's frame."""
+    return _find(page, 'text=/declined/i', timeout)[1]
 
 
 def three_d_secure(page, timeout=60):
@@ -679,9 +741,7 @@ def payments(J, browser, *, skip_payments):
         pay_button(page, 'standard').click()
         with diagnosed(page, facts, J):
             stripe_checkout(page, CARD_DECLINED, email, J)
-            error = page.locator('text=/declined/i')
-            error.first.wait_for(state='visible', timeout=60_000)
-            facts['message'] = error.first.inner_text()[:80]
+            facts['message'] = declined_message(page).inner_text()[:80]
         J.shot('stripe-declined-message', page)
         info = event_facts(J, eid)
         assert not info['paid'], 'a declined card marked the event paid'

@@ -205,6 +205,17 @@ def _match_dates(m, numeric, years):
     return out
 
 
+def names_dates(value, windows):
+    """Whether `value` (a string) gives a date inside `windows` [(first, last, slack days)], in any tense."""
+    if not isinstance(value, str) or not value or not windows:
+        return False
+    years = sorted({d.year for first, last, _ in windows for d in (first, last)})
+    found = [d for m in DATE.finditer(value) for d in _match_dates(m, False, years)] + \
+        [d for m in NUMERIC.finditer(value) for d in _match_dates(m, True, years)]
+    return any(first - timedelta(days=slack) <= d <= last + timedelta(days=slack)
+               for d in found for first, last, slack in windows)
+
+
 def unannounce(value, windows, line):
     """`value` (a string, or every string of a list / dict) without the dates inside `windows` [(first, last, slack
     days)] said as fact: in a present-tense sentence with clock times, a date with its weekday keeps only the weekday

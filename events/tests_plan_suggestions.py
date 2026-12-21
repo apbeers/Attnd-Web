@@ -170,6 +170,42 @@ class PlanSuggestionTests(TestCase):
         self.assertGreater(event.content_version, before)
         pushed.assert_called_once_with(event.pk)  # the preview phones' push
 
+    def test_an_edit_that_doesnt_change_the_facts_bumps_nothing(self):
+        """Event 238 on production, Dec 15, 2026: a description edit made the scheduler ask the AI again; the reworded
+        answer bumped content_version (and sent a draft push) with nothing real changed. Same facts: no AI, no bump."""
+        from events import drafts
+        event = self.art_walk()
+        drafts.publish(Event.objects.get(pk=event.pk), push=False)
+        P.generate(event, client=fake_client(self.GOOD))
+        event = Event.objects.get(pk=event.pk)
+        event.description = 'Now with a map at the info tent.'
+        event.save()
+        event.refresh_from_db()
+        edited = event.content_version
+        self.assertTrue(P.due(event, timezone.now() + timedelta(minutes=15)))
+        reworded = fake_client([{'text': 'Plan my Thursday evening at the galleries', 'kind': 'plan'},
+                                {'text': 'What opens first tonight?', 'kind': 'question'}])
+        with mock.patch('events.push.content_changed') as pushed:
+            record = P.generate(event, client=reworded)
+        self.assertEqual(reworded.messages.requests, [])  # no AI call
+        pushed.assert_not_called()
+        event.refresh_from_db()
+        self.assertEqual(event.content_version, edited)
+        self.assertEqual(record['items'], self.GOOD)
+        self.assertEqual(event.plan_suggestions['version'], edited)
+        self.assertFalse(P.due(event, timezone.now() + timedelta(hours=1)))
+        # A real change to what they're built from (a new item on the Thursday): asked again, and bumped.
+        ScheduledItem.objects.create(event=event, name='Late Jazz', start_time=at(19, 21), end_time=at(19, 22),
+                                     tags=['jazz'])
+        event.refresh_from_db()
+        changed = event.content_version
+        with mock.patch('events.push.content_changed'):
+            record = P.generate(event, client=reworded)
+        self.assertEqual(len(reworded.messages.requests), 1)
+        event.refresh_from_db()
+        self.assertEqual(event.content_version, changed + 1)
+        self.assertEqual(record['items'][0]['text'], 'Plan my Thursday evening at the galleries')
+
     def test_a_failed_or_refused_ai_keeps_the_fallback(self):
         event = self.art_walk()
         record = P.generate(event, client=fake_client([], stop='refusal'))

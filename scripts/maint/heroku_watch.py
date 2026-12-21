@@ -14,6 +14,7 @@ GitHub through `gh api` (or GH_TOKEN with curl-like urllib when gh is missing). 
 Standard library only.
 """
 import argparse
+import http.client
 import json
 import os
 import re
@@ -86,27 +87,38 @@ def cmd_slug(a):
     return 0 if ok else 1
 
 
-def tail(app, minutes=0, lines=1500, dyno='router', source='heroku'):
-    """Lines from a log session: the newest `lines`, or (minutes > 0) everything for that long."""
-    body = {'lines': lines, 'source': source, 'dyno': dyno, 'tail': minutes > 0}
-    url = heroku('POST', f'/apps/{app}/log-sessions', body)['logplex_url']
+def tail(app, minutes=0, lines=1500, dyno='router', source='heroku', session=None):
+    """Lines from a log session: the newest `lines`, or (minutes > 0) everything for that long. A window's stream that
+    Heroku drops early (a connection reset 25 minutes into a soak, Dec 14, 2026) is reopened until the window ends;
+    the reopened session's replayed lines are not counted twice."""
+    session = session or (lambda body: heroku('POST', f'/apps/{app}/log-sessions', body)['logplex_url'])
     deadline = time.monotonic() + minutes * 60
-    out, buffer = [], b''
-    try:
-        with urllib.request.urlopen(url, timeout=60) as resp:
-            while True:  # chunks, not lines: keep-alives would hold a readline past the window
-                chunk = resp.read1(65536)
-                if not chunk:
-                    break
-                *lines, buffer = (buffer + chunk).split(b'\n')
-                out += [raw.decode('utf-8', 'replace') for raw in lines]
-                if not minutes or time.monotonic() > deadline:
-                    if not minutes:
-                        continue  # a snapshot ends when Heroku closes the stream
-                    break
-    except (TimeoutError, urllib.error.URLError) as exc:  # the stream ends by timing out; keep what came
-        print(f'(log stream ended: {exc})', file=sys.stderr)
-    return out
+    out, seen = [], set()
+    want = lines
+    while True:
+        url = session({'lines': want, 'source': source, 'dyno': dyno, 'tail': minutes > 0})
+        buffer, ended = b'', False
+        try:
+            with urllib.request.urlopen(url, timeout=60) as resp:
+                while True:  # chunks, not lines: keep-alives would hold a readline past the window
+                    chunk = resp.read1(65536)
+                    if not chunk:
+                        break
+                    *got, buffer = (buffer + chunk).split(b'\n')
+                    for raw in got:
+                        line = raw.decode('utf-8', 'replace')
+                        if line not in seen:
+                            seen.add(line)
+                            out.append(line)
+                    if minutes and time.monotonic() > deadline:
+                        ended = True
+                        break
+        except (TimeoutError, urllib.error.URLError, ConnectionError, http.client.HTTPException) as exc:
+            # the stream ends by timing out, or Heroku drops it: keep what came
+            print(f'(log stream ended: {exc.__class__.__name__}: {exc})', file=sys.stderr)
+        if not minutes or ended or time.monotonic() > deadline:
+            return out
+        want = 100  # reopened: the last lines again (deduplicated) so nothing between the two sessions is lost
 
 
 def summarise(lines):

@@ -98,7 +98,10 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
   JSON-schema structured output, cached system prompt, effort `low`) writes them in the background ~90 s after a
   content push (`schedule()`, at most once per event per 10 min; `run_scheduled_tasks` → `refresh_due()`), never in the
   bundle request; `clean()` drops weekdays the event doesn't have, kid texts without family-tagged items, long or
-  duplicate texts. New AI ones bump `content_version` once and, when attendees have the draft's content (a published
+  duplicate texts. Each record keeps `facts`, a digest of what they are built from (`facts_key(facts())`: days, parts
+  of the day, categories, tags, item names): an edit that leaves them the same (a description, an address) keeps the
+  stored AI ones for the new version with no AI call, no bump and no push (event 238 on production, Dec 15, 2026: a
+  reworded answer bumped the version and sent a draft push with nothing real changed). New AI ones bump `content_version` once and, when attendees have the draft's content (a published
   copy and no unpublished edits, `_attendees_current`), are published with it at once (Attnd's own update: before
   Dec 2, 2026 every such bump stranded published events one version ahead of their published copy, so attendees never
   got the suggestions); with unpublished edits they wait for the organizer's Publish. The bundle's `plan_suggestions` = the stored ones while
@@ -120,7 +123,9 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
   `image_source_url`, `image_credit` (in the bundle), `image_license`. Never touches organizer or locked images; the
   location form shows "Found automatically · credit" with **Replace photo** / **Remove photo** (`image_never_refetch`)
   / **Find a photo** (agent actions `find_location_image`, `remove_location_image`; undoable). Every look is a
-  `PlaceImageAttempt` (cost); `PLACE_IMAGES_DAILY_CAP_USD` (default 1) caps all of them per UTC day.
+  `PlaceImageAttempt` (cost); `PLACE_IMAGES_DAILY_CAP_USD` (default 1) caps all of them per UTC day. Showcase events'
+  made-up places are never looked for (each reload recreates them; on dev that was $17 of $22 in Anthropic spend in
+  30 days).
   `manage.py find_place_images [--event CODE]` backfills and drops old Google Places photo links. **Live Google
   photos** (API-031, owner: OK): when nothing free is found, `Location.google_photo` is set (only the flag and the
   place id are kept) and `resolved_image_url` becomes `/img/places/<id>/` (`events/views_photos.py`: Place Details
