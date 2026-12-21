@@ -181,6 +181,12 @@ def clean(items, f):
     return out[:MAX - (1 if question else 0)] + ([question] if question else [])
 
 
+def facts_key(f):
+    """A short digest of the facts: the same facts make the same suggestions."""
+    import hashlib
+    return hashlib.sha256(json.dumps(f, sort_keys=True, default=str).encode()).hexdigest()[:16]
+
+
 def for_bundle(event, locations, items):
     """The bundle's `plan_suggestions`: the stored ones when they still fit the event, else the fallback."""
     f = facts(event, locations, items)
@@ -274,13 +280,25 @@ def _generate(event, client=None, force=False):
     """Make and store the suggestions for the event's current content. Returns the stored dict.
 
     With the AI: stored as `source: ai` and the content version bumped (one update, so the bundle's ETag changes and
-    apps pick them up; a debounced content push follows). Without it, or when it fails: `source: fallback` with no
-    items (the bundle builds the fallback itself) and no bump."""
+    apps pick them up; a debounced content push follows) only when the text changed. Without it, or when it fails:
+    `source: fallback` with no items (the bundle builds the fallback itself) and no bump. Stored AI ones made from the
+    same facts (`facts_key`) are kept as they are: only the version they were checked for moves."""
     from events.models import Event
     event = Event.objects.get(pk=event.pk)
     version = event.content_version
     f = facts(event)
-    record = {'version': version, 'at': timezone.now().isoformat(), 'items': [], 'source': 'fallback', 'cost_usd': '0'}
+    key = facts_key(f)
+    stored = event.plan_suggestions or {}
+    if (stored.get('source') == 'ai' and stored.get('facts') == key and stored.get('items')
+            and clean(stored['items'], f) == stored['items']):
+        # An edit that doesn't touch what they're built from (a description, an address, a place's name): the same
+        # facts make the same suggestions, so the stored ones are kept for this version: no AI call, no bump, no push
+        # (event 238 on production, Dec 15, 2026: a reworded answer bumped the version with nothing changed).
+        record = {**stored, 'version': version, 'at': timezone.now().isoformat()}
+        Event.objects.filter(pk=event.pk, content_version=version).update(plan_suggestions=record)
+        return record
+    record = {'version': version, 'at': timezone.now().isoformat(), 'items': [], 'source': 'fallback', 'cost_usd': '0',
+              'facts': key}
     if settings.ANTHROPIC_API_KEY or client is not None:
         try:
             items, cost = ask_ai(f, client)

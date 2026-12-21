@@ -98,7 +98,10 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
   JSON-schema structured output, cached system prompt, effort `low`) writes them in the background ~90 s after a
   content push (`schedule()`, at most once per event per 10 min; `run_scheduled_tasks` → `refresh_due()`), never in the
   bundle request; `clean()` drops weekdays the event doesn't have, kid texts without family-tagged items, long or
-  duplicate texts. New AI ones bump `content_version` once and, when attendees have the draft's content (a published
+  duplicate texts. Each record keeps `facts`, a digest of what they are built from (`facts_key(facts())`: days, parts
+  of the day, categories, tags, item names): an edit that leaves them the same (a description, an address) keeps the
+  stored AI ones for the new version with no AI call, no bump and no push (event 238 on production, Dec 15, 2026: a
+  reworded answer bumped the version and sent a draft push with nothing real changed). New AI ones bump `content_version` once and, when attendees have the draft's content (a published
   copy and no unpublished edits, `_attendees_current`), are published with it at once (Attnd's own update: before
   Dec 2, 2026 every such bump stranded published events one version ahead of their published copy, so attendees never
   got the suggestions); with unpublished edits they wait for the organizer's Publish. The bundle's `plan_suggestions` = the stored ones while
