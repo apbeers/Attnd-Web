@@ -82,7 +82,11 @@ def budget_left():
 
 
 def wanted(location):
-    """Only places without an organizer's image, not locked, not removed by the organizer."""
+    """Only places without an organizer's image, not locked, not removed by the organizer, and never a showcase
+    event's made-up places: every reload (events/showcase.py) recreates them, so each reload paid for a new search
+    (dev, 30 days to Dec 21, 2026: 54,522 Claude checks, $17 of dev's $22 Anthropic spend)."""
+    if getattr(location.event, 'showcase', False):
+        return False
     locked = set(location.locked_fields or [])
     if location.image_never_refetch or {'image', 'image_url'} & locked:
         return False

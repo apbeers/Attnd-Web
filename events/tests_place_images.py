@@ -112,6 +112,17 @@ class PlaceImageTests(TestCase):
                                          image_url='https://lh3.googleusercontent.com/places/abc')
         self.assertTrue(place_images.wanted(google))
 
+    def test_showcase_places_are_never_looked_for(self):
+        """Dev, Dec 2026: every showcase reload recreated its made-up places and each paid for a new photo search."""
+        from events import showcase
+        with self.settings(SHOWCASE_EVENTS=True), mock.patch('events.place_images.schedule') as scheduled:
+            event = showcase.load(showcase.SHOWCASE[0])
+            showcase.load(showcase.SHOWCASE[0])  # a reload: new places again
+        scheduled.assert_not_called()
+        place = event.location_set.first()
+        self.assertFalse(place_images.wanted(place))
+        self.assertEqual(self.run_find(place, GOOD)[0], 'skipped')
+
     def test_the_same_picture_is_not_used_for_two_places(self):
         self.run_find(self.stage, GOOD)
         twin = Location.objects.create(event=self.event, name='Main Stage Night Market')

@@ -123,7 +123,9 @@ A provider called before its app registered raises `ImproperlyConfigured` (never
   `image_source_url`, `image_credit` (in the bundle), `image_license`. Never touches organizer or locked images; the
   location form shows "Found automatically · credit" with **Replace photo** / **Remove photo** (`image_never_refetch`)
   / **Find a photo** (agent actions `find_location_image`, `remove_location_image`; undoable). Every look is a
-  `PlaceImageAttempt` (cost); `PLACE_IMAGES_DAILY_CAP_USD` (default 1) caps all of them per UTC day.
+  `PlaceImageAttempt` (cost); `PLACE_IMAGES_DAILY_CAP_USD` (default 1) caps all of them per UTC day. Showcase events'
+  made-up places are never looked for (each reload recreates them; on dev that was $17 of $22 in Anthropic spend in
+  30 days).
   `manage.py find_place_images [--event CODE]` backfills and drops old Google Places photo links. **Live Google
   photos** (API-031, owner: OK): when nothing free is found, `Location.google_photo` is set (only the flag and the
   place id are kept) and `resolved_image_url` becomes `/img/places/<id>/` (`events/views_photos.py`: Place Details
