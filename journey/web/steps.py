@@ -501,12 +501,13 @@ def _fill_if(page, selector, value):
 
 # Checkout's form: the page itself (the classic layout), or since Dec 2026 (Managed Payments sold through Link, journey
 # #57) a "Secure embedded form frame" (js.stripe.com elements-inner-habanero) that holds the payment methods, the card
-# fields and Pay. The selectors below cover both: the classic ids, Stripe Elements' `Field-*Input` ids and autocomplete.
-SUBMIT = ('[data-testid=hosted-payment-submit-button], button.SubmitButton, '
+# fields and Pay. The selectors below cover both: the classic ids, Stripe Elements' `<prefix>-*Input` ids (`Field-`,
+# `payment-`; journey #59 listed the embedded form's) and autocomplete.
+SUBMIT = ('[data-testid=hosted-payment-submit-button], [data-testid=payment-form-submit-button], button.SubmitButton, '
           'button[type=submit]:has-text("Pay"), button:has-text("Pay"):not(:has-text("Apple")):not(:has-text("Google"))')
-CARD_NUMBER = '#cardNumber, #Field-numberInput, input[name=cardnumber], input[name=number], input[autocomplete="cc-number"]'
-CARD_EXPIRY = '#cardExpiry, #Field-expiryInput, input[name=exp-date], input[name=expiry], input[autocomplete="cc-exp"]'
-CARD_CVC = '#cardCvc, #Field-cvcInput, input[name=cvc], input[autocomplete="cc-csc"]'
+CARD_NUMBER = '#cardNumber, [id$="-numberInput"], input[name=cardnumber], input[autocomplete="cc-number"]'
+CARD_EXPIRY = '#cardExpiry, [id$="-expiryInput"], input[name=exp-date], input[autocomplete="cc-exp"]'
+CARD_CVC = '#cardCvc, [id$="-cvcInput"], input[name=cvc], input[autocomplete="cc-csc"]'
 
 
 def _scopes(page):
@@ -641,23 +642,26 @@ def stripe_checkout(page, card, email, J=None):
     _find(page, CARD_EXPIRY, 10)[1].fill('12 / 34')
     _find(page, CARD_CVC, 10)[1].fill('123')
     for where in dict.fromkeys((scope, card_scope)):
-        _fill_if(where, '#billingName, #Field-nameInput, input[autocomplete="cc-name"], input[autocomplete="name"]',
-                 'Journey Tester')
-        country = where.locator('#billingCountry, #Field-countryInput, select[autocomplete="country"]')
+        _fill_if(where, '#billingName, [id$="-nameInput"], input[autocomplete="cc-name"]', 'Journey Tester')
+        country = where.locator('#billingCountry, select[id$="-countryInput"], select[autocomplete="country"]')
         if country.count() and country.first.is_visible():
             country.first.select_option('US')
-        line1 = '#billingAddressLine1, #Field-addressLine1Input, input[autocomplete="address-line1"]'
+        line1 = '#billingAddressLine1, [id$="-addressLine1Input"], input[autocomplete="address-line1"]'
         if _fill_if(where, line1, '420 Main St'):
             # Checkout's address suggestions open under the field and cover the form below it (the Link box once
             # could not be clicked for 30 s): leaving the field closes them.
             where.locator(line1).first.press('Tab')
-        _fill_if(where, '#billingLocality, #Field-localityInput, input[autocomplete="address-level2"]', 'Fort Worth')
-        _fill_if(where, '#billingPostalCode, #Field-postalCodeInput, input[autocomplete="postal-code"]', '76102')
-        state = where.locator('#billingAdministrativeArea, #Field-administrativeAreaInput, '
-                              'select[autocomplete="address-level1"]')
+        _fill_if(where, '#billingLocality, [id$="-localityInput"], input[autocomplete="address-level2"]', 'Fort Worth')
+        _fill_if(where, '#billingPostalCode, [id$="-postalCodeInput"], input[autocomplete="postal-code"]', '76102')
+        state = where.locator('#billingAdministrativeArea, [id$="-administrativeAreaInput"], '
+                              '[autocomplete="address-level1"]')
         if state.count() and state.first.is_visible():
-            state.first.select_option('TX')
-        phone_box = where.locator('#enableStripePass, input[name=enableStripePass]')
+            if state.first.evaluate('e => e.tagName') == 'SELECT':
+                state.first.select_option('TX')
+            else:
+                state.first.fill('TX')
+        # "Save my information with Link" asks for a mobile number: the classic box, or the embedded form's opt-in.
+        phone_box = where.locator('#enableStripePass, input[name=enableStripePass], [id$="-linkOptInInput"]')
         if phone_box.count() and phone_box.first.is_checked():
             try:
                 phone_box.first.uncheck(timeout=5000)
