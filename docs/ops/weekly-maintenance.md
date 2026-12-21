@@ -228,7 +228,8 @@ On production the launch suite is `prod.launch` (the journey never touches produ
 ### `dev.soak` · Soak 30–60 min
 - After the deploy and the launch suite, at least 30 minutes (60 when the database, stack or Python changed):
   `heroku_watch.py router attnd-dev --minutes 30 --since <deploy time> --out router-soak-dev.json` and
-  `heroku_watch.py router-compare router-base-dev.json router-soak-dev.json`; then
+  `heroku_watch.py router-compare router-base-dev.json router-soak-dev.json` (a stream Heroku drops before the
+  window ends is reopened and its replayed lines aren't counted twice; Dec 14, 2026 a reset lost a soak); then
   `run attnd-dev -- python manage.py maintenance snapshot --since <deploy time> > soak-dev.json` and, locally,
   `uv run python manage.py maintenance compare baseline-dev.json soak-dev.json --start <deploy time>`.
 - Clean = no new error group, no 5xx rate above 1 % on a route, no new H / R code, no p95 over 1.5× and +150 ms
