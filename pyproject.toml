@@ -20,7 +20,7 @@ dependencies = [
     "google-auth==2.63.7",
     "cryptography==51.0.1",
     "anthropic==2.23.0",
-    "stripe==17.2.0",
+    "stripe==17.1.0",
     "mcp==2.4.0",
     "django-oauth-toolkit==3.4.2",
 ]
