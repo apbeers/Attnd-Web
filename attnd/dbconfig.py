@@ -22,13 +22,21 @@ def role(argv):
 
 
 def pool(role_name, env):
+    """Opening a connection to essential-0 stalls for seconds at times (measured Dec 28, 2026: p50 ~100 ms, bursts of
+    1-7 s, while queries on an open connection stayed ~1 ms), so the web process keeps one open connection per request
+    thread (`WEB_THREADS`, `DB_POOL_MIN`): a request never opens one itself, the pool replaces them in the background.
+    A manage.py process (the scheduler, a one-off) has no one waiting on it and waits out a stall (30 s) instead of
+    failing after the request's 10 s."""
     from psycopg_pool import ConnectionPool
     web = role_name == 'web'
+    max_size = int(env.get('DB_POOL_MAX' if web else 'DB_POOL_MAX_COMMAND') or (12 if web else 3))
+    min_size = int(env.get('DB_POOL_MIN') or env.get('WEB_THREADS') or 4) if web else 1
+    timeout = env.get('DB_POOL_TIMEOUT' if web else 'DB_POOL_TIMEOUT_COMMAND')
     return {
-        'min_size': 1,
-        'max_size': int(env.get('DB_POOL_MAX' if web else 'DB_POOL_MAX_COMMAND') or (12 if web else 3)),
-        'timeout': float(env.get('DB_POOL_TIMEOUT') or 10),  # seconds a request waits for a free connection
-        'max_idle': 1800, 'max_lifetime': 3600,  # replaced after 30 idle minutes or an hour
+        'min_size': max(1, min(min_size, max_size)),
+        'max_size': max_size,
+        'timeout': float(timeout or (10 if web else 30)),  # seconds a request / command waits for a free connection
+        'max_idle': 1800, 'max_lifetime': 3600,  # extra ones closed after 30 idle minutes, each replaced after an hour
         'check': ConnectionPool.check_connection,  # a connection the server dropped is replaced, not handed out
     }
 

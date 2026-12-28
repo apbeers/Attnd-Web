@@ -106,6 +106,8 @@ owns:
 | `DB_POOL` / `DB_POOL_MAX` | No | psycopg 3 connection pool on (default `1`) / its size in the web process (default `12`) |
 | `DB_POOL_MAX_COMMAND` | No | the pool's size in every `manage.py` process: release phase, scheduler, worker / tasks dynos, one-offs (default `3`) |
 | `DB_POOL_TIMEOUT` | No | seconds a request waits for a free pooled connection before it fails (default `10`) |
+| `DB_POOL_MIN` | No | connections the web process keeps open (default `WEB_THREADS`, 4; never above `DB_POOL_MAX`) |
+| `DB_POOL_TIMEOUT_COMMAND` | No | seconds a `manage.py` process waits for a pooled connection (default `30`) |
 | `DB_STATEMENT_TIMEOUT_MS` | No | Postgres `statement_timeout` for the web process (default `30000`; `0` = none) |
 | `DB_JOB_STATEMENT_TIMEOUT_MS` | No | `statement_timeout` for `manage.py` commands other than `migrate` (default `300000`; `0` = none) |
 | `DB_MIGRATE_LOCK_TIMEOUT_MS` | No | `lock_timeout` for `migrate` (the release phase; default `10000`); it has no statement limit |

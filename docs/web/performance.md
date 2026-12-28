@@ -96,8 +96,11 @@ owns:
     import runners, Ask Attnd and Studio runs, place images, music links, the log capture and request-count
     flushers); every `manage.py` process (release phase, Heroku Scheduler, a worker or tasks dyno, one-offs) up to
     `DB_POOL_MAX_COMMAND` 3, so web + two commands stay under 20. A request waits `DB_POOL_TIMEOUT` 10 s for a free
-    connection, then fails; connections are checked before use (`ConnectionPool.check_connection`) and replaced after
-    30 idle minutes or an hour.
+    connection, then fails; a `manage.py` process waits `DB_POOL_TIMEOUT_COMMAND` 30 s. Connections are checked before
+    use (`ConnectionPool.check_connection`); extra ones close after 30 idle minutes, each is replaced after an hour.
+  - **Warm connections**: opening a connection to essential-0 stalls for seconds at times (p50 ~100 ms, bursts of
+    1-7 s; queries on an open connection stay ~1 ms), so the web pool keeps `DB_POOL_MIN` (default `WEB_THREADS`, 4)
+    connections open and replaces them in the background: a request doesn't open one itself.
   - **Timeouts** (libpq start-up options, so a pooled connection never carries another process's setting): web
     `statement_timeout` 30 s (`DB_STATEMENT_TIMEOUT_MS`); other commands 5 min (`DB_JOB_STATEMENT_TIMEOUT_MS`);
     `migrate` no statement limit but `lock_timeout` 10 s (`DB_MIGRATE_LOCK_TIMEOUT_MS`): a migration that would wait
