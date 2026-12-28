@@ -34,6 +34,20 @@ class RoleTests(SimpleTestCase):
         self.assertTrue(callable(web['check']))
         self.assertEqual(dbconfig.pool('web', {'DB_POOL_MAX': '6'})['max_size'], 6)
 
+    def test_web_keeps_a_connection_open_per_request_thread(self):
+        """Dec 28, 2026: opening a connection to production's database stalled 1-7 s at times; a request that had to
+        open one waited, and past 10 s failed (the Mailgun 500s of Dec 16). The web pool keeps WEB_THREADS open."""
+        self.assertEqual(dbconfig.pool('web', {})['min_size'], 4)
+        self.assertEqual(dbconfig.pool('web', {'WEB_THREADS': '6'})['min_size'], 6)
+        self.assertEqual(dbconfig.pool('web', {'DB_POOL_MIN': '2', 'WEB_THREADS': '6'})['min_size'], 2)
+        self.assertEqual(dbconfig.pool('web', {'DB_POOL_MAX': '3'})['min_size'], 3)  # never above the maximum
+        self.assertEqual(dbconfig.pool('command', {})['min_size'], 1)
+
+    def test_a_command_waits_out_a_slow_connect(self):
+        self.assertEqual(dbconfig.pool('command', {})['timeout'], 30.0)
+        self.assertEqual(dbconfig.pool('command', {'DB_POOL_TIMEOUT': '5'})['timeout'], 30.0)  # the web's setting
+        self.assertEqual(dbconfig.pool('command', {'DB_POOL_TIMEOUT_COMMAND': '12'})['timeout'], 12.0)
+
 
 class LiveConnectionTests(TestCase):
     def test_this_process_has_the_web_timeouts(self):
