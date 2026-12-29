@@ -569,7 +569,7 @@ ANTHROPIC_API_KEY = os.getenv('ANTHROPIC_API_KEY', '')
 STUDIO_AI_PROVIDER = os.getenv('STUDIO_AI_PROVIDER', 'auto').strip().lower()
 STUDIO_OPENAI_MODEL = os.getenv('STUDIO_OPENAI_MODEL', 'gpt-5.5')
 STUDIO_OPENAI_FALLBACK_MODEL = os.getenv('STUDIO_OPENAI_FALLBACK_MODEL', 'gpt-5')
-STUDIO_ANTHROPIC_MODEL = os.getenv('STUDIO_ANTHROPIC_MODEL', 'claude-sonnet-5-5')  # owner, Nov 21, 2026
+STUDIO_ANTHROPIC_MODEL = os.getenv('STUDIO_ANTHROPIC_MODEL', 'claude-sonnet-5-6')  # owner: Sonnet Nov 21, 2026; 5.6 Dec 29
 STUDIO_IMAGE_MODEL = os.getenv('STUDIO_IMAGE_MODEL', 'gpt-image-2')
 STUDIO_IMAGE_FALLBACK_MODEL = os.getenv('STUDIO_IMAGE_FALLBACK_MODEL', 'gpt-image-1')
 # AI spend per event per UTC day (all Studio calls: chat, images, asset descriptions). 0 = no Studio AI.
@@ -612,7 +612,9 @@ STUDIO_PRICES = {
     'gpt-5.5': (5.0, 30.0),
     'gpt-5': (1.25, 10.0),
     'gpt-5-mini': (0.25, 2.0),
-    'claude-opus-5-5': (4.0, 20.0),
+    'claude-opus-5-6': (4.0, 20.0),
+    'claude-sonnet-5-6': (2.0, 10.0),
+    'claude-opus-5-5': (4.0, 20.0),  # (5.5 rows stay: past spend and paused runs still price)
     'claude-sonnet-5-5': (2.0, 10.0),
     'claude-haiku-5-5': (0.10, 0.50),  # prompts <= 100K tokens (Ask Attnd's are far smaller); cache reads a tenth
     'image': 0.25,
@@ -620,7 +622,7 @@ STUDIO_PRICES = {
 
 # Prospects (prospects/, staff only): find events in a region that suit the app (Claude Sonnet with web search), read
 # their pages for organizer contacts (Claude Haiku scores them), and make testing-only copies. By hand or scheduled.
-PROSPECT_MODEL = os.getenv('PROSPECT_MODEL', 'claude-sonnet-5-5')  # the search (Haiku has no web search)
+PROSPECT_MODEL = os.getenv('PROSPECT_MODEL', 'claude-sonnet-5-6')  # the search (Haiku has no web search)
 PROSPECT_SCORE_MODEL = os.getenv('PROSPECT_SCORE_MODEL', 'claude-haiku-5-5')  # fit score + contacts
 PROSPECT_DAILY_SPEND_CAP_USD = float(os.getenv('PROSPECT_DAILY_SPEND_CAP_USD', '5'))  # all runs per UTC day
 PROSPECT_RUN_MAX_MINUTES = int(os.getenv('PROSPECT_RUN_MAX_MINUTES', '20'))  # wall clock per run
@@ -631,11 +633,11 @@ PROSPECT_WEB_SEARCH_CALL_USD = 0.01  # Anthropic's web search: $10 per 1,000 sea
 # Claude everywhere outside Ask Attnd's loop and Studio (attnd/claude.py): Haiku for imports, website checks, tags,
 # vision, form fills and scores; Sonnet where Haiku can't (web search).
 AI_MODEL = os.getenv('AI_MODEL', 'claude-haiku-5-5')
-AI_SMART_MODEL = os.getenv('AI_SMART_MODEL', 'claude-sonnet-5-5')
+AI_SMART_MODEL = os.getenv('AI_SMART_MODEL', 'claude-sonnet-5-6')
 AGENT_ANTHROPIC_MODEL = os.getenv('AGENT_ANTHROPIC_MODEL', 'claude-haiku-5-5')  # owner, Nov 21, 2026
 PLAN_SUGGESTIONS_MODEL = os.getenv('PLAN_SUGGESTIONS_MODEL', 'claude-haiku-5-5')  # API-021 (events/plan_suggestions.py)
 # A run Claude Haiku declines (stop_reason refusal) continues once on this model (agent/loop.py _refusal_fallback).
-AGENT_REFUSAL_MODEL = os.getenv('AGENT_REFUSAL_MODEL', 'claude-sonnet-5-5')
+AGENT_REFUSAL_MODEL = os.getenv('AGENT_REFUSAL_MODEL', 'claude-sonnet-5-6')
 AGENT_DAILY_SPEND_CAP_USD = float(os.getenv('AGENT_DAILY_SPEND_CAP_USD', '2'))  # per person per UTC day
 # AI credit (credit/): first defaults of the staff-editable "AI limits" (the database row wins once saved).
 # schema.org sameAs on the home page: the company's profiles once they exist (comma-separated URLs; SETUP.md).

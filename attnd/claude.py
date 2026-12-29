@@ -49,7 +49,7 @@ def fast_model():
 
 def smart_model():
     """Claude Sonnet: where Haiku can't (web search) or as the stronger fallback."""
-    return getattr(settings, 'AI_SMART_MODEL', '') or 'claude-sonnet-5-5'
+    return getattr(settings, 'AI_SMART_MODEL', '') or 'claude-sonnet-5-6'
 
 
 def client(timeout=60.0):
@@ -158,6 +158,9 @@ def _create(api, kwargs):
 # Schemas the API refused as structured output in this process (too large a grammar): go straight to the tool.
 _TOO_LARGE = set()
 MAX_OUTPUT = 64000
+# Claude Opus / Sonnet 5.6: structured output or a strict tool whose output never matched the schema ends with this
+# stop reason (HTTP 200, billed). The response is discarded (its JSON can be cut short, its tool calls must not run).
+SCHEMA_FAILED = 'schema_enforcement_failed'
 
 
 def _schema_key(schema):
@@ -188,8 +191,9 @@ def structured(*, system, content, schema, model=None, effort='low', max_tokens=
     2. When the API refuses the schema itself (e.g. "the compiled grammar is too large" for the import's event schema),
        the schema becomes the input schema of one `submit` tool the model must call: tool input is always a JSON
        object (no fences, no prose around it). Remembered per process, so later calls skip step 1.
-    `stop_reason`: max_tokens → once more with twice the room (≤ 64K); refusal → a clear error. Every failure is logged
-    with the request id."""
+    `stop_reason`: schema_enforcement_failed (Opus / Sonnet 5.6) → discarded, sent once more, then an error;
+    max_tokens → once more with twice the room (≤ 64K); refusal → a clear error. Every failure is logged with the
+    request id."""
     import anthropic
     if api is None and not available():
         raise ClaudeError('No ANTHROPIC_API_KEY.')
@@ -231,6 +235,9 @@ def structured(*, system, content, schema, model=None, effort='low', max_tokens=
     def run(build):
         kwargs = build()
         response = call(kwargs)
+        if response.stop_reason == SCHEMA_FAILED:  # (Opus / Sonnet 5.6) discarded unread; resending can succeed
+            logger.warning('Claude stopped without matching the schema (request %s): once more', _request_id(response))
+            response = call(kwargs)
         if response.stop_reason == 'max_tokens' and kwargs['max_tokens'] < MAX_OUTPUT:
             logger.warning('Claude ran out of room (%s output tokens, request %s): once more with twice the room',
                            kwargs['max_tokens'], _request_id(response))
@@ -258,6 +265,9 @@ def structured(*, system, content, schema, model=None, effort='low', max_tokens=
         raise ClaudeError(f'Claude: {exc.__class__.__name__}: {getattr(exc, "message", exc)}'[:300]) from exc
 
     rid = _request_id(response)
+    if response.stop_reason == SCHEMA_FAILED:
+        logger.warning('Claude stopped without matching the schema twice (request %s)', rid)
+        raise ClaudeError('Claude\'s answer did not match the expected format.')
     if response.stop_reason == 'refusal':
         logger.warning('Claude declined (request %s)', rid)
         raise ClaudeError('Claude declined to read this')
@@ -294,6 +304,9 @@ def message(*, system, messages, model=None, effort='low', max_tokens=4096, tool
         raise ClaudeError(f'Claude: {exc.__class__.__name__}: {getattr(exc, "message", exc)}'[:300]) from exc
     cost = cost_of(model, response.usage)
     _ledger(model, response, cost)
+    if response.stop_reason == SCHEMA_FAILED:  # (only with a schema or strict tools) never read
+        logger.warning('Claude stopped without matching the schema (request %s)', _request_id(response))
+        raise ClaudeError('Claude\'s answer did not match the expected format.')
     return response, cost
 
 

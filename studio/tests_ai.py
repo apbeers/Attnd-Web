@@ -218,7 +218,7 @@ class ProviderTests(StudioTestCase):
     def test_anthropic_on_the_sdk(self):
         from types import SimpleNamespace
         self.assertIsInstance(ai.get_provider(), ai.AnthropicProvider)
-        reply = {'model': 'claude-sonnet-5-5', 'stop_reason': 'tool_use', 'usage': {'input_tokens': 100, 'output_tokens': 20},
+        reply = {'model': 'claude-sonnet-5-6', 'stop_reason': 'tool_use', 'usage': {'input_tokens': 100, 'output_tokens': 20},
                  'content': [{'type': 'thinking', 'thinking': '', 'signature': 'sig'},
                              {'type': 'text', 'text': 'Writing it.'},
                              {'type': 'tool_use', 'id': 'tu1', 'name': 'write_file',
@@ -247,7 +247,8 @@ class ProviderTests(StudioTestCase):
         messages = provider.start('hello')
         with mock.patch('attnd.claude.client', return_value=Api()):
             turn = provider.chat('SYSTEM', messages, agent.TOOLS)
-        self.assertEqual(sent['model'], 'claude-sonnet-5-5')
+        self.assertEqual(sent['model'], 'claude-sonnet-5-6')
+        self.assertEqual(sent['output_config'], {'effort': 'high'})  # explicit: 5.6's default is medium
         self.assertEqual(sent['extra_body'], {'fallbacks': 'default'})
         self.assertEqual(sent['extra_headers']['anthropic-beta'], 'server-side-fallback-2026-07-01')
         self.assertNotIn('temperature', sent)

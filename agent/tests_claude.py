@@ -175,6 +175,7 @@ class ClaudeProviderTests(AgentTestCase):
         self.assertEqual(len(sent), len(tools))
         self.assertTrue(providers.supports_tool_search('claude-haiku-5-5'))
         self.assertTrue(providers.supports_tool_search('claude-sonnet-5-5'))
+        self.assertTrue(providers.supports_tool_search('claude-sonnet-5-6'))
 
     def test_schemas_fit_anthropic_strict_mode(self):
         """Found on dev: "Enum value 'new' does not match declared type ['string', 'null']"."""
@@ -221,9 +222,57 @@ class ClaudeProviderTests(AgentTestCase):
             run, client = self.run_claude([refusal, message([{'type': 'text', 'text': 'Done on Sonnet.'}], stop='end_turn')])
         self.assertEqual(run.status, AgentRun.DONE)
         self.assertEqual(run.summary, 'Done on Sonnet.')
-        spy.assert_any_call('anthropic', 'claude-sonnet-5-5')
-        self.assertEqual(client.requests[1]['model'], 'claude-sonnet-5-5')
+        spy.assert_any_call('anthropic', 'claude-sonnet-5-6')
+        self.assertEqual(client.requests[1]['model'], 'claude-sonnet-5-6')
         self.assertIn('CONTEXT (facts from the server)', json.dumps(client.requests[1]['messages']))
+
+    def test_refusal_fallback_to_sonnet_5_6_starts_without_haiku_thinking(self):
+        """The fallback is a new conversation from the context block: none of Haiku's turns (or thinking blocks) go to
+        Sonnet 5.6, which couldn't use them anyway; its request has no thinking settings and the same explicit effort."""
+        page = reverse('console:locations', args=[self.event.pk])
+        refusal = Message.model_validate({
+            'id': 'm', 'type': 'message', 'role': 'assistant', 'model': 'claude-haiku-5-5', 'stop_reason': 'refusal',
+            'stop_sequence': None, 'content': [], 'stop_details': {'type': 'refusal', 'category': 'general_harms',
+                                                                    'explanation': None},
+            'usage': {'input_tokens': 10, 'output_tokens': 0}})
+        run, client = self.run_claude([message(tool_use('read_page', {'path': page, 'offset': None}, 'toolu_h')),
+                                       refusal, message([{'type': 'text', 'text': 'Done.'}], stop='end_turn')])
+        self.assertEqual(run.status, AgentRun.DONE, run.error)
+        self.assertIn('sig-toolu_h', json.dumps(client.requests[1]['messages']))  # Haiku's own history
+        fallback = client.requests[2]
+        self.assertEqual(fallback['model'], 'claude-sonnet-5-6')
+        self.assertEqual([m['role'] for m in fallback['messages']], ['user'])
+        self.assertNotIn('thinking', json.dumps(fallback['messages']))
+        for banned in ('thinking', 'temperature', 'top_p', 'top_k'):
+            self.assertNotIn(banned, fallback)
+        self.assertNotIn('budget_tokens', json.dumps(fallback))
+        self.assertEqual(fallback['output_config'], {'effort': 'medium'})
+
+    @override_settings(AGENT_ANTHROPIC_MODEL='claude-sonnet-5-6')
+    def test_schema_enforcement_failed_is_discarded_and_resent(self):
+        """Sonnet 5.6 with strict tools: a reply that never matched a schema is dropped (its tool call never runs)
+        and the same request goes once more; twice is a friendly error."""
+        failed = message(tool_use('read_page', {'path': '/con'}, 'toolu_bad'), stop='schema_enforcement_failed')
+        run, client = self.run_claude([failed, message([{'type': 'text', 'text': 'Done.'}], stop='end_turn')])
+        self.assertEqual(run.status, AgentRun.DONE, run.error)
+        self.assertFalse(run.steps.filter(call_id='toolu_bad').exists())
+        self.assertEqual(client.requests[0]['messages'], client.requests[1]['messages'])  # nothing of it kept
+        self.assertEqual(run.usage.get().input_tokens, 400)  # the discarded call is billed and counted
+        self.assertEqual(client.requests[0]['model'], 'claude-sonnet-5-6')
+        with self.assertLogs('attnd.agent', 'WARNING'):
+            run, client = self.run_claude([failed, failed])
+        self.assertEqual(run.status, AgentRun.FAILED)
+        self.assertEqual(run.error, providers.FRIENDLY_ERROR)
+        self.assertEqual(len(client.requests), 2)
+        self.assertFalse(run.steps.filter(call_id='toolu_bad').exists())
+
+    @override_settings(AGENT_ANTHROPIC_MODEL='claude-sonnet-5-6')
+    def test_every_tool_schema_is_plain_json_schema_on_sonnet_5_6(self):
+        from attnd.tests_claude_56 import non_standard_keywords
+        sent = providers.ClaudeProvider(model='claude-sonnet-5-6', client=FakeClient([])).tools(loop.tools_for(self.owner))
+        self.assertGreater(len(sent), 20)
+        for tool in sent:
+            self.assertEqual(non_standard_keywords(tool.get('input_schema', {})), [], tool['name'])
 
     def test_max_tokens_retries_with_a_larger_cap(self):
         run, client = self.run_claude([

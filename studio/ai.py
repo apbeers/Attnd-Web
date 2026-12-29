@@ -246,7 +246,10 @@ class OpenAIProvider:
 
 class AnthropicProvider:
     """Claude through the official `anthropic` SDK (Messages API, streamed: long turns). Thinking is adaptive by
-    default on the current models; effort high; refusals fall back server-side (`fallbacks: "default"`, beta)."""
+    default on the current models and can't be turned off on Claude Sonnet 5.6 (`thinking` is never sent); effort is
+    set explicitly to high (Sonnet 5.5's default; Sonnet 5.6's is medium), with max_tokens room for the thinking;
+    refusals fall back server-side (`fallbacks: "default"`, beta: Sonnet 5.6 → Sonnet 5.5). The history is
+    append-only (blocks go back unchanged; only the cache breakpoint moves, which isn't an edit)."""
     name = 'anthropic'
 
     def __init__(self, effort=None):
@@ -283,13 +286,20 @@ class AnthropicProvider:
         return final.model_dump(mode='json', exclude_none=True)
 
     def chat(self, system, messages, tools):
-        body = {
-            'model': self.model, 'max_tokens': 32000, 'system': system, 'messages': self._cached(messages),
-            'tools': [{'name': t['name'], 'description': t['description'], 'input_schema': t['parameters']}
-                      for t in tools],
-            'output_config': {'effort': self.effort}, 'fallbacks': 'default',
-        }
-        data = self._post(body)
+        def body():
+            return {
+                'model': self.model, 'max_tokens': 32000, 'system': system, 'messages': self._cached(messages),
+                'tools': [{'name': t['name'], 'description': t['description'], 'input_schema': t['parameters']}
+                          for t in tools],
+                'output_config': {'effort': self.effort}, 'fallbacks': 'default',
+            }
+        data = self._post(body())
+        if data.get('stop_reason') == 'schema_enforcement_failed':
+            # (Opus / Sonnet 5.6, only with a schema or strict tools, which Studio doesn't send) discarded, sent again
+            logger.warning('Studio: %s stopped without matching a tool schema; once more', self.model)
+            data = self._post(body())
+            if data.get('stop_reason') == 'schema_enforcement_failed':
+                raise AIError('The AI\'s answer did not match the expected format. Try again.')
         if data.get('stop_reason') == 'refusal':
             raise AIError('The AI declined this request. Try rephrasing it.')
         content = data.get('content') or []
