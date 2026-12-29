@@ -246,7 +246,7 @@ class DiscoveryTests(Base):
         tool = {'type': 'web_search_20260209', 'name': 'web_search'}
         with fake_claude(paused, done) as claude:
             data, cost, model = discover.respond('I', 'U', discover.SEARCH_SCHEMA, 'x', web_search=tool)
-        self.assertEqual((data, model), ({'candidates': []}, 'claude-sonnet-5-5'))
+        self.assertEqual((data, model), ({'candidates': []}, 'claude-sonnet-5-6'))
         self.assertEqual(cost, Decimal('4') + Decimal('0.04'))  # 2 × Sonnet input $2 / MTok + 4 searches
         self.assertEqual(claude.calls[0]['tools'], [tool])
         self.assertEqual(claude.calls[1]['messages'][-1]['role'], 'assistant')  # pause_turn resumed

@@ -158,9 +158,11 @@ def respond(instructions, user_input, schema, name, web_search=None):
         searches += used
         if response.stop_reason != 'pause_turn':
             break
-        messages = [messages[0], {'role': 'assistant', 'content': [b.model_dump(mode='json', exclude_none=True)
-                                                                   if hasattr(b, 'model_dump') else b
-                                                                   for b in response.content]}]
+        # Append-only: every paused turn goes back unchanged after the earlier ones (Claude Sonnet 5.6 rejects a
+        # history whose earlier turns were dropped or edited once thinking blocks follow them).
+        messages = [*messages, {'role': 'assistant', 'content': [b.model_dump(mode='json', exclude_none=True)
+                                                                 if hasattr(b, 'model_dump') else b
+                                                                 for b in response.content]}]
     if response is None or response.stop_reason == 'refusal':
         raise RuntimeError('The AI declined the search.')
     text = '\n'.join(b.text for b in response.content if getattr(b, 'type', '') == 'text')

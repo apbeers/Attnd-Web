@@ -998,7 +998,7 @@ On those hostnames the app serves only the sites (console, admin and API are 404
    Published sites move to the new address (the apps get the new `website_url` with the next refresh). Optionally do the
    same for dev with a second domain or a subdomain of it (`dev.attndsites.com`, `-a attnd-dev`).
 
-**Settings:** `ANTHROPIC_API_KEY` (set on dev and production, Nov 21, 2026: Studio uses Claude, `claude-sonnet-5-5` (`STUDIO_ANTHROPIC_MODEL`); otherwise OpenAI `gpt-5.5`
+**Settings:** `ANTHROPIC_API_KEY` (set on dev and production, Nov 21, 2026: Studio uses Claude, `claude-sonnet-5-6` since Dec 29, 2026 (`STUDIO_ANTHROPIC_MODEL`); otherwise OpenAI `gpt-5.5`
 with `gpt-5` as fallback), `STUDIO_DAILY_SPEND_CAP_USD` (default 5). Studio is for admins only (staff and
 superusers; Nov 19, 2026): `STUDIO_BETA_EMAILS` (default empty) is only an explicit override, and the old **Studio
 beta** invite page is gone.
@@ -1242,14 +1242,18 @@ Done Nov 21, 2026 (owner): `ANTHROPIC_API_KEY` is set on **attnd-dev and attnd-w
 Anthropic:
 - **Ask Attnd** (`agent/`): the official `anthropic` SDK with `claude-haiku-5-5` ($0.10 / $0.50 per million input /
   output tokens, cache reads a tenth); `AGENT_PROVIDER` defaults to `anthropic` when the key is set (`openai` to switch
-  back). A request Claude Haiku declines continues on Claude Sonnet (`AGENT_REFUSAL_MODEL`).
-- **Studio** (`studio/`): `STUDIO_ANTHROPIC_MODEL=claude-sonnet-5-5` ($2 / $10) on both apps; dev also has
+  back). A request Claude Haiku declines continues on Claude Sonnet 5.6 (`AGENT_REFUSAL_MODEL`).
+- **Studio** (`studio/`): `STUDIO_ANTHROPIC_MODEL=claude-sonnet-5-6` ($2 / $10; Dec 29, 2026, was `claude-sonnet-5-5`) on both apps; dev also has
   `STUDIO_AI_PROVIDER=anthropic`, production's is `auto` (Anthropic because the key is set). Images and vision stay on
   OpenAI.
 ```bash
-heroku config:set -a attnd-dev ANTHROPIC_API_KEY=sk-ant-… STUDIO_AI_PROVIDER=anthropic STUDIO_ANTHROPIC_MODEL=claude-sonnet-5-5
-heroku config:set -a attnd-web ANTHROPIC_API_KEY=sk-ant-… STUDIO_ANTHROPIC_MODEL=claude-sonnet-5-5
+heroku config:set -a attnd-dev ANTHROPIC_API_KEY=sk-ant-… STUDIO_AI_PROVIDER=anthropic STUDIO_ANTHROPIC_MODEL=claude-sonnet-5-6
+heroku config:set -a attnd-web ANTHROPIC_API_KEY=sk-ant-… STUDIO_ANTHROPIC_MODEL=claude-sonnet-5-6
 ```
+Dec 29, 2026 (Sonnet 5.5 → 5.6): attnd-dev has `STUDIO_ANTHROPIC_MODEL=claude-sonnet-5-6`. ⏳ Production keeps
+`claude-sonnet-5-5` until the release; with the merge to `main`, the owner runs
+`heroku config:set -a attnd-web STUDIO_ANTHROPIC_MODEL=claude-sonnet-5-6` (or `heroku config:unset -a attnd-web
+STUDIO_ANTHROPIC_MODEL`: the default is the same). Claude Opus 5.6 is not used (it would need 30-day data retention).
 ✅ Anthropic Console monthly spend limit: $20 (owner, Nov 21, 2026), a second cap behind the per-feature daily caps.
 Still to check there: no training on customer data (docs/ops/llc-migration.md).
 

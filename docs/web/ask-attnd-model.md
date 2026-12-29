@@ -54,8 +54,9 @@ and `claude_schema` (min/max/length/pattern dropped); API errors reach the chat 
 shown to staff under a folded Details), `tool_choice` auto + `disable_parallel_tool_use`, cache breakpoints on the
 stable system prompt (tools + system) and on the newest message, every assistant block (thinking included) passed back
 unchanged, append-only history; `stop_reason` checked first: `refusal` → the run continues on Claude Sonnet
-(`AGENT_REFUSAL_MODEL` claude-sonnet-5-5, `loop._refusal_fallback`, from the same context block + what was done),
-`max_tokens` → one retry at 32K, `pause_turn` → continued; the SDK's typed errors become messages. No OpenAI provider
+(`AGENT_REFUSAL_MODEL` claude-sonnet-5-6, `loop._refusal_fallback`, a new conversation from the same context block + what
+was done: none of Haiku's thinking blocks), `max_tokens` → one retry at 32K, `pause_turn` → continued,
+`schema_enforcement_failed` (Sonnet 5.6's strict tools) → discarded, sent once more, then an error; the SDK's typed errors become messages. No OpenAI provider
 since stage C (paused runs from before continue on Claude).
 
 ## Quality harness

@@ -1,7 +1,8 @@
 """Ask Attnd's model providers.
 
 Ask Attnd runs on Anthropic's Messages API with the official SDK and Claude Haiku 5.5 (stage C: no OpenAI); a run
-Haiku declines continues on Claude Sonnet. Studio's own provider choice is separate (`STUDIO_AI_PROVIDER`).
+Haiku declines continues on Claude Sonnet 5.6 (a new conversation from the context block: no Haiku thinking blocks).
+Studio's own provider choice is separate (`STUDIO_AI_PROVIDER`).
 
 The Anthropic provider has the loop interface of `studio.ai` (start / chat / add_turn / add_results / state /
 restore / effort), so `agent.loop` drives both the same way; we host the tool loop ourselves (tools run our views).
@@ -17,7 +18,10 @@ Request rules for claude-haiku-5-5 (see the model's migration notes):
   message, after the system breakpoint;
 - every assistant content block goes back unchanged (thinking blocks included) and the history is append-only;
 - `stop_reason` is checked before content: refusal → `Refused` (no server-side fallback on Haiku; the loop moves
-  the run to Claude Sonnet, AGENT_REFUSAL_MODEL), max_tokens → one retry with a larger cap, pause_turn → continued.
+  the run to Claude Sonnet, AGENT_REFUSAL_MODEL), max_tokens → one retry with a larger cap, pause_turn → continued,
+  schema_enforcement_failed (Sonnet 5.6's strict tools) → discarded, sent once more, then an error.
+The same rules hold on Claude Sonnet 5.6 (the refusal fallback): thinking can't be turned off there either, the
+effort is the same explicit AGENT_EFFORT, and its history is append-only too.
 """
 
 import logging
@@ -31,13 +35,16 @@ logger = logging.getLogger('attnd.agent')
 MAX_TOKENS = 16000
 MAX_TOKENS_RETRY = 32000
 MAX_CONTINUATIONS = 3
+# Claude Opus / Sonnet 5.6 (HTTP 200): output that never matched a strict tool's schema. Discarded, resent this often.
+SCHEMA_FAILED = 'schema_enforcement_failed'
+SCHEMA_RETRIES = 1
 # (show / get_component / fill_form are not strict: their id sets alone were 24 optional parameters, and the API allows
 # 24 optional and 16 union-typed parameters across all strict schemas of a request; their handlers validate the ids.)
 STRICT_TOOLS = {'search_everything', 'remember', 'propose_changes', 'read_page', 'list_pages', 'list_events', 'search_events', 'ask_user', 'finish', 'platform_help'}
 
 # Catalog tools (agent/tools.py: ``defer``) go with ``defer_loading`` next to the API's tool search tool, so only the
 # core tools are in the model's context and the rest load when it searches (BM25: natural-language queries). Every
-# model Ask Attnd runs on supports it (Haiku 5.5, its refusal fallback Sonnet 5.5); a model that doesn't gets every tool
+# model Ask Attnd runs on supports it (Haiku 5.5, its refusal fallback Sonnet 5.6); a model that doesn't gets every tool
 # loaded, as before.
 TOOL_SEARCH = {'type': 'tool_search_tool_bm25_20251119', 'name': 'tool_search_tool_bm25'}
 TOOL_SEARCH_MODELS = ('claude-haiku-5', 'claude-sonnet-5', 'claude-opus-5', 'claude-fable-', 'claude-mythos-',
@@ -285,9 +292,10 @@ class ClaudeProvider:
 
     def chat(self, system, messages, tools):
         """One model turn. Handles pause_turn (continues, appending the paused content to `messages`),
-        max_tokens (one retry with a larger cap) and refusal (raises Refused) before reading any content."""
+        max_tokens (one retry with a larger cap), schema_enforcement_failed (discarded, resent once) and refusal
+        (raises Refused) before reading any content."""
         totals = {'input': 0, 'cached': 0, 'output': 0, 'written': 0}
-        max_tokens, continuations = MAX_TOKENS, 0
+        max_tokens, continuations, schema_retries = MAX_TOKENS, 0, 0
         while True:
             response = self._create(system, messages, tools, max_tokens)
             usage = response.usage
@@ -304,6 +312,15 @@ class ClaudeProvider:
                 logger.warning('Ask Attnd: %s refused (category %s, request %s)', self.model, category,
                                getattr(response, '_request_id', ''))
                 raise Refused('The AI declined this request.', category)
+            if stop == SCHEMA_FAILED:
+                # Claude Sonnet 5.6 (the refusal fallback) with strict tools: a call that never matched its schema.
+                # The response is discarded (none of its tool calls run) and the same request is sent once more.
+                logger.warning('Ask Attnd: %s stopped without matching a tool schema (request %s)', self.model,
+                               getattr(response, '_request_id', ''))
+                if schema_retries < SCHEMA_RETRIES:
+                    schema_retries += 1
+                    continue
+                raise AIError(FRIENDLY_ERROR)
             content = [_block_dict(b) for b in response.content]
             if stop == 'pause_turn' and continuations < MAX_CONTINUATIONS:
                 messages.append({'role': 'assistant', 'content': content})

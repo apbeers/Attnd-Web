@@ -62,7 +62,7 @@ owns:
 | `ATTESTATION_JWT_SECRET` | Prod | Secret for signing attestation JWTs |
 | `ATTESTATION_JWT_TTL_HOURS` | No | JWT lifetime in hours, default 24 |
 | `OPENAI_API_KEY` | No | Only Studio's image generation (and its optional OpenAI text provider) |
-| `AI_MODEL` / `AI_SMART_MODEL` | No | Claude for everything outside Ask Attnd's loop and Studio (`attnd/claude.py`): default `claude-haiku-5-5` (imports, website checks, tags, vision, form fills, scores) / `claude-sonnet-5-5` |
+| `AI_MODEL` / `AI_SMART_MODEL` | No | Claude for everything outside Ask Attnd's loop and Studio (`attnd/claude.py`): default `claude-haiku-5-5` (imports, website checks, tags, vision, form fills, scores) / `claude-sonnet-5-6` |
 | `INGEST_RUN_INLINE` | No | `1` (default) run AI jobs in web dyno; `0` = worker dyno only |
 | `APNS_AUTH_KEY` / `APNS_KEY_ID` | Push | APNs .p8 key contents and key ID |
 | `APNS_TEAM_ID` / `APNS_TOPIC` | No | Default to `APPLE_TEAM_ID` / `APPLE_APP_BUNDLE_ID` |
@@ -78,19 +78,19 @@ owns:
 | `GITHUB_SYMBOLICATE_REPO` / `GITHUB_SYMBOLICATE_REF` | No | Default `apbeers/Attnd-iOS` / `main` |
 | `SITES_HOST` | No | Attnd Studio's sites domain (no scheme): `attnd.site` (production) / `dev.attnd.site` (dev) once their DNS and certificates are live (SETUP.md). Default: the Heroku app's herokuapp.com hostname for attnd.app / dev.attnd.app, `127.0.0.1:8000` with `DEBUG`. With a real domain set, the old herokuapp.com host (`OLD_SITES_HOST`) only answers 301s from a site's path to the same path on `SITES_HOST` (`studio.middleware`; console, API, accounts, static: 404). Every address (`website_url`, the console) follows it; after a change run `manage.py refresh_site_addresses` (bumps the content version of events with a published site, so the apps' cached bundles refresh) |
 | `STUDIO_BETA_EMAILS` | No | Comma-separated emails that also get Studio (an explicit override; Studio is otherwise staff/superusers only), default empty |
-| `ANTHROPIC_API_KEY` | Yes | Every AI call (stage C): Ask Attnd on Claude Haiku 5.5; Studio uses Claude (`STUDIO_ANTHROPIC_MODEL`, default `claude-sonnet-5-5`) per `STUDIO_AI_PROVIDER=auto/openai/anthropic` (auto = when the key is set). Set on dev and production: both Studio and Ask Attnd run on Anthropic |
-| `STUDIO_ANTHROPIC_MODEL` | No | Studio's Claude model, default `claude-sonnet-5-5` ($2 / $10 per MTok; dev and production set it explicitly) |
+| `ANTHROPIC_API_KEY` | Yes | Every AI call (stage C): Ask Attnd on Claude Haiku 5.5; Studio uses Claude (`STUDIO_ANTHROPIC_MODEL`, default `claude-sonnet-5-6`) per `STUDIO_AI_PROVIDER=auto/openai/anthropic` (auto = when the key is set). Set on dev and production: both Studio and Ask Attnd run on Anthropic |
+| `STUDIO_ANTHROPIC_MODEL` | No | Studio's Claude model, default `claude-sonnet-5-6` ($2 / $10 per MTok; dev and production set it explicitly, so it must say `claude-sonnet-5-6` there too) |
 | `STUDIO_OPENAI_MODEL` / `STUDIO_OPENAI_FALLBACK_MODEL` | No | Default `gpt-5.5` / `gpt-5` |
 | `STUDIO_IMAGE_MODEL` / `STUDIO_IMAGE_FALLBACK_MODEL` | No | Default `gpt-image-2` / `gpt-image-1` (asset descriptions use `AI_MODEL`) |
 | `STUDIO_DAILY_SPEND_CAP_USD` | No | Studio AI spend per event per UTC day, default `10` (a full import is ~$2–4) |
 | `STUDIO_MAX_STEPS` / `STUDIO_PREVIEW_LINK_DAYS` | No | Model calls per AI run (24) / private preview link lifetime (7 days) |
 | `STUDIO_IMPORT_MAX_STEPS` / `STUDIO_RUN_MAX_MINUTES` | No | Model calls per import run (40) / wall clock per run (25 min; stops and keeps the work) |
 | `STUDIO_IMPORT_SECONDS` / `STUDIO_IMPORT_MAX_MB` | No | Per import run: time (300 s) and bytes (150 MB) for crawling the old site and copying its files |
-| `PROSPECT_MODEL` / `PROSPECT_SCORE_MODEL` | No | Prospects discovery (staff): the web search on `claude-sonnet-5-5`, the fit score on `claude-haiku-5-5` |
+| `PROSPECT_MODEL` / `PROSPECT_SCORE_MODEL` | No | Prospects discovery (staff): the web search on `claude-sonnet-5-6`, the fit score on `claude-haiku-5-5` |
 | `PROSPECT_DAILY_SPEND_CAP_USD` | No | AI spend of all prospect runs per UTC day, default `5` |
 | `PROSPECT_RUN_MAX_MINUTES` | No | Wall clock per prospect run, default `20` (stops and keeps what it found) |
 | `AGENT_ANTHROPIC_MODEL` | No | Ask Attnd on Anthropic, default `claude-haiku-5-5` |
-| `AGENT_REFUSAL_MODEL` | No | The model a run continues on when Claude Haiku declines it, default `claude-sonnet-5-5` |
+| `AGENT_REFUSAL_MODEL` | No | The model a run continues on when Claude Haiku declines it, default `claude-sonnet-5-6` |
 | `APPLE_MUSIC_KEY_ID` / `APPLE_MUSIC_PRIVATE_KEY` | No | API-030 artist links: the MusicKit key's id and the whole `.p8` (team = `APPLE_TEAM_ID`); unset = no lookups (SETUP step 20) |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | No | Billing: Stripe Checkout, Customer Portal and the signed webhook; unset = "Payments aren't set up yet" (SETUP open tasks) |
 | `PLAN_SUGGESTIONS_MODEL` | No | API-021 "Plan your day" suggestions, default `claude-haiku-5-5` (needs `ANTHROPIC_API_KEY`; without it the deterministic fallback is used) |

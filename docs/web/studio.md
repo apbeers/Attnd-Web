@@ -62,7 +62,7 @@ hosts the site.
   reasoning, chained with `previous_response_id`; Chat Completions refuses tools with reasoning on gpt-5.5. Anthropic
   Messages API through the official SDK (streamed) when `ANTHROPIC_API_KEY` is set, with a prompt-cache breakpoint), agent loop with tools
   write/edit/delete/read file, set_app_look, generate_image, set_flyer, in a background thread (like AI import); the
- chat's task card follows it through the console task feed, a failed run offers **Retry** (`runs/<id>/retry/`). Defaults: `gpt-5.5` → `gpt-5` fallback (only when the model is unavailable), `claude-sonnet-5-5` (`STUDIO_AI_PROVIDER` auto/anthropic),
+ chat's task card follows it through the console task feed, a failed run offers **Retry** (`runs/<id>/retry/`). Defaults: `gpt-5.5` → `gpt-5` fallback (only when the model is unavailable), `claude-sonnet-5-6` (`STUDIO_AI_PROVIDER` auto/anthropic),
   images `gpt-image-2` → `gpt-image-1`. Daily spend cap per event (`STUDIO_DAILY_SPEND_CAP_USD`, $10: a full import
   costs ~$2–4) over `StudioUsage` (cached input at a tenth); vision describes uploads. Asset descriptions (vision) run on Claude Haiku (`attnd/claude.py`); images stay on OpenAI.
 - **Import** (`importer.py`, spec §9): an AI import that creates an event brings its website into Studio
