@@ -159,6 +159,10 @@ class Command(BaseCommand):
         from platform_admin import books
         step('books', books.scheduled)
 
+        # Emails the mail service refused for now (platform_admin/outbox.py); the task worker sends them sooner.
+        from platform_admin import outbox
+        step('waiting_emails', outbox.flush)
+
         # Staff alerts (platform_admin/alerts.py): the visitor digest, the weekly summary, unpaid started events and the
         # daily AI spend, each once (its dedupe key); the alert log and visit sessions past their days.
         from platform_admin import alerts as staff_alerts

@@ -1,9 +1,13 @@
 ---
 kind: reference
-summary: The one mail.send, email kinds and unsubscribe, staff alerts (reference ids and links), the Emails log and Mailgun webhook.
+summary: The one mail.send, email kinds and unsubscribe, sending limits and retries, staff alerts (reference ids and links), the Emails log and Mailgun webhook.
 read-when: sending a new email or changing email templates, or adding a staff alert
 owns:
   - "console/mail.py"
+  - "platform_admin/outbox.py"
+  - "platform_admin/tests_outbox.py"
+  - "attnd/log_email.py"
+  - "attnd/tests_log_email.py"
   - "templates/emails/**"
   - "platform_admin/views_email.py"
   - "attnd/staff_alerts.py"
@@ -36,12 +40,28 @@ owns:
 - **Emails log** (`platform_admin.EmailLog`, Platform sub-tab **Emails**, `platform_admin.view_emaillog` = Staff): one
   row per recipient (the `email_log` component on the page and as a chat / MCP card: sending on, 24 h by status, the
   rows; the filters and pager stay page parts) (to, kind, subject with 6-digit codes masked (not the digits of an id such as `ATTND-ERR-DEV-12-918273`), status sent / logged / blocked (allow list) / skipped
-  (turned off) / failed, Mailgun's later events); **never the body**. Kept `EMAIL_LOG_DAYS` (90), purged by
+  (turned off, or dev) / waiting / failed, the provider's later events); **never the body**. Kept `EMAIL_LOG_DAYS` (90), purged by
   `run_scheduled_tasks`. `EMAIL_ALLOWED_RECIPIENTS` still applies (blocked rows are logged; the SMTP backend still
   drops them too). **Mailgun webhook** `POST /email/mailgun/` (HMAC of timestamp + token with
   `MAILGUN_WEBHOOK_SIGNING_KEY`, ≤ 15 min old; 404 without the key, 406 on a bad signature): delivered → delivered,
   failed → bounced (permanent) / delayed, complained, unsubscribed (also turns that kind off). Our own `Message-ID`
   joins them. The Architecture page's Mailgun status reads the log (24 h sent vs failed / bounced).
+
+## Sending limits (`platform_admin/outbox.py`)
+
+Azure limits how many emails the whole subscription may send, other projects included, and answers 429 over that. On
+2027-01-01 it took about ten in half an hour. So every email Attnd sends has to matter:
+
+- **Somebody waits for it** (security, transactional): sent at once. Refused (429, 5xx, no connection), it is kept in
+  `WaitingEmail`, encrypted, and tried again after 1, 2, 4, 10, 20, 30, then every 60 minutes, or when Azure's
+  `Retry-After` says, for 2 days (`new_sign_in` 1 day). The id stays the same, so Azure never sends it twice. A code
+  lives ten minutes: if the next try would be later, the page says at once that it couldn't be sent.
+- **Optional** emails go straight to the waiting ones for an hour after a refusal.
+- **Staff alerts** never use up the room: see When below.
+- **Dev** (`console.mail.quiet`, `EMAIL_QUIET`) sends only what somebody asked for: codes, resets, invitations,
+  receipts. Everything else is `skipped` in the Emails log, and alerts are on Platform → Staff alerts.
+
+The task worker looks every 30 seconds, the scheduler every 10 minutes (`outbox.flush`, `alerts.send_waiting`).
 
 ## Staff alerts (`attnd/staff_alerts.py`, `platform_admin/alerts.py`)
 
@@ -59,6 +79,11 @@ link to the record.
   unique) before anything is sent, so a retried webhook, a second dyno or an overlapping scheduler run sends nothing
   more. A throttle is a key with its time bucket (`job_failed:ingest:2026121114` = once that hour). `key=None` (error
   alerts, which throttle per group by `ALERT_GAP`) logs without claiming.
+- **When** (`Kind.when`): `now` (claim, upgrade, held website, help request, payment, failed payment, dispute) goes out
+  at once, as long as fewer than 3 internal emails went out in the last hour and Azure refused nothing. `daily`
+  (refund, unpaid start, unsubscribe, reported answer, visitors, pitches) waits for 7:00. `soon`, every other kind and
+  a `now` without room, is collected for ten minutes and emailed together, at most once an hour (`alerts.send_waiting`,
+  `StaffAlert.due_at`, mail kind `alert_summary`). One waiting alert alone is a normal alert email.
 - **References**: `ATTND-<PREFIX>-<ENV>-<id>[-<id>…]` (`reference(kind, *ids)`; ENV is the sending server's, PROD or
   DEV), e.g. `ATTND-CLM-DEV-42`. `parse(text, kind=None)` finds one in any text (case-insensitive, env optional)
   → `{kind, env, ids, ref}`. Every Platform page shows a banner for the alert a `?ref=` names (`platform_nav`); list
@@ -101,7 +126,7 @@ link to the record.
 | **Sales** | | | | | |
 | `pitch` | PCH | pitch page view, test event join / QR / App Clip | prospect + day | Prospects → prospect | `Harvest Fair opened their pitch page` |
 | **Visitors** | | | | | |
-| `visitor_digest` | VDG | scheduler, after 7:00 owner time, yesterday | day | Platform → Visitors | `Visitors Thu Dec 10: 14 sessions` |
+| `visitor_digest` | VDG | scheduler, after 7:00 owner time, yesterday, if anyone came | day | Platform → Visitors | `Visitors Thu Dec 10: 14 sessions` |
 | `visitor` | VIS | a new visitor's first page / an App Clip's first open (≤ `STAFF_ALERT_VISITORS_PER_DAY`) | visitor + day | Platform → Visitors | `New visitor on attnd.app: Austin` |
 | **System** | | | | | |
 | `error` | ERR | `diagnostics.errors` (new, regressed, spiking groups) | group, `ALERT_GAP` | Diagnostics → error group | `[Attnd dev] New error: KeyError in bundle` |
@@ -139,5 +164,5 @@ secret, to `/console/platform/hooks/deploy/` on the server, which still runs its
 the step and the endpoint do nothing (404), and GitHub's own failure email is the fallback (also when the server is
 down). A finished deploy is never emailed.
 
-**Django's own error emails** (`attnd/log_email.py`, every 500 to `ADMINS`): a refused email is printed to the log and never
-breaks the page. A request for a host name that isn't ours is only logged, never emailed.
+**Django's own error email** (`attnd/log_email.py`, to `ADMINS`): only when the database is down, at most one an hour,
+because staff alerts need the database. Every other failed request is an error group and reaches staff as an `error` alert.

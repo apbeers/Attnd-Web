@@ -17,6 +17,8 @@ can find it at once.
 - **Recipients**: everyone given the kind's permission (attnd.recipients.with_perm: not superusers for being one;
   ADMIN_EMAILS when nobody has it)
   plus every address in `STAFF_ALERT_EMAILS` (the owner's business mailbox, read by Duet), each address once.
+- **When** (`Kind.when`): at once, in the next combined email, or in the morning's (platform_admin.alerts.send_waiting).
+  Dev emails none of them (console.mail.quiet); its alert log has them.
 - **The email**: one internal `mail.send` per recipient (a refused address never blocks the others) of the kind's mail
   kind (console.mail.KINDS has one per kind; the Emails log shows it), the reference at the end of the subject and
   first in the details, the link as the button (an absolute URL on this server: `mail.site_url`).
@@ -44,41 +46,47 @@ class Kind:
     mail_kind: str   # console.mail.KINDS key (internal)
     prefix: str      # the reference's second part: ATTND-<prefix>-…
     group: str = 'System'  # the Platform → Staff alerts heading it is listed under
+    when: str = 'soon'  # when it is emailed: NOW, SOON or DAILY (below)
 
 
+NOW = 'now'      # a customer waits or money is at risk: at once, while there is room (alerts.has_room)
+SOON = 'soon'    # with whatever else happened: one combined email after ten minutes, at most one an hour
+DAILY = 'daily'  # nothing to do about it: in the morning's email
 ALERTS = 'platform_admin.receive_staff_alerts'  # the Platform admins role (attnd.permissions)
 GROUPS = ('Customers', 'Money', 'Sales', 'Visitors', 'System', 'Security', 'Summaries')
 
 KINDS = {
     # Customers
     'claim': Kind('Event claim submitted (approve or decline)', 'prospects.receive_claims', 'claim_request', 'CLM',
-                  'Customers'),
+                  'Customers', when=NOW),
     'upgrade': Kind('Upgrade, publish or remove-the-limit request waiting', 'platform_admin.receive_upgrade_requests',
-                    'upgrade_request', 'UPG', 'Customers'),
+                    'upgrade_request', 'UPG', 'Customers', when=NOW),
     'publish_review': Kind("Studio website held for review before it goes live (approve or reject)",
-                           'studio.review_site', 'staff_publish_review', 'PUB', 'Customers'),
+                           'studio.review_site', 'staff_publish_review', 'PUB', 'Customers', when=NOW),
     'signup': Kind('New organizer sign-up', ALERTS, 'staff_signup', 'SGN', 'Customers'),
     'new_event': Kind('An organizer (not staff) created or imported an event', ALERTS, 'staff_new_event', 'EVT',
                       'Customers'),
     'support': Kind('Support message ("Talk to a person")', 'agent.receive_support_messages', 'contact', 'SUP',
-                    'Customers'),
+                    'Customers', when=NOW),
     'answer_report': Kind('An attendee reported an Ask Attnd answer (at most one an hour per event)', ALERTS,
-                          'staff_answer_report', 'AIR', 'Customers'),
+                          'staff_answer_report', 'AIR', 'Customers', when=DAILY),
     # Money
-    'payment': Kind('Payment received (Stripe)', ALERTS, 'staff_payment', 'PAY', 'Money'),
-    'payment_failed': Kind('Payment failed or Checkout expired', ALERTS, 'staff_payment_failed', 'PFL', 'Money'),
-    'refund': Kind('Refund issued (from Attnd or the Stripe dashboard)', ALERTS, 'staff_refund', 'RFD', 'Money'),
-    'dispute': Kind('Dispute or chargeback opened', ALERTS, 'staff_dispute', 'DSP', 'Money'),
+    'payment': Kind('Payment received (Stripe)', ALERTS, 'staff_payment', 'PAY', 'Money', when=NOW),
+    'payment_failed': Kind('Payment failed or Checkout expired', ALERTS, 'staff_payment_failed', 'PFL', 'Money',
+                           when=NOW),
+    'refund': Kind('Refund issued (from Attnd or the Stripe dashboard)', ALERTS, 'staff_refund', 'RFD', 'Money',
+                   when=DAILY),
+    'dispute': Kind('Dispute or chargeback opened', ALERTS, 'staff_dispute', 'DSP', 'Money', when=NOW),
     'stripe_webhook': Kind('Stripe webhook failing (at most one an hour)', ALERTS, 'staff_stripe_webhook', 'WHK',
                            'Money'),
     # Sales
     'pitch': Kind('A prospect opened their pitch page or test event (once a day per prospect)', ALERTS, 'staff_pitch',
-                  'PCH', 'Sales'),
+                  'PCH', 'Sales', when=DAILY),
     # Visitors
     'visitor_digest': Kind("Yesterday's real visitors: attnd.app, Studio sites, App Clip and instant app opens",
                            ALERTS, 'staff_visitor_digest', 'VDG', 'Visitors'),
     'visitor': Kind("A new visitor's first visit (once a day per visitor)", ALERTS, 'staff_visitor', 'VIS',
-                    'Visitors'),
+                    'Visitors', when=DAILY),
     # System
     'error': Kind('New, reopened or spiking errors (diagnostics.errors)', 'diagnostics.receive_alerts', 'error_alert',
                   'ERR'),
@@ -88,7 +96,7 @@ KINDS = {
     'google_quota': Kind('Google Maps quota reached or refused (once a day per API)', ALERTS, 'staff_google_quota',
                          'GQT'),
     'mail_bounce': Kind('Email bounced or marked as spam', ALERTS, 'staff_mail_bounce', 'MBN'),
-    'unsubscribe': Kind('Unsubscribe or do-not-contact', ALERTS, 'staff_unsubscribe', 'UNS'),
+    'unsubscribe': Kind('Unsubscribe or do-not-contact', ALERTS, 'staff_unsubscribe', 'UNS', when=DAILY),
     'deploy_failed': Kind('Deploy failed', ALERTS, 'staff_deploy_failed', 'DPL'),
     # Security
     'staff_sign_in': Kind('Staff sign-in from a new device', ALERTS, 'staff_sign_in', 'SSI', 'Security'),
@@ -96,7 +104,7 @@ KINDS = {
     # Summaries
     'weekly': Kind('Weekly business summary (Mondays)', ALERTS, 'staff_weekly', 'WKS', 'Summaries'),
     'unpaid_started': Kind('A published event started without its organizer paying', ALERTS, 'staff_unpaid_started',
-                           'UNP', 'Summaries'),
+                           'UNP', 'Summaries', when=DAILY),
 }
 HEROKU_APPS = {'prod': 'attnd-web', 'dev': 'attnd-dev'}
 _REF = re.compile(r'\bATTND-([A-Z]{2,8})-(?:(PROD|DEV)-)?(\d{1,15}(?:-\d{1,15})*)\b', re.IGNORECASE)
@@ -105,7 +113,8 @@ TEST_DOMAINS = ('example.com', 'example.org', 'example.net', 'attnd.test')
 # Provided by platform_admin (its AppConfig.ready): the switches and the alert log.
 off_kinds = Provider('attnd.staff_alerts.off_kinds')  # () → set of kinds switched off on Platform → Staff alerts
 claim = Provider('attnd.staff_alerts.claim')  # (kind, ref, key, subject) → the log row, or None when key was taken
-logged = Provider('attnd.staff_alerts.logged')  # (row, summary, context, link, sent) → stores what was sent
+logged = Provider('attnd.staff_alerts.logged')  # (row, summary, context, link, sent, wait) → stores it; wait: for a combined email
+has_room = Provider('attnd.staff_alerts.has_room')  # () → whether another alert may go out by itself now
 
 
 def time_zone():
@@ -202,8 +211,8 @@ def send(kind, ref, subject, summary, link, *, context=(), after=(), heading=Non
          key='', reply_to=None):
     """Email one staff alert. `summary`: paragraphs; `link`: a path or an absolute URL on this server; `context`:
     (label, value) pairs shown under the reference (empty values left out); `key`: sent once per key (default the
-    reference; None: no claim). Returns how many were sent (0 when the kind is off, nobody gets it or the key was
-    already used). Never raises."""
+    reference; None: no claim). Returns how many were sent at once (0 also when it waits for a combined email,
+    the kind is off, nobody gets it or the key was already used). Never raises."""
     try:
         return _send(kind, ref, subject, summary, link, context=context, after=after, heading=heading,
                      link_label=link_label, key=ref if key == '' else key, reply_to=reply_to)
@@ -230,14 +239,29 @@ def _send(kind, ref, subject, summary, link, *, context, after, heading, link_la
     if row is None:
         return 0  # this happening was already emailed (or is being emailed by another process)
     url = link if str(link).startswith(('http://', 'https://')) else mail.site_url(link)
-    app = HEROKU_APPS.get(env(), '')
     paragraphs = [summary] if isinstance(summary, str) else list(summary)
-    details = [('Reference', ref), *[(k, str(v)) for k, v in context if v not in (None, '')]]
+    context = [(k, str(v)) for k, v in context if v not in (None, '')]
+    if mail.quiet():  # dev: on Platform → Staff alerts only
+        logged(row, paragraphs, context, url, 0)
+        return 0
     sent = 0
-    for address in to:  # one message each: a recipient the mail server refuses (dev's sandbox) never blocks the others
+    if not settings.STAFF_ALERTS_COMBINE or (KINDS[kind].when == NOW and has_room()):
+        sent = email(kind, to, ref, subject, paragraphs, context, url, after=after, heading=heading,
+                     link_label=link_label, reply_to=reply_to)
+    logged(row, paragraphs, context, url, sent, wait=settings.STAFF_ALERTS_COMBINE and not sent)
+    return sent
+
+
+def email(kind, to, ref, subject, paragraphs, context, url, *, after=(), heading=None, link_label='Open it in Attnd',
+          reply_to=None):
+    """One alert as an email of its own. Returns how many were sent."""
+    from console import mail
+    app = HEROKU_APPS.get(env(), '')
+    sent = 0
+    for address in to:  # one message each: a recipient the mail server refuses never blocks the others
         sent += mail.send(KINDS[kind].mail_kind, [address], f'{subject} [{ref}]', heading=heading or subject,
-                          paragraphs=paragraphs, details=details, button={'label': link_label, 'url': url},
+                          paragraphs=paragraphs, details=[('Reference', ref), *context],
+                          button={'label': link_label, 'url': url},
                           after=[*after, f'Reference {ref} is from Heroku app {app} ({settings.SITE_URL}).'],
                           reply_to=reply_to)
-    logged(row, paragraphs, details[1:], url, sent)
     return sent

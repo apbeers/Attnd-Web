@@ -510,6 +510,10 @@ DEPLOY_ALERT_SECRET = os.getenv('DEPLOY_ALERT_SECRET', '')
 EMAIL_ALLOWED_RECIPIENTS = [e.strip().lower() for e in os.getenv('EMAIL_ALLOWED_RECIPIENTS', '').split(',') if e.strip()]
 # Mailgun's webhook signing key (Sending → Webhooks): delivered / failed / complained events update the Emails log.
 MAILGUN_WEBHOOK_SIGNING_KEY = os.getenv('MAILGUN_WEBHOOK_SIGNING_KEY', '')
+# Only what somebody asked for is emailed: codes, resets, invitations, receipts. Unset: on dev only (console.mail.quiet).
+EMAIL_QUIET = {'1': True, '0': False}.get(os.getenv('EMAIL_QUIET', '0' if TESTING else ''))
+# Staff alerts that can wait go out as one email an hour (platform_admin/alerts.py); 0 = every alert is its own email.
+STAFF_ALERTS_COMBINE = os.getenv('STAFF_ALERTS_COMBINE', '0' if TESTING else '1') != '0'
 EMAIL_LOG_DAYS = int(os.getenv('EMAIL_LOG_DAYS', '90'))  # the Emails log's retention
 # Ask Attnd chat history and MCP history (agent/retention.py, owner Dec 2, 2026): a conversation, a run or an MCP session
 # goes this many days after its last activity; Ask Attnd's notes (console.ConsolePreference.agent_notes) stay.
@@ -741,7 +745,7 @@ LOGGING = {
             "class": "diagnostics.capture.CaptureHandler",
             "level": "WARNING",
         },
-        # Django's own handler for ADMINS, but an email that can't be sent never breaks the page (attnd/log_email.py)
+        # Only while the database is down, at most one an hour: every other error is a staff alert (attnd/log_email.py)
         "admins": {"class": "attnd.log_email.AdminEmailHandler", "level": "ERROR", "filters": ["not_debug"]},
     },
     "filters": {"not_debug": {"()": "django.utils.log.RequireDebugFalse"}},

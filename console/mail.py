@@ -103,11 +103,13 @@ KINDS = {
     'claim_request': ('Event claim (to the Attnd team)', INTERNAL),
     'contact': ('Help request (to the Attnd team)', INTERNAL),
     'platform_alert': ('Platform alert (to the Attnd team)', INTERNAL),
+    'alert_summary': ('Several staff alerts in one email', INTERNAL),
     'error_alert': ('Error alert: new, reopened or spiking errors (to the Attnd team)', INTERNAL),
 }
 # Every other staff alert kind (attnd/staff_alerts.py) has its own internal mail kind, named there.
 KINDS.update({k.mail_kind: (f'Staff alert: {k.label}', INTERNAL) for k in _staff_alerts.KINDS.values()
               if k.mail_kind not in KINDS})
+_ALERT_KINDS = {'alert_summary', *(k.mail_kind for k in _staff_alerts.KINDS.values())}
 OPTIONAL_KINDS = {k: label for k, (label, cat) in KINDS.items() if cat == OPTIONAL}
 UNSUBSCRIBE_SALT = 'attnd.email.unsubscribe'
 _CODE = re.compile(r'(?<![\w-])\d{6}(?![\w-])')  # a sign-in code, not part of an id such as ATTND-ERR-DEV-1-123456
@@ -115,6 +117,16 @@ _CODE = re.compile(r'(?<![\w-])\d{6}(?![\w-])')  # a sign-in code, not part of a
 
 def is_optional(kind):
     return KINDS.get(kind, ('', TRANSACTIONAL))[1] == OPTIONAL
+
+
+def quiet():
+    """Dev sends only what somebody asked for (EMAIL_QUIET): codes, resets, invitations, receipts."""
+    from attnd import environment
+    return settings.EMAIL_QUIET if settings.EMAIL_QUIET is not None else environment.is_dev()
+
+
+def _unasked(kind):
+    return kind == 'new_sign_in' or KINDS.get(kind, ('', TRANSACTIONAL))[1] in (OPTIONAL, INTERNAL)
 
 
 def wants(user, kind):
@@ -199,11 +211,16 @@ def send(kind, to, subject, *, heading=None, paragraphs=(), code=None, details=(
          reply_to=None, attachments=(), from_email=None, fail_silently=True):
     """Send one kind of email to `to` (addresses). Optional kinds go one message per person (their own unsubscribe
     link, List-Unsubscribe + List-Unsubscribe-Post) and only to people who want them; the others go as one message.
-    Every recipient gets an EmailLog row (sent / failed / blocked / logged / skipped). Returns how many were sent."""
+    Every recipient gets an EmailLog row (sent / failed / blocked / logged / skipped / waiting). Returns how many were
+    sent, counting those a busy mail service gets later (platform_admin/outbox.py)."""
     from django.contrib.auth.models import User
     from django.core.mail import EmailMultiAlternatives
     to = [a for a in dict.fromkeys(a.strip() for a in to if a and a.strip())]
     if not to:
+        return 0
+    if quiet() and _unasked(kind):
+        for address in to:
+            _log(kind, address, subject, 'skipped', error='this server only sends what somebody asked for')
         return 0
     allow_list = settings.EMAIL_ALLOWED_RECIPIENTS
     blocked = [a for a in to if allow_list and not allowed(a, allow_list)]
@@ -214,6 +231,10 @@ def send(kind, to, subject, *, heading=None, paragraphs=(), code=None, details=(
         log.info('mail.sent', f'{kind} email blocked (allow list)', kind=kind, status='blocked', recipients=len(blocked))
     to = [a for a in to if a not in blocked]
     status = 'sent' if email_enabled() else 'logged'
+    category = KINDS.get(kind, ('', TRANSACTIONAL))[1]
+    from platform_admin import outbox
+    if to:
+        outbox.replace_older(kind, to)
     domain = _address(from_email or settings.DEFAULT_FROM_EMAIL).rsplit('@', 1)[-1] or 'attnd.app'
 
     def one(recipients, user=None):
@@ -232,16 +253,33 @@ def send(kind, to, subject, *, heading=None, paragraphs=(), code=None, details=(
         for name, content, mimetype in attachments:
             message.attach(name, content, mimetype)
         from diagnostics import log
+
+        def kept(error=None):
+            # A staff alert isn't kept here: it waits in the alert log for the next combined email.
+            if kind in _ALERT_KINDS or not outbox.keep(kind, category, message, error):
+                return False
+            for address in recipients:
+                _log(kind, address, subject, 'waiting', message_id, type(error).__name__ if error else '', user)
+            log.info('mail.sent', f'{kind} email waits', kind=kind, status='waiting', recipients=len(recipients))
+            return True
+        if category == OPTIONAL and outbox.refused_lately() and kept():
+            return len(recipients)
         try:
             with log.span('mailgun', 'smtp.send', kind=kind) if email_enabled() else _nothing():
                 message.send(fail_silently=False)
         except Exception as error:
+            if kept(error):
+                return len(recipients)
+            later = outbox.wait_seconds(error)
+            if later is not None:
+                outbox.note_refusal(error, later)
             for address in recipients:
                 _log(kind, address, subject, 'failed', message_id, type(error).__name__, user)
             log.warning('mail.sent', f'{kind} email failed', kind=kind, status='failed', recipients=len(recipients))
             if not fail_silently:
                 raise
-            logger.exception('Email (%s) failed', kind)
+            if later is None:  # a busy mail service is no fault of ours: the warning above is enough
+                logger.exception('Email (%s) failed', kind)
             return 0
         for address in recipients:
             _log(kind, address, subject, status, message_id, '', user)
@@ -258,6 +296,18 @@ def send(kind, to, subject, *, heading=None, paragraphs=(), code=None, details=(
             continue
         sent += one([address], user)
     return sent
+
+
+def rebuild(data):
+    """The message platform_admin/outbox.py kept for another try, with the same Message-ID."""
+    from django.core.mail import EmailMultiAlternatives
+    message = EmailMultiAlternatives(data['subject'], data['text'], data['from'], data['to'],
+                                     reply_to=data['reply_to'], headers=data['headers'])
+    for html in data['html']:
+        message.attach_alternative(html, 'text/html')
+    for name, content, mimetype in data['files']:
+        message.attach(name, content, mimetype)
+    return message
 
 
 def admin_emails():

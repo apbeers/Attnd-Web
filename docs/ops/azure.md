@@ -126,7 +126,8 @@ may `mailDomainReady` be true, which links it and makes it the sender.
 
 With `ACS_CONNECTION_STRING` set, `console.mail.AzureEmailBackend` sends through Communication Services. Event Grid posts the delivery
 reports to `/email/azure/<ACS_EVENTS_KEY>/`, which moves the rows of the Emails log on. Limits of a new
-account: 30 a minute and 100 an hour.
+account: 30 a minute and 100 an hour, but far less got through on 2027-01-01, and every project in the subscription
+shares them ([emails.md](../web/emails.md) → Sending limits).
 
 ## Release
 

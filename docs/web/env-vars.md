@@ -44,6 +44,7 @@ owns:
 | `STAFF_ALERTS_OFF` | No | Comma-separated staff alert kinds that don't send on this server (e.g. `visitor,visitor_digest`; `all` = none send), over Platform → Staff alerts' switches; unset = the switches decide |
 | `STAFF_ALERT_TIME_ZONE` | No | The owner's day for staff alerts (the visitor digest, the weekly summary, "once a day" throttles, Platform → Visitors); default `America/Los_Angeles` |
 | `STAFF_ALERT_VISITORS_PER_DAY` | No | At most this many new-visitor alerts in 24 hours (default 20; the daily digest has everyone) |
+| `EMAIL_QUIET` / `STAFF_ALERTS_COMBINE` | No | `1` / `0`: send only emails somebody asked for (default: on dev only) / `0` = every staff alert is its own email (default combined) |
 | `STAFF_ALERT_DAYS` | No | Days the staff alert log is kept (default 90) |
 | `VISIT_DAYS` | No | Days real visitor sessions are kept (default 90; [emails.md](emails.md) → Visitors) |
 | `GEOIP_PATH` | No | The DB-IP Lite IP-to-city file (MaxMind DB format) for a visitor's rough place and the geo-block monitor; default `var/geoip/dbip-city-lite.mmdb`, which the build downloads (`bin/post_compile`); missing = no place ([security.md](security.md) → Rough location) |

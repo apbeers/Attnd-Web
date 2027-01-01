@@ -133,6 +133,15 @@ def email_key_works():
     return client().get(url, headers=signed_headers('GET', url, b'', key)).status_code not in (401, 403)
 
 
+def refusal(error):
+    """(status, seconds to wait that Azure named or 0) of an error of send_email; status 0: no connection. None for
+    any other error."""
+    if isinstance(error, httpx.HTTPStatusError):
+        asked = error.response.headers.get('Retry-After', '')
+        return error.response.status_code, int(asked) if asked.isdigit() else 0
+    return (0, 0) if isinstance(error, httpx.TransportError) else None
+
+
 def send_email(message):
     endpoint, key = connection_parts()
     url = f'{endpoint}/emails:send?api-version={EMAIL_VERSION}'

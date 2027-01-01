@@ -19,6 +19,12 @@ from attnd import staff_alerts
 from attnd.zones import tz_or_utc
 
 DIGEST_HOUR = 7  # the owner's morning (STAFF_ALERT_TIME_ZONE): yesterday's visitors, Monday's weekly summary
+COLLECT = timedelta(minutes=10)
+SUMMARY_GAP = timedelta(hours=1)
+SUMMARY_ROWS = 25
+ALERTS_PER_HOUR = 3
+WAIT_AT_MOST = timedelta(days=2)
+LAST_SUMMARY = 'staff_alerts:summary'
 UNPAID_LOOKBACK = timedelta(days=3)  # events that started in the last 3 days (older ones were never news)
 
 
@@ -44,11 +50,83 @@ def claim(kind, ref, key, subject):
         return None
 
 
-def logged(row, summary, context, link, sent):
+def has_room():
+    """Whether an alert may go out by itself: under ALERTS_PER_HOUR, and Azure refused nothing lately. The limit is
+    shared with the emails customers need, and with everything else in the subscription."""
+    from console.mail import INTERNAL, KINDS
+    from platform_admin import outbox
+    from platform_admin.models import EmailLog
+    internal = [k for k, (_, category) in KINDS.items() if category == INTERNAL]
+    return not outbox.refused_lately() and EmailLog.objects.filter(
+        kind__in=internal, created_at__gte=timezone.now() - timedelta(hours=1),
+        status__in=(EmailLog.SENT, EmailLog.DELIVERED, EmailLog.LOGGED)).count() < ALERTS_PER_HOUR
+
+
+def _due(kind):
+    """When a waiting alert may go out: the next morning for `daily`, else after ten minutes of collecting."""
+    now = timezone.now()
+    if staff_alerts.KINDS[kind].when != staff_alerts.DAILY:
+        return now + COLLECT
+    zone = staff_alerts.time_zone()
+    local = timezone.localtime(now, zone)
+    day = local.date() + timedelta(days=1 if local.hour >= DIGEST_HOUR else 0)
+    return datetime.combine(day, time(DIGEST_HOUR), zone)
+
+
+def logged(row, summary, context, link, sent, wait=False):
     from platform_admin.models import StaffAlert
     StaffAlert.objects.filter(pk=row.pk).update(
         summary=[str(p)[:4000] for p in summary][:20], context=[[str(k), str(v)[:500]] for k, v in context][:20],
-        link=str(link)[:500], sent=min(int(sent), 32767))
+        link=str(link)[:500], sent=min(int(sent), 32767), due_at=_due(row.kind) if wait else None)
+
+
+def send_waiting(now=None):
+    """Email the alerts that are due: one by itself, several as one email per person. At most once an hour, and not
+    while Azure refuses emails. Returns how many alerts went out."""
+    from django.core.cache import cache
+
+    from console import mail
+    from platform_admin import outbox
+    from platform_admin.models import StaffAlert
+    now = now or timezone.now()
+    waiting = StaffAlert.objects.filter(due_at__isnull=False)
+    waiting.filter(created_at__lt=now - WAIT_AT_MOST).update(due_at=None)
+    if not waiting.filter(due_at__lte=now).exists() or mail.quiet() or outbox.refused_lately():
+        return 0
+    if not cache.add(LAST_SUMMARY, 1, SUMMARY_GAP.total_seconds()):  # also keeps two processes apart
+        return 0
+    people, done = {}, []
+    for row in waiting.filter(due_at__lte=now).order_by('created_at', 'id'):
+        to = staff_alerts.recipients(row.kind) if staff_alerts.enabled(row.kind) else []
+        if not to:
+            StaffAlert.objects.filter(pk=row.pk).update(due_at=None)
+        for address in to:
+            people.setdefault(address, []).append(row)
+    for address, rows in people.items():
+        if len(rows) == 1:
+            row = rows[0]
+            sent = staff_alerts.email(row.kind, [address], row.ref, row.subject, row.summary, row.context, row.link)
+        else:
+            sent = _summary(mail, address, rows)
+        if sent:
+            done += [row.pk for row in rows]
+    for pk in set(done):
+        StaffAlert.objects.filter(pk=pk).update(due_at=None, sent=done.count(pk))
+    if people and not done:
+        cache.set(LAST_SUMMARY, 1, 900)  # refused: again in a quarter of an hour, or once Azure takes emails again
+    return len(set(done))
+
+
+def _summary(mail, address, rows):
+    lines = []
+    for row in rows[:SUMMARY_ROWS]:
+        whole = row.kind in ('visitor_digest', 'weekly')
+        lines += [f'{row.subject} [{row.ref}]', *(row.summary if whole else row.summary[:1]), row.link]
+    if len(rows) > SUMMARY_ROWS:
+        lines.append(f'… and {len(rows) - SUMMARY_ROWS} more on the Staff alerts page.')
+    return mail.send('alert_summary', [address], f'{len(rows)} alerts: {rows[0].subject[:80]}, and more',
+                     heading=f'{len(rows)} things happened on Attnd', paragraphs=lines,
+                     button={'label': 'Open Platform → Staff alerts', 'url': mail.site_url(reverse('platform:staff_alerts'))})
 
 
 def save_off(kinds, user):
@@ -138,6 +216,7 @@ def scheduled(now=None):
             done['weekly'] = weekly_summary(local.date() - timedelta(days=7))
     done['unpaid_started'] = unpaid_started(now)
     done['ai_spend'] = ai_spend(now)
+    done['emailed'] = send_waiting()
     from platform_admin.models import GeoBlockDay, Journey, StaffAlert, VisitSession
     done['purged'] = StaffAlert.purge() + VisitSession.purge() + Journey.purge() + GeoBlockDay.purge()
     return {k: v for k, v in done.items() if v}
@@ -157,31 +236,30 @@ def visitor_digest(day):
     if not staff_alerts.enabled('visitor_digest'):
         return 0
     rows = list(VisitSession.objects.filter(day=day).order_by('started_at'))
+    if not rows:
+        return 0  # nobody came: nothing to read
     stamp = int(day.strftime('%Y%m%d'))
     ref = staff_alerts.reference('visitor_digest', stamp)
     by_site = Counter(r.site for r in rows)
     labels = dict(VisitSession.SITES)
-    if not rows:
-        summary = [f'No real visitors on {day:%A, %b %-d} (bots and signed-in staff are never counted).']
-    else:
-        pages = Counter(p for r in rows if r.site in (VisitSession.ATTND, VisitSession.STUDIO) for p in set(r.pages))
-        cities = Counter(r.city for r in rows if r.city)
-        refs = Counter(r.referrer for r in rows if r.referrer)
-        summary = [
-            f'{len(rows)} visitor sessions on {day:%A, %b %-d}: '
-            + ', '.join(f'{n} on {labels[s]}' for s, n in by_site.most_common()) + '; '
-            f'{sum(1 for r in rows if r.first_visit)} first visits, {sum(r.views for r in rows)} page views.',
-            'Top pages: ' + (', '.join(f'{p} ({n})' for p, n in pages.most_common(8)) or '—') + '.',
-            'Cities: ' + (', '.join(f'{c} ({n})' for c, n in cities.most_common(8)) or 'none known') + '.',
-            'Referrers: ' + (', '.join(f'{h} ({n})' for h, n in refs.most_common(8)) or 'none (direct)') + '.',
-        ]
-        for r in rows[:15]:
-            where = ', '.join(filter(None, [r.city, f'from {r.referrer}' if r.referrer else '', r.client]))
-            summary.append(f'• {r.started_at.astimezone(staff_alerts.time_zone()):%-I:%M %p} {labels[r.site]} '
-                           f'{r.label}{" (first visit)" if r.first_visit else ""}{f" · {where}" if where else ""}: '
-                           + ' → '.join(r.pages[:6]) + (' …' if len(r.pages) > 6 else ''))
-        if len(rows) > 15:
-            summary.append(f'… and {len(rows) - 15} more on the Visitors page.')
+    pages = Counter(p for r in rows if r.site in (VisitSession.ATTND, VisitSession.STUDIO) for p in set(r.pages))
+    cities = Counter(r.city for r in rows if r.city)
+    refs = Counter(r.referrer for r in rows if r.referrer)
+    summary = [
+        f'{len(rows)} visitor sessions on {day:%A, %b %-d}: '
+        + ', '.join(f'{n} on {labels[s]}' for s, n in by_site.most_common()) + '; '
+        f'{sum(1 for r in rows if r.first_visit)} first visits, {sum(r.views for r in rows)} page views.',
+        'Top pages: ' + (', '.join(f'{p} ({n})' for p, n in pages.most_common(8)) or '—') + '.',
+        'Cities: ' + (', '.join(f'{c} ({n})' for c, n in cities.most_common(8)) or 'none known') + '.',
+        'Referrers: ' + (', '.join(f'{h} ({n})' for h, n in refs.most_common(8)) or 'none (direct)') + '.',
+    ]
+    for r in rows[:15]:
+        where = ', '.join(filter(None, [r.city, f'from {r.referrer}' if r.referrer else '', r.client]))
+        summary.append(f'• {r.started_at.astimezone(staff_alerts.time_zone()):%-I:%M %p} {labels[r.site]} '
+                       f'{r.label}{" (first visit)" if r.first_visit else ""}{f" · {where}" if where else ""}: '
+                       + ' → '.join(r.pages[:6]) + (' …' if len(r.pages) > 6 else ''))
+    if len(rows) > 15:
+        summary.append(f'… and {len(rows) - 15} more on the Visitors page.')
     return staff_alerts.send(
         'visitor_digest', ref, f'Visitors {day:%a %b %-d}: {len(rows)} sessions', summary,
         f"{reverse('platform:visitors')}?day={day.isoformat()}&ref={ref}", link_label='Open Platform → Visitors',
