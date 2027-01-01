@@ -247,7 +247,7 @@ class FileTests(TestCase):
         self.assertLess(crawler.image_score('/s/IMG_4989.jpeg', '', True), 1)
         self.assertLess(crawler.image_score('/s/The-Artist-Part1FLAT.jpg', '', True), 1)
         self.assertLess(crawler.image_score('/s/main-stage-crowd.jpg', ''), 1)
-        self.assertGreaterEqual(crawler.image_score('/s/2026OnlineMap.jpg', ''), 1)
+        self.assertGreaterEqual(crawler.image_score(f'/s/{date.today().year}OnlineMap.jpg', ''), 1)
 
     def test_a_script_shell_is_named_and_low_value_slugs_are_capped(self):
         site = {'https://m.example/': html('MAIN ST', 'April 2027 on Main Street.', links=[
