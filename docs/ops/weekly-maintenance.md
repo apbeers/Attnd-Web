@@ -33,6 +33,19 @@ Keep the ids stable: a later live view attaches each run's state to them (ROADMA
 8. **Report**: `stop.fix` → `stop.report` → `report.owner` → `report.record`
 <!-- /generated:maintenance-steps -->
 
+## Hosting moved to Azure on 2027-01-01: read this first
+
+The sites run on Azure ([`azure.md`](azure.md)); Heroku's apps are switched off and kept only as a fallback. Until the steps
+below are rewritten for Azure, **a run must not release to, change, scale or restart anything on Heroku**, nor start
+`upgrade-deps.yml` tasks that touch a Heroku database. In practice:
+
+- Skip `up.heroku`, every `db_*` step and `rb.*`. Heroku's logs, releases and router say nothing about the live sites.
+- Read errors on the sites themselves (Platform → Diagnostics) or in the container log (the Azure connector's `app_logs`).
+- Web upgrades: build and test them on `develop` as usual. A push deploys nothing (web.yml, `HEROKU_DEPLOYS`): put the
+  commit on dev with the Azure connector's `release`, prove it there, and only then on production the same way. Without the
+  connector in the session, leave the web on `develop`, hold app changes that need it, and say so in the report.
+- The phone apps' steps are unchanged.
+
 ## Standing authorization
 
 The owner asked on 2026-12-13 for a full weekly maintenance: update everything to its latest version (GitHub

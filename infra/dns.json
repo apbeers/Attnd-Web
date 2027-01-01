@@ -1,0 +1,385 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentTemplate.json#",
+  "contentVersion": "1.0.0.0",
+  "metadata": {
+    "_generator": {
+      "name": "bicep",
+      "version": "0.50.24.23643",
+      "templateHash": "4536738744925244484"
+    }
+  },
+  "variables": {
+    "ttl": 300,
+    "azure": [
+      "13.71.194.192"
+    ],
+    "asuid": "F5DDFBEEEC08939EB12A80578B5EF0560A032640C1DA130098CC1EE9FB562257"
+  },
+  "resources": [
+    {
+      "type": "Microsoft.Network/dnsZones/A",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', '@')]",
+      "properties": {
+        "copy": [
+          {
+            "name": "ARecords",
+            "count": "[length(variables('azure'))]",
+            "input": {
+              "ipv4Address": "[variables('azure')[copyIndex('ARecords')]]"
+            }
+          }
+        ],
+        "TTL": "[variables('ttl')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/CNAME",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', 'www')]",
+      "properties": {
+        "TTL": "[variables('ttl')]",
+        "CNAMERecord": {
+          "cname": "attnd-prod-vggsor.azurewebsites.net"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/CNAME",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', 'dev')]",
+      "properties": {
+        "TTL": "[variables('ttl')]",
+        "CNAMERecord": {
+          "cname": "attnd-dev-7bzbs4.azurewebsites.net"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/MX",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', '@')]",
+      "properties": {
+        "TTL": 3600,
+        "MXRecords": [
+          {
+            "preference": 1,
+            "exchange": "smtp.google.com"
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/TXT",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', '@')]",
+      "properties": {
+        "TTL": 3600,
+        "TXTRecords": [
+          {
+            "value": [
+              "apple-domain-verification=KRyDIxnrEP6etCmH"
+            ]
+          },
+          {
+            "value": [
+              "google-site-verification=odDZHs7Dhg4NA2wC_2VqK9WxbOdAh0sB9uZiL9x6-PA"
+            ]
+          },
+          {
+            "value": [
+              "v=spf1 include:_spf.google.com ~all"
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/TXT",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', 'google._domainkey')]",
+      "properties": {
+        "TTL": 3600,
+        "TXTRecords": [
+          {
+            "value": [
+              "v=DKIM1; k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA9WNLuXsvaVPb/O/SYhnE5NhezZ9QGqHnRIXFYg5rc3+Uyx+HqWxVfpxSyAeKMkL1Ee6FCpSGr0knEBJBUfa++embOf5sVKZkJ15PhxHzq4IqdT0oKH8BrcqWM7D7WHvMcuta711bmKwB",
+              "Yxu1uQeOssJYMi8t/2aDcroqIeZUuJECpONPPZcIGPb1pZ1kcqv6FJEWuUMlbHjZ29/gXBR/jTnCXXVmL2XobA3zYgB0gcXlSGNgmAwKy4/xGMjO2uDUBSh76uHFImtecS4m1lw7VntKzQ37Q+Vs1DUzk1fZOcqYVEc4rHfZwRZrxqE5WbXmQht0eIelfz68KQ7+BmyntwIDAQAB"
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/TXT",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', '_dmarc')]",
+      "properties": {
+        "TTL": 3600,
+        "TXTRecords": [
+          {
+            "value": [
+              "v=DMARC1; p=reject; sp=reject; rua=mailto:andrew@attnd.app"
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/CNAME",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', 'db29417f6d302bf039ba813e4edada11')]",
+      "properties": {
+        "TTL": 3600,
+        "CNAMERecord": {
+          "cname": "verify.bing.com"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/TXT",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', 'openai-business-profile')]",
+      "properties": {
+        "TTL": 3600,
+        "TXTRecords": [
+          {
+            "value": [
+              "openai-business-profile=REzQKU1iycocXgTGlfd1-k6SkhnqX-BGHZn5OMjRSZI"
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/MX",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', 'mg')]",
+      "properties": {
+        "TTL": "[variables('ttl')]",
+        "MXRecords": [
+          {
+            "preference": 10,
+            "exchange": "mxa.mailgun.org"
+          },
+          {
+            "preference": 10,
+            "exchange": "mxb.mailgun.org"
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/TXT",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', 'mg')]",
+      "properties": {
+        "TTL": "[variables('ttl')]",
+        "TXTRecords": [
+          {
+            "value": [
+              "v=spf1 include:mailgun.org include:spf.protection.outlook.com -all"
+            ]
+          },
+          {
+            "value": [
+              "ms-domain-verification=4db04fda-2cee-4593-a72e-eb46620fede3"
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/TXT",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', 'k2026._domainkey.mg')]",
+      "properties": {
+        "TTL": 3600,
+        "TXTRecords": [
+          {
+            "value": [
+              "k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApd3UFDHHGmoOMTR9b6oDuPR6mGyMg1SSB7/jac53hqGFZQfA3BY1/pxPWwLp83WDVHSd6Ka+PFZbGB04mjf5DJUD8CGpOoCV5QLuOwyuo3Iuema5+mP1YqFXshp34tV7aaVX9ZwWrDyeyNnS3b2",
+              "uZRB0VuFTgBYtY9jeOo5V9Xr3JJKcwkdvMyydVJPMLv/rqYS0rYGlaHMheIjks5XS075HAyNo/PHrYZQwKzvBxyGrXqJFPpz1wOyCvdeisIh5ER7bO/h82PYWj6RBjf12qnQE6zsRfFnvnmVyeZf75WyH3NW9aSwA2f6ENmtwIxZToYafn9v49iq3nF0+szVZiwIDAQAB"
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "app::azureKeys",
+        "count": "[length(createArray('selector1-azurecomm-prod-net._domainkey', 'selector2-azurecomm-prod-net._domainkey'))]"
+      },
+      "type": "Microsoft.Network/dnsZones/CNAME",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', format('{0}.mg', createArray('selector1-azurecomm-prod-net._domainkey', 'selector2-azurecomm-prod-net._domainkey')[copyIndex()]))]",
+      "properties": {
+        "TTL": 3600,
+        "CNAMERecord": {
+          "cname": "[format('{0}.azurecomm.net', createArray('selector1-azurecomm-prod-net._domainkey', 'selector2-azurecomm-prod-net._domainkey')[copyIndex()])]"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/CAA",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', '@')]",
+      "properties": {
+        "TTL": 3600,
+        "caaRecords": [
+          {
+            "flags": 0,
+            "tag": "issue",
+            "value": "letsencrypt.org"
+          },
+          {
+            "flags": 0,
+            "tag": "issue",
+            "value": "digicert.com"
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "app::asuids",
+        "count": "[length(createArray('asuid', 'asuid.www', 'asuid.dev'))]"
+      },
+      "type": "Microsoft.Network/dnsZones/TXT",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.app', createArray('asuid', 'asuid.www', 'asuid.dev')[copyIndex()])]",
+      "properties": {
+        "TTL": 3600,
+        "TXTRecords": [
+          {
+            "value": [
+              "[variables('asuid')]"
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.app')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/A",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.site', '@')]",
+      "properties": {
+        "copy": [
+          {
+            "name": "ARecords",
+            "count": "[length(variables('azure'))]",
+            "input": {
+              "ipv4Address": "[variables('azure')[copyIndex('ARecords')]]"
+            }
+          }
+        ],
+        "TTL": "[variables('ttl')]"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.site')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones/CNAME",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.site', 'dev')]",
+      "properties": {
+        "TTL": "[variables('ttl')]",
+        "CNAMERecord": {
+          "cname": "attnd-dev-7bzbs4.azurewebsites.net"
+        }
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.site')]"
+      ]
+    },
+    {
+      "copy": {
+        "name": "site::asuids",
+        "count": "[length(createArray('asuid', 'asuid.dev'))]"
+      },
+      "type": "Microsoft.Network/dnsZones/TXT",
+      "apiVersion": "2018-05-01",
+      "name": "[format('{0}/{1}', 'attnd.site', createArray('asuid', 'asuid.dev')[copyIndex()])]",
+      "properties": {
+        "TTL": 3600,
+        "TXTRecords": [
+          {
+            "value": [
+              "[variables('asuid')]"
+            ]
+          }
+        ]
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Network/dnsZones', 'attnd.site')]"
+      ]
+    },
+    {
+      "type": "Microsoft.Network/dnsZones",
+      "apiVersion": "2018-05-01",
+      "name": "attnd.app",
+      "location": "global"
+    },
+    {
+      "type": "Microsoft.Network/dnsZones",
+      "apiVersion": "2018-05-01",
+      "name": "attnd.site",
+      "location": "global"
+    }
+  ],
+  "outputs": {
+    "nameservers": {
+      "type": "object",
+      "value": {
+        "app": "[reference(resourceId('Microsoft.Network/dnsZones', 'attnd.app'), '2018-05-01').nameServers]",
+        "site": "[reference(resourceId('Microsoft.Network/dnsZones', 'attnd.site'), '2018-05-01').nameServers]"
+      }
+    }
+  }
+}

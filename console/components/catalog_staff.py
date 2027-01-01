@@ -372,9 +372,9 @@ def email_log(user, rows=None):
     counts = dict(EmailLog.objects.filter(created_at__gte=since).values_list('status').annotate(n=Count('pk')))
     labels = dict(EmailLog.STATUSES)
     tones = {'sent': 'success', 'delivered': 'success', 'failed': 'danger', 'bounced': 'danger',
-             'complained': 'danger', 'deferred': 'warning'}
+             'complained': 'danger', 'deferred': 'warning', 'waiting': 'warning'}
     return {'name': 'Emails', 'enabled': mail.email_enabled(), 'allow_list': bool(settings.EMAIL_ALLOWED_RECIPIENTS),
-            'webhook_on': bool(getattr(settings, 'MAILGUN_WEBHOOK_SIGNING_KEY', '')),
+            'webhook_on': bool(settings.MAILGUN_WEBHOOK_SIGNING_KEY or settings.ACS_EVENTS_KEY),
             'retention_days': getattr(settings, 'EMAIL_LOG_DAYS', 90), 'total_24h': sum(counts.values()),
             'counts': [{'label': labels.get(s, s), 'count': n, 'status': s} for s, n in sorted(counts.items())],
             'rows': [{'id': r.pk, 'when': f'{r.created_at:%b %-d, %H:%M}', 'when_iso': r.created_at.isoformat(),

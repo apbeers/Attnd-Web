@@ -18,4 +18,8 @@ from attnd.longpoll_asgi import LongPollMiddleware  # noqa: E402  (after Django 
 from attnd.wsgi_bridge import WsgiBridge  # noqa: E402
 from mcp_server.server import Router  # noqa: E402  (/mcp: the MCP server, docs/web/mcp-design.md)
 
-application = Router(LongPollMiddleware(WsgiBridge(django_wsgi)))
+if os.getenv('FORWARD_TO'):  # the old Heroku copies only: pass everything on to Azure (attnd/forward.py)
+    from attnd.forward import Forwarder
+    application = Forwarder(os.environ['FORWARD_TO'])
+else:
+    application = Router(LongPollMiddleware(WsgiBridge(django_wsgi)))

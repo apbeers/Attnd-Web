@@ -5,7 +5,7 @@ from django.urls import include, path, re_path
 from django.conf import settings
 from django.conf.urls.static import static
 
-from attnd import indexnow, views as attnd_views
+from attnd import indexnow, media, views as attnd_views
 from events import views_photos
 from attnd.permissions import SIGNED_IN, declare
 from attnd.public import mark, public, public_include
@@ -38,6 +38,7 @@ urlpatterns = [
     path('csp-report/', public(attnd_views.csp_report), name='csp_report'),
     path('email/unsubscribe/<str:token>/', views_email.unsubscribe, name='email_unsubscribe'),  # RFC 8058
     path('email/mailgun/', views_email.mailgun_webhook, name='mailgun_webhook'),
+    path('email/azure/<str:key>/', views_email.azure_events, name='azure_email_events'),
     # MCP server (docs/web/mcp-design.md): OAuth for Claude and other assistants (staff). /mcp itself is served by attnd.asgi.
     path('.well-known/oauth-authorization-server', mcp_views.server_metadata, name='oauth_server_metadata'),
     path('.well-known/oauth-protected-resource', mcp_views.resource_metadata, name='oauth_resource_metadata'),
@@ -104,3 +105,6 @@ urlpatterns = [
     path('.well-known/apple-app-site-association', public(join_views.AppleAppSiteAssociation.as_view()), name='aasa'),
     path('.well-known/assetlinks.json', public(join_views.AndroidAssetLinks.as_view()), name='android_asset_links'),
 ] + mark(static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT) + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT))
+if settings.AZURE_STORAGE_ACCOUNT:  # uploads in Blob Storage (attnd/media.py)
+    urlpatterns += [path('media/v/<str:sign>/<str:size>/<path:name>', public(media.variant), name='media_variant'),
+                    path('media/<path:name>', public(media.media), name='media')]

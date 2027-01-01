@@ -101,8 +101,9 @@ Do these steps once, in order. Each step says which values go where. For any sin
       `94464ff0`); the owner set the GitHub secrets (`ATTND_API_KEY` in Attnd-iOS and Attnd-Android,
       `ATTND_DEV_API_KEY` in Attnd-Web), local `Secrets.xcconfig` and `local.properties`, and this Claude
       environment's `dev.attnd.app` network secret (dev API answers 200).
-- [ ] Rebuild the debug builds on your phones (Dec 9, 2026): they have dev's old `API_KEY` built in and get 401 until
-      then (Xcode Run; `./gradlew installDebug`). TestFlight, Play and store builds carry no static key.
+- [ ] Dev's `API_KEY` rotated again (Jan 1, 2027; fingerprint `bd885f54`, the old `94464ff0` is refused): on Azure dev
+      and attnd-dev. Owner: run the command in section 2 ("The dev `API_KEY` is what goes in…"), then rebuild any debug
+      build you run from Xcode or Android Studio. TestFlight, Play and store builds carry no static key.
 - [x] `GOOGLE_PLACES_API_KEY` rotated (owner, Dec 9, 2026): the old key had been printed into dyno output by a
       diagnostic (the httpx / httpcore loggers are now at WARNING). New key "Attnd server (Places + Geocoding) 2026-12"
       in `attnd-df28e`, restricted to Places API (New) and Geocoding API, set on attnd-dev (release v326) and
@@ -394,12 +395,22 @@ Requests with the old key now get `401`. Once this release is on `main`, the ser
   from attnd-dev with the `dev` environment's `HEROKU_API_KEY`, so no GitHub secret is needed. The app participants run
   as jobs of the same workflow in this repo (phase 2: Android, phase 3: iOS, Dec 8, 2026), so the app repos need no journey secret
   either.
-- The dev `API_KEY` is what goes in the `ATTND_API_KEY` GitHub secrets and in your local dev config. These commands send it straight to GitHub without showing it:
+- The dev `API_KEY` is what goes in the GitHub secrets (`ATTND_API_KEY` in Attnd-iOS and Attnd-Android,
+  `ATTND_DEV_API_KEY` in Attnd-Web) and in your local dev config. This puts it in all of them without showing it:
   ```bash
-  heroku config:get API_KEY -a attnd-dev | gh secret set ATTND_API_KEY -R apbeers/Attnd-iOS
-  heroku config:get API_KEY -a attnd-dev | gh secret set ATTND_API_KEY -R apbeers/Attnd-Android
+  K=$(heroku config:get API_KEY -a attnd-dev)
+  if [ ${#K} = 64 ]; then
+    printf %s "$K" | gh secret set ATTND_API_KEY -R apbeers/Attnd-iOS
+    printf %s "$K" | gh secret set ATTND_API_KEY -R apbeers/Attnd-Android
+    printf %s "$K" | gh secret set ATTND_DEV_API_KEY -R apbeers/Attnd-Web
+    find ~/Documents ~/Developer ~/Projects ~/AndroidStudioProjects -maxdepth 6 \( -path '*/Config/Secrets.xcconfig' -o -path '*ndroid/local.properties' \) 2>/dev/null | while read -r f; do
+      grep -q '^ATTND_API_KEY' "$f" && sed -i '' "s/^ATTND_API_KEY *=.*/ATTND_API_KEY = $K/" "$f" && echo "Updated $f"
+    done
+    printf %s "$K" | pbcopy; echo "Done. The key is on your clipboard."
+  else echo "No key: run heroku login first"; fi
+  unset K
   ```
-  ✅ Done: both repos have the dev key as `ATTND_API_KEY`. To see the key itself (for example for local dev config), run `heroku config:get API_KEY -a attnd-dev`.
+  Then paste the clipboard into the Claude environment's network secret for `dev.attnd.app`.
 
 ### Keeping Heroku current
 - ✅ **Stack:** both apps are on `heroku-26` (Ubuntu 26.04, supported until April 2031). Production was already set. Claude moved dev on Nov 14, and the switch takes effect on each app's next deploy. `app.json` pins `heroku-26`.
@@ -823,6 +834,8 @@ One-time setup so iPhones show the App Clip card when they scan a code (App Stor
 2. ✅ **Advanced App Clip Experience** (done Dec 2, 2026 by CI, no owner step): Attnd-iOS's manual workflow **App Clip experience** (`store-app-clip-experience.yml` → `asc.py clip-experience`; input `dry_run` lists only) created it through the App Store Connect API: URL `https://attnd.app/join` (Apple stores the link without the trailing slash; prefix matching covers every `/join/<CODE>/`), action **Open**, category Entertainment, title "Attnd", the default card's subtitle and header image. Status `RECEIVED`; Apple can take up to ~24 h before phones show it. Rerunning the workflow reports the existing one and leaves it.
 3. Apple verifies the domain from the association file on attnd.app, so this works after the web release to production.
 
+**DNS moved to Azure on 2027-01-01**: a record is now changed in `infra/dns.bicep`, not at Namecheap ([docs/ops/azure.md](docs/ops/azure.md)).
+
 ## 11. Email (Mailgun, DNS at Namecheap)
 ⏳ In progress (see the progress table). Emails the server sends: team invites and "AI updates waiting for review" (both skipped silently until this is done); planned: password reset and error alerts to admins. The code fixes this needs (TLS on port 587, a per-environment site URL for links, `DEFAULT_FROM_EMAIL`, a dev allow-list so dev never emails real people) are listed in `ROADMAP.md` and get done together with this step.
 
@@ -1097,7 +1110,9 @@ When Claude needs one, it opens a secure form for you; never paste keys into cha
 **`API_KEY`**: static key for dev builds, CI and simulators.
 - **Create:** `openssl rand -hex 32`. Already set on both apps.
 - **Put:** Heroku (both apps). Also put the **dev** value in the `ATTND_API_KEY` repo secret in Attnd-iOS and Attnd-Android, and in your local dev config (step 5). Get it with `heroku config:get API_KEY -a attnd-dev | pbcopy`.
-- **If leaked:** set a new value and update the GitHub secrets. To block a leaked value permanently, add its SHA-256 to `REVOKED_API_KEY_SHA256` in `events/apis.py`.
+- **If leaked:** set a new value on attnd-dev, send the keys to Azure dev again (`docs/ops/azure.md` → Settings and keys),
+  then run the command in section 2. To block a leaked value permanently, add its SHA-256 to `REVOKED_API_KEY_SHA256` in
+  `attnd/api_keys.py`.
 
 **`OPENAI_API_KEY`**: only Studio's image generation since stage C (Nov 21, 2026); AI import, refresh, tags, vision, prospects and Ask Attnd run on Claude (`ANTHROPIC_API_KEY`).
 - **Create:** [platform.openai.com](https://platform.openai.com) → **API keys → Create new secret key**. Name it "Attnd server", pick the project, and set permissions to "Restricted" with Model capabilities = Write. Optionally set a monthly budget under Settings → Limits.

@@ -1,6 +1,6 @@
 ---
 kind: reference
-summary: Heroku Procfile and release phase; see ci-pipelines.md for CI.
+summary: How the web reaches dev and production, the Procfile and its release steps; see ci-pipelines.md for CI.
 read-when: changing deployment, the release phase or Heroku setup
 owns:
   - "Procfile"
@@ -10,7 +10,10 @@ owns:
 
 ## Deployment
 
-CI/CD for all three repos (develop → dev, main → production) is documented in `SETUP.md`.
+The web runs on Azure and is released by hand with the Azure connector ([`docs/ops/azure.md`](../ops/azure.md) → Release): a push
+to `develop` or `main` only tests it. What follows about deploys to Heroku applies only with the repository variable
+`HEROKU_DEPLOYS` = `true` (off since 2027-01-01). Azure's start-up runs the Procfile's release steps too. The apps'
+CI/CD is in `SETUP.md`.
 
 **Release gate (off by default).** With the repository variable `JOURNEY_GATE` = `true`, web.yml's
 `journey-gate` job makes the production deploy wait for a passing customer journey (commit status `journey` on the

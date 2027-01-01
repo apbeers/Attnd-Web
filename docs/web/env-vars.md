@@ -21,6 +21,10 @@ owns:
 | `CI_API_KEYS` | No | Comma-separated CI keys (≥ 32 chars) for the live integration tests: DEMO event only, also with the static key off (API-008, SETUP "CI keys") |
 | `DATABASE_URL` | Prod | PostgreSQL connection string |
 | `CLOUDINARY_URL` | Prod | Cloudinary connection string |
+| `AZURE_STORAGE_ACCOUNT` | No | Azure only: the storage account that holds uploads (attnd/azure.py); replaces Cloudinary ([azure.md](../ops/azure.md)) |
+| `ACS_CONNECTION_STRING` | No | Azure only: Communication Services' connection string; email goes through it instead of Mailgun |
+| `ACS_EVENTS_KEY` | No | Azure only: the key in `/email/azure/<key>/`, where Event Grid posts delivery reports; unset = off (404) |
+| `FIRST_EVENT_ID` | No | A new database numbers its events from there (`manage.py start_event_ids`) |
 | `GOOGLE_PLACES_API_KEY` | No | Location image fetching during scrape |
 | `INDEXNOW_KEY` | No | IndexNow key (8–128 letters, digits, `-`), production only: ping search engines about changed public pages (attnd/indexnow.py) |
 | `GOOGLE_PLACE_PHOTOS` / `GOOGLE_PHOTOS_DAILY_MAX` | No | API-031 live Google place photos (default on with the key; `0` = off) / loads per Pacific day (2000; each load is 2 billed calls) |
@@ -40,6 +44,7 @@ owns:
 | `STAFF_ALERTS_OFF` | No | Comma-separated staff alert kinds that don't send on this server (e.g. `visitor,visitor_digest`; `all` = none send), over Platform → Staff alerts' switches; unset = the switches decide |
 | `STAFF_ALERT_TIME_ZONE` | No | The owner's day for staff alerts (the visitor digest, the weekly summary, "once a day" throttles, Platform → Visitors); default `America/Los_Angeles` |
 | `STAFF_ALERT_VISITORS_PER_DAY` | No | At most this many new-visitor alerts in 24 hours (default 20; the daily digest has everyone) |
+| `EMAIL_QUIET` / `STAFF_ALERTS_COMBINE` | No | `1` / `0`: send only emails somebody asked for (default: on dev only) / `0` = every staff alert is its own email (default combined) |
 | `STAFF_ALERT_DAYS` | No | Days the staff alert log is kept (default 90) |
 | `VISIT_DAYS` | No | Days real visitor sessions are kept (default 90; [emails.md](emails.md) → Visitors) |
 | `GEOIP_PATH` | No | The DB-IP Lite IP-to-city file (MaxMind DB format) for a visitor's rough place and the geo-block monitor; default `var/geoip/dbip-city-lite.mmdb`, which the build downloads (`bin/post_compile`); missing = no place ([security.md](security.md) → Rough location) |
@@ -119,6 +124,7 @@ owns:
 | `ADMIN_URL_PATH` | No | Where the Django admin lives, default `manage-attnd/` (`/admin/` is a 404) |
 | `RATE_LIMIT_<NAME>` | No | `count/seconds` overrides for `DIAGNOSTICS_IP` (600/600, log uploads), `DIAGNOSTICS_REPORTS_IP` (60/3600, report uploads), `LOGIN_EMAIL` (5/900), `LOGIN_IP` (20/900), `RESET_EMAIL` (3/3600), `RESET_IP` (10/3600), `SIGNUP_IP` (10/3600), `OTP_USER` (5/900), `PASSKEY_IP` (20/900, failed passkey sign-ins), `EMAIL_CODE_USER` (3/900, emailed sign-in codes), `CSP_REPORT_IP` (60/60), `STUDIO_FORM_IP` (10/600, form posts per IP per site), `STUDIO_FORM_SITE` (300/3600), `STUDIO_REPORT_IP` (5/3600), `ATTEST_NONCE_IP` (30/60, attestation challenges) |
 | `RATE_LIMIT_TRUST_X_FORWARDED_FOR` | No | Default `1` (behind Heroku's router); `0` = use the socket address |
+| `FORWARD_TO` | No | Only on the old Heroku apps: pass every request on to this Azure address ([`ops/azure.md`](../ops/azure.md) → The old Heroku copies) |
 | `TWO_FACTOR_ISSUER` | No | Name shown in authenticator apps, default `Attnd` |
 | `WEBAUTHN_RP_ID` | No | Passkey domain (relying party ID), default `SITE_URL`'s host (`attnd.app`; dev: `dev.attnd.app`). Changing it makes existing passkeys stop working |
 | `WEBAUTHN_ORIGINS` | No | Comma-separated origins allowed to use passkeys, default `SITE_URL`'s origin (+ `http://localhost:8000` with `DEBUG`) |

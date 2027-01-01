@@ -159,7 +159,8 @@ class BooksData(TestCase):
         self.entry = OwnerEntry.objects.create(date=day, kind='contribution', amount_usd=Decimal('500'),
                                                note='Opening deposit', created_by=self.su)
         statement = BankStatement.objects.create(bank='Mercury', filename='november.csv', uploaded_by=self.su)
-        self.line = StatementLine.objects.create(statement=statement, bank='Mercury', date=day - timedelta(days=1),
+        self.line = StatementLine.objects.create(statement=statement, bank='Mercury',
+                                                 date=max(day - timedelta(days=1), day.replace(month=1, day=1)),
                                                  description='HEROKU*HOSTING', amount_usd=Decimal('-25'),
                                                  fingerprint='t-heroku', status=StatementLine.SUGGESTED)
 

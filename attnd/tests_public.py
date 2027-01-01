@@ -9,6 +9,7 @@ PUBLIC = {
     'indexnow_key', 'django.contrib.sitemaps.views.sitemap', 'homepage', 'home_page', 'privacy', 'brand', 'bot', 'csp_report',
     'deploy_hook',  # the deploy workflow's signed failure notice (a staff alert)
     'email_unsubscribe', 'mailgun_webhook',  # one-click unsubscribe (RFC 8058, a signed token), Mailgun's signed events
+    'azure_email_events',  # Azure's delivery reports (a key in the address)
     # the apps' API (API keys / attestation, never a session)
     'nearby', 'lookup', 'bundle', 'join', 'changes', 'download', 'download_app', 'download_get', 'leave', 'usage', 'device', 'diagnostics_logs', 'diagnostics_reports', 'assistant_reports',
     'app_status', 'symbols', 'symbolicate', 'attest-nonce', 'attest-ios', 'attest-android',

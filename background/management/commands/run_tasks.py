@@ -14,6 +14,20 @@ from django.tasks import task_backends
 from background.backend import DatabaseBackend, claim, requeue_stale, run, worker_id
 
 
+MAIL_SECONDS = 30
+
+
+def waiting_emails():
+    """Refused emails that are due again (platform_admin/outbox.py), and combined staff alerts."""
+    from diagnostics import log
+    from platform_admin import alerts, outbox
+    try:
+        outbox.flush()
+        alerts.send_waiting()
+    except Exception as exc:
+        log.caught(exc, 'server', where='run_tasks.waiting_emails', level='warning')
+
+
 class Command(BaseCommand):
     help = 'Run queued background tasks (the database task backend).'
 
@@ -33,10 +47,14 @@ class Command(BaseCommand):
         me = worker_id()
         deadline = time.monotonic() + max_seconds if max_seconds else None
         done = requeued = 0
+        mail_due = 0.0
         requeued = requeue_stale()
         while not stopping and (deadline is None or time.monotonic() < deadline):
             if not connection.in_atomic_block:
                 close_old_connections()  # a broken or too-old connection is replaced before each task
+            if not once and time.monotonic() >= mail_due:
+                mail_due = time.monotonic() + MAIL_SECONDS
+                waiting_emails()
             row = claim(me, queue)
             if row is None:
                 if once:

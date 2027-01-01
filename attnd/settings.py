@@ -19,6 +19,7 @@ if not SECRET_KEY:
 SECURE_SSL_REDIRECT = not DEBUG
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+CSRF_FAILURE_VIEW = 'console.views_auth.form_refused'  # Attnd's own page for a refused form
 LANGUAGE_COOKIE_SECURE = not DEBUG
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 # Browsers remember to use HTTPS only (1 year, every subdomain). Not on the preload list (hard to undo).
@@ -467,7 +468,10 @@ if DEBUG:
 # Django 6.1 MAILERS (the EMAIL_HOST/EMAIL_PORT/... settings are deprecated). EMAIL_ENABLED says whether real
 # mail can be sent (console.mail.email_enabled); EMAIL_SMTP_OPTIONS are the SMTP backend's options.
 _SMTP_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD') or os.getenv('MAILGUN_SMTP_PASSWORD', '')
-EMAIL_ENABLED = bool(_SMTP_PASSWORD)
+# On Azure (docs/ops/azure.md) mail goes through Communication Services instead (attnd/azure.py).
+ACS_CONNECTION_STRING = os.getenv('ACS_CONNECTION_STRING', '')
+ACS_EVENTS_KEY = os.getenv('ACS_EVENTS_KEY', '')  # in the address Event Grid sends delivery reports to
+EMAIL_ENABLED = bool(_SMTP_PASSWORD or ACS_CONNECTION_STRING)
 EMAIL_SMTP_OPTIONS = {
     'host': os.getenv('MAILGUN_SMTP_SERVER', 'smtp.mailgun.org'),
     'port': int(os.getenv('MAILGUN_SMTP_PORT', '587')),
@@ -506,12 +510,17 @@ DEPLOY_ALERT_SECRET = os.getenv('DEPLOY_ALERT_SECRET', '')
 EMAIL_ALLOWED_RECIPIENTS = [e.strip().lower() for e in os.getenv('EMAIL_ALLOWED_RECIPIENTS', '').split(',') if e.strip()]
 # Mailgun's webhook signing key (Sending → Webhooks): delivered / failed / complained events update the Emails log.
 MAILGUN_WEBHOOK_SIGNING_KEY = os.getenv('MAILGUN_WEBHOOK_SIGNING_KEY', '')
+# Only what somebody asked for is emailed: codes, resets, invitations, receipts. Unset: on dev only (console.mail.quiet).
+EMAIL_QUIET = {'1': True, '0': False}.get(os.getenv('EMAIL_QUIET', '0' if TESTING else ''))
+# Staff alerts that can wait go out as one email an hour (platform_admin/alerts.py); 0 = every alert is its own email.
+STAFF_ALERTS_COMBINE = os.getenv('STAFF_ALERTS_COMBINE', '0' if TESTING else '1') != '0'
 EMAIL_LOG_DAYS = int(os.getenv('EMAIL_LOG_DAYS', '90'))  # the Emails log's retention
 # Ask Attnd chat history and MCP history (agent/retention.py, owner Dec 2, 2026): a conversation, a run or an MCP session
 # goes this many days after its last activity; Ask Attnd's notes (console.ConsolePreference.agent_notes) stay.
 CHAT_HISTORY_DAYS = 90
 MAILERS = {
-    'default': ({'BACKEND': 'console.mail.AllowListSMTPBackend', 'OPTIONS': EMAIL_SMTP_OPTIONS} if EMAIL_ENABLED
+    'default': ({'BACKEND': 'console.mail.AzureEmailBackend'} if ACS_CONNECTION_STRING
+                else {'BACKEND': 'console.mail.AllowListSMTPBackend', 'OPTIONS': EMAIL_SMTP_OPTIONS} if EMAIL_ENABLED
                 else {'BACKEND': 'django.core.mail.backends.console.EmailBackend'}),
 }
 
@@ -697,6 +706,10 @@ SECURE_CSP_REPORT_ONLY = CSP_POLICY if CSP_MODE == 'report' else {}
 
 if os.getenv('CLOUDINARY_URL'):
     STORAGES['default']['BACKEND'] = 'cloudinary_storage.storage.MediaCloudinaryStorage'
+# On Azure uploads live in a Blob Storage account (attnd/azure.py), served and resized by attnd/media.py.
+AZURE_STORAGE_ACCOUNT = os.getenv('AZURE_STORAGE_ACCOUNT', '')
+if AZURE_STORAGE_ACCOUNT:
+    STORAGES['default']['BACKEND'] = 'attnd.azure.BlobStorage'
 
 # Images (attnd/images.py): without Cloudinary (local dev) pages get Pillow-made resized copies of our media files;
 # outside image links (location image_url, event logo_url) are copied into our storage after a save.
@@ -732,12 +745,19 @@ LOGGING = {
             "class": "diagnostics.capture.CaptureHandler",
             "level": "WARNING",
         },
+        # Only while the database is down, at most one an hour: every other error is a staff alert (attnd/log_email.py)
+        "admins": {"class": "attnd.log_email.AdminEmailHandler", "level": "ERROR", "filters": ["not_debug"]},
     },
+    "filters": {"not_debug": {"()": "django.utils.log.RequireDebugFalse"}},
     "root": {
         "handlers": ["console", "capture"],
         "level": "INFO",
     },
     "loggers": {
+        "django": {"handlers": ["admins"], "level": "INFO"},
+        # A request for a name that isn't ours: scanners, or a new name the running copy doesn't know yet. No email:
+        # on 2027-01-01 these used up the hour's email limit within minutes.
+        "django.security.DisallowedHost": {"handlers": ["console"], "level": "ERROR", "propagate": False},
         # One JSON line per API request (diagnostics.middleware), the message alone.
         "attnd.request": {
             "handlers": ["request"],

@@ -39,3 +39,13 @@ def is_production():
 
 def is_dev():
     return name() == DEV
+
+
+def azure_address(host):
+    """Whether this is a name Azure gave the app (….azurewebsites.net), not one of ours."""
+    return (host or '').lower().endswith('.azurewebsites.net')
+
+
+def on_host_address():
+    """Served at Azure's own address, not at ours yet: a second copy of the site that search engines must not list."""
+    return azure_address(urlsplit(getattr(settings, 'SITE_URL', '') or '').hostname)

@@ -76,6 +76,7 @@ it, and link back here.
 
 | Doc | What it covers | Read when |
 |---|---|---|
+| [`azure.md`](ops/azure.md) | How Attnd runs on Azure: the resources, start-up, settings and keys, files, email, releases and one-off commands. (reference) | changing anything about Azure hosting, its start-up, settings, files or email, or releasing to Azure |
 | [`go-to-market.md`](ops/go-to-market.md) | Who Attnd sells to, the offer and pricing ladder, the channels, and how Claude Duet runs prospecting with the owner approving. (plan) | working on prospecting, pitches, pricing, onboarding of new organizers, or the MCP tools Duet uses |
 | [`llc-migration.md`](ops/llc-migration.md) | Running list of every account, key, service, domain and listing to move to Attnd, LLC. (plan) | adding an account, key, certificate, service, domain, store listing or legal text |
 | [`privacy-policy-draft.md`](ops/privacy-policy-draft.md) | The privacy policy text and what it promises. (plan) | changing what data is collected or shared |
@@ -115,7 +116,7 @@ it, and link back here.
 | [`legal-entity.md`](system/legal-entity.md) | Attnd is a service of Attnd, LLC: where that must appear. (reference) | adding a customer-facing surface (page, email, invoice, store text) |
 | [`overview.md`](system/overview.md) | How attnd-web, attnd-ios and attnd-android work together: who does what, the bundle, pushes, offline, the shared specs. (reference) | starting work in any of the three repos, or on anything that crosses them |
 | [`platform-graph.md`](system/platform-graph.md) | The platform connection graph: one graph of the server, the API and both apps (traced on the DEMO fixture + the apps scanned), how CI builds and ships it, node ids, annotations, screen elements and the captured screenshots, the Trace / iOS / Android / Screens / Roots 3D / Changes views, the stored releases and their diff, the deprecation link and the MCP trace tool. (reference) | changing the graph builder, its scanners, layout or views, annotating an app screen or element, capturing the screens, comparing releases, checking whether an API field can go, or reading a trace |
-| [`release-and-ci.md`](system/release-and-ci.md) | Heroku Procfile and release phase; see ci-pipelines.md for CI. (reference) | changing deployment, the release phase or Heroku setup |
+| [`release-and-ci.md`](system/release-and-ci.md) | How the web reaches dev and production, the Procfile and its release steps; see ci-pipelines.md for CI. (reference) | changing deployment, the release phase or Heroku setup |
 
 ### `docs/web/`
 
@@ -137,7 +138,7 @@ it, and link back here.
 | [`data-model.md`](web/data-model.md) | Every model of the event-side Django apps (events, scrape, console, agent, credit, diagnostics) with its fields, relations and indexes, generated from the code. (generated) | you need a table's exact fields (the notes on what they mean are in docs/web/event-content.md and each area's doc; the platform apps are in docs/web/data-model-platform.md) |
 | [`design-system.md`](web/design-system.md) | One CSS design system: tokens, layers, layout primitives, components, rules. (reference) | writing CSS, templates or new page layouts |
 | [`diagnostics.md`](web/diagnostics.md) | The server side of unified logging: the logger and capture, request log, uploads, storage and purge, error groups, symbols and retrace, the staff panel and Logs explorer, the browser capture. (reference) | changing diagnostics uploads, storage, retention, symbols or the staff diagnostics pages |
-| [`emails.md`](web/emails.md) | The one mail.send, email kinds and unsubscribe, staff alerts (reference ids and links), the Emails log and Mailgun webhook. (reference) | sending a new email or changing email templates, or adding a staff alert |
+| [`emails.md`](web/emails.md) | The one mail.send, email kinds and unsubscribe, sending limits and retries, staff alerts (reference ids and links), the Emails log and Mailgun webhook. (reference) | sending a new email or changing email templates, or adding a staff alert |
 | [`env-vars.md`](web/env-vars.md) | Every environment variable the server reads, with its default. (reference) | adding or changing a setting read from the environment |
 | [`event-content.md`](web/event-content.md) | What an event, place and item hold beyond the basic fields: context, music links, plan suggestions, place images, themes, screen layouts, tags. (reference) | changing event / location / schedule item fields, context, themes, layouts or place images |
 | [`google-and-images.md`](web/google-and-images.md) | The one Google helper and its caching rules and quotas; the image pipeline and self-hosting. (reference) | calling a Google API or drawing / storing an image |

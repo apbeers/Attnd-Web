@@ -1,6 +1,6 @@
 # Attnd Web: backend, API and organizer console
 
-Django 6.1 on Postgres (Heroku; 18 in CI and locally, production 17.10 until upgraded). The single backend for **attnd-ios** and **attnd-android** (REST API v2), plus the
+Django 6.1 on Postgres 18, hosted on Azure since 2027-01-01 ([`docs/ops/azure.md`](docs/ops/azure.md)). The single backend for **attnd-ios** and **attnd-android** (REST API v2), plus the
 organizer console with the Ask Attnd agent, Attnd Studio websites, the public site, diagnostics and the MCP server.
 **This is the coordinating repo**: the API contract, the cross-repo tracker and the rules both apps share live here
 only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how the three repos fit together.
@@ -8,8 +8,8 @@ only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how th
 ## Working here
 
 - **Keep the main chat free**: do the owner's requests in background sub-agents (builds, tests, CI and deploy waits, releases included); the main session plans, launches, answers and reports, and never sits waiting on a pipeline.
-- `main` = production (default branch), `develop` = dev. Pushing to `develop` deploys to dev.attnd.app / TestFlight /
-  Play internal testing; `main` deploys to production. While there are no real users, commit and push straight to
+- `main` = production (default branch), `develop` = dev. Pushing to `develop` goes to TestFlight and Play internal testing in the
+  app repos. **The web is released by hand** with the Azure connector (`docs/ops/azure.md` → Release), dev first. While there are no real users, commit and push straight to
   `develop` (no feature branches or PRs); merge `develop` → `main` to release.
 - **Run it yourself**: set keys and run Heroku commands through the Heroku Platform API (`api.heroku.com`, the proxy
   injects the token; `Accept: application/vnd.heroku+json; version=3`; apps `attnd-web` = production, `attnd-dev` =
@@ -18,7 +18,7 @@ only. Start with [`docs/system/overview.md`](docs/system/overview.md) for how th
   always does. Config vars read right after a `PATCH` can be a stale cached copy: read with `?t=<now>` and
   `Cache-Control: no-cache` and check the release list before retrying. Something on the owner's own machine or
   accounts: give a command to paste, not click-by-click steps.
-- **No Attnd MCP tools from Claude Code** (they spend the owner's AI credits): read production / dev logs and data through Heroku instead (log sessions on the Platform API, or a one-off `python manage.py logs …` dyno).
+- **No Attnd MCP tools from Claude Code** (they spend the owner's AI credits): read production / dev logs with the Azure connector's `app_logs`, and run one `manage.py` command with the `RUN_ONCE` setting ([`docs/ops/azure.md`](docs/ops/azure.md)). Heroku holds only the switched-off old copies.
 - **`SETUP.md`** is the living setup checklist: record a step the owner reports done there. **At the start of each
   working session, remind the owner of the unchecked "Open owner tasks" in `SETUP.md`.**
 - **`ROADMAP.md`** lists agreed future work: add parked ideas, remove built ones.
@@ -85,6 +85,7 @@ Read before working on:
 
 <!-- generated:read-before -->
 - `docs/assistant_eval/README.md`: changing the assistant or the DEMO event
+- `docs/ops/azure.md`: changing anything about Azure hosting, its start-up, settings, files or email, or releasing to Azure
 - `docs/ops/go-to-market.md`: working on prospecting, pitches, pricing, onboarding of new organizers, or the MCP tools Duet uses
 - `docs/ops/llc-migration.md`: adding an account, key, certificate, service, domain, store listing or legal text
 - `docs/ops/privacy-policy-draft.md`: changing what data is collected or shared

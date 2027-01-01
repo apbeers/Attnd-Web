@@ -22,6 +22,7 @@ class PlatformAdminConfig(AppConfig):
         staff_alerts.off_kinds.provide(alerts.off_kinds)
         staff_alerts.claim.provide(alerts.claim)
         staff_alerts.logged.provide(alerts.logged)
+        staff_alerts.has_room.provide(alerts.has_room)
         post_save.connect(alerts.on_event_saved, sender=Event, dispatch_uid='staff_alerts_new_event')
         hooks.event_opened.connect(visits.on_app_open, dispatch_uid='staff_alerts_app_open')
         # Visitor journeys (platform_admin/journeys.py): the key moments that happen without a page of their own.

@@ -229,9 +229,10 @@ class EmailLog(models.Model):
     """One row per recipient of every email (console.mail.send): who, kind, subject (codes masked), status,
     Mailgun's events; never the body. Kept EMAIL_LOG_DAYS (90) days."""
     SENT, LOGGED, BLOCKED, SKIPPED, FAILED = 'sent', 'logged', 'blocked', 'skipped', 'failed'
+    WAITING = 'waiting'
     DELIVERED, DEFERRED, BOUNCED, COMPLAINED, UNSUBSCRIBED = 'delivered', 'deferred', 'bounced', 'complained', 'unsubscribed'
     STATUSES = [(SENT, 'Sent'), (LOGGED, 'Logged only (email off)'), (BLOCKED, 'Not on the allow list'),
-                (SKIPPED, 'Turned off by the person'), (FAILED, 'Failed'), (DELIVERED, 'Delivered'),
+                (SKIPPED, 'Turned off'), (FAILED, 'Failed'), (WAITING, 'Waiting for another try'), (DELIVERED, 'Delivered'),
                 (DEFERRED, 'Delayed'), (BOUNCED, 'Bounced'), (COMPLAINED, 'Marked as spam'),
                 (UNSUBSCRIBED, 'Unsubscribed')]
     created_at = models.DateTimeField(default=timezone.now)
@@ -260,6 +261,23 @@ class EmailLog(models.Model):
         return cls.objects.filter(created_at__lt=timezone.now() - __import__('datetime').timedelta(days=days)).delete()[0]
 
 
+class WaitingEmail(models.Model):
+    """An email the mail service refused for now, tried again until it is sent or too old (platform_admin/outbox.py).
+    Its EmailLog rows (same message_id) say `waiting`. The content is encrypted; the row goes once it is settled."""
+    kind = models.CharField(max_length=40)
+    to = models.CharField(max_length=1000)
+    priority = models.PositiveSmallIntegerField()  # security first, then transactional, optional, internal
+    message_id = models.CharField(max_length=250)
+    sealed = models.TextField()
+    attempts = models.PositiveSmallIntegerField(default=0)
+    next_try = models.DateTimeField(db_index=True)
+    expires_at = models.DateTimeField()
+    created_at = models.DateTimeField(default=timezone.now)
+
+    def __str__(self):
+        return f'{self.kind}, next try {self.next_try:%Y-%m-%d %H:%M}'
+
+
 class StaffAlert(models.Model):
     """One staff alert (attnd/staff_alerts.py; docs/web/emails.md → Staff alerts): what was emailed and its reference.
     `key` (unique) is the alert's dedupe key, claimed before anything is sent, so one happening is one email; error
@@ -272,11 +290,13 @@ class StaffAlert(models.Model):
     context = models.JSONField(default=list, blank=True)  # [[label, value], …] under the reference
     link = models.CharField(max_length=500, blank=True)
     sent = models.PositiveSmallIntegerField(default=0)  # recipients emailed
+    due_at = models.DateTimeField(null=True, blank=True)  # waits for the next combined email, from this time on
     created_at = models.DateTimeField(default=timezone.now)
 
     class Meta:
         ordering = ['-created_at', '-id']
-        indexes = [models.Index(fields=['kind', '-created_at'], name='staffalert_kind')]
+        indexes = [models.Index(fields=['kind', '-created_at'], name='staffalert_kind'),
+                   models.Index(fields=['due_at'], name='staffalert_due', condition=models.Q(due_at__isnull=False))]
         constraints = [json_is('summary', 'array'), json_is('context', 'array')]
         # In the Platform admins role (attnd.permissions): the staff alerts that have no permission of their own.
         permissions = [('receive_staff_alerts', 'Get the staff alert emails (sign-ups, payments, visitors, system)')]
