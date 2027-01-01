@@ -1,6 +1,7 @@
 ---
 paths:
   - "scripts/azure/**"
+  - "infra/**"
   - "attnd/azure.py"
   - "attnd/media.py"
   - "attnd/tests_azure.py"

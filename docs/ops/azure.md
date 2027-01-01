@@ -4,6 +4,7 @@ summary: How Attnd runs on Azure: the resources, start-up, settings and keys, fi
 read-when: changing anything about Azure hosting, its start-up, settings, files or email, or releasing to Azure
 owns:
   - "scripts/azure/**"
+  - "infra/**"
   - "attnd/azure.py"
   - "attnd/media.py"
   - "attnd/tests_azure.py"
@@ -26,6 +27,21 @@ One resource group each, `attnd-dev` and `attnd-prod`, in the "Claud Projects" s
 | Key Vault | `DATABASE_URL`, `SECRET_KEY`, `ACS_CONNECTION_STRING` and `ACS_EVENTS_KEY`, read by the site's own identity |
 | Storage account | The private container `media`, opened by the site's own identity |
 | Communication Services | Email, from an Azure address until `mg.attnd.app` is verified |
+
+## Changing the setup
+
+`infra/main.bicep` describes all of it, once for both environments; `infra/dev.bicepparam` and `infra/prod.bicepparam`
+hold what differs, app settings included. A lasting change goes into these files first, then to Azure. An urgent change
+made directly goes into the files afterwards.
+
+1. `bicep build-params infra/dev.bicepparam --stdout` gives the template and its parameters as JSON.
+2. Preview: POST them to `.../resourceGroups/attnd-dev/providers/Microsoft.Resources/deployments/main/whatIf`
+   (`"mode": "Incremental"`) and read what would change.
+3. Deploy: PUT the same body to `.../deployments/main`. Changed app settings restart the site.
+
+Incremental deployments never delete: remove a resource you took out of the file by hand. **App settings are the exception**: the file's list
+replaces them all. Secrets are never in the files: without `dbPassword` and `secretKey` a deployment leaves the
+database's password and the vault alone. Give both only for a new environment, with `mailEvents=false` until its site runs.
 
 ## Start-up
 
