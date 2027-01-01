@@ -3,6 +3,7 @@ paths:
   - "scripts/azure/**"
   - "infra/**"
   - "attnd/azure.py"
+  - "attnd/forward.py"
   - "attnd/media.py"
   - "attnd/tests_azure.py"
   - "events/management/commands/start_event_ids.py"

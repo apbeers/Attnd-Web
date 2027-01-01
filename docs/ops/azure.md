@@ -6,6 +6,7 @@ owns:
   - "scripts/azure/**"
   - "infra/**"
   - "attnd/azure.py"
+  - "attnd/forward.py"
   - "attnd/media.py"
   - "attnd/tests_azure.py"
   - "events/management/commands/start_event_ids.py"
@@ -69,6 +70,14 @@ changed elsewhere is overwritten. Names have a TTL of 5 minutes.
 
 **Going back to Heroku**, while its apps exist: put the `herokudns.com` targets and addresses from before commit
 `c912c0c` back into the file (`git show 8ff76ec:infra/dns.bicep`) and deploy it.
+
+### The old Heroku copies
+
+For a day or two after a nameserver change, some resolvers still give Heroku's address (on 2027-01-01 Claude's MCP
+sign-in reached Azure and its next call the old copy, which refused the token). `FORWARD_TO` on a Heroku app
+(`attnd-prod-vggsor.azurewebsites.net` or `attnd-dev-7bzbs4.azurewebsites.net`) makes it pass every request on to Azure
+(`attnd/forward.py`) instead of serving its own copy; remove the variable to undo it. Check a request's real
+destination in Heroku's router log: a client can't tell the two apart. Turn Heroku's dynos off once that log is quiet.
 
 DNSSEC is off for both domains. Before changing nameservers again, keep it off for a day first: resolvers that still
 hold an old key can't reach the domain at all.

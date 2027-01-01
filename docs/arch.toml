@@ -249,6 +249,7 @@ message = "{name} outside the allowed client modules"
 "scrape/watch.py" = "website watching"
 "attnd/fetch.py" = "the SSRF-guarded fetcher"
 "attnd/geoip.py" = "the monthly DB-IP Lite file download"
+"attnd/forward.py" = "the old Heroku copies pass everything on to our own site on Azure; goes with them"
 "attnd/azure.py" = "Azure Blob Storage and Communication Services email"
 "platform_admin/graph_recorder.py" = "never connects: the graph builder refuses (and records) every outgoing connection while it traces"
 
