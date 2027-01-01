@@ -5,7 +5,7 @@ from django.urls import include, path, re_path
 from django.conf import settings
 from django.conf.urls.static import static
 
-from attnd import indexnow, views as attnd_views
+from attnd import indexnow, media, views as attnd_views
 from events import views_photos
 from attnd.permissions import SIGNED_IN, declare
 from attnd.public import mark, public, public_include
@@ -104,3 +104,6 @@ urlpatterns = [
     path('.well-known/apple-app-site-association', public(join_views.AppleAppSiteAssociation.as_view()), name='aasa'),
     path('.well-known/assetlinks.json', public(join_views.AndroidAssetLinks.as_view()), name='android_asset_links'),
 ] + mark(static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT) + static(settings.STATIC_URL, document_root=settings.STATIC_ROOT))
+if settings.AZURE_STORAGE_ACCOUNT:  # uploads in Blob Storage (attnd/media.py)
+    urlpatterns += [path('media/v/<str:sign>/<str:size>/<path:name>', public(media.variant), name='media_variant'),
+                    path('media/<path:name>', public(media.media), name='media')]

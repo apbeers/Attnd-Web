@@ -21,6 +21,9 @@ owns:
 | `CI_API_KEYS` | No | Comma-separated CI keys (≥ 32 chars) for the live integration tests: DEMO event only, also with the static key off (API-008, SETUP "CI keys") |
 | `DATABASE_URL` | Prod | PostgreSQL connection string |
 | `CLOUDINARY_URL` | Prod | Cloudinary connection string |
+| `AZURE_STORAGE_ACCOUNT` | No | Azure only: the storage account that holds uploads (attnd/azure.py); replaces Cloudinary ([azure.md](../ops/azure.md)) |
+| `ACS_CONNECTION_STRING` | No | Azure only: Communication Services' connection string; email goes through it instead of Mailgun |
+| `FIRST_EVENT_ID` | No | A new database numbers its events from there (`manage.py start_event_ids`) |
 | `GOOGLE_PLACES_API_KEY` | No | Location image fetching during scrape |
 | `INDEXNOW_KEY` | No | IndexNow key (8–128 letters, digits, `-`), production only: ping search engines about changed public pages (attnd/indexnow.py) |
 | `GOOGLE_PLACE_PHOTOS` / `GOOGLE_PHOTOS_DAILY_MAX` | No | API-031 live Google place photos (default on with the key; `0` = off) / loads per Pacific day (2000; each load is 2 billed calls) |

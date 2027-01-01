@@ -1,0 +1,2 @@
+# GitHub and `git archive` write the commit into this file; scripts/azure/boot.py reads it.
+scripts/azure/COMMIT export-subst

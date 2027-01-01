@@ -467,7 +467,9 @@ if DEBUG:
 # Django 6.1 MAILERS (the EMAIL_HOST/EMAIL_PORT/... settings are deprecated). EMAIL_ENABLED says whether real
 # mail can be sent (console.mail.email_enabled); EMAIL_SMTP_OPTIONS are the SMTP backend's options.
 _SMTP_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD') or os.getenv('MAILGUN_SMTP_PASSWORD', '')
-EMAIL_ENABLED = bool(_SMTP_PASSWORD)
+# On Azure (docs/ops/azure.md) mail goes through Communication Services instead (attnd/azure.py).
+ACS_CONNECTION_STRING = os.getenv('ACS_CONNECTION_STRING', '')
+EMAIL_ENABLED = bool(_SMTP_PASSWORD or ACS_CONNECTION_STRING)
 EMAIL_SMTP_OPTIONS = {
     'host': os.getenv('MAILGUN_SMTP_SERVER', 'smtp.mailgun.org'),
     'port': int(os.getenv('MAILGUN_SMTP_PORT', '587')),
@@ -511,7 +513,8 @@ EMAIL_LOG_DAYS = int(os.getenv('EMAIL_LOG_DAYS', '90'))  # the Emails log's rete
 # goes this many days after its last activity; Ask Attnd's notes (console.ConsolePreference.agent_notes) stay.
 CHAT_HISTORY_DAYS = 90
 MAILERS = {
-    'default': ({'BACKEND': 'console.mail.AllowListSMTPBackend', 'OPTIONS': EMAIL_SMTP_OPTIONS} if EMAIL_ENABLED
+    'default': ({'BACKEND': 'console.mail.AzureEmailBackend'} if ACS_CONNECTION_STRING
+                else {'BACKEND': 'console.mail.AllowListSMTPBackend', 'OPTIONS': EMAIL_SMTP_OPTIONS} if EMAIL_ENABLED
                 else {'BACKEND': 'django.core.mail.backends.console.EmailBackend'}),
 }
 
@@ -697,6 +700,10 @@ SECURE_CSP_REPORT_ONLY = CSP_POLICY if CSP_MODE == 'report' else {}
 
 if os.getenv('CLOUDINARY_URL'):
     STORAGES['default']['BACKEND'] = 'cloudinary_storage.storage.MediaCloudinaryStorage'
+# On Azure uploads live in a Blob Storage account (attnd/azure.py), served and resized by attnd/media.py.
+AZURE_STORAGE_ACCOUNT = os.getenv('AZURE_STORAGE_ACCOUNT', '')
+if AZURE_STORAGE_ACCOUNT:
+    STORAGES['default']['BACKEND'] = 'attnd.azure.BlobStorage'
 
 # Images (attnd/images.py): without Cloudinary (local dev) pages get Pillow-made resized copies of our media files;
 # outside image links (location image_url, event logo_url) are copied into our storage after a save.

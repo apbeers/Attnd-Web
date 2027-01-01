@@ -18,13 +18,20 @@ from django.core.cache import cache
 
 def client_ip(request) -> str:
     """The client's IP. Behind Heroku's router the right-most X-Forwarded-For entry is the address the
-    router saw; anything to its left was sent by the client and can be forged."""
+    router saw; anything to its left was sent by the client and can be forged. Azure App Service does the same, but
+    adds the port (`203.0.113.7:50123`, `[2001:db8::1]:50123`), which changes with every connection: it is cut off."""
     if getattr(settings, 'RATE_LIMIT_TRUST_X_FORWARDED_FOR', True):
         forwarded = request.META.get('HTTP_X_FORWARDED_FOR', '')
         hops = [hop.strip() for hop in forwarded.split(',') if hop.strip()]
         if hops:
-            return hops[-1]
+            return _without_port(hops[-1])
     return request.META.get('REMOTE_ADDR') or 'unknown'
+
+
+def _without_port(address) -> str:
+    if address.startswith('['):
+        return address[1:].split(']', 1)[0]
+    return address.split(':', 1)[0] if address.count(':') == 1 else address
 
 
 class RateLimit:
