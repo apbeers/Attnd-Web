@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "5127153848947829622"
+      "templateHash": "17775267026788367901"
     }
   },
   "variables": {
@@ -60,7 +60,7 @@
       "properties": {
         "TTL": "[variables('ttl')]",
         "CNAMERecord": {
-          "cname": "sinuous-rooster-h59gr1kbr9v64dmhwv9a45gj.herokudns.com"
+          "cname": "attnd-dev-7bzbs4.azurewebsites.net"
         }
       },
       "dependsOn": [
@@ -334,7 +334,7 @@
       "properties": {
         "TTL": "[variables('ttl')]",
         "CNAMERecord": {
-          "cname": "genetic-salmon-1jo14r3peboo8qusoemv7xrz.herokudns.com"
+          "cname": "attnd-dev-7bzbs4.azurewebsites.net"
         }
       },
       "dependsOn": [

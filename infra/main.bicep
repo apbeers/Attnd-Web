@@ -145,13 +145,11 @@ var shared = {
   POST_BUILD_COMMAND: 'bash bin/post_compile'
   WEBSITES_CONTAINER_START_TIME_LIMIT: '1200'
   AZURE_STORAGE_ACCOUNT: store.name
-  SITE_URL: 'https://${appName}.azurewebsites.net'
+  ALLOWED_HOSTS_EXTRA: '${appName}.azurewebsites.net' // Azure's own checks and the email reports use this name
   DB_POOL_MAX: '10'
   TASKS_BACKEND: 'database'
   MCP_ENABLED: '1'
   STUDIO_ANTHROPIC_MODEL: 'claude-sonnet-5-6'
-  STAFF_ALERTS_OFF: 'all'
-  LEAVE_OFF: 'INDEXNOW_KEY' // stored keys boot.py does not use; a blank setting may not reach the container
 }
 
 resource site 'Microsoft.Web/sites@2023-12-01' = {
