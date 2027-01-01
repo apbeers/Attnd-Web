@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "9740341688531956403"
+      "templateHash": "4001584222043640791"
     }
   },
   "parameters": {
@@ -91,13 +91,11 @@
       "POST_BUILD_COMMAND": "bash bin/post_compile",
       "WEBSITES_CONTAINER_START_TIME_LIMIT": "1200",
       "AZURE_STORAGE_ACCOUNT": "[replace(variables('appName'), '-', '')]",
-      "SITE_URL": "[format('https://{0}.azurewebsites.net', variables('appName'))]",
+      "ALLOWED_HOSTS_EXTRA": "[format('{0}.azurewebsites.net', variables('appName'))]",
       "DB_POOL_MAX": "10",
       "TASKS_BACKEND": "database",
       "MCP_ENABLED": "1",
-      "STUDIO_ANTHROPIC_MODEL": "claude-sonnet-5-6",
-      "STAFF_ALERTS_OFF": "all",
-      "LEAVE_OFF": "INDEXNOW_KEY"
+      "STUDIO_ANTHROPIC_MODEL": "claude-sonnet-5-6"
     }
   },
   "resources": [

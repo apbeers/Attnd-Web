@@ -1,6 +1,5 @@
 // The DNS zones of attnd.app and attnd.site (resource group attnd-prod), as they were at Namecheap on 2027-01-01.
-// They still point at Heroku: changing the nameservers then changes nothing for visitors, and the names move to Azure
-// one by one afterwards (docs/ops/azure.md, Moving DNS). Not part of main.bicep: a release never touches DNS.
+// The names move from Heroku to Azure one by one (docs/ops/azure.md, Moving DNS). Not part of main.bicep: a release never touches DNS.
 targetScope = 'resourceGroup'
 
 var ttl = 300
@@ -20,7 +19,7 @@ resource app 'Microsoft.Network/dnsZones@2018-05-01' = {
   }
   resource dev 'CNAME' = {
     name: 'dev'
-    properties: { TTL: ttl, CNAMERecord: { cname: 'sinuous-rooster-h59gr1kbr9v64dmhwv9a45gj.herokudns.com' } }
+    properties: { TTL: ttl, CNAMERecord: { cname: 'attnd-dev-7bzbs4.azurewebsites.net' } }
   }
 
   // Andrew's own mail (Google Workspace)
@@ -134,7 +133,7 @@ resource site 'Microsoft.Network/dnsZones@2018-05-01' = {
   resource root 'A' = { name: '@', properties: { TTL: ttl, ARecords: [for ip in heroku: { ipv4Address: ip }] } }
   resource dev 'CNAME' = {
     name: 'dev'
-    properties: { TTL: ttl, CNAMERecord: { cname: 'genetic-salmon-1jo14r3peboo8qusoemv7xrz.herokudns.com' } }
+    properties: { TTL: ttl, CNAMERecord: { cname: 'attnd-dev-7bzbs4.azurewebsites.net' } }
   }
   resource asuids 'TXT' = [
     for name in ['asuid', 'asuid.dev']: {

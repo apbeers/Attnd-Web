@@ -45,6 +45,20 @@ Incremental deployments never delete: remove a resource you took out of the file
 replaces them all. Secrets are never in the files: without `dbPassword` and `secretKey` a deployment leaves the
 database's password and the vault alone. Give both only for a new environment, with `mailEvents=false` until its site runs.
 
+## Names and certificates
+
+`infra/names.bicep` puts host names on a web app with App Service's free certificates, which renew by themselves as long
+as the DNS record points at the app and `/.well-known/acme-challenge/` and `/.well-known/pki-validation/` stay reachable.
+For a new name, in this order (parameters `name`, `suffix`, `names`):
+
+1. Deploy `names.json` with `add=true`. The `asuid` TXT record in `infra/dns.bicep` proves the name is ours, so this
+   works before the record moves. Never for a name already in use: it takes the certificate off.
+2. Change the record in `infra/dns.bicep` and deploy `dns.json` to `attnd-prod`.
+3. Deploy `names.json` again without `add`: makes the certificates and turns HTTPS on. Until then browsers warn.
+
+`SITE_URL` in the environment's `.bicepparam` decides the site's own name; `ALLOWED_HOSTS_EXTRA` keeps the
+`azurewebsites.net` name working, which the email delivery reports use.
+
 ## Moving DNS
 
 `infra/dns.bicep` (group `attnd-prod`) holds the zones of `attnd.app` and `attnd.site`. They start as a copy of what
