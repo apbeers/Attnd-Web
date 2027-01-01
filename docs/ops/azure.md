@@ -54,7 +54,8 @@ its number, and an old number must not open somebody else's event.
 
 **While Heroku still serves the site**, the copy on Azure keeps quiet: `STAFF_ALERTS_OFF=all`,
 `EMAIL_ALLOWED_RECIPIENTS` set, `INDEXNOW_KEY` empty, and on production `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`
-empty. Its database has no phones, so it sends no pushes.
+empty. Its database has no phones, so it sends no pushes. Search engines get `noindex` while `SITE_URL` is an
+`azurewebsites.net` address (`environment.on_host_address`).
 
 ## Files and images
 
