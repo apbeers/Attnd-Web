@@ -45,6 +45,21 @@ Incremental deployments never delete: remove a resource you took out of the file
 replaces them all. Secrets are never in the files: without `dbPassword` and `secretKey` a deployment leaves the
 database's password and the vault alone. Give both only for a new environment, with `mailEvents=false` until its site runs.
 
+## Moving DNS
+
+`infra/dns.bicep` (group `attnd-prod`) holds the zones of `attnd.app` and `attnd.site`. They start as a copy of what
+Namecheap serves, still pointing at Heroku, so that changing the nameservers and moving the site are two separate steps:
+
+1. Compare the zones with Namecheap's Advanced DNS page: records nobody can list from outside show only there.
+2. Turn DNSSEC off for `attnd.app` at Namecheap and wait a day. Skipping the wait makes the domain unreachable.
+3. Enter Azure's nameservers at Namecheap for both domains. Visitors still reach Heroku.
+4. Point one name at a time at Azure (`dev` first): change the record, add the name to the web app with a certificate,
+   set `SITE_URL`, run the live tests. Going back is changing the record back (TTL 5 minutes).
+5. On production: remove `EMAIL_ALLOWED_RECIPIENTS`, `STAFF_ALERTS_OFF` and the Stripe names in `LEAVE_OFF`, stop
+   Heroku's scheduler and worker at the same moment, and send Stripe's webhook to the new site.
+
+Namecheap's mail forwarding for `attnd.site` ends with step 3.
+
 ## Start-up
 
 `scripts/azure/boot.py` does the work of Heroku's release phase, web dyno, `tasks` dyno and Scheduler in one container:
