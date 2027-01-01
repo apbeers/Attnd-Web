@@ -55,7 +55,7 @@ resource app 'Microsoft.Network/dnsZones@2018-05-01' = {
     properties: { TTL: 3600, TXTRecords: [{ value: ['v=DMARC1; p=reject; sp=reject; rua=mailto:andrew@attnd.app'] }] }
   }
 
-  // The site's mail while Heroku sends it (Mailgun)
+  // The site's mail: Mailgun while Heroku sends it, and Azure (mailDomain in prod.bicepparam)
   resource mg 'MX' = {
     name: 'mg'
     properties: {
@@ -65,8 +65,20 @@ resource app 'Microsoft.Network/dnsZones@2018-05-01' = {
   }
   resource mgText 'TXT' = {
     name: 'mg'
-    properties: { TTL: ttl, TXTRecords: [{ value: ['v=spf1 include:mailgun.org ~all'] }] }
+    properties: {
+      TTL: ttl
+      TXTRecords: [
+        { value: ['v=spf1 include:mailgun.org include:spf.protection.outlook.com ~all'] }
+        { value: ['ms-domain-verification=4db04fda-2cee-4593-a72e-eb46620fede3'] }
+      ]
+    }
   }
+  resource azureKeys 'CNAME' = [
+    for selector in ['selector1-azurecomm-prod-net._domainkey', 'selector2-azurecomm-prod-net._domainkey']: {
+      name: '${selector}.mg'
+      properties: { TTL: 3600, CNAMERecord: { cname: '${selector}.azurecomm.net' } }
+    }
+  ]
 
   // Heroku's certificates come from Let's Encrypt, Azure's from DigiCert
   resource certificates 'CAA' = {
