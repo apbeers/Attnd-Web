@@ -19,6 +19,7 @@ if not SECRET_KEY:
 SECURE_SSL_REDIRECT = not DEBUG
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
+CSRF_FAILURE_VIEW = 'console.views_auth.form_refused'  # Attnd's own page for a refused form
 LANGUAGE_COOKIE_SECURE = not DEBUG
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
 # Browsers remember to use HTTPS only (1 year, every subdomain). Not on the preload list (hard to undo).
