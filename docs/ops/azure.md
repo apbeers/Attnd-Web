@@ -34,9 +34,11 @@ One resource group each, `attnd-dev` and `attnd-prod`, in the "Claud Projects" s
 hold what differs, app settings included. A lasting change goes into these files first, then to Azure. An urgent change
 made directly goes into the files afterwards.
 
-1. `bicep build-params infra/dev.bicepparam --stdout` gives the template and its parameters as JSON.
-2. Preview: POST them to `.../resourceGroups/attnd-dev/providers/Microsoft.Resources/deployments/main/whatIf`
-   (`"mode": "Incremental"`) and read what would change.
+1. `bicep build infra/main.bicep --outfile infra/main.json`, commit both and push: Azure reads the compiled file by
+   link, `https://raw.githubusercontent.com/apbeers/Attnd-Web/<commit>/infra/main.json`, always of an exact commit.
+2. Preview: POST `{"properties": {"mode": "Incremental", "templateLink": {"uri": <link>}, "parameters": {…}}}` to
+   `.../resourceGroups/attnd-dev/providers/Microsoft.Resources/deployments/main/whatIf` and read what would change. The
+   parameters are those of `bicep build-params infra/dev.bicepparam --stdout` (`parametersJson`).
 3. Deploy: PUT the same body to `.../deployments/main`. Changed app settings restart the site.
 
 Incremental deployments never delete: remove a resource you took out of the file by hand. **App settings are the exception**: the file's list
