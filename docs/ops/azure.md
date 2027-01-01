@@ -62,7 +62,8 @@ two copies overlap during a restart.
 App Service settings win over `/home/attnd/env.json`, which holds the keys that were copied from Heroku. To send that
 file again: set `INTAKE_SHA256` to the SHA-256 of a new random token. The container then serves only a POST to
 `/intake` with that token, stores what it gets, and starts. A one-off Heroku dyno sends the values, so they pass through
-no chat and no repository. An empty App Service setting switches a stored key off.
+no chat and no repository. `LEAVE_OFF` names stored keys to leave blank (`STRIPE_SECRET_KEY,…`).
+Don't use an empty App Service setting for that: Azure may drop it, and then the stored key counts.
 
 `RUN_ONCE` is one `manage.py` command that runs one time for each new value, after the start. Its output is in the
 container log.
@@ -71,8 +72,8 @@ container log.
 its number, and an old number must not open somebody else's event.
 
 **While Heroku still serves the site**, the copy on Azure keeps quiet: `STAFF_ALERTS_OFF=all`,
-`EMAIL_ALLOWED_RECIPIENTS` set, `INDEXNOW_KEY` empty, and on production `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`
-empty. Its database has no phones, so it sends no pushes. Search engines get `noindex` while `SITE_URL` is an
+`EMAIL_ALLOWED_RECIPIENTS` set, and `LEAVE_OFF` with `INDEXNOW_KEY` and, on production, `STRIPE_SECRET_KEY` and
+`STRIPE_WEBHOOK_SECRET`. Its database has no phones, so it sends no pushes. Search engines get `noindex` while `SITE_URL` is an
 `azurewebsites.net` address (`environment.on_host_address`).
 
 ## Files and images

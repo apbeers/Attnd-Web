@@ -144,7 +144,7 @@ var shared = {
   MCP_ENABLED: '1'
   STUDIO_ANTHROPIC_MODEL: 'claude-sonnet-5-6'
   STAFF_ALERTS_OFF: 'all'
-  INDEXNOW_KEY: ''
+  LEAVE_OFF: 'INDEXNOW_KEY' // stored keys boot.py does not use; a blank setting may not reach the container
 }
 
 resource site 'Microsoft.Web/sites@2023-12-01' = {
