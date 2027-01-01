@@ -116,7 +116,7 @@ it, and link back here.
 | [`legal-entity.md`](system/legal-entity.md) | Attnd is a service of Attnd, LLC: where that must appear. (reference) | adding a customer-facing surface (page, email, invoice, store text) |
 | [`overview.md`](system/overview.md) | How attnd-web, attnd-ios and attnd-android work together: who does what, the bundle, pushes, offline, the shared specs. (reference) | starting work in any of the three repos, or on anything that crosses them |
 | [`platform-graph.md`](system/platform-graph.md) | The platform connection graph: one graph of the server, the API and both apps (traced on the DEMO fixture + the apps scanned), how CI builds and ships it, node ids, annotations, screen elements and the captured screenshots, the Trace / iOS / Android / Screens / Roots 3D / Changes views, the stored releases and their diff, the deprecation link and the MCP trace tool. (reference) | changing the graph builder, its scanners, layout or views, annotating an app screen or element, capturing the screens, comparing releases, checking whether an API field can go, or reading a trace |
-| [`release-and-ci.md`](system/release-and-ci.md) | Heroku Procfile and release phase; see ci-pipelines.md for CI. (reference) | changing deployment, the release phase or Heroku setup |
+| [`release-and-ci.md`](system/release-and-ci.md) | How the web reaches dev and production, the Procfile and its release steps; see ci-pipelines.md for CI. (reference) | changing deployment, the release phase or Heroku setup |
 
 ### `docs/web/`
 

@@ -9,6 +9,9 @@
 #   every push           → "Integration · prod": live tests against attnd.app with the DEMO-only CI key
 #                          (API-008), in parallel with the tests; informational, never gates anything
 #
+# The sites run on Azure since 2027-01-01 and a push does not release there yet: releases go through the Azure connector
+# (docs/ops/azure.md, Release). Both Heroku deploys are off unless the repository variable HEROKU_DEPLOYS is 'true'.
+#
 # LEAN MODE (early build-out, Nov 2026): the two integration jobs run only when the repository variable
 # CI_FULL is 'true' (they are skipped, costing no minutes, otherwise). Full pipeline + how to restore it:
 # docs/system/ci-pipelines.md.
@@ -211,7 +214,7 @@ jobs:
   deploy-dev:
     name: Deploy → Heroku dev
     # (needs.test.result, not the default success(): a skipped console capture must not skip the deploy.)
-    if: ${{ !cancelled() && needs.test.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop' }}
+    if: ${{ vars.HEROKU_DEPLOYS == 'true' && !cancelled() && needs.test.result == 'success' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/develop' }}
     needs: test
     runs-on: ubuntu-latest
     environment:
@@ -271,7 +274,7 @@ jobs:
   deploy-prod:
     name: Deploy → Heroku production
     # needs.journey-gate is skipped while the gate is off (JOURNEY_GATE), which lets the deploy through.
-    if: ${{ !cancelled() && needs.test.result == 'success' && (needs.journey-gate.result == 'success' || needs.journey-gate.result == 'skipped') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
+    if: ${{ vars.HEROKU_DEPLOYS == 'true' && !cancelled() && needs.test.result == 'success' && (needs.journey-gate.result == 'success' || needs.journey-gate.result == 'skipped') && (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main' }}
     needs: [test, journey-gate]
     runs-on: ubuntu-latest
     environment:
