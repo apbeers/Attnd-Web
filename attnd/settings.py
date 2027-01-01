@@ -740,12 +740,19 @@ LOGGING = {
             "class": "diagnostics.capture.CaptureHandler",
             "level": "WARNING",
         },
+        # Django's own handler for ADMINS, but an email that can't be sent never breaks the page (attnd/log_email.py)
+        "admins": {"class": "attnd.log_email.AdminEmailHandler", "level": "ERROR", "filters": ["not_debug"]},
     },
+    "filters": {"not_debug": {"()": "django.utils.log.RequireDebugFalse"}},
     "root": {
         "handlers": ["console", "capture"],
         "level": "INFO",
     },
     "loggers": {
+        "django": {"handlers": ["admins"], "level": "INFO"},
+        # A request for a name that isn't ours: scanners, or a new name the running copy doesn't know yet. No email:
+        # on 2027-01-01 these used up the hour's email limit within minutes.
+        "django.security.DisallowedHost": {"handlers": ["console"], "level": "ERROR", "propagate": False},
         # One JSON line per API request (diagnostics.middleware), the message alone.
         "attnd.request": {
             "handlers": ["request"],

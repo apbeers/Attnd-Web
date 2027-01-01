@@ -138,3 +138,6 @@ day: the `visitors` component (today in a chat / MCP card). The same cookie keys
 secret, to `/console/platform/hooks/deploy/` on the server, which still runs its previous release. Without the secret
 the step and the endpoint do nothing (404), and GitHub's own failure email is the fallback (also when the server is
 down). A finished deploy is never emailed.
+
+**Django's own error emails** (`attnd/log_email.py`, every 500 to `ADMINS`): a refused email is printed to the log and never
+breaks the page. A request for a host name that isn't ours is only logged, never emailed.
