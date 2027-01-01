@@ -52,9 +52,10 @@ class SecurityHeadersMiddleware:
 
 
 def indexable():
-    """Only production (attnd.environment) may be indexed; dev.attnd.app and its sites host never."""
+    """Only production (attnd.environment) may be indexed; dev.attnd.app, its sites host and a copy on
+    Azure's own address never."""
     from attnd import environment
-    return environment.is_production()
+    return environment.is_production() and not environment.on_host_address()
 
 
 def private_path(path):

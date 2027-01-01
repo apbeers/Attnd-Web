@@ -59,6 +59,10 @@ class CallSiteTests(SimpleTestCase):
             with self.subTest(**kw), override_settings(**kw):
                 self.assertEqual(self.facts(), expected)
 
+    def test_production_on_azures_own_address_is_not_indexed(self):
+        with override_settings(SITE_URL='https://attnd-prod-x.azurewebsites.net', ENVIRONMENT='production'):
+            self.assertEqual((middleware.indexable(), staff_alerts.env()), (False, 'prod'))
+
     def test_dev(self):
         expected = {'indexable': False, 'indexnow': False, 'alerts': 'dev', 'logs': 'dev', 'showcase': True,
                     'journey': True, 'journey_pushes': True}
