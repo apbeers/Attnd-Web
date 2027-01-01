@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "4001584222043640791"
+      "templateHash": "7139438850634711149"
     }
   },
   "parameters": {
@@ -60,6 +60,13 @@
       "defaultValue": "",
       "metadata": {
         "description": "The own domain mail comes from later; Azure's address sends until it is verified and linked"
+      }
+    },
+    "mailDomainReady": {
+      "type": "bool",
+      "defaultValue": false,
+      "metadata": {
+        "description": "Send from mailDomain. Only once Azure has verified it (docs/ops/azure.md, Email)"
       }
     },
     "dbPassword": {
@@ -236,7 +243,7 @@
       "type": "Microsoft.Web/sites/config",
       "apiVersion": "2023-12-01",
       "name": "[format('{0}/{1}', variables('appName'), 'appsettings')]",
-      "properties": "[union(variables('shared'), toObject(items(variables('fromVault')), lambda('s', lambdaVariables('s').key), lambda('s', format('@Microsoft.KeyVault(SecretUri={0}secrets/{1})', reference(resourceId('Microsoft.KeyVault/vaults', parameters('vaultName')), '2023-07-01').vaultUri, lambdaVariables('s').value))), createObject('DEFAULT_FROM_EMAIL', format('{0} <DoNotReply@{1}>', parameters('senderName'), reference(resourceId('Microsoft.Communication/emailServices/domains', variables('mailName'), 'AzureManagedDomain'), '2023-04-01').mailFromSenderDomain)), parameters('settings'))]",
+      "properties": "[union(variables('shared'), toObject(items(variables('fromVault')), lambda('s', lambdaVariables('s').key), lambda('s', format('@Microsoft.KeyVault(SecretUri={0}secrets/{1})', reference(resourceId('Microsoft.KeyVault/vaults', parameters('vaultName')), '2023-07-01').vaultUri, lambdaVariables('s').value))), createObject('DEFAULT_FROM_EMAIL', format('{0} <DoNotReply@{1}>', parameters('senderName'), if(parameters('mailDomainReady'), parameters('mailDomain'), reference(resourceId('Microsoft.Communication/emailServices/domains', variables('mailName'), 'AzureManagedDomain'), '2023-04-01').mailFromSenderDomain))), parameters('settings'))]",
       "dependsOn": [
         "[resourceId('Microsoft.Communication/emailServices/domains', variables('mailName'), 'AzureManagedDomain')]",
         "[resourceId('Microsoft.Web/sites', variables('appName'))]",
@@ -314,12 +321,11 @@
       "location": "global",
       "properties": {
         "dataLocation": "United States",
-        "linkedDomains": [
-          "[resourceId('Microsoft.Communication/emailServices/domains', variables('mailName'), 'AzureManagedDomain')]"
-        ]
+        "linkedDomains": "[concat(createArray(resourceId('Microsoft.Communication/emailServices/domains', variables('mailName'), 'AzureManagedDomain')), if(parameters('mailDomainReady'), createArray(resourceId('Microsoft.Communication/emailServices/domains', variables('mailName'), if(empty(parameters('mailDomain')), 'none', parameters('mailDomain')))), createArray()))]"
       },
       "dependsOn": [
-        "[resourceId('Microsoft.Communication/emailServices/domains', variables('mailName'), 'AzureManagedDomain')]"
+        "[resourceId('Microsoft.Communication/emailServices/domains', variables('mailName'), 'AzureManagedDomain')]",
+        "[resourceId('Microsoft.Communication/emailServices/domains', variables('mailName'), if(empty(parameters('mailDomain')), 'none', parameters('mailDomain')))]"
       ]
     },
     {

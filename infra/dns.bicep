@@ -1,10 +1,10 @@
 // The DNS zones of attnd.app and attnd.site (resource group attnd-prod), as they were at Namecheap on 2027-01-01.
-// The names move from Heroku to Azure one by one (docs/ops/azure.md, Moving DNS). Not part of main.bicep: a release never touches DNS.
+// The names point at Azure since that day (docs/ops/azure.md, DNS). Not part of main.bicep: a release never touches DNS.
 targetScope = 'resourceGroup'
 
 var ttl = 300
-// Heroku's addresses for the bare domains; a DNS zone can't hold a CNAME there
-var heroku = ['3.33.193.101', '15.197.246.237', '52.223.46.195', '99.83.183.127']
+// attnd-prod's address (inboundIpAddress of the web app) for the bare domains; a DNS zone can't hold a CNAME there
+var azure = ['13.71.194.192']
 // App Service asks for this before it accepts a name: properties.customDomainVerificationId of the web apps
 var asuid = 'F5DDFBEEEC08939EB12A80578B5EF0560A032640C1DA130098CC1EE9FB562257'
 
@@ -12,10 +12,10 @@ resource app 'Microsoft.Network/dnsZones@2018-05-01' = {
   name: 'attnd.app'
   location: 'global'
 
-  resource root 'A' = { name: '@', properties: { TTL: ttl, ARecords: [for ip in heroku: { ipv4Address: ip }] } }
+  resource root 'A' = { name: '@', properties: { TTL: ttl, ARecords: [for ip in azure: { ipv4Address: ip }] } }
   resource www 'CNAME' = {
     name: 'www'
-    properties: { TTL: ttl, CNAMERecord: { cname: 'pointy-chameleon-lijls6az7jiu1z925z7eqseg.herokudns.com' } }
+    properties: { TTL: ttl, CNAMERecord: { cname: 'attnd-prod-vggsor.azurewebsites.net' } }
   }
   resource dev 'CNAME' = {
     name: 'dev'
@@ -81,7 +81,7 @@ resource app 'Microsoft.Network/dnsZones@2018-05-01' = {
     properties: {
       TTL: ttl
       TXTRecords: [
-        { value: ['v=spf1 include:mailgun.org include:spf.protection.outlook.com ~all'] }
+        { value: ['v=spf1 include:mailgun.org include:spf.protection.outlook.com -all'] }
         { value: ['ms-domain-verification=4db04fda-2cee-4593-a72e-eb46620fede3'] }
       ]
     }
@@ -130,7 +130,7 @@ resource site 'Microsoft.Network/dnsZones@2018-05-01' = {
   name: 'attnd.site'
   location: 'global'
 
-  resource root 'A' = { name: '@', properties: { TTL: ttl, ARecords: [for ip in heroku: { ipv4Address: ip }] } }
+  resource root 'A' = { name: '@', properties: { TTL: ttl, ARecords: [for ip in azure: { ipv4Address: ip }] } }
   resource dev 'CNAME' = {
     name: 'dev'
     properties: { TTL: ttl, CNAMERecord: { cname: 'attnd-dev-7bzbs4.azurewebsites.net' } }

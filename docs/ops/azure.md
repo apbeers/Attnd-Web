@@ -13,8 +13,9 @@ owns:
 ---
 # Attnd on Azure
 
-Heroku serves attnd.app and dev.attnd.app. Azure holds a second, separate copy of each on its own
-`azurewebsites.net` address, until DNS moves. The same code runs on both; settings choose what it uses.
+Azure serves attnd.app, attnd.site, dev.attnd.app and dev.attnd.site since 2027-01-01. The old copies on Heroku still run on
+their `herokuapp.com` names with their own databases, until the owner has them deleted. The same code runs on both;
+settings choose what it uses.
 
 ## Resources
 
@@ -26,7 +27,7 @@ One resource group each, `attnd-dev` and `attnd-prod`, in the "Claud Projects" s
 | PostgreSQL | Flexible server 18, B1ms, 32 GB, 7 days of backups; the `pg_trgm` extension is allowed (`azure.extensions`) |
 | Key Vault | `DATABASE_URL`, `SECRET_KEY`, `ACS_CONNECTION_STRING` and `ACS_EVENTS_KEY`, read by the site's own identity |
 | Storage account | The private container `media`, opened by the site's own identity |
-| Communication Services | Email, from an Azure address until `mg.attnd.app` is verified |
+| Communication Services | Email: production from `mg.attnd.app`, dev from an address of Azure's own |
 
 ## Changing the setup
 
@@ -59,23 +60,17 @@ For a new name, in this order (parameters `name`, `suffix`, `names`):
 `SITE_URL` in the environment's `.bicepparam` decides the site's own name; `ALLOWED_HOSTS_EXTRA` keeps the
 `azurewebsites.net` name working, which the email delivery reports use.
 
-## Moving DNS
+## DNS
 
-`infra/dns.bicep` (group `attnd-prod`) holds the zones of `attnd.app` and `attnd.site`. They start as a copy of what
-Namecheap serves, still pointing at Heroku, so that changing the nameservers and moving the site are two separate steps:
+`infra/dns.bicep` (group `attnd-prod`) holds the zones of `attnd.app` and `attnd.site`; Namecheap only holds the
+registration and Azure's nameservers. Change the file, then deploy `infra/dns.json` to `.../deployments/dns`: a record
+changed elsewhere is overwritten. Names have a TTL of 5 minutes.
 
-1. Compare the zones with Namecheap's Advanced DNS page: records nobody can list from outside show only there
-   (done 2027-01-01).
-2. Turn DNSSEC off for `attnd.app` at Namecheap (done 2027-01-01) and wait a day. Skipping the wait makes the domain
-   unreachable. Namecheap drops the signatures at once, so until resolvers forget the old key some lookups fail
-   (`https://dns.google/resolve?name=attnd.app&type=A` answers status 2).
-3. Enter Azure's nameservers at Namecheap for both domains. Visitors still reach Heroku.
-4. Point one name at a time at Azure (`dev` first): change the record, add the name to the web app with a certificate,
-   set `SITE_URL`, run the live tests. Going back is changing the record back (TTL 5 minutes).
-5. On production: remove `EMAIL_ALLOWED_RECIPIENTS`, `STAFF_ALERTS_OFF` and the Stripe names in `LEAVE_OFF`, stop
-   Heroku's scheduler and worker at the same moment, and send Stripe's webhook to the new site.
+**Going back to Heroku**, while its apps exist: put the `herokudns.com` targets and addresses from before commit
+`c912c0c` back into the file (`git show 8ff76ec:infra/dns.bicep`) and deploy it.
 
-Namecheap's mail forwarding for `attnd.site` ends with step 3.
+DNSSEC is off for both domains. Before changing nameservers again, keep it off for a day first: resolvers that still
+hold an old key can't reach the domain at all.
 
 ## Start-up
 
@@ -103,10 +98,9 @@ container log.
 `FIRST_EVENT_ID` (`manage.py start_event_ids`) numbers events of a new database from there: phones remember an event by
 its number, and an old number must not open somebody else's event.
 
-**While Heroku still serves the site**, the copy on Azure keeps quiet: `STAFF_ALERTS_OFF=all`,
-`EMAIL_ALLOWED_RECIPIENTS` set, and `LEAVE_OFF` with `INDEXNOW_KEY` and, on production, `STRIPE_SECRET_KEY` and
-`STRIPE_WEBHOOK_SECRET`. Its database has no phones, so it sends no pushes. Search engines get `noindex` while `SITE_URL` is an
-`azurewebsites.net` address (`environment.on_host_address`).
+**A second copy of a live site** has to keep quiet: `STAFF_ALERTS_OFF=all`, `EMAIL_ALLOWED_RECIPIENTS` set, and
+`LEAVE_OFF` with `INDEXNOW_KEY`, `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. Search engines get `noindex` while
+`SITE_URL` is an `azurewebsites.net` address (`environment.on_host_address`).
 
 ## Files and images
 
@@ -115,6 +109,10 @@ files at `/media/`. Resized images have a signed address and are made when they 
 sandbox policy, because people upload them and they are on our own domain.
 
 ## Email
+
+Production sends as `DoNotReply@mg.attnd.app`. An own domain (`mailDomain`) is verified once its records are public: POST
+`{"verificationType": "Domain"}` (then `SPF`, `DKIM`, `DKIM2`) to `.../domains/<domain>/initiateVerification`. Only then
+may `mailDomainReady` be true, which links it and makes it the sender.
 
 With `ACS_CONNECTION_STRING` set, `console.mail.AzureEmailBackend` sends through Communication Services. Event Grid posts the delivery
 reports to `/email/azure/<ACS_EVENTS_KEY>/`, which moves the rows of the Emails log on. Limits of a new

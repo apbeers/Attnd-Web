@@ -50,7 +50,7 @@ Terms of Service, the cloud/domain accounts' billing.
    billing to the LLC, then add the shared aliases below. `andrew@attnd.app` also gets every error alert
    and staff alert (`STAFF_ALERT_EMAILS` on attnd-web and attnd-dev, Dec 10, 2026): move that to `dev@` with the aliases if wanted. Mailboxes/aliases:
    `admin@`, `support@`, `billing@`, `dev@` (shared aliases rather than personal ones, so services aren't tied to a
-   person). DNS at Namecheap: Workspace MX + SPF/DKIM/DMARC; Mailgun keeps `mg.attnd.app` (no conflict).
+   person). DNS in Azure (`infra/dns.bicep`): Workspace MX + SPF/DKIM/DMARC; Mailgun keeps `mg.attnd.app` (no conflict).
 2. This also creates a **Google Cloud organization** (attnd.app) for §3.
 3. A password manager vault owned by the LLC (1Password Business or similar) for every credential in §4, with 2FA
    recovery codes; hardware/passkey 2FA on admin accounts.
@@ -80,7 +80,7 @@ Terms of Service, the cloud/domain accounts' billing.
 ## 4. Inventory (running list: add to it with every feature)
 Accounts and services:
 - Google Workspace on `attnd.app` (admin `andrew@attnd.app`, access recovered Nov 16, 2026; no active subscription).
-- Namecheap: `attnd.app` (DNS: Heroku `attnd.app`, `dev.attnd.app`, Mailgun `mg.attnd.app`).
+- Namecheap: `attnd.app` and `attnd.site` (registration only; DNS is in Azure since 2027-01-01: Azure `attnd.app`, `dev.attnd.app`, Mailgun `mg.attnd.app`).
 - GitHub: `apbeers/Attnd-Web`, `apbeers/Attnd-iOS`, `apbeers/Attnd-Android` (+ environments, secrets, variables, rulesets).
   Customer journey (Dec 8, 2026; [`system/journey.md`](../system/journey.md)): attnd-dev config vars `JOURNEY_CI_KEY`,
   `JOURNEY_STAFF_EMAIL` / `_PASSWORD` / `_TOTP` and the **CI staff account** on dev they describe (Staff group,
