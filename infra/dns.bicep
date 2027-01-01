@@ -55,6 +55,15 @@ resource app 'Microsoft.Network/dnsZones@2018-05-01' = {
     properties: { TTL: 3600, TXTRecords: [{ value: ['v=DMARC1; p=reject; sp=reject; rua=mailto:andrew@attnd.app'] }] }
   }
 
+  // ChatGPT's business listing
+  resource openai 'TXT' = {
+    name: 'openai-business-profile'
+    properties: {
+      TTL: 3600
+      TXTRecords: [{ value: ['openai-business-profile=REzQKU1iycocXgTGlfd1-k6SkhnqX-BGHZn5OMjRSZI'] }]
+    }
+  }
+
   // The site's mail: Mailgun while Heroku sends it, and Azure (mailDomain in prod.bicepparam)
   resource mg 'MX' = {
     name: 'mg'
@@ -70,6 +79,21 @@ resource app 'Microsoft.Network/dnsZones@2018-05-01' = {
       TXTRecords: [
         { value: ['v=spf1 include:mailgun.org include:spf.protection.outlook.com ~all'] }
         { value: ['ms-domain-verification=4db04fda-2cee-4593-a72e-eb46620fede3'] }
+      ]
+    }
+  }
+  // Signs what Mailgun sends. Goes with Mailgun.
+  resource mailgunKey 'TXT' = {
+    name: 'k2026._domainkey.mg'
+    properties: {
+      TTL: 3600
+      TXTRecords: [
+        {
+          value: [
+            'k=rsa; p=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEApd3UFDHHGmoOMTR9b6oDuPR6mGyMg1SSB7/jac53hqGFZQfA3BY1/pxPWwLp83WDVHSd6Ka+PFZbGB04mjf5DJUD8CGpOoCV5QLuOwyuo3Iuema5+mP1YqFXshp34tV7aaVX9ZwWrDyeyNnS3b2'
+            'uZRB0VuFTgBYtY9jeOo5V9Xr3JJKcwkdvMyydVJPMLv/rqYS0rYGlaHMheIjks5XS075HAyNo/PHrYZQwKzvBxyGrXqJFPpz1wOyCvdeisIh5ER7bO/h82PYWj6RBjf12qnQE6zsRfFnvnmVyeZf75WyH3NW9aSwA2f6ENmtwIxZToYafn9v49iq3nF0+szVZiwIDAQAB'
+          ]
+        }
       ]
     }
   }

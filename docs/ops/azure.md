@@ -50,8 +50,11 @@ database's password and the vault alone. Give both only for a new environment, w
 `infra/dns.bicep` (group `attnd-prod`) holds the zones of `attnd.app` and `attnd.site`. They start as a copy of what
 Namecheap serves, still pointing at Heroku, so that changing the nameservers and moving the site are two separate steps:
 
-1. Compare the zones with Namecheap's Advanced DNS page: records nobody can list from outside show only there.
-2. Turn DNSSEC off for `attnd.app` at Namecheap and wait a day. Skipping the wait makes the domain unreachable.
+1. Compare the zones with Namecheap's Advanced DNS page: records nobody can list from outside show only there
+   (done 2027-01-01).
+2. Turn DNSSEC off for `attnd.app` at Namecheap (done 2027-01-01) and wait a day. Skipping the wait makes the domain
+   unreachable. Namecheap drops the signatures at once, so until resolvers forget the old key some lookups fail
+   (`https://dns.google/resolve?name=attnd.app&type=A` answers status 2).
 3. Enter Azure's nameservers at Namecheap for both domains. Visitors still reach Heroku.
 4. Point one name at a time at Azure (`dev` first): change the record, add the name to the web app with a certificate,
    set `SITE_URL`, run the live tests. Going back is changing the record back (TTL 5 minutes).
