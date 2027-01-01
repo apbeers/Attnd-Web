@@ -413,6 +413,15 @@ class AccountPageTests(TestCase):
         self.assertTrue(boss.is_superuser)
         self.assertNotIn('@', boss.username)
 
+    @override_settings(ADMINS=[('Attnd admin', 'boss@example.com')], SITE_URL='https://attnd.example')
+    def test_create_admin_by_link(self):
+        from django.core import mail
+        from django.core.management import call_command
+        call_command('create_admin', link=True)
+        self.assertTrue(User.objects.get(email='boss@example.com').is_superuser)
+        self.assertEqual(mail.outbox[-1].to, ['boss@example.com'])
+        self.assertIn('https://attnd.example/accounts/reset/', mail.outbox[-1].body)
+
 
 class BackgroundTaskTests(ConsoleTests):
     def test_refresh_in_the_background_returns_a_task_and_the_feed_lists_it(self):
