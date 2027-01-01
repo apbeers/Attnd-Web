@@ -75,6 +75,7 @@ Terms of Service, the cloud/domain accounts' billing.
 | Studio sites domain `attnd.site` (bought Nov 21, 2026; DNS at its registrar: `@` → attnd-web's Heroku DNS target, `dev` → attnd-dev's; Heroku domains + ACM on both apps) | Move the domain to the LLC's registrar account; keep the DNS records identical | `SITES_HOST` unchanged |
 | Claude Code cloud environment / GitHub app | Re-authorize under the LLC GitHub org; environment secrets re-created | |
 | Store listings, support/marketing/privacy URLs, review contact | Point to `@attnd.app` addresses and the LLC | `store/en-US/*` in both app repos |
+| Azure ("Claud Projects" subscription) | Change the billing owner of the subscription, or move the groups `attnd-dev` and `attnd-prod` to one of the LLC's | App, database, storage, Key Vault and email of the Azure copies ([azure.md](azure.md)) |
 
 ## 4. Inventory (running list: add to it with every feature)
 Accounts and services:

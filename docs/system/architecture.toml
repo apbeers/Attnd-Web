@@ -102,6 +102,17 @@ env = ["DATABASE_URL"]
 edges = [{ to = "attnd", label = "every request", protocol = "ASGI", auth = "" }]
 
 [[node]]
+id = "azure_app"
+label = "Azure App Service"
+layer = "edge"
+tags = ["infra"]
+description = "The second copy of dev and production (attnd-dev, attnd-prod), each on its azurewebsites.net address until DNS moves: one container runs the site, the task worker and the 10-minute scheduler."
+docs = "https://learn.microsoft.com/azure/app-service/"
+code = ["scripts/azure/boot.py", "events/management/commands/start_event_ids.py"]
+env = ["FIRST_EVENT_ID"]
+edges = [{ to = "attnd", label = "every request", protocol = "ASGI", auth = "" }]
+
+[[node]]
 id = "dns"
 label = "DNS (Namecheap)"
 layer = "edge"
@@ -331,6 +342,17 @@ code = ["attnd/images.py", "studio/models.py"]
 env = ["CLOUDINARY_URL"]
 hosts = ["res.cloudinary.com"]
 
+[[node]]
+id = "azure_blob"
+label = "Azure Blob Storage"
+layer = "data"
+tags = ["data"]
+description = "Uploads on the Azure copies: a private container, served and resized by attnd/media.py."
+docs = "https://learn.microsoft.com/azure/storage/blobs/"
+code = ["attnd/azure.py", "attnd/media.py"]
+env = ["AZURE_STORAGE_ACCOUNT", "IDENTITY_ENDPOINT", "IDENTITY_HEADER"]
+hosts = ["storage.azure.com"]
+
 # --- external --------------------------------------------------------------------------------------------------------
 
 [[node]]
@@ -468,6 +490,17 @@ description = "Every email (SMTP, mg.attnd.app): one branded HTML template + pla
 code = ["attnd/settings.py", "console/mail.py", "templates/emails/", "platform_admin/views_email.py"]
 env = ["EMAIL_HOST_USER", "EMAIL_HOST_PASSWORD", "DEFAULT_FROM_EMAIL", "EMAIL_ALLOWED_RECIPIENTS", "MAILGUN_SMTP_LOGIN",
        "MAILGUN_SMTP_PASSWORD", "MAILGUN_SMTP_PORT", "MAILGUN_SMTP_SERVER", "MAILGUN_WEBHOOK_SIGNING_KEY", "EMAIL_LOG_DAYS"]
+status = "mail"
+
+[[node]]
+id = "azure_email"
+label = "Azure Communication Services"
+layer = "external"
+tags = ["mail"]
+description = "Every email of the Azure copies (REST, signed with the resource's key)."
+docs = "https://learn.microsoft.com/azure/communication-services/concepts/email/email-overview"
+code = ["attnd/azure.py", "console/mail.py"]
+env = ["ACS_CONNECTION_STRING"]
 status = "mail"
 
 [[node]]

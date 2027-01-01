@@ -2,7 +2,8 @@
 
 - ``variant(url, width, height=None, crop=False)``: the image at that size. Cloudinary URLs get delivery transforms
   (``f_auto,q_auto`` + ``c_limit`` or ``c_fill``, exact pixels); our own media files without Cloudinary (local dev)
-  get a Pillow-made copy in the media storage (``variants/``, made once, ``IMAGE_LOCAL_VARIANTS``); anything else is
+  get a Pillow-made copy in the media storage (``variants/``, made once, ``IMAGE_LOCAL_VARIANTS``), and on Azure an
+  address that makes the copy when it is first opened (attnd/media.py); anything else is
   returned unchanged (static files, SVGs, PDFs, GIFs, other hosts until they are self-hosted).
 - ``responsive(url, width, height=None, crop=False)``: ``(src, srcset)`` with 1x / 2x / 3x widths for ``<img>``;
   the ``{% img %}`` tag (events/templatetags/attnd_images.py) draws the whole element with width / height, ``sizes``,
@@ -77,11 +78,17 @@ def _own_hosts():
 
 def _local_variant(url, width, height, crop):
     """A resized copy of one of our media files, made once with Pillow (no Cloudinary: local dev)."""
-    if not getattr(settings, 'IMAGE_LOCAL_VARIANTS', False) or not is_raster(url):
+    blob = bool(getattr(settings, 'AZURE_STORAGE_ACCOUNT', ''))
+    if not (blob or getattr(settings, 'IMAGE_LOCAL_VARIANTS', False)) or not is_raster(url):
         return None
     name = _own_media_name(url)
-    if not name or name.startswith('variants/'):
+    if not name or name.startswith(('variants/', 'v/')):
         return None
+    if blob:  # made when the address is first opened (attnd/media.py), so drawing a page never waits for Pillow
+        from urllib.parse import unquote
+
+        from attnd.media import variant_url
+        return variant_url(unquote(name), width, height, crop)
     from django.core.files.base import ContentFile
     from django.core.files.storage import default_storage
     digest = hashlib.sha256(name.encode()).hexdigest()[:16]

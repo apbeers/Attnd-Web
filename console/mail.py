@@ -1,8 +1,10 @@
 """Outgoing email helpers."""
 import logging
 import re
+import uuid
 
 from django.conf import settings
+from django.core.mail.backends.base import BaseEmailBackend
 from django.core.mail.backends.smtp import EmailBackend
 
 from attnd import staff_alerts as _staff_alerts
@@ -27,26 +29,49 @@ def allowed(address, allow_list):
     return any(address == entry or (entry.startswith('@') and address.endswith(entry)) for entry in allow_list)
 
 
-class AllowListSMTPBackend(EmailBackend):
-    """SMTP, but when EMAIL_ALLOWED_RECIPIENTS is set only those addresses (or @domains) get mail;
+def only_allowed(email_messages):
+    """The messages that may go out. With EMAIL_ALLOWED_RECIPIENTS set only those addresses (or @domains) get mail;
     other recipients are logged and dropped, so a dev deployment never emails real people."""
+    allow_list = settings.EMAIL_ALLOWED_RECIPIENTS
+    if not allow_list:
+        return email_messages
+    kept = []
+    for message in email_messages:
+        for field in ('to', 'cc', 'bcc'):
+            addresses = getattr(message, field)
+            ok = [a for a in addresses if allowed(a, allow_list)]
+            dropped = [a for a in addresses if a not in ok]
+            if dropped:
+                logger.info('Not emailing %s (not in EMAIL_ALLOWED_RECIPIENTS): %s', dropped, message.subject)
+            setattr(message, field, ok)
+        if message.recipients():
+            kept.append(message)
+    return kept
+
+
+class AllowListSMTPBackend(EmailBackend):
+    """SMTP for the allowed recipients (Mailgun)."""
 
     def send_messages(self, email_messages):
-        allow_list = settings.EMAIL_ALLOWED_RECIPIENTS
-        if not allow_list:
-            return super().send_messages(email_messages)
-        kept = []
-        for message in email_messages:
-            for field in ('to', 'cc', 'bcc'):
-                addresses = getattr(message, field)
-                ok = [a for a in addresses if allowed(a, allow_list)]
-                dropped = [a for a in addresses if a not in ok]
-                if dropped:
-                    logger.info('Not emailing %s (not in EMAIL_ALLOWED_RECIPIENTS): %s', dropped, message.subject)
-                setattr(message, field, ok)
-            if message.recipients():
-                kept.append(message)
+        kept = only_allowed(email_messages)
         return super().send_messages(kept) if kept else 0
+
+
+class AzureEmailBackend(BaseEmailBackend):
+    """Azure Communication Services for the allowed recipients (attnd/azure.py)."""
+
+    def send_messages(self, email_messages):
+        from attnd import azure
+        sent = 0
+        for message in only_allowed(email_messages):
+            try:
+                azure.send_email(message)
+                sent += 1
+            except Exception:
+                if not self.fail_silently:
+                    raise
+                logger.exception('Azure refused an email')
+        return sent
 
 
 # ---------------------------------------------------------------------------
@@ -177,7 +202,6 @@ def send(kind, to, subject, *, heading=None, paragraphs=(), code=None, details=(
     Every recipient gets an EmailLog row (sent / failed / blocked / logged / skipped). Returns how many were sent."""
     from django.contrib.auth.models import User
     from django.core.mail import EmailMultiAlternatives
-    from django.core.mail.message import make_msgid
     to = [a for a in dict.fromkeys(a.strip() for a in to if a and a.strip())]
     if not to:
         return 0
@@ -198,7 +222,7 @@ def send(kind, to, subject, *, heading=None, paragraphs=(), code=None, details=(
             unsubscribe_url = site_url(f'/email/unsubscribe/{unsubscribe_token(user, kind)}/')
             headers['List-Unsubscribe'] = f'<{unsubscribe_url}>'
             headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click'
-        message_id = make_msgid(domain=domain)
+        message_id = f'<{uuid.uuid4()}@{domain}>'
         headers['Message-ID'] = message_id
         headers['X-Attnd-Kind'] = kind
         text, html = render(kind, subject, heading=heading, paragraphs=paragraphs, code=code, details=details,
