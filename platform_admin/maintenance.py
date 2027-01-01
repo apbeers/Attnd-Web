@@ -359,10 +359,22 @@ def selfcheck():
         from django.core.mail import get_connection
         if not getattr(settings, 'EMAIL_ENABLED', False):
             return False, 'email not configured'
+        if settings.ACS_CONNECTION_STRING:
+            from attnd import azure
+            return azure.email_key_works(), 'Azure took the key (nothing sent)'
         connection = get_connection()
         connection.open()
         connection.close()
         return True, 'SMTP login ok (nothing sent)'
+
+    def files():
+        from django.core.files.base import ContentFile
+        from django.core.files.storage import default_storage
+        name = default_storage.save('selfcheck/file.txt', ContentFile(b'selfcheck'))
+        with default_storage.open(name) as stored:
+            same = stored.read() == b'selfcheck'
+        default_storage.delete(name)
+        return same and not default_storage.exists(name), f'{settings.AZURE_STORAGE_ACCOUNT}: saved, read, deleted'
 
     def stripe_mode():
         key = getattr(settings, 'STRIPE_SECRET_KEY', '') or ''
@@ -390,7 +402,10 @@ def selfcheck():
     check('geoip', geoip, required=False)
     check('push: APNs', apns)
     check('push: FCM', fcm)
-    check('email: Mailgun SMTP', mail, required=environment.is_production())
+    provider = 'Azure' if settings.ACS_CONNECTION_STRING else 'Mailgun SMTP'
+    check(f'email: {provider}', mail, required=environment.is_production())
+    if settings.AZURE_STORAGE_ACCOUNT:
+        check('files: Blob Storage', files)
     check('stripe key mode', stripe_mode)
     check('SDKs import', sdks)
     return out
