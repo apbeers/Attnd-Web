@@ -5,16 +5,13 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "17775267026788367901"
+      "templateHash": "4536738744925244484"
     }
   },
   "variables": {
     "ttl": 300,
-    "heroku": [
-      "3.33.193.101",
-      "15.197.246.237",
-      "52.223.46.195",
-      "99.83.183.127"
+    "azure": [
+      "13.71.194.192"
     ],
     "asuid": "F5DDFBEEEC08939EB12A80578B5EF0560A032640C1DA130098CC1EE9FB562257"
   },
@@ -27,9 +24,9 @@
         "copy": [
           {
             "name": "ARecords",
-            "count": "[length(variables('heroku'))]",
+            "count": "[length(variables('azure'))]",
             "input": {
-              "ipv4Address": "[variables('heroku')[copyIndex('ARecords')]]"
+              "ipv4Address": "[variables('azure')[copyIndex('ARecords')]]"
             }
           }
         ],
@@ -46,7 +43,7 @@
       "properties": {
         "TTL": "[variables('ttl')]",
         "CNAMERecord": {
-          "cname": "pointy-chameleon-lijls6az7jiu1z925z7eqseg.herokudns.com"
+          "cname": "attnd-prod-vggsor.azurewebsites.net"
         }
       },
       "dependsOn": [
@@ -211,7 +208,7 @@
         "TXTRecords": [
           {
             "value": [
-              "v=spf1 include:mailgun.org include:spf.protection.outlook.com ~all"
+              "v=spf1 include:mailgun.org include:spf.protection.outlook.com -all"
             ]
           },
           {
@@ -315,9 +312,9 @@
         "copy": [
           {
             "name": "ARecords",
-            "count": "[length(variables('heroku'))]",
+            "count": "[length(variables('azure'))]",
             "input": {
-              "ipv4Address": "[variables('heroku')[copyIndex('ARecords')]]"
+              "ipv4Address": "[variables('azure')[copyIndex('ARecords')]]"
             }
           }
         ],

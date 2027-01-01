@@ -17,6 +17,8 @@ param settings object
 param mailEvents bool = true
 @description('The own domain mail comes from later; Azure\'s address sends until it is verified and linked')
 param mailDomain string = ''
+@description('Send from mailDomain. Only once Azure has verified it (docs/ops/azure.md, Email)')
+param mailDomainReady bool = false
 
 // Only when everything is made from nothing. Left out, the database keeps its password and the vault its secrets.
 @secure()
@@ -102,7 +104,7 @@ resource mail 'Microsoft.Communication/emailServices@2023-04-01' = {
 resource comms 'Microsoft.Communication/communicationServices@2023-04-01' = {
   name: '${mailName}-comms'
   location: 'global'
-  properties: { dataLocation: 'United States', linkedDomains: [mail::domain.id] }
+  properties: { dataLocation: 'United States', linkedDomains: concat([mail::domain.id], mailDomainReady ? [mail::ownDomain.id] : []) }
 }
 
 resource vault 'Microsoft.KeyVault/vaults@2023-07-01' = {
@@ -178,7 +180,7 @@ resource site 'Microsoft.Web/sites@2023-12-01' = {
     properties: union(
       shared,
       toObject(items(fromVault), s => s.key, s => '@Microsoft.KeyVault(SecretUri=${vault.properties.vaultUri}secrets/${s.value})'),
-      { DEFAULT_FROM_EMAIL: '${senderName} <DoNotReply@${mail::domain.properties.mailFromSenderDomain}>' },
+      { DEFAULT_FROM_EMAIL: '${senderName} <DoNotReply@${mailDomainReady ? mailDomain : mail::domain.properties.mailFromSenderDomain}>' },
       settings
     )
   }

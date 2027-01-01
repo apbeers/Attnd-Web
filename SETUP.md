@@ -823,6 +823,8 @@ One-time setup so iPhones show the App Clip card when they scan a code (App Stor
 2. ✅ **Advanced App Clip Experience** (done Dec 2, 2026 by CI, no owner step): Attnd-iOS's manual workflow **App Clip experience** (`store-app-clip-experience.yml` → `asc.py clip-experience`; input `dry_run` lists only) created it through the App Store Connect API: URL `https://attnd.app/join` (Apple stores the link without the trailing slash; prefix matching covers every `/join/<CODE>/`), action **Open**, category Entertainment, title "Attnd", the default card's subtitle and header image. Status `RECEIVED`; Apple can take up to ~24 h before phones show it. Rerunning the workflow reports the existing one and leaves it.
 3. Apple verifies the domain from the association file on attnd.app, so this works after the web release to production.
 
+**DNS moved to Azure on 2027-01-01**: a record is now changed in `infra/dns.bicep`, not at Namecheap ([docs/ops/azure.md](docs/ops/azure.md)).
+
 ## 11. Email (Mailgun, DNS at Namecheap)
 ⏳ In progress (see the progress table). Emails the server sends: team invites and "AI updates waiting for review" (both skipped silently until this is done); planned: password reset and error alerts to admins. The code fixes this needs (TLS on port 587, a per-environment site URL for links, `DEFAULT_FROM_EMAIL`, a dev allow-list so dev never emails real people) are listed in `ROADMAP.md` and get done together with this step.
 
