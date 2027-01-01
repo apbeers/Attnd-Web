@@ -16,6 +16,7 @@ import os
 import re
 import shlex
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -97,6 +98,13 @@ def intake(wanted):
     return done.is_set()
 
 
+def own_address():
+    try:
+        return socket.gethostbyname(socket.gethostname())
+    except OSError:
+        return ''
+
+
 def load_settings():
     wanted = os.environ.pop('INTAKE_SHA256', '').strip().lower()
     used = STATE / 'intake-used'
@@ -110,6 +118,9 @@ def load_settings():
     commit = (ROOT / 'scripts/azure/COMMIT').read_text().strip()
     if re.fullmatch(r'[0-9a-f]{40}', commit):
         os.environ['HEROKU_SLUG_COMMIT'] = commit  # the app's name for "the commit that runs"
+    if os.environ.get('WEBSITE_SITE_NAME'):  # on App Service: its start-up check asks the container's own address
+        hosts = [os.environ.get('ALLOWED_HOSTS_EXTRA', ''), own_address()]
+        os.environ['ALLOWED_HOSTS_EXTRA'] = ','.join(filter(None, hosts))
     say(f'Python {sys.version.split()[0]}, commit {commit[:12]}')
 
 
