@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "16800501410464892091"
+      "templateHash": "9740341688531956403"
     }
   },
   "parameters": {
@@ -53,6 +53,13 @@
       "defaultValue": true,
       "metadata": {
         "description": "Delivery reports: on once the site runs, because Event Grid asks it for an answer"
+      }
+    },
+    "mailDomain": {
+      "type": "string",
+      "defaultValue": "",
+      "metadata": {
+        "description": "The own domain mail comes from later; Azure's address sends until it is verified and linked"
       }
     },
     "dbPassword": {
@@ -157,6 +164,20 @@
       "location": "global",
       "properties": {
         "domainManagement": "AzureManaged",
+        "userEngagementTracking": "Disabled"
+      },
+      "dependsOn": [
+        "[resourceId('Microsoft.Communication/emailServices', variables('mailName'))]"
+      ]
+    },
+    {
+      "condition": "[not(empty(parameters('mailDomain')))]",
+      "type": "Microsoft.Communication/emailServices/domains",
+      "apiVersion": "2023-04-01",
+      "name": "[format('{0}/{1}', variables('mailName'), if(empty(parameters('mailDomain')), 'none', parameters('mailDomain')))]",
+      "location": "global",
+      "properties": {
+        "domainManagement": "CustomerManaged",
         "userEngagementTracking": "Disabled"
       },
       "dependsOn": [

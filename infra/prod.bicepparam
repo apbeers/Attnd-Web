@@ -5,6 +5,7 @@ param suffix = 'vggsor'
 param vaultName = 'kv-vggsorzeo7nqq'
 param budgetStart = '2027-01-01'
 param alertEmail = 'andrew@attnd.app'
+param mailDomain = 'mg.attnd.app'
 param settings = {
   ENVIRONMENT: 'production'
   SITES_HOST: 'attnd.site'

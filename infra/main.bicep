@@ -15,6 +15,8 @@ param senderName string = 'Attnd'
 param settings object
 @description('Delivery reports: on once the site runs, because Event Grid asks it for an answer')
 param mailEvents bool = true
+@description('The own domain mail comes from later; Azure\'s address sends until it is verified and linked')
+param mailDomain string = ''
 
 // Only when everything is made from nothing. Left out, the database keeps its password and the vault its secrets.
 @secure()
@@ -89,6 +91,11 @@ resource mail 'Microsoft.Communication/emailServices@2023-04-01' = {
     name: 'AzureManagedDomain'
     location: 'global'
     properties: { domainManagement: 'AzureManaged', userEngagementTracking: 'Disabled' }
+  }
+  resource ownDomain 'domains' = if (!empty(mailDomain)) {
+    name: empty(mailDomain) ? 'none' : mailDomain
+    location: 'global'
+    properties: { domainManagement: 'CustomerManaged', userEngagementTracking: 'Disabled' }
   }
 }
 
