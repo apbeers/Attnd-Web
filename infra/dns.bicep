@@ -55,6 +55,11 @@ resource app 'Microsoft.Network/dnsZones@2018-05-01' = {
     properties: { TTL: 3600, TXTRecords: [{ value: ['v=DMARC1; p=reject; sp=reject; rua=mailto:andrew@attnd.app'] }] }
   }
 
+  // Bing Webmaster Tools checks that the domain is ours
+  resource bing 'CNAME' = {
+    name: 'db29417f6d302bf039ba813e4edada11'
+    properties: { TTL: 3600, CNAMERecord: { cname: 'verify.bing.com' } }
+  }
   // ChatGPT's business listing
   resource openai 'TXT' = {
     name: 'openai-business-profile'
