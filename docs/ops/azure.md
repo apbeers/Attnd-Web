@@ -58,7 +58,8 @@ For a new name, in this order (parameters `name`, `suffix`, `names`):
 3. Deploy `names.json` again without `add`: makes the certificates and turns HTTPS on. Until then browsers warn.
 
 `SITE_URL` in the environment's `.bicepparam` decides the site's own name; `ALLOWED_HOSTS_EXTRA` keeps the
-`azurewebsites.net` name working, which the email delivery reports use.
+`azurewebsites.net` name working, which Azure's health check and the email delivery reports use. Page visits there are
+forwarded to `SITE_URL` (`attnd/middleware.py`), since forms sent from that name are refused.
 
 ## DNS
 

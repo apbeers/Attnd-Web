@@ -40,6 +40,13 @@ EMAIL_LIMITED = 'We’ve sent several codes already. Please wait 15 minutes, or 
 CONFIRM_LIMITED = 'We’ve sent several codes already. Please wait 15 minutes and try again.'
 
 
+def form_refused(request, reason=''):
+    """Attnd's page for a form Django refused (settings.CSRF_FAILURE_VIEW), instead of Django's bare 403 page.
+    Django itself logs the reason (django.security.csrf)."""
+    return render(request, 'console/form_refused.html', {'site_url': settings.SITE_URL}, status=403)
+
+
+
 class SignInView(auth_views.LoginView):
     """Django's LoginView, with failed attempts limited per email and per IP. Signed-in people go on to the console
     (sessions last until local midnight: never a sign-in prompt during one)."""

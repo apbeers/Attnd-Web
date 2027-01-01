@@ -94,22 +94,34 @@ class NoIndexMiddleware:
 
 
 class WwwRedirectMiddleware:
-    """www.attnd.app → https://attnd.app/<same path and query> (301), one canonical host for search engines. The
-    well-known files (Apple's AASA must never redirect, assetlinks) are served on www as they are."""
+    """One public host (SITE_URL): www.attnd.app → https://attnd.app/<same path and query> (301), for search engines,
+    and Azure's own address (…azurewebsites.net) → the same page on SITE_URL (302), where forms would be refused (not
+    a trusted origin). The well-known files (Apple's AASA must never redirect, assetlinks) are served as they are.
+    Azure's address keeps answering /health/ (Azure's checks) and every POST (email delivery reports)."""
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
+        from attnd import environment
         host = request.get_host().split(':')[0].lower()
-        if host.startswith('www.') and not request.path.startswith('/.well-known/'):
-            from urllib.parse import urlsplit
-
-            from django.conf import settings
-            from django.http import HttpResponsePermanentRedirect
-            site = urlsplit(getattr(settings, 'SITE_URL', '') or 'https://attnd.app')
-            if host == f'www.{site.hostname}':
-                query = request.META.get('QUERY_STRING', '')
-                return HttpResponsePermanentRedirect(f'{site.scheme}://{site.netloc}{request.path}'
-                                                     + (f'?{query}' if query else ''))
+        if request.path.startswith('/.well-known/'):
+            return self.get_response(request)
+        from django.http import HttpResponsePermanentRedirect, HttpResponseRedirect
+        if host.startswith('www.') and host == f'www.{self.site().hostname}':
+            return HttpResponsePermanentRedirect(self.address(request))
+        if (environment.azure_address(host) and not environment.on_host_address() and request.path != '/health/'
+                and request.method in ('GET', 'HEAD')):
+            return HttpResponseRedirect(self.address(request))
         return self.get_response(request)
+
+    @staticmethod
+    def site():
+        from urllib.parse import urlsplit
+
+        from django.conf import settings
+        return urlsplit(getattr(settings, 'SITE_URL', '') or 'https://attnd.app')
+
+    def address(self, request):
+        site, query = self.site(), request.META.get('QUERY_STRING', '')
+        return f'{site.scheme}://{site.netloc}{request.path}' + (f'?{query}' if query else '')
