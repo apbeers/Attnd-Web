@@ -38,6 +38,7 @@ urlpatterns = [
     path('csp-report/', public(attnd_views.csp_report), name='csp_report'),
     path('email/unsubscribe/<str:token>/', views_email.unsubscribe, name='email_unsubscribe'),  # RFC 8058
     path('email/mailgun/', views_email.mailgun_webhook, name='mailgun_webhook'),
+    path('email/azure/<str:key>/', views_email.azure_events, name='azure_email_events'),
     # MCP server (docs/web/mcp-design.md): OAuth for Claude and other assistants (staff). /mcp itself is served by attnd.asgi.
     path('.well-known/oauth-authorization-server', mcp_views.server_metadata, name='oauth_server_metadata'),
     path('.well-known/oauth-protected-resource', mcp_views.resource_metadata, name='oauth_resource_metadata'),

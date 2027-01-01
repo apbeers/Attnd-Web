@@ -167,6 +167,26 @@ class EmailTests(SimpleTestCase):
             self.send(['ann@example.com'], status=400)
 
 
+@override_settings(ACS_EVENTS_KEY='k3y')
+class DeliveryReportTests(TestCase):
+    def post(self, events, key='k3y'):
+        return self.client.post(f'/email/azure/{key}/', json.dumps(events), content_type='application/json', secure=True)
+
+    def test_validation_and_the_key(self):
+        event = {'eventType': 'Microsoft.EventGrid.SubscriptionValidationEvent', 'data': {'validationCode': 'abc'}}
+        self.assertEqual(self.post([event]).json(), {'validationResponse': 'abc'})
+        self.assertEqual(self.post([event], key='wrong').status_code, 404)
+
+    def test_a_report_moves_the_row_on(self):
+        from platform_admin.models import EmailLog
+        row = EmailLog.objects.create(kind='receipt', to='ann@example.com', subject='Hi', status='sent',
+                                      message_id='abc-1@mg.attnd.app')
+        self.post([{'eventType': 'Microsoft.Communication.EmailDeliveryReportReceived',
+                    'data': {'messageId': 'abc-1', 'recipient': 'ann@example.com', 'status': 'Delivered'}}])
+        row.refresh_from_db()
+        self.assertEqual(row.status, EmailLog.DELIVERED)
+
+
 class VisitorAddressTests(SimpleTestCase):
     def test_app_service_adds_a_port(self):
         for sent, ip in (('203.0.113.7:50123', '203.0.113.7'), ('1.1.1.1, 203.0.113.7:50123', '203.0.113.7'),

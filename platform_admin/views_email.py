@@ -104,12 +104,17 @@ def mailgun_webhook(request):
         status = EmailLog.BOUNCED if data.get('severity') == 'permanent' else EmailLog.DEFERRED
     else:
         status = MAILGUN_STATUS.get(event)
-    recipient = str(data.get('recipient') or '').lower()
-    rows = EmailLog.objects.filter(message_id=message_id)
+    reason = str(data.get('reason') or (data.get('delivery-status') or {}).get('description') or '')
+    _record(EmailLog.objects.filter(message_id=message_id), data.get('recipient'), event, status, reason, 'Mailgun')
+    return JsonResponse({'ok': True})
+
+
+def _record(rows, recipient, event, status, reason, provider):
+    """Move the log rows of one message (and its recipient, when known) on to what the provider reports."""
+    recipient = str(recipient or '').lower()
     if recipient:
         rows = rows.filter(to__iexact=recipient) if rows.filter(to__iexact=recipient).exists() else rows
-    note = {'event': event, 'at': timezone.now().isoformat(timespec='seconds'),
-            'reason': str(data.get('reason') or (data.get('delivery-status') or {}).get('description') or '')[:120]}
+    note = {'event': event, 'at': timezone.now().isoformat(timespec='seconds'), 'reason': reason[:120]}
     for row in rows[:20]:
         row.events = (list(row.events or []) + [note])[-10:]
         fields = ['events']
@@ -119,9 +124,37 @@ def mailgun_webhook(request):
         row.save(update_fields=fields)
         if event == 'unsubscribed' and row.user_id and mail.is_optional(row.kind):
             mail.set_wanted(row.user, row.kind, False)
-            unsubscribe_alert(row.user, row.kind, 'their mail app (Mailgun)')
+            unsubscribe_alert(row.user, row.kind, f'their mail app ({provider})')
         if status in (EmailLog.BOUNCED, EmailLog.COMPLAINED):
             bounce_alert(row, event, note['reason'])
+
+
+AZURE_STATUS = {'Delivered': EmailLog.DELIVERED, 'Bounced': EmailLog.BOUNCED, 'Failed': EmailLog.BOUNCED,
+                'Suppressed': EmailLog.BOUNCED, 'Quarantined': EmailLog.BOUNCED, 'FilteredSpam': EmailLog.BOUNCED}
+
+
+@public
+@csrf_exempt
+@require_POST
+def azure_events(request, key):
+    """Azure's delivery reports (Event Grid, docs/ops/azure.md): the address holds the key ACS_EVENTS_KEY. Event Grid
+    first asks for its validation code back. Off (404) without the key."""
+    wanted = settings.ACS_EVENTS_KEY
+    if not wanted or not hmac.compare_digest(wanted.encode(), key.encode()):
+        raise Http404
+    try:
+        events = [e for e in json.loads(request.body or b'[]') if isinstance(e, dict)]
+    except (TypeError, ValueError):  # Not logged: a malformed body, answered 400
+        return HttpResponse(status=400)
+    for event in events[:100]:
+        data = event.get('data') if isinstance(event.get('data'), dict) else {}
+        if event.get('eventType') == 'Microsoft.EventGrid.SubscriptionValidationEvent':
+            return JsonResponse({'validationResponse': data.get('validationCode')})
+        message_id, status = str(data.get('messageId') or ''), str(data.get('status') or '')
+        if event.get('eventType') == 'Microsoft.Communication.EmailDeliveryReportReceived' and message_id:
+            reason = str((data.get('deliveryStatusDetails') or {}).get('statusMessage') or '')
+            _record(EmailLog.objects.filter(message_id__startswith=f'{message_id}@'), data.get('recipient'),
+                    status.lower(), AZURE_STATUS.get(status), reason, 'Azure')
     return JsonResponse({'ok': True})
 
 

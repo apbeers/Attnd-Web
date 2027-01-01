@@ -14,6 +14,7 @@ import mimetypes
 import os
 import threading
 import time
+import uuid
 from email.utils import formatdate, parseaddr
 from functools import lru_cache
 from urllib.parse import quote, urlsplit
@@ -123,6 +124,13 @@ def signed_headers(method, url, body, key, date=None):
     signature = base64.b64encode(hmac.new(base64.b64decode(key), text.encode(), hashlib.sha256).digest()).decode()
     return {'x-ms-date': date, 'x-ms-content-sha256': digest,
             'Authorization': f'HMAC-SHA256 SignedHeaders=x-ms-date;host;x-ms-content-sha256&Signature={signature}'}
+
+
+def email_key_works():
+    """Asks for an email that doesn't exist: 404 means that the signature was accepted."""
+    endpoint, key = connection_parts()
+    url = f'{endpoint}/emails/operations/{uuid.uuid4()}?api-version={EMAIL_VERSION}'
+    return client().get(url, headers=signed_headers('GET', url, b'', key)).status_code not in (401, 403)
 
 
 def send_email(message):

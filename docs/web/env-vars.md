@@ -23,6 +23,7 @@ owns:
 | `CLOUDINARY_URL` | Prod | Cloudinary connection string |
 | `AZURE_STORAGE_ACCOUNT` | No | Azure only: the storage account that holds uploads (attnd/azure.py); replaces Cloudinary ([azure.md](../ops/azure.md)) |
 | `ACS_CONNECTION_STRING` | No | Azure only: Communication Services' connection string; email goes through it instead of Mailgun |
+| `ACS_EVENTS_KEY` | No | Azure only: the key in `/email/azure/<key>/`, where Event Grid posts delivery reports; unset = off (404) |
 | `FIRST_EVENT_ID` | No | A new database numbers its events from there (`manage.py start_event_ids`) |
 | `GOOGLE_PLACES_API_KEY` | No | Location image fetching during scrape |
 | `INDEXNOW_KEY` | No | IndexNow key (8–128 letters, digits, `-`), production only: ping search engines about changed public pages (attnd/indexnow.py) |

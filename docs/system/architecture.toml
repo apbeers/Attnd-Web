@@ -500,7 +500,7 @@ tags = ["mail"]
 description = "Every email of the Azure copies (REST, signed with the resource's key)."
 docs = "https://learn.microsoft.com/azure/communication-services/concepts/email/email-overview"
 code = ["attnd/azure.py", "console/mail.py"]
-env = ["ACS_CONNECTION_STRING"]
+env = ["ACS_CONNECTION_STRING", "ACS_EVENTS_KEY"]
 status = "mail"
 
 [[node]]

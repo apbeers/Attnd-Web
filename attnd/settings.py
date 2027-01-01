@@ -469,6 +469,7 @@ if DEBUG:
 _SMTP_PASSWORD = os.getenv('EMAIL_HOST_PASSWORD') or os.getenv('MAILGUN_SMTP_PASSWORD', '')
 # On Azure (docs/ops/azure.md) mail goes through Communication Services instead (attnd/azure.py).
 ACS_CONNECTION_STRING = os.getenv('ACS_CONNECTION_STRING', '')
+ACS_EVENTS_KEY = os.getenv('ACS_EVENTS_KEY', '')  # in the address Event Grid sends delivery reports to
 EMAIL_ENABLED = bool(_SMTP_PASSWORD or ACS_CONNECTION_STRING)
 EMAIL_SMTP_OPTIONS = {
     'host': os.getenv('MAILGUN_SMTP_SERVER', 'smtp.mailgun.org'),

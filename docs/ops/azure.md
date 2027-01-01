@@ -23,7 +23,7 @@ One resource group each, `attnd-dev` and `attnd-prod`, in the "Claud Projects" s
 |---|---|
 | App Service | Linux, B1, Python 3.15, startup command `python scripts/azure/boot.py` |
 | PostgreSQL | Flexible server 18, B1ms, 32 GB, 7 days of backups; the `pg_trgm` extension is allowed (`azure.extensions`) |
-| Key Vault | `DATABASE_URL`, `SECRET_KEY` and `ACS_CONNECTION_STRING`, read by the site's own identity |
+| Key Vault | `DATABASE_URL`, `SECRET_KEY`, `ACS_CONNECTION_STRING` and `ACS_EVENTS_KEY`, read by the site's own identity |
 | Storage account | The private container `media`, opened by the site's own identity |
 | Communication Services | Email, from an Azure address until `mg.attnd.app` is verified |
 
@@ -64,7 +64,8 @@ sandbox policy, because people upload them and they are on our own domain.
 
 ## Email
 
-With `ACS_CONNECTION_STRING` set, `console.mail.AzureEmailBackend` sends through Communication Services. Limits of a new
+With `ACS_CONNECTION_STRING` set, `console.mail.AzureEmailBackend` sends through Communication Services. Event Grid posts the delivery
+reports to `/email/azure/<ACS_EVENTS_KEY>/`, which moves the rows of the Emails log on. Limits of a new
 account: 30 a minute and 100 an hour.
 
 ## Release
