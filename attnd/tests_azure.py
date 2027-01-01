@@ -222,6 +222,12 @@ class BootTests(SimpleTestCase):
             self.boot.load_settings()
             self.assertEqual((os.environ['ONE'], os.environ['TWO']), ('setting', 'stored'))
 
+    def test_settings_left_off_are_blank_even_when_stored(self):
+        self.boot.private_write(self.boot.STATE / 'env.json', json.dumps({'ONE': 'stored', 'TWO': 'stored'}))
+        with mock.patch.dict(os.environ, {'LEAVE_OFF': 'ONE, THREE', 'THREE': 'setting'}):
+            self.boot.load_settings()
+            self.assertEqual([os.environ[k] for k in ('ONE', 'TWO', 'THREE')], ['', 'stored', ''])
+
     def test_settings_must_be_names_and_text(self):
         for raw in ('[]', '{}', '{"a b": "x"}', '{"A": 1}'):
             with self.assertRaises(ValueError):

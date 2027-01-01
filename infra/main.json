@@ -5,7 +5,7 @@
     "_generator": {
       "name": "bicep",
       "version": "0.50.24.23643",
-      "templateHash": "11998659754253779478"
+      "templateHash": "16800501410464892091"
     }
   },
   "parameters": {
@@ -90,7 +90,7 @@
       "MCP_ENABLED": "1",
       "STUDIO_ANTHROPIC_MODEL": "claude-sonnet-5-6",
       "STAFF_ALERTS_OFF": "all",
-      "INDEXNOW_KEY": ""
+      "LEAVE_OFF": "INDEXNOW_KEY"
     }
   },
   "resources": [

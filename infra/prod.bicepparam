@@ -14,6 +14,5 @@ param settings = {
   STATIC_API_KEY_ENABLED: '0'
   // Quiet while Heroku still serves attnd.app
   EMAIL_ALLOWED_RECIPIENTS: 'andrew@attnd.app'
-  STRIPE_SECRET_KEY: ''
-  STRIPE_WEBHOOK_SECRET: ''
+  LEAVE_OFF: 'INDEXNOW_KEY,STRIPE_SECRET_KEY,STRIPE_WEBHOOK_SECRET'
 }

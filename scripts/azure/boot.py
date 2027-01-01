@@ -112,8 +112,12 @@ def load_settings():
         sys.exit(0)
     stored = STATE / 'env.json'
     values = valid_settings(stored.read_text()) if stored.exists() else {}
-    added = [k for k in values if k not in os.environ]
+    off = {k.strip() for k in os.environ.get('LEAVE_OFF', '').split(',') if k.strip()}
+    added = [k for k in values if k not in os.environ and k not in off]
     os.environ.update({k: values[k] for k in added})
+    os.environ.update(dict.fromkeys(off, ''))
+    if off:
+        say(f'Left off: {", ".join(sorted(off))}')
     say(f'{len(added)} settings from the stored file')
     commit = (ROOT / 'scripts/azure/COMMIT').read_text().strip()
     if re.fullmatch(r'[0-9a-f]{40}', commit):
