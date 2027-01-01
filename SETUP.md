@@ -101,9 +101,10 @@ Do these steps once, in order. Each step says which values go where. For any sin
       `94464ff0`); the owner set the GitHub secrets (`ATTND_API_KEY` in Attnd-iOS and Attnd-Android,
       `ATTND_DEV_API_KEY` in Attnd-Web), local `Secrets.xcconfig` and `local.properties`, and this Claude
       environment's `dev.attnd.app` network secret (dev API answers 200).
-- [ ] Dev's `API_KEY` rotated again (Jan 1, 2027; fingerprint `bd885f54`, the old `94464ff0` is refused): on Azure dev
-      and attnd-dev. Owner: run the command in section 2 ("The dev `API_KEY` is what goes in…"), then rebuild any debug
-      build you run from Xcode or Android Studio. TestFlight, Play and store builds carry no static key.
+- [x] Dev's `API_KEY` rotated again (Jan 1, 2027; fingerprint `bd885f54`, the old `94464ff0` is refused): on Azure dev,
+      attnd-dev, the GitHub secrets and this Claude environment's `dev.attnd.app` network secret (owner). The live tests
+      of all three repos pass against dev. TestFlight, Play and store builds carry no static key; a debug build run from
+      Xcode or Android Studio needs the new key in its local file (the command in section 2).
 - [x] `GOOGLE_PLACES_API_KEY` rotated (owner, Dec 9, 2026): the old key had been printed into dyno output by a
       diagnostic (the httpx / httpcore loggers are now at WARNING). New key "Attnd server (Places + Geocoding) 2026-12"
       in `attnd-df28e`, restricted to Places API (New) and Geocoding API, set on attnd-dev (release v326) and
