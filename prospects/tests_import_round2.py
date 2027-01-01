@@ -215,8 +215,8 @@ class CrawlTests(TestCase):
         self.assertEqual([a['name'] for a in run.attachments], ['festival-at-a-glance'])
 
     def test_schedule_and_map_images_beat_logos_and_sponsors(self):
-        self.assertGreaterEqual(crawler.image_score('/images/2026ArtsGoggle-Map-Blocks.jpg', 'block map'), 1)
-        self.assertLess(crawler.image_score('/images/pnc-bank-presenting-2026.png', 'Presented by PNC Bank', True), 1)
+        self.assertGreaterEqual(crawler.image_score(f'/images/{date.today().year}ArtsGoggle-Map-Blocks.jpg', 'block map'), 1)
+        self.assertLess(crawler.image_score(f'/images/pnc-bank-presenting-{date.today().year}.png', 'Presented by PNC Bank', True), 1)
         self.assertLess(crawler.image_score('/img/logo.png', '', True), 1)
         self.assertLess(crawler.image_score('/uploads/2019/crowd.jpg', '', True), 1)
 
